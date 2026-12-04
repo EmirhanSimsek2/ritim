@@ -10,6 +10,8 @@ type Options = {
   disabled?: boolean;
   // false: Esc yakalanmaz (ör. Excalidraw kendi Esc davranışını yönetir; kapatma düğmeyle yapılır).
   closeOnEscape?: boolean;
+  // false: Tab hapsedilmez (ör. Excalidraw portalları document.body altında olduğundan odak dışarı çekilmemeli).
+  trapFocus?: boolean;
 };
 
 // Erişilebilir diyalog odak tuzağı (§4.3): açılışta odaklar, Tab'ı hapseder, Esc ile kapatır ve odağı geri verir.
@@ -21,9 +23,12 @@ export function useDialogTrap({
   onClose,
   disabled = false,
   closeOnEscape = true,
+  trapFocus = true,
 }: Options) {
   const closeOnEscapeRef = useRef(closeOnEscape);
   closeOnEscapeRef.current = closeOnEscape;
+  const trapFocusRef = useRef(trapFocus);
+  trapFocusRef.current = trapFocus;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const disabledRef = useRef(disabled);
@@ -47,8 +52,8 @@ export function useDialogTrap({
         return;
       }
       if (event.key === 'Tab') {
-        // Başka bir bileşen (ör. Excalidraw) Tab'ı zaten ele aldıysa karışma.
-        if (event.defaultPrevented) return;
+        // Odak tuzağı kapalıysa veya başka bir bileşen Tab'ı zaten ele aldıysa karışma.
+        if (!trapFocusRef.current || event.defaultPrevented) return;
         const focusable = getFocusableElements(dialogRef.current);
         const target = nextFocusTrapTarget(focusable, document.activeElement, event.shiftKey);
         if (target) {

@@ -48,7 +48,7 @@ export default function DrawingEditor({ initialScene, onSave, onClose }: Props) 
   }
 
   // Esc'i Excalidraw yönetir (menü/tuval/portal); diyalog yalnızca Kapat düğmesiyle kapanır.
-  useDialogTrap({ active: true, dialogRef, onClose: requestClose, disabled: saving, closeOnEscape: false });
+  useDialogTrap({ active: true, dialogRef, onClose: requestClose, disabled: saving, closeOnEscape: false, trapFocus: false });
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
