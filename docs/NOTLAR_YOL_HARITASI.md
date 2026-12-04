@@ -133,6 +133,7 @@ Demo modunda ağ çağrısı yapılmaz; medya/AI butonları "önizlemede kapalı
   görünmediği ve konsola hata yazılmadığı doğrulanır. Her yeni sekme smoke testine eklenir.
 
 ### §4.2 Notlar & Fikirler sekmesi (`src/notes/`)
+> **2026-12-05: arayüz §9.1 ile sadeleştirildi** (Fikir Panosu, aşama, tür, BOM ve link düzenleyicisi arayüzden kalktı; veri modeli korunur).
 - `NAV_ITEMS`'a `{ id: 'notes', label: 'Notlar & Fikirler', icon: NotebookPen }` (Hedeflerim'den sonra). URL: `?bolum=notlar`.
 - Görünümler: **Gelen Kutusu** · **Tümü** · **Alanlar** (ders + proje alanları, renk noktasıyla) · **Fikir Panosu** (aşama sütunları,
   sürükle-bırak + klavyeyle aşama değiştirme butonları) · **Arşiv**. Filtre: etiket, öncelik, tür.
@@ -158,6 +159,7 @@ Demo modunda ağ çağrısı yapılmaz; medya/AI butonları "önizlemede kapalı
   "Benimkini kopya olarak sakla" seçenekleri (veri kaybı yok).
 
 ### §4.5 Şablonlar (`src/lib/note-templates.ts`)
+> **2026-12-05: şablonlar arayüzden kaldırıldı (§9.1);** `note-templates.ts` ve testleri kod tabanında kalır.
 Normal not boş açılır. Tek tık: **Proje Fikri** (kind=idea, stage=idea; başlıklar: Amaç, MCU/Platform, Güç, Malzeme (BOM'a
 5 boş kalem), Datasheet/GitHub linkleri, Riskler) · **Ders / Lab Notu** (kind=lab; Hafta/Konu, Özet, Formüller, Ödevler görev listesi;
 aktif ders seçiliyse alan otomatik o ders). Şablon mevcut içeriğin üzerine yazmaz; boş değilse sona ekler.
@@ -266,3 +268,40 @@ sonra parametre korunarak yakalama açılır.
   `npm run dev` (yerel D1 + yerel R2 simülasyonu); giriş → not oluştur → ses yükle → çevrimdışı → tekrar çevrimiçi senkron.
 - `docs/ARCHITECTURE.md` ve `README.md` (yalnızca ilgili bölümler eklenerek) güncellenir; canlıya çıkış komutları
   `docs/CANLIYA_CIKIS.md` içinde **sırayla ve elle çalıştırılmak üzere** listelenir (bu oturumda çalıştırılmaz).
+
+## §9 Faz 3b kararları (kullanıcı, 2026-12-05)
+Kullanıcı geri bildirimi: Notlar sekmesi "çok karmaşık, neyin ne olduğu anlaşılmıyor, göz yoruyor". Kararlar:
+
+### §9.1 Sade not defteri (Notlar & Fikirler sekmesi)
+- **Kalanlar:** not, düzenlenebilir başlık, metin (TipTap), etiketler, ders/proje alanı, öncelik, sabitleme, arşiv, ekler/çizim/ses, .md indir, yazdır.
+- **Arayüzden kalkanlar:** Fikir Panosu ve aşamalar, not türü (Not/Fikir/Lab), şablon düğmeleri ve "Şablon ekle" çubuğu,
+  BOM ve Bağlantılar düzenleyicisi. **Veri modeli, API, yedek ve .md dışa aktarım alanları korunur** (eski veri bozulmaz;
+  `board.ts`, `note-templates.ts` ve şema testleri silinmez). Yeni notlar `kind='note'` ile oluşur.
+- **Düzen:** masaüstünde iki sütun (solda arama + liste, sağda not); dar ekranda liste → not (geri düğmesi).
+  Görünümler tek segment: **Tümü · Gelen Kutusu · Arşiv**. Alan filtresi ve öncelik filtresi küçük açılır menüler;
+  proje alanı yönetimi ("Alanları düzenle") alan menüsünün içinde. Ayrı etiket çubuğu yok: karttaki/nottaki etikete tıklamak filtreler.
+- **Liste kartı:** başlık (yoksa metnin ilk satırı, o da yoksa "Başlıksız not"), tek satır düz metin önizleme (başlık satırları ve
+  boş şablon başlıkları hariç), sağda tarih; altta yalnızca alan noktası, yüksek/orta öncelik ve etiketler. Tür rozeti yok.
+- **Not ayrıntısı:** büyük, çerçevesiz, düzenlenebilir başlık (editörle **aynı** kaydedici/debounce/sürüm kilidi — ayrı PUT yarışı yok;
+  yeni notta odak başlıkta) → tek meta satırı (alan seçici, öncelik seçici, etiket çipleri + "etiket ekle") → editör →
+  yalnızca içeriği olan katlanabilir bölümler (Ekler, Çizim, Ses) → **"+ Ekle ▾"** menüsü (Fotoğraf/PDF, Çizim, Ses kaydı).
+  Sağ üstte **"⋯" menüsü**: .md indir, Yazdır, Sabitle/Kaldır, Arşivle/Geri al, Sil. Boş ekleme formları görünmez.
+- **Görsel:** kart içinde kart yok (en fazla bir çerçeve seviyesi), bölüm başlıkları büyük harf değil, ayrım için çerçeve yerine boşluk;
+  yalnızca palet değişkenleri (6 palet × açık/koyu).
+- Komut paletinden "Yeni fikir" ve şablon komutları kalkar; hızlı yakalama ve PWA kısayolları değişmez. Demo verisi sade düzene uyar
+  (başlıklı notlar, şablon artığı ve boş BOM kalemi yok).
+
+### §9.2 Envanter sekmesi (`src/inventory/`)
+- Amaç: elindeki komponentlerin (Arduino, ESP32, MOSFET, LED, direnç…) envanteri. **Notlar/projelerle bağlantısız** (ileride eklenebilir).
+- **Kayıt:** `{ id, name (1–120), category (≤40), spec (≤200, isteğe bağlı: "10 kΩ ¼W", "5 mm kırmızı", "IRLZ44N"), quantity (tam sayı 0–1 000 000), createdAt, updatedAt, version }`.
+  Varsayılan kategoriler: Mikrodenetleyici, Sensör, Transistör / MOSFET, Direnç, Kondansatör, LED, Modül, Kablo / Konnektör, Diğer;
+  kullanıcı kendi kategorisini yazabilir. Konum, link ve azaldı uyarısı **yok** (kullanıcı seçmedi).
+- **Depolama:** yeni `migrations/0004_inventory.sql` (mevcut migration'lara dokunulmaz); `worker/inventory.ts`:
+  `GET /api/inventory` (tümü, en fazla 5000), `PUT /api/inventory/:id` `{ baseVersion, item }` (baseVersion=0 → yalnız yoksa ekle;
+  sürüm tutmazsa **409** + sunucudaki kayıt), `DELETE /api/inventory/:id?baseVersion=n`. Oturum + same-origin kontrolü notlarla aynı.
+- **Yedek:** dışa aktarım envanteri içerir; içe aktarım envanteri geri yükler; envanteri olmayan eski yedekler geçerli kalır.
+- **Arayüz:** `NAV_ITEMS`'a "Envanter" (Notlar'dan sonra; mobilde "Diğer" altında), `?bolum=envanter`, `React.lazy`.
+  Üstte arama (ad + değer + kategori, Türkçe duyarsız §1.3) ve kategori filtresi; liste kategoriye göre gruplu; satırda ad, değer,
+  adet ve **− / +** düğmeleri (hızlı dokunuşlar birleştirilip son değer gönderilir, art arda 409 üretmez). "Parça ekle" ve satıra
+  dokununca aynı form (ad, kategori seçimi veya özel kategori, değer/özellik, adet); silme onaylı. Boş durumda kısa yönlendirme.
+  Komut paletinde "Envanter'e git" ve "Parça ekle". `/onizleme` için ~10 örnek parça.
