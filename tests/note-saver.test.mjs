@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createNoteSaver } from '../src/notes/note-saver.ts';
+import { applyNoteTemplate } from '../src/lib/note-templates.ts';
 import { createEmptyNote, createMemoryNotesClient } from '../src/lib/notes-api.ts';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -100,4 +101,108 @@ test('syncBase üst bileşenin yükselttiği sürümü benimser; bekleyen düzen
   saver.edit(docOf('k'), 'k');
   assert.equal(saver.syncBase({ ...base, version: base.version + 2 }), false);
   assert.equal(saver.getDraft().text, 'k');
+});
+
+test('silent modunda sökülme flush hatası sonsuz yeniden deneme başlatmaz', async () => {
+  const { client, saver, states } = await setup({ delayMs: 25, retryMs: 25 });
+  let calls = 0;
+  client.save = async () => {
+    calls += 1;
+    return { ok: false, conflict: false, error: 'Sunucu hatası.' };
+  };
+  saver.edit(docOf('son taslak'), 'son taslak');
+  const statesBeforeUnmount = states.length;
+  saver.setSilent(true);
+  const result = await saver.flush();
+  assert.equal(result.ok, false);
+  assert.equal(result.conflict, false);
+  assert.equal(calls, 1);
+  assert.equal(states.length, statesBeforeUnmount, 'silent modda arayüz durumu güncellenmemeli');
+  await sleep(100);
+  assert.equal(calls, 1, 'sökülmüş kaydedici arka planda yeniden denememeli');
+});
+
+test('uçuşta istek varken silent moduna geçilip hata alınırsa yeniden deneme kurulmaz', async () => {
+  const { client, saver } = await setup({ delayMs: 25, retryMs: 25 });
+  let calls = 0;
+  let release;
+  client.save = () => {
+    calls += 1;
+    return new Promise((resolve) => {
+      release = () => resolve({ ok: false, conflict: false, error: 'Bağlantı koptu.' });
+    });
+  };
+  saver.edit(docOf('uçuşta'), 'uçuşta');
+  const inflightFlush = saver.flush();
+  saver.setSilent(true);
+  release();
+  const result = await inflightFlush;
+  assert.equal(result.ok, false);
+  assert.equal(calls, 1);
+  await sleep(100);
+  assert.equal(calls, 1, 'unmount sonrası tamamlanan hata yeniden zamanlayıcı kurmamalı');
+});
+
+test('şablon öncesi flush güncel taslağı kaydeder ve sonradan şablon içeriği ezilmez', async () => {
+  const { client, saver } = await setup({ delayMs: 40, retryMs: 40 });
+  saver.edit(docOf('ön taslak'), 'ön taslak');
+  const flushed = await saver.flush();
+  assert.equal(flushed.ok, true);
+  assert.equal(flushed.note.text, 'ön taslak');
+  assert.equal(flushed.note.version, 2);
+
+  const templated = applyNoteTemplate(flushed.note, 'project-idea');
+  const savedTemplate = await client.save(templated, flushed.note.version);
+  assert.equal(savedTemplate.ok, true);
+  assert.equal(saver.syncBase(savedTemplate.note), true, 'bekleyen taslak olmadığı için editör yenilenebilmeli');
+
+  await sleep(100);
+  const listed = await client.list();
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].version, 3);
+  assert.ok(listed[0].text.includes('ön taslak'));
+  assert.ok(listed[0].text.includes('Amaç'));
+  assert.equal(listed[0].bom.length, 5);
+});
+
+test('discard bekleyen taslağı temizler; sökülme flush çağrısı silinen not için PUT atmaz', async () => {
+  const { client, saver } = await setup({ delayMs: 30, retryMs: 30 });
+  let calls = 0;
+  const original = client.save.bind(client);
+  client.save = (...args) => {
+    calls += 1;
+    return original(...args);
+  };
+
+  saver.edit(docOf('silinecek'), 'silinecek');
+  saver.discard();
+  assert.equal(saver.hasPending(), false);
+  assert.equal(saver.getDraft(), null);
+
+  saver.setSilent(true);
+  const result = await saver.flush();
+  assert.equal(result.ok, false);
+  await sleep(100);
+  assert.equal(calls, 0, 'silinen not için sunucuya PUT gönderilmemeli');
+});
+
+test('pause silme sırasında debounce zamanlayıcısını durdurur; resume başarısızlıkta geri kurar', async () => {
+  const { client, saver, saved } = await setup({ delayMs: 30, retryMs: 30 });
+  let calls = 0;
+  const original = client.save.bind(client);
+  client.save = (...args) => {
+    calls += 1;
+    return original(...args);
+  };
+
+  saver.edit(docOf('korunan'), 'korunan');
+  saver.pause();
+  await sleep(80);
+  assert.equal(calls, 0, 'pause süresince debounce ateşlememeli');
+  assert.equal(saver.getDraft().text, 'korunan');
+
+  saver.resume();
+  await sleep(80);
+  assert.equal(calls, 1);
+  assert.equal(saved.at(-1).text, 'korunan');
 });

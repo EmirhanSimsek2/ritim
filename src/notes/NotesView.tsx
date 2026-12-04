@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import Empty from '../components/Empty';
 import ErrorBoundary from '../components/ErrorBoundary';
-import type { NoteDraft } from './note-saver';
+import type { NoteDraft, NoteEditorHandle } from './note-saver';
 import type { ProjectSpace } from '../lib/model';
 import type { Note, NoteKind } from '../lib/notes';
 import { downloadNoteMarkdown } from '../lib/note-export';
@@ -207,6 +207,7 @@ export default function NotesView({
   );
   const [editorEpoch, setEditorEpoch] = useState(0);
   const lastResetKey = useRef(resetKey);
+  const editorRef = useRef<NoteEditorHandle | null>(null);
   const busy = creating || savingNote;
 
   const loadNotes = useCallback(
@@ -391,21 +392,41 @@ export default function NotesView({
   }
 
   async function handleApplyTemplate(target: Note, templateId: NoteTemplateId) {
-    const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
-    const next = applyNoteTemplate(target, templateId, { activeCourseId });
-    await handleUpdateNote(
-      target,
-      {
-        kind: next.kind,
-        stage: next.stage,
-        space: next.space,
-        inbox: next.inbox,
-        doc: next.doc,
-        text: next.text,
-        bom: next.bom,
-      },
-      TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
-    );
+    if (busy) return;
+    setSavingNote(true);
+    setError('');
+    try {
+      let currentTarget = target;
+      const editorHandle =
+        editorRef.current?.noteId === target.id ? editorRef.current : null;
+      if (editorHandle) {
+        const flushed = await editorHandle.flush();
+        if (!flushed.ok) {
+          if (!flushed.conflict && flushed.error) setError(flushed.error);
+          return;
+        }
+        if (flushed.note.version >= currentTarget.version) {
+          currentTarget = flushed.note;
+        }
+      }
+      const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
+      const next = applyNoteTemplate(currentTarget, templateId, { activeCourseId });
+      await saveNotePatch(
+        currentTarget,
+        {
+          kind: next.kind,
+          stage: next.stage,
+          space: next.space,
+          inbox: next.inbox,
+          doc: next.doc,
+          text: next.text,
+          bom: next.bom,
+        },
+        TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
+      );
+    } finally {
+      setSavingNote(false);
+    }
   }
 
   function handleExportMarkdown(target: Note) {
@@ -419,6 +440,31 @@ export default function NotesView({
     }
   }
 
+  async function saveNotePatch(
+    target: Note,
+    patch: Partial<Note>,
+    successMessage: string,
+  ): Promise<boolean> {
+    const next: Note = { ...target, ...patch };
+    const result = await client.save(next, target.version);
+    if (!result.ok) {
+      if (result.conflict && result.serverNote) {
+        setNotes((current) =>
+          current.map((item) =>
+            item.id === result.serverNote!.id ? result.serverNote! : item,
+          ),
+        );
+      }
+      setError(result.error);
+      return false;
+    }
+    setNotes((current) =>
+      current.map((item) => (item.id === result.note.id ? result.note : item)),
+    );
+    notify(successMessage);
+    return true;
+  }
+
   async function handleUpdateNote(
     target: Note,
     patch: Partial<Note>,
@@ -428,24 +474,7 @@ export default function NotesView({
     setSavingNote(true);
     setError('');
     try {
-      const next: Note = { ...target, ...patch };
-      const result = await client.save(next, target.version);
-      if (!result.ok) {
-        if (result.conflict && result.serverNote) {
-          setNotes((current) =>
-            current.map((item) =>
-              item.id === result.serverNote!.id ? result.serverNote! : item,
-            ),
-          );
-        }
-        setError(result.error);
-        return false;
-      }
-      setNotes((current) =>
-        current.map((item) => (item.id === result.note.id ? result.note : item)),
-      );
-      notify(successMessage);
-      return true;
+      return await saveNotePatch(target, patch, successMessage);
     } finally {
       setSavingNote(false);
     }
@@ -528,8 +557,12 @@ export default function NotesView({
     if (busy) return;
     const label = target.title.trim() || TEXT.untitled;
     if (typeof confirm === 'function' && !confirm(TEXT.deleteConfirm(label))) return;
+    const editorHandle =
+      editorRef.current?.noteId === target.id ? editorRef.current : null;
+    editorHandle?.pause();
     setSavingNote(true);
     setError('');
+    let deleted = false;
     try {
       const result = await client.remove(target.id, target.version);
       if (!result.ok) {
@@ -543,10 +576,13 @@ export default function NotesView({
         setError(result.error);
         return;
       }
+      deleted = true;
+      editorHandle?.discard();
       setNotes((current) => current.filter((item) => item.id !== target.id));
       if (selectedId === target.id) setSelectedId(null);
       notify(TEXT.toastDeleted);
     } finally {
+      if (!deleted) editorHandle?.resume();
       setSavingNote(false);
     }
   }
@@ -707,6 +743,7 @@ export default function NotesView({
                   <NoteEditor
                     note={selectedNote}
                     client={client}
+                    handleRef={editorRef}
                     onSaved={handleEditorSaved}
                     onTakeServer={(serverNote) => handleEditorTakeServer(selectedNote, serverNote)}
                     onKeepCopy={(draft, serverNote) =>
