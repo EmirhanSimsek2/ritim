@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { EditorContent, useEditor, useEditorState, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
@@ -92,6 +92,8 @@ export default function NoteEditor({
     serverNote: null,
   });
   const [resolving, setResolving] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
 
   // Callback'ler her render'da değişebilir; kaydedici en güncel olanı çağırır.
   const [handlers] = useState(() => ({ onSaved }));
@@ -127,6 +129,7 @@ export default function NoteEditor({
       },
     },
     onUpdate: ({ editor: instance }) => {
+      if (pausedRef.current) return;
       const json = instance.getJSON();
       saver.edit(json, noteText(json));
     },
@@ -169,20 +172,27 @@ export default function NoteEditor({
     };
   }, [saver]);
 
+  const conflict = saverState.status === 'conflict';
+  const locked = conflict || paused;
+
   // Üst bileşenin şablon ekleme (flush) ve not silme (pause/resume/discard) eşgüdümü için kol.
   useEffect(() => {
     if (!handleRef) return;
     const handle: NoteEditorHandle = {
       noteId: note.id,
       flush: () => saver.flush(),
-      // Silme/şablon sürerken yazım kilitlenir: eski taslak sonradan yeni içeriğin üstüne yazılamaz.
+      // Silme/şablon sürerken yazım ve araç çubuğu kilitlenir: eski taslak sonradan yeni içeriğin üstüne yazılamaz.
       pause: () => {
+        pausedRef.current = true;
         saver.pause();
-        editor?.setEditable(false);
+        setPaused(true);
+        editor?.setEditable(false, false);
       },
       resume: () => {
+        pausedRef.current = false;
         saver.resume();
-        editor?.setEditable(saver.getState().status !== 'conflict');
+        setPaused(false);
+        editor?.setEditable(saver.getState().status !== 'conflict', false);
       },
       discard: () => saver.discard(),
     };
@@ -201,10 +211,9 @@ export default function NoteEditor({
     }
   }, [editor, note, saver]);
 
-  const conflict = saverState.status === 'conflict';
   useEffect(() => {
-    editor?.setEditable(!conflict);
-  }, [editor, conflict]);
+    editor?.setEditable(!locked, false);
+  }, [editor, locked]);
 
   async function takeServer() {
     setResolving(true);
@@ -255,9 +264,12 @@ export default function NoteEditor({
         aria-label={label}
         title={label}
         aria-pressed={pressed}
-        disabled={!editor || conflict}
+        disabled={!editor || locked}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={run}
+        onClick={() => {
+          if (!editor || locked || pausedRef.current) return;
+          run();
+        }}
       >
         {icon}
       </button>
@@ -286,13 +298,14 @@ export default function NoteEditor({
           className="note-editor-lang"
           aria-label={TEXT.codeLanguage}
           data-editor-action="codeLanguage"
-          disabled={!editor || conflict || !active?.codeBlock}
+          disabled={!editor || locked || !active?.codeBlock}
           value={active?.language ?? ''}
-          onChange={(event) =>
+          onChange={(event) => {
+            if (!editor || locked || pausedRef.current) return;
             chain()
               .updateAttributes('codeBlock', { language: event.target.value || null })
-              .run()
-          }
+              .run();
+          }}
         >
           <option value="">{TEXT.autoLanguage}</option>
           {LANGUAGES.map((language) => (
