@@ -19,9 +19,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] Faz 1: Not/medya veri modeli, `0003_notes.sql`, D1/R2 uçları, yedekleme ve `/onizleme` verileri.
 - [x] Faz 2 (başlangıç): Kök/bölüm `ErrorBoundary` + `test:smoke`; Notlar & Fikirler sekmesi iskeleti (`?bolum=notlar`, Gelen Kutusu/Tümü/Alanlar/Arşiv, `notes-api.ts` API + önizleme bellek-içi uyarlayıcısı, §1.3 arama).
 - [x] Faz 2 (§4.2 ayrıntı paneli & proje alanları): `NoteDetailMeta` (alan, tür, aşama, öncelik, etiketler, BOM kontrol listesi, https linkler) ve Notlar sekmesinde `ProjectSpaceManager` (proje alanı oluştur/düzenle/arşivle, `PUT /api/state` + 409 akışıyla).
+- [x] Faz 2 (§4.2 Fikir Panosu): `IdeaBoard` + `board.ts` ile 5 aşama sütunu (Fikir→Araştırma→Tasarım→Prototip→Tamamlandı), sürükle-bırak ve klavye/düğme/seçici ile aşama değiştirme, öncelik ve etiket filtresi.
 
 ## Sıradaki Hedef
-- Faz 2 devamı: TipTap editör (`React.lazy`), Fikir Panosu, hızlı yakalama, şablonlar ve dışa aktarım.
+- Faz 2 devamı: TipTap editör (`React.lazy`), hızlı yakalama, şablonlar ve dışa aktarım.
 
 ## Açık Sorular / Riskler
 - `Permissions-Policy: microphone=()` ses kaydını engelliyor (Faz 3'te `microphone=(self)`).

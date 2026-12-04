@@ -12,6 +12,7 @@ import * as notesApi from '../src/lib/notes-api.ts';
 import * as projectSpacesLib from '../src/lib/project-spaces.ts';
 import * as noteDetail from '../src/notes/detail.ts';
 import * as notesFilter from '../src/notes/filter.ts';
+import * as ideaBoardLib from '../src/notes/board.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -46,10 +47,17 @@ const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', {
 const ProjectSpaceManagerMod = loadComponent('../src/notes/ProjectSpaceManager.tsx', {
   '../lib/project-spaces': projectSpacesLib,
 });
+const IdeaBoardMod = loadComponent('../src/notes/IdeaBoard.tsx', {
+  '../components/Empty': EmptyMod,
+  './filter': notesFilter,
+  './board': ideaBoardLib,
+});
 const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', {
   '../components/Empty': EmptyMod,
   '../lib/notes-api': notesApi,
   './filter': notesFilter,
+  './board': ideaBoardLib,
+  './IdeaBoard': IdeaBoardMod,
   './NoteDetailMeta': NoteDetailMetaMod,
   './ProjectSpaceManager': ProjectSpaceManagerMod,
 });
@@ -75,6 +83,7 @@ test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenl
   assert.match(inboxHtml, /Gelen Kutusu/);
   assert.match(inboxHtml, /Tümü/);
   assert.match(inboxHtml, /Alanlar/);
+  assert.match(inboxHtml, /Fikir Panosu/);
   assert.match(inboxHtml, /Arşiv/);
   assert.match(inboxHtml, /type="search"/);
   assert.match(inboxHtml, /Güç kaynağı dalgalanma ölçümü/);
@@ -109,6 +118,20 @@ test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenl
 
   const archiveHtml = renderView({ initialSection: 'archive' });
   assert.match(archiveHtml, /Arşivlenmiş not yok\./);
+
+  const boardHtml = renderView({ initialSection: 'board' });
+  assert.match(boardHtml, /data-testid="idea-board"/);
+  assert.match(boardHtml, /data-stage="idea"/);
+  assert.match(boardHtml, /data-stage="research"/);
+  assert.match(boardHtml, /data-stage="design"/);
+  assert.match(boardHtml, /data-stage="prototype"/);
+  assert.match(boardHtml, /data-stage="done"/);
+  assert.match(boardHtml, /Yeni fikir/);
+  assert.doesNotMatch(boardHtml, /aria-label="Tür filtresi"/);
+  assert.match(boardHtml, /aria-label="Öncelik filtresi"/);
+  assert.match(boardHtml, /#esp32/);
+  assert.doesNotMatch(boardHtml, /#matlab/);
+  assert.match(boardHtml, /data-testid="note-detail-meta"/);
 });
 
 test('NoteDetailMeta alan, aşama, öncelik, etiket, BOM ve https link denetimlerini render eder', () => {

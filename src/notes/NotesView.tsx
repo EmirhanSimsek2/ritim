@@ -36,6 +36,8 @@ import {
   type NotesFilter,
   type NotesSection,
 } from './filter';
+import type { NoteStage } from './board';
+import IdeaBoard from './IdeaBoard';
 import NoteDetailMeta from './NoteDetailMeta';
 import ProjectSpaceManager from './ProjectSpaceManager';
 
@@ -45,9 +47,11 @@ const TEXT = {
     inbox: 'Gelen Kutusu',
     all: 'Tümü',
     spaces: 'Alanlar',
+    board: 'Fikir Panosu',
     archive: 'Arşiv',
   } as Record<NotesSection, string>,
   newNote: 'Yeni not',
+  newIdea: 'Yeni fikir',
   creating: 'Oluşturuluyor…',
   loading: 'Notların yükleniyor…',
   retry: 'Yeniden dene',
@@ -92,8 +96,10 @@ const TEXT = {
   emptyInbox: 'Gelen kutun boş. Yeni bir notla hızlıca başlayabilirsin.',
   emptyAll: 'Henüz not eklemedin. Yeni not düğmesiyle ilk notunu oluştur.',
   emptySpaces: 'Bu alanda henüz not yok.',
+  emptyBoard: 'Henüz proje fikri eklemedin.',
   emptyArchive: 'Arşivlenmiş not yok.',
   selectPrompt: 'İçeriğini görmek için soldan bir not seç veya yeni bir not oluştur.',
+  selectIdeaPrompt: 'Ayrıntılarını ve malzeme listesini görmek için panodan bir fikir seç.',
   detailBack: 'Listeye dön',
   pin: 'Sabitle',
   unpin: 'Sabitlemeyi kaldır',
@@ -109,6 +115,7 @@ const TEXT = {
   toastArchived: 'Not arşivlendi',
   toastUnarchived: 'Not arşivden çıkarıldı',
   toastDeleted: 'Not silindi',
+  toastStageMoved: (stage: string) => `Aşama "${stage}" olarak güncellendi`,
   loadError: 'Notlar yüklenemedi.',
 };
 
@@ -217,7 +224,7 @@ export default function NotesView({
 
   const hasActiveFilters =
     filter.query.trim() !== '' ||
-    filter.kind !== 'all' ||
+    (filter.section !== 'board' && filter.kind !== 'all') ||
     filter.priority !== 'all' ||
     filter.tag !== null;
 
@@ -226,6 +233,7 @@ export default function NotesView({
       ...current,
       section,
       spaceKey: section === 'spaces' ? current.spaceKey : null,
+      kind: section === 'board' ? 'all' : current.kind,
       tag: null,
     }));
   }
@@ -256,10 +264,16 @@ export default function NotesView({
           space = { type, id };
         }
       }
+      const kind: NoteKind =
+        filter.section === 'board'
+          ? 'idea'
+          : filter.kind !== 'all'
+            ? filter.kind
+            : 'note';
       const draft = createEmptyNote({
-        kind: filter.kind !== 'all' ? filter.kind : 'note',
+        kind,
         space,
-        inbox: space === null,
+        inbox: filter.section === 'board' ? false : space === null,
       });
       const result = await client.save(draft, 0);
       if (!result.ok) {
@@ -315,6 +329,16 @@ export default function NotesView({
     }
   }
 
+  async function handleMoveIdeaStage(target: Note, nextStage: NoteStage): Promise<boolean> {
+    const ok = await handleUpdateNote(
+      target,
+      { stage: nextStage },
+      TEXT.toastStageMoved(TEXT.stages[nextStage]),
+    );
+    if (ok) setSelectedId(target.id);
+    return ok;
+  }
+
   async function handleDeleteNote(target: Note) {
     if (busy) return;
     const label = target.title.trim() || TEXT.untitled;
@@ -348,11 +372,125 @@ export default function NotesView({
       ? TEXT.emptyInbox
       : filter.section === 'spaces'
         ? TEXT.emptySpaces
-        : filter.section === 'archive'
-          ? TEXT.emptyArchive
-          : TEXT.emptyAll;
+        : filter.section === 'board'
+          ? TEXT.emptyBoard
+          : filter.section === 'archive'
+            ? TEXT.emptyArchive
+            : TEXT.emptyAll;
 
   const selectedSpace = selectedNote ? resolveSpace(selectedNote.space, projectSpaces) : null;
+
+  const detailPanel = (
+    <section className="card notes-detail-panel" aria-live="polite">
+      {selectedNote ? (
+        <>
+          <div className="notes-detail-header">
+            <div>
+              <div className="note-card-meta">
+                <span className="note-kind-badge">
+                  <KindIcon kind={selectedNote.kind} />
+                  {TEXT.kinds[selectedNote.kind]}
+                </span>
+                {selectedSpace && (
+                  <span className="note-space-pill">
+                    <i
+                      className="notes-space-dot"
+                      style={{ background: selectedSpace.color }}
+                    />
+                    {selectedSpace.name}
+                  </span>
+                )}
+                {selectedNote.inbox && !selectedNote.archived && (
+                  <span className="note-meta-pill">{TEXT.inboxBadge}</span>
+                )}
+                {selectedNote.archived && (
+                  <span className="note-meta-pill">{TEXT.archivedBadge}</span>
+                )}
+                {selectedNote.stage && (
+                  <span className="note-meta-pill">{TEXT.stages[selectedNote.stage]}</span>
+                )}
+                {selectedNote.priority && (
+                  <span className="note-meta-pill">{TEXT.priorities[selectedNote.priority]}</span>
+                )}
+              </div>
+              <h2 className="notes-detail-title">
+                {selectedNote.title.trim() || TEXT.untitled}
+              </h2>
+            </div>
+            <div className="notes-detail-actions">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() =>
+                  handleUpdateNote(
+                    selectedNote,
+                    { pinned: !selectedNote.pinned },
+                    selectedNote.pinned ? TEXT.toastUnpinned : TEXT.toastPinned,
+                  )
+                }
+              >
+                <Pin size={15} aria-hidden="true" />
+                {selectedNote.pinned ? TEXT.unpin : TEXT.pin}
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={() =>
+                  handleUpdateNote(
+                    selectedNote,
+                    { archived: !selectedNote.archived },
+                    selectedNote.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
+                  )
+                }
+              >
+                {selectedNote.archived ? (
+                  <ArchiveRestore size={15} aria-hidden="true" />
+                ) : (
+                  <Archive size={15} aria-hidden="true" />
+                )}
+                {selectedNote.archived ? TEXT.unarchive : TEXT.archive}
+              </button>
+              <button
+                type="button"
+                className="button secondary danger"
+                disabled={busy}
+                onClick={() => handleDeleteNote(selectedNote)}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                {TEXT.deleteNote}
+              </button>
+            </div>
+          </div>
+
+          <div className="notes-detail-layout">
+            <div className="notes-detail-main">
+              <div className="notes-detail-body">
+                {selectedNote.text.trim() ? (
+                  <p>{selectedNote.text}</p>
+                ) : (
+                  <p className="muted">{TEXT.noPreview}</p>
+                )}
+              </div>
+            </div>
+            <NoteDetailMeta
+              key={selectedNote.id}
+              note={selectedNote}
+              projectSpaces={projectSpaces}
+              busy={busy}
+              onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
+              onTagClick={(tag) => setFilter((current) => ({ ...current, tag }))}
+            />
+          </div>
+
+          {demo && <p className="helper notes-demo-hint">{TEXT.demoHint}</p>}
+        </>
+      ) : (
+        <Empty>{filter.section === 'board' ? TEXT.selectIdeaPrompt : TEXT.selectPrompt}</Empty>
+      )}
+    </section>
+  );
 
   return (
     <div className="notes-shell" data-testid="notes-view">
@@ -363,6 +501,7 @@ export default function NotesView({
               { id: 'inbox', icon: Inbox },
               { id: 'all', icon: FileText },
               { id: 'spaces', icon: Layers },
+              { id: 'board', icon: Lightbulb },
               { id: 'archive', icon: Archive },
             ] as const
           ).map(({ id, icon: Icon }) => (
@@ -387,7 +526,7 @@ export default function NotesView({
           onClick={handleCreateNote}
         >
           <Plus size={16} aria-hidden="true" />
-          {creating ? TEXT.creating : TEXT.newNote}
+          {creating ? TEXT.creating : filter.section === 'board' ? TEXT.newIdea : TEXT.newNote}
         </button>
       </div>
 
@@ -440,21 +579,23 @@ export default function NotesView({
             )}
           </label>
           <div className="notes-select-filters">
-            <select
-              aria-label={TEXT.kindLabel}
-              value={filter.kind}
-              onChange={(event) =>
-                setFilter((current) => ({
-                  ...current,
-                  kind: event.target.value as NotesFilter['kind'],
-                }))
-              }
-            >
-              <option value="all">{TEXT.allKinds}</option>
-              <option value="note">{TEXT.kinds.note}</option>
-              <option value="idea">{TEXT.kinds.idea}</option>
-              <option value="lab">{TEXT.kinds.lab}</option>
-            </select>
+            {filter.section !== 'board' && (
+              <select
+                aria-label={TEXT.kindLabel}
+                value={filter.kind}
+                onChange={(event) =>
+                  setFilter((current) => ({
+                    ...current,
+                    kind: event.target.value as NotesFilter['kind'],
+                  }))
+                }
+              >
+                <option value="all">{TEXT.allKinds}</option>
+                <option value="note">{TEXT.kinds.note}</option>
+                <option value="idea">{TEXT.kinds.idea}</option>
+                <option value="lab">{TEXT.kinds.lab}</option>
+              </select>
+            )}
             <select
               aria-label={TEXT.priorityLabel}
               value={filter.priority}
@@ -560,6 +701,29 @@ export default function NotesView({
         <section className="card notes-loading" role="status">
           <p>{TEXT.loading}</p>
         </section>
+      ) : filter.section === 'board' ? (
+        <div className="notes-board-stack">
+          <IdeaBoard
+            ideas={visibleNotes}
+            totalIdeasCount={sectionCounts.board}
+            hasActiveFilters={hasActiveFilters}
+            activeTag={filter.tag}
+            projectSpaces={projectSpaces}
+            selectedNoteId={selectedNote?.id ?? null}
+            busy={busy}
+            onSelectNote={setSelectedId}
+            onMoveStage={handleMoveIdeaStage}
+            onTagClick={(tag) =>
+              setFilter((current) => ({
+                ...current,
+                tag: current.tag === tag ? null : tag,
+              }))
+            }
+            onClearFilters={clearFilters}
+            onCreateIdea={handleCreateNote}
+          />
+          {detailPanel}
+        </div>
       ) : (
         <div className="notes-workspace">
           <section className="card notes-list-panel" aria-label={TEXT.sections[filter.section]}>
@@ -651,119 +815,7 @@ export default function NotesView({
             )}
           </section>
 
-          <section className="card notes-detail-panel" aria-live="polite">
-            {selectedNote ? (
-              <>
-                <div className="notes-detail-header">
-                  <div>
-                    <div className="note-card-meta">
-                      <span className="note-kind-badge">
-                        <KindIcon kind={selectedNote.kind} />
-                        {TEXT.kinds[selectedNote.kind]}
-                      </span>
-                      {selectedSpace && (
-                        <span className="note-space-pill">
-                          <i
-                            className="notes-space-dot"
-                            style={{ background: selectedSpace.color }}
-                          />
-                          {selectedSpace.name}
-                        </span>
-                      )}
-                      {selectedNote.inbox && !selectedNote.archived && (
-                        <span className="note-meta-pill">{TEXT.inboxBadge}</span>
-                      )}
-                      {selectedNote.archived && (
-                        <span className="note-meta-pill">{TEXT.archivedBadge}</span>
-                      )}
-                      {selectedNote.stage && (
-                        <span className="note-meta-pill">
-                          {TEXT.stages[selectedNote.stage]}
-                        </span>
-                      )}
-                      {selectedNote.priority && (
-                        <span className="note-meta-pill">
-                          {TEXT.priorities[selectedNote.priority]}
-                        </span>
-                      )}
-                    </div>
-                    <h2 className="notes-detail-title">
-                      {selectedNote.title.trim() || TEXT.untitled}
-                    </h2>
-                  </div>
-                  <div className="notes-detail-actions">
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        handleUpdateNote(
-                          selectedNote,
-                          { pinned: !selectedNote.pinned },
-                          selectedNote.pinned ? TEXT.toastUnpinned : TEXT.toastPinned,
-                        )
-                      }
-                    >
-                      <Pin size={15} aria-hidden="true" />
-                      {selectedNote.pinned ? TEXT.unpin : TEXT.pin}
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        handleUpdateNote(
-                          selectedNote,
-                          { archived: !selectedNote.archived },
-                          selectedNote.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
-                        )
-                      }
-                    >
-                      {selectedNote.archived ? (
-                        <ArchiveRestore size={15} aria-hidden="true" />
-                      ) : (
-                        <Archive size={15} aria-hidden="true" />
-                      )}
-                      {selectedNote.archived ? TEXT.unarchive : TEXT.archive}
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary danger"
-                      disabled={busy}
-                      onClick={() => handleDeleteNote(selectedNote)}
-                    >
-                      <Trash2 size={15} aria-hidden="true" />
-                      {TEXT.deleteNote}
-                    </button>
-                  </div>
-                </div>
-
-                <div className="notes-detail-layout">
-                  <div className="notes-detail-main">
-                    <div className="notes-detail-body">
-                      {selectedNote.text.trim() ? (
-                        <p>{selectedNote.text}</p>
-                      ) : (
-                        <p className="muted">{TEXT.noPreview}</p>
-                      )}
-                    </div>
-                  </div>
-                  <NoteDetailMeta
-                    key={selectedNote.id}
-                    note={selectedNote}
-                    projectSpaces={projectSpaces}
-                    busy={busy}
-                    onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
-                    onTagClick={(tag) => setFilter((current) => ({ ...current, tag }))}
-                  />
-                </div>
-
-                {demo && <p className="helper notes-demo-hint">{TEXT.demoHint}</p>}
-              </>
-            ) : (
-              <Empty>{TEXT.selectPrompt}</Empty>
-            )}
-          </section>
+          {detailPanel}
         </div>
       )}
     </div>

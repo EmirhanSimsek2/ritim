@@ -2,7 +2,7 @@ import { COURSES, type ProjectSpace } from '../lib/model.ts';
 import type { Note, NoteKind } from '../lib/notes.ts';
 import { matchesQuery } from '../lib/search.ts';
 
-export type NotesSection = 'inbox' | 'all' | 'spaces' | 'archive';
+export type NotesSection = 'inbox' | 'all' | 'spaces' | 'board' | 'archive';
 export type NotePriority = NonNullable<Note['priority']>;
 
 export type NotesFilter = {
@@ -98,7 +98,13 @@ export function resolveSpace(
 }
 
 export function countBySection(notes: readonly Note[]): Record<NotesSection, number> {
-  const counts: Record<NotesSection, number> = { inbox: 0, all: 0, spaces: 0, archive: 0 };
+  const counts: Record<NotesSection, number> = {
+    inbox: 0,
+    all: 0,
+    spaces: 0,
+    board: 0,
+    archive: 0,
+  };
   for (const note of notes) {
     if (note.archived) {
       counts.archive++;
@@ -107,6 +113,7 @@ export function countBySection(notes: readonly Note[]): Record<NotesSection, num
     counts.all++;
     if (note.inbox) counts.inbox++;
     if (note.space !== null) counts.spaces++;
+    if (note.kind === 'idea') counts.board++;
   }
   return counts;
 }
@@ -125,6 +132,7 @@ export function collectTags(notes: readonly Note[], section: NotesSection): stri
   const counts = new Map<string, number>();
   for (const note of notes) {
     if (section === 'archive' ? !note.archived : note.archived) continue;
+    if (section === 'board' && note.kind !== 'idea') continue;
     for (const tag of note.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }
   return Array.from(counts.entries())
@@ -148,6 +156,7 @@ export function filterNotes(notes: readonly Note[], filter: NotesFilter): Note[]
     } else {
       if (note.archived) return false;
       if (filter.section === 'inbox' && !note.inbox) return false;
+      if (filter.section === 'board' && note.kind !== 'idea') return false;
       if (filter.section === 'spaces') {
         if (filter.spaceKey !== null) {
           if (noteSpaceKey(note.space) !== filter.spaceKey) return false;
@@ -156,7 +165,9 @@ export function filterNotes(notes: readonly Note[], filter: NotesFilter): Note[]
         }
       }
     }
-    if (filter.kind !== 'all' && note.kind !== filter.kind) return false;
+    if (filter.section !== 'board' && filter.kind !== 'all' && note.kind !== filter.kind) {
+      return false;
+    }
     if (filter.priority !== 'all' && note.priority !== filter.priority) return false;
     if (filter.tag !== null && !note.tags.includes(filter.tag)) return false;
     if (query && !matchesQuery(note, query)) return false;
