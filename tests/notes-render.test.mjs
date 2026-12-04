@@ -6,7 +6,11 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 import { demoNotes, demoProjectSpaces } from '../src/lib/demo.ts';
+import * as model from '../src/lib/model.ts';
+import * as notesModel from '../src/lib/notes.ts';
 import * as notesApi from '../src/lib/notes-api.ts';
+import * as projectSpacesLib from '../src/lib/project-spaces.ts';
+import * as noteDetail from '../src/notes/detail.ts';
 import * as notesFilter from '../src/notes/filter.ts';
 
 const require = createRequire(import.meta.url);
@@ -34,11 +38,23 @@ function loadComponent(relPath, mocks = {}) {
 }
 
 const EmptyMod = loadComponent('../src/components/Empty.tsx');
+const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', {
+  '../lib/model': model,
+  '../lib/notes': notesModel,
+  './detail': noteDetail,
+});
+const ProjectSpaceManagerMod = loadComponent('../src/notes/ProjectSpaceManager.tsx', {
+  '../lib/project-spaces': projectSpacesLib,
+});
 const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', {
   '../components/Empty': EmptyMod,
   '../lib/notes-api': notesApi,
   './filter': notesFilter,
+  './NoteDetailMeta': NoteDetailMetaMod,
+  './ProjectSpaceManager': ProjectSpaceManagerMod,
 });
+const { default: NoteDetailMeta } = NoteDetailMetaMod;
+const { default: ProjectSpaceManager } = ProjectSpaceManagerMod;
 
 const spaces = demoProjectSpaces();
 const notes = demoNotes(1_700_000_000_000);
@@ -62,6 +78,7 @@ test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenl
   assert.match(inboxHtml, /Arşiv/);
   assert.match(inboxHtml, /type="search"/);
   assert.match(inboxHtml, /Güç kaynağı dalgalanma ölçümü/);
+  assert.match(inboxHtml, /data-testid="note-detail-meta"/);
 
   const allHtml = renderView({
     initialSection: 'all',
@@ -79,13 +96,84 @@ test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenl
   assert.match(allHtml, /&lt;script&gt;/);
   assert.doesNotMatch(allHtml, /<script>/);
 
-  const spacesHtml = renderView({ initialSection: 'spaces' });
+  const spacesHtml = renderView({
+    initialSection: 'spaces',
+    onProjectSpaceAction: async () => true,
+  });
   assert.match(spacesHtml, /Ders alanları/);
   assert.match(spacesHtml, /Proje alanları/);
+  assert.match(spacesHtml, /Yeni proje alanı/);
   assert.match(spacesHtml, /Akıllı Sera/);
   assert.match(spacesHtml, /Signals and Systems/);
   assert.match(spacesHtml, /background:#3c8c6c/);
 
   const archiveHtml = renderView({ initialSection: 'archive' });
   assert.match(archiveHtml, /Arşivlenmiş not yok\./);
+});
+
+test('NoteDetailMeta alan, aşama, öncelik, etiket, BOM ve https link denetimlerini render eder', () => {
+  const idea = notes.find((n) => n.id === 'demo-note-sera-esp32');
+  const ideaHtml = renderToStaticMarkup(
+    createElement(NoteDetailMeta, {
+      note: idea,
+      projectSpaces: spaces,
+      busy: false,
+      onChange: async () => true,
+    }),
+  );
+  assert.match(ideaHtml, /aria-label="Alan"/);
+  assert.match(ideaHtml, /Signals and Systems \(EE 204\)/);
+  assert.match(ideaHtml, /Akıllı Sera \(SERA\)/);
+  assert.match(ideaHtml, /aria-label="Aşama"/);
+  assert.match(ideaHtml, /aria-label="Öncelik"/);
+  assert.match(ideaHtml, /#esp32/);
+  assert.match(ideaHtml, /type="checkbox"/);
+  assert.match(ideaHtml, /ESP32-WROOM-32 geliştirme kartı/);
+  assert.match(ideaHtml, /rel="noopener noreferrer"/);
+  assert.match(ideaHtml, /ESP32-WROOM-32 Datasheet/);
+
+  // Normal notta aşama alanı gösterilmez; https olmayan bağlantı link olarak render edilmez.
+  const regular = {
+    ...notes.find((n) => n.id === 'demo-note-inbox'),
+    space: { type: 'project', id: 'archived-1' },
+    inbox: false,
+    links: [
+      { id: 'bad', label: 'Güvensiz', url: 'javascript:alert(1)', kind: 'other' },
+    ],
+  };
+  const regularHtml = renderToStaticMarkup(
+    createElement(NoteDetailMeta, {
+      note: regular,
+      projectSpaces: [
+        ...spaces,
+        { id: 'archived-1', name: 'Eski Proje', code: 'ESKI', color: '#6b9eca', archived: true },
+      ],
+      busy: false,
+      onChange: async () => true,
+    }),
+  );
+  assert.doesNotMatch(regularHtml, /aria-label="Aşama"/);
+  assert.doesNotMatch(regularHtml, /href="javascript:/);
+  assert.match(regularHtml, /Eski Proje \(ESKI\) · Arşiv/);
+});
+
+test('ProjectSpaceManager aktif ve arşivlenmiş proje alanlarını yönetim butonlarıyla render eder', () => {
+  const html = renderToStaticMarkup(
+    createElement(ProjectSpaceManager, {
+      projectSpaces: [
+        ...spaces,
+        { id: 'archived-1', name: 'Eski Proje', code: 'ESKI', color: '#ae77bd', archived: true },
+      ],
+      spaceCounts: { 'project:demo-space-sera': 1 },
+      selectedSpaceKey: null,
+      busy: false,
+      onSelectSpace: () => {},
+      onAction: async () => true,
+    }),
+  );
+  assert.match(html, /Yeni proje alanı/);
+  assert.match(html, /Akıllı Sera alanını düzenle/);
+  assert.match(html, /Arşivlenmiş proje alanları \(1\)/);
+  assert.match(html, /Eski Proje/);
+  assert.match(html, /Arşivden çıkar/);
 });
