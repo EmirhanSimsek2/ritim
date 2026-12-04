@@ -19,5 +19,8 @@
       "migrations_dir": "migrations"
     }
   ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ritim-media" }],
+  // İsteğe bağlı: Workers AI (ses → metin vb.)
+  "ai": { "binding": "AI" },
   "observability": { "enabled": false }
 }

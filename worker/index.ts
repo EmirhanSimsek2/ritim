@@ -7,11 +7,13 @@ import {
 import { patchSchema } from '../src/lib/patch.ts';
 import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
+import { mediaRequest } from './media.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
 
 export interface Env {
   DB: D1Database;
   MEDIA?: R2Bucket;
+  AI?: Ai;
   ASSETS: Fetcher;
   LOGIN_KEY_HASH: string;
 }
@@ -154,6 +156,10 @@ export default {
         const result = await importRequest(path, await body(request), env.DB);
         const { status, ...data } = result;
         return reply(data, status);
+      }
+      if (path.startsWith('/api/media/')) {
+        const response = await mediaRequest(request, path, env);
+        if (response) return response;
       }
       if (path === '/api/notes' || path.startsWith('/api/notes/')) {
         const result = await notesRequest(request, path, env);
