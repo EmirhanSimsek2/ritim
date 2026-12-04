@@ -11,6 +11,7 @@ import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
 import ImportControl from '../ImportControl';
 import { EXPORT_MEDIA_WARNING } from '../lib/export-backup';
+import TranscribeSettings from './TranscribeSettings';
 
 type Props = {
   state: TrackerState;
@@ -84,6 +85,7 @@ export default function SettingsView({
           Örnek verilerle ön izleme <ArrowUpRight size={16} />
         </a>
       </section>
+      <TranscribeSettings />
       <section className="card">
         <div className="card-heading">
           <div>

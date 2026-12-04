@@ -52,7 +52,7 @@
 - [!] [claude] §5.2: Fotoğraf/PDF ekleri — kamera destekli dosya seçimi, istemcide görsel küçültme, `uploadMedia()` ile yükleme, küçük resim/PDF önizleme, silme <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
 - [x] [claude] §5.3: `MediaRecorder` tek dokunuş sesli not (MIME sırası, süre göstergesi, 15 dk sınır), oynatıcı, başarısız yüklemede yeniden dene; hızlı yakalamadaki "Ses"i bağla <!-- claude/sonnet -->
 - [x] [claude] §5.4 (A): `POST /api/media/:id/transcribe` Workers AI uç noktası (Whisper + Llama özet, `AI` yoksa 501, kota 429); sahte `AI` binding ile `tests/transcribe-api.test.mjs` yaz <!-- claude/sonnet -->
-- [ ] [claude] §5.4 (B): `src/lib/transcribe.ts` Gemini/Groq istemcisi (fetch enjekte edilebilir), Ayarlar'da cihazda saklanan anahtar + sil düğmesi, sağlayıcı seçimi sırası, yapılandırma yoksa Ayarlar yönlendirmesi; sahte fetch testleri
+- [x] [claude] §5.4 (B): `src/lib/transcribe.ts` Gemini/Groq istemcisi (fetch enjekte edilebilir), Ayarlar'da cihazda saklanan anahtar + sil düğmesi, sağlayıcı seçimi sırası, yapılandırma yoksa Ayarlar yönlendirmesi; sahte fetch testleri <!-- claude/sonnet -->
 - [ ] [DURAK] Aşama onayı: Faz 3 — çizim/ses/ek akışları yerelde denendi, CSP testi, bundle boyutu raporu
 
 ## Faz 4 — Offline PWA ve IndexedDB kuyruğu
