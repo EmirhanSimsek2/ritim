@@ -51,7 +51,7 @@
 - [!] [agy] §5.1: Excalidraw'ı `React.lazy` ile çizim açılınca yükle, asset/fontları `/excalidraw-assets/`'ten sun (build kopyalama adımı), tam ekran düzenleme, sahne + SVG önizleme kaydı, 1.5 MB uyarısı; hızlı yakalamadaki "Çizim"i bağla <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
 - [!] [claude] §5.2: Fotoğraf/PDF ekleri — kamera destekli dosya seçimi, istemcide görsel küçültme, `uploadMedia()` ile yükleme, küçük resim/PDF önizleme, silme <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
 - [x] [claude] §5.3: `MediaRecorder` tek dokunuş sesli not (MIME sırası, süre göstergesi, 15 dk sınır), oynatıcı, başarısız yüklemede yeniden dene; hızlı yakalamadaki "Ses"i bağla <!-- claude/sonnet -->
-- [ ] [claude] §5.4 (A): `POST /api/media/:id/transcribe` Workers AI uç noktası (Whisper + Llama özet, `AI` yoksa 501, kota 429); sahte `AI` binding ile `tests/transcribe-api.test.mjs` yaz
+- [x] [claude] §5.4 (A): `POST /api/media/:id/transcribe` Workers AI uç noktası (Whisper + Llama özet, `AI` yoksa 501, kota 429); sahte `AI` binding ile `tests/transcribe-api.test.mjs` yaz <!-- claude/sonnet -->
 - [ ] [claude] §5.4 (B): `src/lib/transcribe.ts` Gemini/Groq istemcisi (fetch enjekte edilebilir), Ayarlar'da cihazda saklanan anahtar + sil düğmesi, sağlayıcı seçimi sırası, yapılandırma yoksa Ayarlar yönlendirmesi; sahte fetch testleri
 - [ ] [DURAK] Aşama onayı: Faz 3 — çizim/ses/ek akışları yerelde denendi, CSP testi, bundle boyutu raporu
 
