@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import worker from '../worker/index.ts';
-import { prepareImport } from '../src/lib/import-backup.ts';
+import { prepareImport, parseBackupNotes } from '../src/lib/import-backup.ts';
 import { blankDay, initialState, shiftDate, stateSchema } from '../src/lib/model.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 
@@ -24,16 +24,16 @@ function setup(options) {
   const token = 'a'.repeat(64);
   db.sqlite.prepare('INSERT INTO sessions(token_hash,expires_at) VALUES(?,?)').run(createHash('sha256').update(token).digest('hex'), Date.now() + 60000);
   const env = { DB: db.DB, ASSETS: { fetch() { throw Error('Unexpected asset request'); } } };
-  async function call(path, payload) {
+  async function call(path, payload, method) {
     db.resetQueries();
     const response = await worker.fetch(new Request('https://ritim.test' + path, {
-      method: payload === undefined ? 'GET' : 'POST',
+      method: method ?? (payload === undefined ? 'GET' : 'POST'),
       headers: { Origin: 'https://ritim.test', Cookie: 'ritim_session=' + token, 'Content-Type': 'application/json' },
       ...(payload === undefined ? {} : { body: JSON.stringify(payload) }),
     }), env);
     return { status: response.status, data: await response.json() };
   }
-  const snapshot = () => JSON.stringify(['tracker_meta', 'tracker_entries', 'tracker_days', 'tracker_habit_days'].map(table =>
+  const snapshot = () => JSON.stringify(['tracker_meta', 'tracker_entries', 'tracker_days', 'tracker_habit_days', 'notes'].map(table =>
     db.sqlite.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all()));
   return { ...db, call, snapshot };
 }
@@ -315,5 +315,147 @@ test('Geçerli kısmi/eski günlük yedeği kabul edilir; arada değişen revisi
     assert.equal(saved.data.data.days[date].wake, '08:00');
     assert.equal(saved.data.data.days[date].sleepDate, '');
     assert.deepEqual(saved.data.data.days[date].blocks, []);
+  } finally { db.close(); }
+});
+
+// --- Notlar (§3.1 + §3.2) ---
+const makeNote = (id, extra = {}) => ({
+  id, version: 2, createdAt: 1000, updatedAt: 2000, kind: 'note', title: 'Not ' + id,
+  doc: { type: 'doc', content: [] }, text: 'Metin ' + id, space: null, inbox: true, tags: [],
+  stage: null, priority: null, pinned: false, archived: false, bom: [], links: [], media: [], drawing: null,
+  ...extra,
+});
+function insertLiveNote(db, id) {
+  const note = makeNote(id, { version: 5 });
+  db.sqlite.prepare('INSERT INTO notes(id,version,updated_at,archived,payload,scene) VALUES(?,?,?,?,?,?)')
+    .run(id, 5, 3000, 0, JSON.stringify(note), null);
+}
+async function restore(db, prepared, { notes = true } = {}) {
+  const begin = await db.call('/api/import/begin', prepared.begin);
+  assert.equal(begin.status, 200, JSON.stringify(begin.data));
+  const base = '/api/import/' + begin.data.id;
+  if (notes) for (const batch of prepared.notes) assert.equal((await db.call(base + '/notes', batch)).status, 200);
+  return { base, commit: () => db.call(base + '/commit', {}) };
+}
+
+test('Notsuz eski yedek aynen içe aktarılır ve canlı notlara dokunulmaz', async () => {
+  const db = setup();
+  try {
+    insertLiveNote(db, 'live');
+    assert.deepEqual(parseBackupNotes(undefined), []);
+    const prepared = prepareImport(initialState(), 7, parseBackupNotes(undefined));
+    assert.equal(prepared.begin.notes, 0); assert.deepEqual(prepared.notes, []);
+    const job = await restore(db, prepared);
+    assert.equal((await job.commit()).status, 200);
+    const listed = (await db.call('/api/notes')).data.notes;
+    assert.deepEqual(listed.map(note => [note.id, note.version]), [['live', 5]]);
+  } finally { db.close(); }
+});
+
+test('Notlu yedek commit’te canlı notların yerini atomik olarak alır; sahne ve sürüm korunur', async () => {
+  const db = setup();
+  try {
+    insertLiveNote(db, 'live');
+    const scene = { elements: [{ id: 'a' }], appState: {} };
+    const backup = parseBackupNotes([
+      { ...makeNote('n1', { archived: true, drawing: { updatedAt: 1, svg: '<svg></svg>' } }), scene },
+      makeNote('n2'),
+    ]);
+    const prepared = prepareImport(initialState(), 7, backup);
+    assert.equal(prepared.begin.notes, 2);
+    const job = await restore(db, prepared), before = db.snapshot();
+    // Aşama yazımı canlı notları değiştirmez.
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM import_notes').get().n, 2);
+    assert.equal(db.snapshot(), before);
+    assert.equal((await job.commit()).status, 200);
+    const listed = (await db.call('/api/notes')).data.notes;
+    assert.deepEqual(listed.map(note => note.id).sort(), ['n1', 'n2']);
+    assert.equal(listed.find(note => note.id === 'n1').archived, true);
+    assert.equal(listed.find(note => note.id === 'n1').version, 2);
+    assert.deepEqual((await db.call('/api/notes/n1/scene')).data.scene, scene);
+    assert.equal((await db.call('/api/notes/n2/scene')).data.scene, null);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM import_notes').get().n, 0);
+  } finally { db.close(); }
+});
+
+test('Notlu yedekte revision değişirse veya not paketi eksikse canlı notlar korunur', async () => {
+  const db = setup();
+  try {
+    insertLiveNote(db, 'live');
+    const prepared = prepareImport(initialState(), 7, parseBackupNotes([makeNote('n1'), makeNote('n2')]));
+    const missing = await restore(db, prepared, { notes: false }), before = db.snapshot();
+    assert.equal((await missing.commit()).status, 409);
+    assert.equal(db.snapshot(), before);
+    const stale = await restore(db, prepared);
+    db.sqlite.prepare("UPDATE tracker_meta SET revision=8 WHERE id='owner'").run();
+    const changed = db.snapshot();
+    assert.equal((await stale.commit()).status, 409);
+    assert.equal(db.snapshot(), changed);
+    assert.deepEqual((await db.call('/api/notes')).data.notes.map(note => note.id), ['live']);
+  } finally { db.close(); }
+});
+
+test('Geçersiz not paketi 400 ile reddedilir; geçersiz yedek notları istemcide yakalanır', async () => {
+  const db = setup();
+  try {
+    const prepared = prepareImport(initialState(), 7, parseBackupNotes([makeNote('n1')]));
+    const begin = await db.call('/api/import/begin', prepared.begin);
+    const base = '/api/import/' + begin.data.id;
+    assert.equal((await db.call(base + '/notes', [{ note: makeNote('x', { kind: 'bogus' }), scene: null }])).status, 400);
+    assert.equal((await db.call(base + '/notes', [{ note: makeNote('x'), scene: [] }])).status, 400);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM import_notes').get().n, 0);
+    assert.throws(() => parseBackupNotes('x'), /notlar geçerli değil/);
+    assert.throws(() => parseBackupNotes([makeNote('d'), makeNote('d')]), /notlar geçerli değil/);
+    assert.throws(() => parseBackupNotes([{ ...makeNote('s'), scene: 5 }]), /sahneleri geçerli değil/);
+  } finally { db.close(); }
+});
+
+test('Sahnesi 220 kB’ı aşan not ayrı parça olur; sahne commit sonrası PUT ile yazılır', async () => {
+  const db = setup();
+  try {
+    const big = { elements: [{ id: 'big', data: 'x'.repeat(300000) }] };
+    const huge = { elements: [{ id: 'huge', data: 'x'.repeat(1600000) }] };
+    const prepared = prepareImport(initialState(), 7, parseBackupNotes([
+      { ...makeNote('plain'), scene: { elements: [] } },
+      { ...makeNote('big'), scene: big },
+      { ...makeNote('huge'), scene: huge },
+    ]));
+    for (const batch of prepared.notes) { assert.ok(batch.length <= 20); assert.ok(bytes(batch) <= 220000); }
+    assert.equal(prepared.begin.notes, 3);
+    assert.deepEqual(prepared.deferredScenes.map(item => item.note.id), ['big']);
+    assert.deepEqual(prepared.skippedScenes, ['huge']);
+    const job = await restore(db, prepared);
+    assert.equal((await job.commit()).status, 200);
+    assert.equal((await db.call('/api/notes/big/scene')).data.scene, null);
+    const { note, scene } = prepared.deferredScenes[0];
+    const put = await db.call('/api/notes/big', { baseVersion: note.version, note, scene }, 'PUT');
+    assert.equal(put.status, 200, JSON.stringify(put.data));
+    assert.deepEqual((await db.call('/api/notes/big/scene')).data.scene, big);
+    assert.equal((await db.call('/api/notes/huge/scene')).data.scene, null);
+  } finally { db.close(); }
+});
+
+test('5000 notluk yedek son onayı ve not paketleri 50 D1 çağrısı bütçesi altında kalır', async () => {
+  const db = setup({ maxQueries: 50 });
+  try {
+    insertLiveNote(db, 'live');
+    const count = 5000, prepared = prepareImport(initialState(), 7);
+    const begin = await db.call('/api/import/begin', { ...prepared.begin, notes: count });
+    assert.equal(begin.status, 200);
+    const insert = db.sqlite.prepare('INSERT INTO import_notes(job,id,payload,scene) VALUES(?,?,?,NULL)');
+    db.sqlite.exec('BEGIN');
+    for (let i = 0; i < count; i++) insert.run(begin.data.id, 'n' + i, JSON.stringify(makeNote('n' + i)));
+    db.sqlite.exec('COMMIT');
+    const result = await db.call('/api/import/' + begin.data.id + '/commit', {});
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    assert.ok(db.metrics.queries < 50, String(db.metrics.queries));
+    assert.equal(db.sqlite.prepare('SELECT COUNT(*) AS n FROM notes').get().n, count);
+    assert.equal(db.sqlite.prepare("SELECT COUNT(*) AS n FROM notes WHERE id='live'").get().n, 0);
+    // Her not paketi tek D1 batch'i = 1 çağrı; 20'lik paketler 50 çağrıyı aşmayacak şekilde doğrulanır.
+    const chunk = prepareImport(initialState(), 7, parseBackupNotes(Array.from({ length: 20 }, (_, i) => makeNote('c' + i)))).notes[0];
+    const next = await db.call('/api/import/begin', { ...prepared.begin, notes: 20 });
+    db.resetQueries();
+    assert.equal((await db.call('/api/import/' + next.data.id + '/notes', chunk)).status, 200);
+    assert.ok(db.metrics.queries <= 3, String(db.metrics.queries));
   } finally { db.close(); }
 });

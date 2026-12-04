@@ -1,8 +1,34 @@
 import { elapsed, getSleepError, type TrackerState } from './model.ts';
 import { importChunks } from './import-chunks.ts';
+import { noteSchema, type Note } from './notes.ts';
+
+const CHUNK_BYTES = 220000;
+const MAX_SCENE_BYTES = 1_500_000; // worker/notes.ts MAX_SCENE_BYTES ile aynı
+const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+
+// Yedekteki not: Note + Excalidraw sahnesi (`scene`). Medya ikilileri yedekte yoktur; yalnızca `media` meta verisi.
+export type BackupNote = { note: Note; scene: Record<string, unknown> | null };
+// Sahnesi tek parçaya sığmayan not: sahne commit sonrası `PUT /api/notes/:id` ile yazılır.
+export type DeferredScene = { note: Note; scene: Record<string, unknown> };
+
+// Yedek dosyasındaki `notes` alanını doğrular. Alan yoksa (eski yedek) boş liste döner.
+export function parseBackupNotes(raw: unknown): BackupNote[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw)) throw Error('Yedekteki notlar geçerli değil.');
+  const seen = new Set<string>();
+  return raw.map((item) => {
+    const scene = item !== null && typeof item === 'object' ? (item as { scene?: unknown }).scene : undefined;
+    const parsed = noteSchema.safeParse(item);
+    if (!parsed.success || seen.has(parsed.data.id)) throw Error('Yedekteki notlar geçerli değil.');
+    if (scene !== undefined && scene !== null && (typeof scene !== 'object' || Array.isArray(scene)))
+      throw Error('Yedekteki çizim sahneleri geçerli değil.');
+    seen.add(parsed.data.id);
+    return { note: parsed.data, scene: (scene ?? null) as BackupNote['scene'] };
+  });
+}
 
 // Prepare every batch before beginning a server-side import job.
-export function prepareImport(incoming: TrackerState, revision: number) {
+export function prepareImport(incoming: TrackerState, revision: number, notes: BackupNote[] = []) {
   if (new Set(incoming.entries.map((entry) => entry.id)).size !== incoming.entries.length)
     throw Error('Yedekte tekrar eden oturum kimlikleri var.');
   for (const [date, day] of Object.entries(incoming.days)) {
@@ -14,19 +40,31 @@ export function prepareImport(incoming: TrackerState, revision: number) {
     config.timer = { ...config.timer, accumulated: elapsed(config.timer), runningSince: null };
   const dayRecords = Object.entries(days).map(([date, data]) => ({ date, data }));
   const habitRecords = Object.entries(habitDays).map(([date, data]) => ({ date, data }));
+  // Büyük sahneli not ayrı parça olur: sahne kayıttan çıkarılır, commit sonrası ayrıca yazılır.
+  const deferredScenes: DeferredScene[] = [], skippedScenes: string[] = [];
+  const noteRecords = notes.map(({ note, scene }) => {
+    if (scene === null || bytesOf({ note, scene }) + 2 <= CHUNK_BYTES) return { note, scene };
+    if (bytesOf(scene) <= MAX_SCENE_BYTES) deferredScenes.push({ note, scene });
+    else skippedScenes.push(note.id);
+    return { note, scene: null };
+  });
   const begin = {
     revision,
     config,
     entries: entries.length,
     days: dayRecords.length,
     habitDays: habitRecords.length,
+    notes: noteRecords.length,
   };
-  if (new TextEncoder().encode(JSON.stringify(begin)).byteLength > 220000)
+  if (bytesOf(begin) > CHUNK_BYTES)
     throw Error('Yedeğin ayarları tek aktarım sınırını aşıyor. Mevcut kayıtların değiştirilmedi.');
   return {
     begin,
     entries: importChunks(entries),
     days: importChunks(dayRecords),
     habitDays: importChunks(habitRecords),
+    notes: importChunks(noteRecords),
+    deferredScenes,
+    skippedScenes,
   };
 }

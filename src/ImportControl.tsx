@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Upload, LoaderCircle } from 'lucide-react';
 import { stateSchema, type TrackerState } from './lib/model';
-import { prepareImport } from './lib/import-backup';
+import { prepareImport, parseBackupNotes } from './lib/import-backup';
 import { fetchJson } from './lib/api';
 
 class ImportRequestError extends Error {
@@ -61,9 +61,10 @@ export default function ImportControl({ revision, onImported }: {
       const parsed = stateSchema.safeParse(source);
       if (!parsed.success) throw Error('Bu dosya geçerli bir Ritim yedeği değil.');
       const incoming = parsed.data;
-      const prepared = prepareImport(incoming, revision);
+      const backupNotes = parseBackupNotes(raw !== null && typeof raw === 'object' && 'notes' in raw ? raw.notes : undefined);
+      const prepared = prepareImport(incoming, revision, backupNotes);
       const blockCount = Object.values(incoming.days).reduce((sum, day) => sum + day.blocks.length, 0);
-      if (!confirm(`${prepared.begin.entries} oturum, ${prepared.begin.days} günlük, ${blockCount} zaman bloğu, ${incoming.habits.length} alışkanlık ve ${prepared.begin.habitDays} gün alışkanlık kaydı geri yüklenecek. Mevcut kayıtların ve alışkanlık planlarının tamamının yerini bu yedek alacak. Önce kendi yedeğini indirdiğinden emin ol. Devam edilsin mi?`)) return;
+      if (!confirm(`${prepared.begin.entries} oturum, ${prepared.begin.days} günlük, ${blockCount} zaman bloğu, ${incoming.habits.length} alışkanlık ve ${prepared.begin.habitDays} gün alışkanlık kaydı${prepared.begin.notes ? ` ve ${prepared.begin.notes} not` : ''} geri yüklenecek. Mevcut kayıtların ve alışkanlık planlarının tamamının yerini bu yedek alacak. Önce kendi yedeğini indirdiğinden emin ol. Devam edilsin mi?`)) return;
       setBusy(true);
       setMessage('Yedek hazırlanıyor…');
       const started = await post('/api/import/begin', prepared.begin);
@@ -73,10 +74,27 @@ export default function ImportControl({ revision, onImported }: {
       await upload(base + '/entries', prepared.entries, 'Oturumlar aktarılıyor', prepared.begin.entries);
       await upload(base + '/days', prepared.days, 'Günlükler aktarılıyor', prepared.begin.days);
       await upload(base + '/habit-days', prepared.habitDays, 'Alışkanlık kayıtları aktarılıyor', prepared.begin.habitDays);
+      await upload(base + '/notes', prepared.notes, 'Notlar aktarılıyor', prepared.begin.notes);
       commitSent = true;
       setMessage('Yedek doğrulanıyor…');
       await post(base + '/commit', {});
-      setMessage('Yedek geri yüklendi.');
+      // Büyük sahneler commit'ten sonra, notun geri yüklenen sürümü üzerinden ayrı yazılır.
+      const report: string[] = [];
+      if (prepared.skippedScenes.length)
+        report.push(`${prepared.skippedScenes.length} notun çizimi çok büyük olduğu için geri yüklenemedi.`);
+      for (const { note, scene } of prepared.deferredScenes) {
+        let written = false;
+        try {
+          const { response } = await fetchJson(`/api/notes/${encodeURIComponent(note.id)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ baseVersion: note.version, note, scene }),
+          }, 'Çizim yazılamadı.');
+          written = response.ok;
+        } catch { /* rapora yazılır */ }
+        if (!written) report.push(`“${note.title || 'Başlıksız not'}” notunun çizimi yazılamadı.`);
+      }
+      setMessage(['Yedek geri yüklendi.', ...report].join(' '));
       onImported();
     } catch (cause) {
       setFailed(true);
