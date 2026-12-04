@@ -47,6 +47,8 @@ export function useDialogTrap({
         return;
       }
       if (event.key === 'Tab') {
+        // Başka bir bileşen (ör. Excalidraw) Tab'ı zaten ele aldıysa karışma.
+        if (event.defaultPrevented) return;
         const focusable = getFocusableElements(dialogRef.current);
         const target = nextFocusTrapTarget(focusable, document.activeElement, event.shiftKey);
         if (target) {

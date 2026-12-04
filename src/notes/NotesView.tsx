@@ -229,6 +229,9 @@ export default function NotesView({
   const busy = creating || savingNote;
   const notesRef = useRef<Note[]>(notes);
   notesRef.current = notes;
+  // Asenkron çağrılar (ek yükleme sonrası) eski render kapanımını görmesin diye busy'nin güncel kopyası.
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
 
   const loadNotes = useCallback(
     async (signal?: AbortSignal) => {
@@ -554,7 +557,8 @@ export default function NotesView({
     buildMedia: (media: Note['media']) => Note['media'] | null,
     successMessage: string,
   ): Promise<boolean> {
-    if (busy) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true; // state güncellemesi render'a kadar gecikir; eşzamanlı çağrıyı hemen engelle
     setSavingNote(true);
     setError('');
     const editorHandle =
@@ -575,6 +579,7 @@ export default function NotesView({
       return await saveNotePatch(latest, { media }, successMessage);
     } finally {
       editorHandle?.resume();
+      busyRef.current = false;
       setSavingNote(false);
     }
   }
