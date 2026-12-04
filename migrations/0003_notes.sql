@@ -1,0 +1,6 @@
+CREATE TABLE notes(id TEXT PRIMARY KEY,version INTEGER NOT NULL,updated_at INTEGER NOT NULL,archived INTEGER NOT NULL DEFAULT 0,payload TEXT NOT NULL,scene TEXT);
+CREATE INDEX notes_updated ON notes(updated_at);
+CREATE TABLE media(id TEXT PRIMARY KEY,note_id TEXT NOT NULL,kind TEXT NOT NULL,mime TEXT NOT NULL,bytes INTEGER NOT NULL,created_at INTEGER NOT NULL);
+CREATE INDEX media_note ON media(note_id);
+ALTER TABLE import_jobs ADD COLUMN notes_count INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE import_notes(job TEXT NOT NULL REFERENCES import_jobs(id) ON DELETE CASCADE,id TEXT NOT NULL,payload TEXT NOT NULL,scene TEXT,PRIMARY KEY(job,id));
