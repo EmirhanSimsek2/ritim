@@ -132,6 +132,10 @@ test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount 
       session.root.querySelector('input[type="search"]'),
       'arama kutusu görünmüyor',
     );
+    assert.ok(
+      session.root.querySelector('[data-testid="note-detail-meta"]'),
+      'not ayrıntı paneli görünmüyor',
+    );
     assert.match(
       session.root.textContent ?? '',
       /Güç kaynağı dalgalanma ölçümü/,

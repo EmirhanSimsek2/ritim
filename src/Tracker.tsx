@@ -22,6 +22,10 @@ import { recordPlanSession, startPlanTimer } from './lib/plan-actions';
 import PlanWeekResults from './components/PlanResults';
 import LearningsCard, { WeekLearningsCard } from './components/LearningsCard';
 import { updateLearnings, type LearningAction } from './lib/learnings';
+import {
+  updateProjectSpaces,
+  type ProjectSpaceAction,
+} from './lib/project-spaces';
 import type { TimeBlock } from './lib/timeline';
 
 import Habits, { HabitWeekOverview } from './Habits';
@@ -477,6 +481,25 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
       );
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Öğrenme maddesi kaydedilemedi.');
+      return false;
+    }
+  }
+  async function changeProjectSpace(action: ProjectSpaceAction) {
+    if (busy.current) return false;
+    try {
+      const current = latest.current.data!;
+      const next = updateProjectSpaces(current, action);
+      const message =
+        action.type === 'create'
+          ? 'Proje alanı oluşturuldu'
+          : action.type === 'archive'
+            ? action.archived
+              ? 'Proje alanı arşivlendi'
+              : 'Proje alanı arşivden çıkarıldı'
+            : 'Proje alanı güncellendi';
+      return await save(next, message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Proje alanı kaydedilemedi.');
       return false;
     }
   }
@@ -1883,7 +1906,10 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
               <NotesView
                 demo={demo}
                 projectSpaces={state.projectSpaces}
+                savingSpaces={saving}
                 resetKey={demoResetKey}
+                onProjectSpaceAction={changeProjectSpace}
+                onEditingChange={setHabitEditing}
                 onNotice={setToast}
               />
             </ErrorBoundary>

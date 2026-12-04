@@ -17,6 +17,7 @@ import {
 import Empty from '../components/Empty';
 import type { ProjectSpace } from '../lib/model';
 import type { Note, NoteKind } from '../lib/notes';
+import type { ProjectSpaceAction } from '../lib/project-spaces';
 import {
   createApiNotesClient,
   createEmptyNote,
@@ -35,6 +36,8 @@ import {
   type NotesFilter,
   type NotesSection,
 } from './filter';
+import NoteDetailMeta from './NoteDetailMeta';
+import ProjectSpaceManager from './ProjectSpaceManager';
 
 const TEXT = {
   sectionsLabel: 'Not görünümleri',
@@ -76,9 +79,7 @@ const TEXT = {
     done: 'Tamamlandı',
   } as Record<NonNullable<Note['stage']>, string>,
   coursesHeading: 'Ders alanları',
-  projectsHeading: 'Proje alanları',
   allSpaces: 'Tüm alanlar',
-  noProjects: 'Henüz proje alanı yok.',
   untitled: 'Başlıksız not',
   noPreview: 'Henüz içerik eklenmedi.',
   pinnedBadge: 'Sabit',
@@ -101,8 +102,6 @@ const TEXT = {
   deleteNote: 'Sil',
   deleteConfirm: (title: string) =>
     `"${title}" notu ve bağlı ekleri kalıcı olarak silinsin mi?`,
-  bomHeading: 'Malzeme listesi (BOM)',
-  linksHeading: 'Bağlantılar',
   demoHint: 'Önizleme modunda değişiklikler yalnızca bu oturumda tutulur; ağ çağrısı yapılmaz.',
   toastCreated: 'Yeni not oluşturuldu',
   toastPinned: 'Not sabitlendi',
@@ -116,10 +115,13 @@ const TEXT = {
 type Props = {
   demo?: boolean;
   projectSpaces: readonly ProjectSpace[];
+  savingSpaces?: boolean;
   resetKey?: number;
   client?: NotesClient;
   initialNotes?: readonly Note[];
   initialSection?: NotesSection;
+  onProjectSpaceAction?: (action: ProjectSpaceAction) => Promise<boolean>;
+  onEditingChange?: (editing: boolean) => void;
   onNotice?: (message: string) => void;
 };
 
@@ -143,10 +145,13 @@ function KindIcon({ kind }: { kind: NoteKind }) {
 export default function NotesView({
   demo = false,
   projectSpaces,
+  savingSpaces = false,
   resetKey = 0,
   client: providedClient,
   initialNotes,
   initialSection = 'inbox',
+  onProjectSpaceAction,
+  onEditingChange,
   onNotice,
 }: Props) {
   const client = useMemo(
@@ -155,13 +160,15 @@ export default function NotesView({
   );
   const [notes, setNotes] = useState<Note[]>(() => (initialNotes ? [...initialNotes] : []));
   const [loading, setLoading] = useState(initialNotes === undefined);
-  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<NotesFilter>(() => defaultNotesFilter(initialSection));
   const [selectedId, setSelectedId] = useState<string | null>(
     () => initialNotes?.[0]?.id ?? null,
   );
   const lastResetKey = useRef(resetKey);
+  const busy = creating || savingNote;
 
   const loadNotes = useCallback(
     async (signal?: AbortSignal) => {
@@ -239,7 +246,7 @@ export default function NotesView({
 
   async function handleCreateNote() {
     if (busy) return;
-    setBusy(true);
+    setCreating(true);
     setError('');
     try {
       let space: Note['space'] = null;
@@ -272,13 +279,17 @@ export default function NotesView({
       }
       notify(TEXT.toastCreated);
     } finally {
-      setBusy(false);
+      setCreating(false);
     }
   }
 
-  async function handleUpdateNote(target: Note, patch: Partial<Note>, successMessage: string) {
-    if (busy) return;
-    setBusy(true);
+  async function handleUpdateNote(
+    target: Note,
+    patch: Partial<Note>,
+    successMessage: string,
+  ): Promise<boolean> {
+    if (busy) return false;
+    setSavingNote(true);
     setError('');
     try {
       const next: Note = { ...target, ...patch };
@@ -292,14 +303,15 @@ export default function NotesView({
           );
         }
         setError(result.error);
-        return;
+        return false;
       }
       setNotes((current) =>
         current.map((item) => (item.id === result.note.id ? result.note : item)),
       );
       notify(successMessage);
+      return true;
     } finally {
-      setBusy(false);
+      setSavingNote(false);
     }
   }
 
@@ -307,7 +319,7 @@ export default function NotesView({
     if (busy) return;
     const label = target.title.trim() || TEXT.untitled;
     if (typeof confirm === 'function' && !confirm(TEXT.deleteConfirm(label))) return;
-    setBusy(true);
+    setSavingNote(true);
     setError('');
     try {
       const result = await client.remove(target.id, target.version);
@@ -326,7 +338,7 @@ export default function NotesView({
       if (selectedId === target.id) setSelectedId(null);
       notify(TEXT.toastDeleted);
     } finally {
-      setBusy(false);
+      setSavingNote(false);
     }
   }
 
@@ -375,7 +387,7 @@ export default function NotesView({
           onClick={handleCreateNote}
         >
           <Plus size={16} aria-hidden="true" />
-          {busy ? TEXT.creating : TEXT.newNote}
+          {creating ? TEXT.creating : TEXT.newNote}
         </button>
       </div>
 
@@ -529,34 +541,17 @@ export default function NotesView({
                 ))}
               </div>
             </div>
-            <div>
-              <h3>{TEXT.projectsHeading}</h3>
-              {spaces.projects.length > 0 ? (
-                <div className="notes-spaces-grid">
-                  {spaces.projects.map((space) => (
-                    <button
-                      key={space.key}
-                      type="button"
-                      className={`notes-space-chip ${filter.spaceKey === space.key ? 'selected' : ''}`}
-                      aria-pressed={filter.spaceKey === space.key}
-                      onClick={() =>
-                        setFilter((current) => ({
-                          ...current,
-                          spaceKey: current.spaceKey === space.key ? null : space.key,
-                        }))
-                      }
-                    >
-                      <i className="notes-space-dot" style={{ background: space.color }} />
-                      <span className="notes-space-name">{space.name}</span>
-                      <small>{space.code}</small>
-                      <span className="notes-count">{spaceCounts[space.key] ?? 0}</span>
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <p className="muted">{TEXT.noProjects}</p>
-              )}
-            </div>
+            <ProjectSpaceManager
+              projectSpaces={projectSpaces}
+              spaceCounts={spaceCounts}
+              selectedSpaceKey={filter.spaceKey}
+              busy={savingSpaces}
+              onSelectSpace={(spaceKey) =>
+                setFilter((current) => ({ ...current, spaceKey }))
+              }
+              onAction={onProjectSpaceAction}
+              onEditingChange={onEditingChange}
+            />
           </div>
         </section>
       )}
@@ -743,67 +738,25 @@ export default function NotesView({
                   </div>
                 </div>
 
-                {selectedNote.tags.length > 0 && (
-                  <div className="note-card-tags notes-detail-tags">
-                    {selectedNote.tags.map((tag) => (
-                      <button
-                        key={tag}
-                        type="button"
-                        className="notes-tag-chip"
-                        onClick={() =>
-                          setFilter((current) => ({ ...current, tag }))
-                        }
-                      >
-                        #{tag}
-                      </button>
-                    ))}
+                <div className="notes-detail-layout">
+                  <div className="notes-detail-main">
+                    <div className="notes-detail-body">
+                      {selectedNote.text.trim() ? (
+                        <p>{selectedNote.text}</p>
+                      ) : (
+                        <p className="muted">{TEXT.noPreview}</p>
+                      )}
+                    </div>
                   </div>
-                )}
-
-                <div className="notes-detail-body">
-                  {selectedNote.text.trim() ? (
-                    <p>{selectedNote.text}</p>
-                  ) : (
-                    <p className="muted">{TEXT.noPreview}</p>
-                  )}
+                  <NoteDetailMeta
+                    key={selectedNote.id}
+                    note={selectedNote}
+                    projectSpaces={projectSpaces}
+                    busy={busy}
+                    onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
+                    onTagClick={(tag) => setFilter((current) => ({ ...current, tag }))}
+                  />
                 </div>
-
-                {selectedNote.bom.length > 0 && (
-                  <div className="notes-detail-block">
-                    <h3>{TEXT.bomHeading}</h3>
-                    <ul className="notes-bom-preview">
-                      {selectedNote.bom.map((item) => (
-                        <li key={item.id} className={item.done ? 'done' : ''}>
-                          <span>
-                            <strong>{item.part}</strong>
-                            {item.note && <small>{item.note}</small>}
-                          </span>
-                          <span className="pill">×{item.qty}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-
-                {selectedNote.links.length > 0 && (
-                  <div className="notes-detail-block">
-                    <h3>{TEXT.linksHeading}</h3>
-                    <ul className="notes-links-preview">
-                      {selectedNote.links.map((link) => (
-                        <li key={link.id}>
-                          <a
-                            href={link.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-button"
-                          >
-                            {link.label || link.url}
-                          </a>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
 
                 {demo && <p className="helper notes-demo-hint">{TEXT.demoHint}</p>}
               </>
