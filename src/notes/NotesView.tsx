@@ -21,6 +21,7 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import type { NoteDraft, NoteEditorHandle } from './note-saver';
 import type { ProjectSpace } from '../lib/model';
 import type { Note, NoteKind } from '../lib/notes';
+import { deleteMedia, type NoteMediaItem } from '../lib/media';
 import { downloadNoteMarkdown } from '../lib/note-export';
 import {
   NOTE_TEMPLATES,
@@ -52,6 +53,7 @@ import {
 import type { NoteStage } from './board';
 import IdeaBoard from './IdeaBoard';
 import NoteAudioSection from './NoteAudioSection';
+import NoteAttachments from './NoteAttachments';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
 import ProjectSpaceManager from './ProjectSpaceManager';
@@ -146,6 +148,8 @@ const TEXT = {
   toastArchived: 'Not arşivlendi',
   toastUnarchived: 'Not arşivden çıkarıldı',
   toastDeleted: 'Not silindi',
+  toastAttachmentAdded: 'Ek nota eklendi',
+  toastAttachmentRemoved: 'Ek silindi',
   toastStageMoved: (stage: string) => `Aşama "${stage}" olarak güncellendi`,
   toastTranscribed: 'Ses kaydı yazıya döküldü',
   loadError: 'Notlar yüklenemedi.',
@@ -215,10 +219,10 @@ export default function NotesView({
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [workersAiAvailable, setWorkersAiAvailable] = useState(true);
   const lastResetKey = useRef(resetKey);
-  const notesRef = useRef(notes);
-  notesRef.current = notes;
   const editorRef = useRef<NoteEditorHandle | null>(null);
   const busy = creating || savingNote;
+  const notesRef = useRef<Note[]>(notes);
+  notesRef.current = notes;
 
   const loadNotes = useCallback(
     async (signal?: AbortSignal) => {
@@ -536,6 +540,26 @@ export default function NotesView({
     }
   }
 
+  // §5.2: Yüklenen ek nota eklenir. Bileşen art arda dosyalar için güncel notu prop'tan okur;
+  // bu yüzden kayıt sonrası liste durumundan en güncel sürüm alınır.
+  async function handleAttachMedia(target: Note, item: NoteMediaItem): Promise<boolean> {
+    const latest = notesRef.current.find((n) => n.id === target.id) ?? target;
+    if (latest.media.some((m) => m.id === item.id)) return true;
+    return saveNotePatch(latest, { media: [...latest.media, item] }, TEXT.toastAttachmentAdded);
+  }
+
+  // Not önce güncellenir, ardından sunucudaki dosya silinir (yetim referans kalmaz).
+  async function handleRemoveMedia(target: Note, item: NoteMediaItem): Promise<boolean> {
+    const latest = notesRef.current.find((n) => n.id === target.id) ?? target;
+    const ok = await saveNotePatch(
+      latest,
+      { media: latest.media.filter((m) => m.id !== item.id) },
+      TEXT.toastAttachmentRemoved,
+    );
+    if (ok) void deleteMedia(item.id);
+    return ok;
+  }
+
   // §4.4 editör: kendi 800 ms debounce'u ile kaydeder; sonuç yalnızca liste durumuna yansıtılır.
   function handleEditorSaved(saved: Note) {
     setNotes((current) => current.map((item) => (item.id === saved.id ? saved : item)));
@@ -821,14 +845,24 @@ export default function NotesView({
                 </Suspense>
               </ErrorBoundary>
             </div>
-            <NoteDetailMeta
-              key={selectedNote.id}
-              note={selectedNote}
-              projectSpaces={projectSpaces}
-              busy={busy}
-              onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
-              onTagClick={(tag) => setFilter((current) => ({ ...current, tag }))}
-            />
+            <div className="notes-detail-side">
+              <NoteDetailMeta
+                key={selectedNote.id}
+                note={selectedNote}
+                projectSpaces={projectSpaces}
+                busy={busy}
+                onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
+                onTagClick={(tag) => setFilter((current) => ({ ...current, tag }))}
+              />
+              <NoteAttachments
+                key={`attachments:${selectedNote.id}`}
+                note={selectedNote}
+                demo={demo}
+                busy={busy}
+                onAttachMedia={(item) => handleAttachMedia(selectedNote, item)}
+                onRemoveMedia={(item) => handleRemoveMedia(selectedNote, item)}
+              />
+            </div>
           </div>
 
           {demo && <p className="helper notes-demo-hint">{TEXT.demoHint}</p>}
