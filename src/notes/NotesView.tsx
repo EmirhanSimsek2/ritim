@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -18,7 +18,15 @@ import {
 } from 'lucide-react';
 import Empty from '../components/Empty';
 import ErrorBoundary from '../components/ErrorBoundary';
-import type { NoteDraft, NoteEditorHandle } from './note-saver';
+import {
+  createNoteSaver,
+  NOTE_TITLE_MAX,
+  type FlushResult,
+  type NoteDraft,
+  type NoteEditorHandle,
+  type NoteSaver,
+  type SaverState,
+} from './note-saver';
 import type { ProjectSpace } from '../lib/model';
 import type { Note, NoteKind } from '../lib/notes';
 import { deleteMedia, type NoteMediaItem } from '../lib/media';
@@ -58,6 +66,7 @@ import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
 import DrawingPanel from './DrawingPanel';
 import { drawingPreviewSrc, type DrawingScene } from './drawing';
+import { noteDisplayTitle, notePreview } from './preview';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import '../notes.css';
 
@@ -116,6 +125,7 @@ const TEXT = {
   } as Record<NonNullable<Note['stage']>, string>,
   coursesHeading: 'Ders alanları',
   allSpaces: 'Tüm alanlar',
+  titleLabel: 'Not başlığı',
   untitled: 'Başlıksız not',
   noPreview: 'Henüz içerik eklenmedi.',
   pinnedBadge: 'Sabit',
@@ -177,6 +187,12 @@ type Props = {
   onOpenSettings?: () => void;
 };
 
+const IDLE_SAVER_STATE: SaverState = {
+  status: 'idle',
+  error: '',
+  serverNote: null,
+};
+
 function formatNoteDate(ms: number): string {
   try {
     return new Date(ms).toLocaleDateString('tr-TR', {
@@ -223,15 +239,37 @@ export default function NotesView({
     () => initialNotes?.[0]?.id ?? null,
   );
   const [editorEpoch, setEditorEpoch] = useState(0);
+  const [saverStateEntry, setSaverStateEntry] = useState<{ key: string; state: SaverState }>({
+    key: '',
+    state: IDLE_SAVER_STATE,
+  });
+  const [editorPaused, setEditorPaused] = useState(false);
+  const [titleState, setTitleState] = useState<{ key: string; value: string }>(() => ({
+    key: initialNotes?.[0] ? `${initialNotes[0].id}:0` : '',
+    value: initialNotes?.[0]?.title ?? '',
+  }));
   const [workersAiAvailable, setWorkersAiAvailable] = useState(true);
   const lastResetKey = useRef(resetKey);
   const editorRef = useRef<NoteEditorHandle | null>(null);
+  const activeSaverRef = useRef<NoteSaver | null>(null);
+  const activeSaverNoteIdRef = useRef<string | null>(null);
+  const lastTitleVersionRef = useRef<{ key: string; version: number }>({ key: '', version: 0 });
+  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingTitleFocusIdRef = useRef<string | null>(null);
+  const mountedRef = useRef(true);
   const busy = creating || savingNote;
   const notesRef = useRef<Note[]>(notes);
   notesRef.current = notes;
   // Asenkron çağrılar (ek yükleme sonrası) eski render kapanımını görmesin diye busy'nin güncel kopyası.
   const busyRef = useRef(busy);
   busyRef.current = busy;
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const loadNotes = useCallback(
     async (signal?: AbortSignal) => {
@@ -283,6 +321,130 @@ export default function NotesView({
     () => visibleNotes.find((note) => note.id === selectedId) ?? visibleNotes[0] ?? null,
     [visibleNotes, selectedId],
   );
+  const selectedNoteId = selectedNote?.id ?? null;
+  const activeKey = selectedNoteId ? `${selectedNoteId}:${editorEpoch}` : '';
+
+  // §9.1: Başlık ve TipTap editörü aynı kaydediciyi (800 ms debounce + sürüm kilidi) paylaşır.
+  const activeSaver = useMemo<NoteSaver | null>(() => {
+    if (!selectedNoteId) return null;
+    const baseNote =
+      notesRef.current.find((item) => item.id === selectedNoteId) ?? selectedNote;
+    if (!baseNote) return null;
+    const key = `${selectedNoteId}:${editorEpoch}`;
+    let created: NoteSaver | null = null;
+    created = createNoteSaver({
+      client,
+      base: baseNote,
+      onSaved: (saved) => {
+        if (!mountedRef.current) return;
+        setNotes((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+      },
+      onState: (next) => {
+        if (!mountedRef.current || activeSaverRef.current !== created) return;
+        setSaverStateEntry({ key, state: next });
+      },
+    });
+    return created;
+    // Kaydedici seçili not + editorEpoch başına bir kez kurulur; sonraki güncellemeler syncBase ile işlenir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [client, selectedNoteId, editorEpoch]);
+
+  activeSaverRef.current = activeSaver;
+  activeSaverNoteIdRef.current = selectedNoteId;
+
+  const activeSaverState =
+    saverStateEntry.key === activeKey ? saverStateEntry.state : IDLE_SAVER_STATE;
+  const titleValue =
+    titleState.key === activeKey ? titleState.value : (selectedNote?.title ?? '');
+  const titleLocked = activeSaverState.status === 'conflict' || editorPaused;
+
+  useEffect(() => {
+    if (!activeSaver) return;
+    activeSaver.setSilent(false);
+    setEditorPaused(false);
+    const flushNow = () => {
+      void activeSaver.flush();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushNow);
+      activeSaver.setSilent(true);
+      flushNow();
+    };
+  }, [activeSaver]);
+
+  useEffect(() => {
+    if (!activeSaver || !selectedNote) return;
+    const sameKey = lastTitleVersionRef.current.key === activeKey;
+    const versionAdvanced = sameKey && selectedNote.version > lastTitleVersionRef.current.version;
+    activeSaver.syncBase(selectedNote);
+    lastTitleVersionRef.current = { key: activeKey, version: selectedNote.version };
+    if (
+      versionAdvanced &&
+      !activeSaver.hasPending() &&
+      activeSaver.getState().status !== 'conflict'
+    ) {
+      setTitleState((current) =>
+        current.key === activeKey && current.value === selectedNote.title
+          ? current
+          : { key: activeKey, value: selectedNote.title },
+      );
+    }
+  }, [activeSaver, activeKey, selectedNote]);
+
+  // §9.1: Yeni not oluşturulunca odak başlık alanında başlar.
+  useEffect(() => {
+    if (!selectedNoteId || pendingTitleFocusIdRef.current !== selectedNoteId) return;
+    pendingTitleFocusIdRef.current = null;
+    const input = titleInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [selectedNoteId]);
+
+  function getSaverControl(noteId: string) {
+    const saver = activeSaverNoteIdRef.current === noteId ? activeSaverRef.current : null;
+    const editorHandle = editorRef.current?.noteId === noteId ? editorRef.current : null;
+    if (!saver && !editorHandle) return null;
+    return {
+      pause() {
+        saver?.pause();
+        setEditorPaused(true);
+        editorHandle?.pause();
+      },
+      flush(): Promise<FlushResult> {
+        if (saver) return saver.flush();
+        return editorHandle!.flush();
+      },
+      resume() {
+        saver?.resume();
+        setEditorPaused(false);
+        editorHandle?.resume();
+      },
+      discard() {
+        saver?.discard();
+        editorHandle?.discard();
+      },
+    };
+  }
+
+  function handleTitleChange(rawValue: string) {
+    if (!selectedNote || !activeSaver || titleLocked) return;
+    const next = rawValue.replace(/[\r\n]+/g, ' ').slice(0, NOTE_TITLE_MAX);
+    setTitleState({ key: activeKey, value: next });
+    activeSaver.editTitle(next);
+  }
+
+  function handleTitleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    editorRef.current?.focus?.();
+  }
 
   const hasActiveFilters =
     filter.query.trim() !== '' ||
@@ -353,11 +515,10 @@ export default function NotesView({
         setError(result.error);
         return;
       }
+      pendingTitleFocusIdRef.current = result.note.id;
       setNotes((current) => [result.note, ...current]);
       setSelectedId(result.note.id);
-      if (filter.section === 'archive') {
-        setFilter((current) => ({ ...current, section: space ? 'spaces' : 'inbox' }));
-      }
+      setFilter((current) => filterRevealingNote(result.note, current));
       notify(TEXT.toastCreated);
     } finally {
       setCreating(false);
@@ -395,18 +556,10 @@ export default function NotesView({
         setError(result.error);
         return;
       }
+      pendingTitleFocusIdRef.current = result.note.id;
       setNotes((current) => [result.note, ...current]);
       setSelectedId(result.note.id);
-      if (
-        filter.section === 'archive' ||
-        (filter.section === 'board' && result.note.kind !== 'idea') ||
-        (filter.section === 'inbox' && !result.note.inbox)
-      ) {
-        setFilter((current) => ({
-          ...current,
-          section: result.note.space ? 'spaces' : result.note.inbox ? 'inbox' : 'all',
-        }));
-      }
+      setFilter((current) => filterRevealingNote(result.note, current));
       const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
       notify(TEXT.toastTemplateCreated(templateMeta?.label ?? TEXT.newNote));
     } finally {
@@ -415,16 +568,16 @@ export default function NotesView({
   }
 
   async function handleApplyTemplate(target: Note, templateId: NoteTemplateId) {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSavingNote(true);
     setError('');
-    const editorHandle =
-      editorRef.current?.noteId === target.id ? editorRef.current : null;
-    editorHandle?.pause();
+    const control = getSaverControl(target.id);
+    control?.pause();
     try {
-      let currentTarget = target;
-      if (editorHandle) {
-        const flushed = await editorHandle.flush();
+      let currentTarget = notesRef.current.find((item) => item.id === target.id) ?? target;
+      if (control) {
+        const flushed = await control.flush();
         if (!flushed.ok) {
           if (!flushed.conflict && flushed.error) setError(flushed.error);
           return;
@@ -449,7 +602,8 @@ export default function NotesView({
         TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
       );
     } finally {
-      editorHandle?.resume();
+      control?.resume();
+      busyRef.current = false;
       setSavingNote(false);
     }
   }
@@ -460,16 +614,16 @@ export default function NotesView({
     result: TranscribeResult,
   ): Promise<boolean> {
     const latest = notesRef.current.find((item) => item.id === noteId);
-    if (!latest) return false;
+    if (!latest || busyRef.current) return false;
+    busyRef.current = true;
     setSavingNote(true);
     setError('');
-    const editorHandle =
-      editorRef.current?.noteId === latest.id ? editorRef.current : null;
-    editorHandle?.pause();
+    const control = getSaverControl(latest.id);
+    control?.pause();
     try {
       let currentTarget = latest;
-      if (editorHandle) {
-        const flushed = await editorHandle.flush();
+      if (control) {
+        const flushed = await control.flush();
         if (!flushed.ok) {
           if (!flushed.conflict && flushed.error) setError(flushed.error);
           return false;
@@ -493,13 +647,18 @@ export default function NotesView({
         TEXT.toastTranscribed,
       );
     } finally {
-      editorHandle?.resume();
+      control?.resume();
+      busyRef.current = false;
       setSavingNote(false);
     }
   }
 
   function handleExportMarkdown(target: Note) {
-    const filename = downloadNoteMarkdown(target, { projectSpaces });
+    const withDraftTitle =
+      selectedNote?.id === target.id && titleValue !== target.title
+        ? { ...target, title: titleValue }
+        : target;
+    const filename = downloadNoteMarkdown(withDraftTitle, { projectSpaces });
     notify(TEXT.toastExported(filename));
   }
 
@@ -539,19 +698,33 @@ export default function NotesView({
     patch: Partial<Note>,
     successMessage: string,
   ): Promise<boolean> {
-    if (busy) return false;
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setSavingNote(true);
     setError('');
+    const control = getSaverControl(target.id);
+    control?.pause();
     try {
-      return await saveNotePatch(target, patch, successMessage);
+      let latest = notesRef.current.find((item) => item.id === target.id) ?? target;
+      if (control) {
+        const flushed = await control.flush();
+        if (!flushed.ok) {
+          if (!flushed.conflict && flushed.error) setError(flushed.error);
+          return false;
+        }
+        if (flushed.note.version >= latest.version) latest = flushed.note;
+      }
+      return await saveNotePatch(latest, patch, successMessage);
     } finally {
+      control?.resume();
+      busyRef.current = false;
       setSavingNote(false);
     }
   }
 
   // §5.2: Yüklenen ek nota eklenir. Bileşen art arda dosyalar için güncel notu prop'tan okur;
   // bu yüzden kayıt sonrası liste durumundan en güncel sürüm alınır.
-  // Diğer kayıt akışları gibi savingNote kilidini alır ve metin editörünü duraklatıp boşaltır (409 yarışı önlenir).
+  // Diğer kayıt akışları gibi savingNote kilidini alır ve metin/başlık kaydedicisini duraklatıp boşaltır (409 yarışı önlenir).
   async function saveMediaPatch(
     target: Note,
     buildMedia: (media: Note['media']) => Note['media'] | null,
@@ -561,13 +734,12 @@ export default function NotesView({
     busyRef.current = true; // state güncellemesi render'a kadar gecikir; eşzamanlı çağrıyı hemen engelle
     setSavingNote(true);
     setError('');
-    const editorHandle =
-      editorRef.current?.noteId === target.id ? editorRef.current : null;
-    editorHandle?.pause();
+    const control = getSaverControl(target.id);
+    control?.pause();
     try {
       let latest = notesRef.current.find((n) => n.id === target.id) ?? target;
-      if (editorHandle) {
-        const flushed = await editorHandle.flush();
+      if (control) {
+        const flushed = await control.flush();
         if (!flushed.ok) {
           if (!flushed.conflict && flushed.error) setError(flushed.error);
           return false;
@@ -578,7 +750,7 @@ export default function NotesView({
       if (!media) return true;
       return await saveNotePatch(latest, { media }, successMessage);
     } finally {
-      editorHandle?.resume();
+      control?.resume();
       busyRef.current = false;
       setSavingNote(false);
     }
@@ -603,22 +775,22 @@ export default function NotesView({
     return ok;
   }
 
-  // §5.1: çizim = sahne JSON + SVG önizleme; metin editörü bekleyen değişikliği önce yazar (409 önlenir).
+  // §5.1: çizim = sahne JSON + SVG önizleme; metin/başlık kaydedicisi bekleyen değişikliği önce yazar (409 önlenir).
   async function handleSaveDrawing(
     target: Note,
     scene: DrawingScene,
     svg: string,
   ): Promise<string | null> {
-    if (busy) return TEXT.drawingBusy;
+    if (busyRef.current) return TEXT.drawingBusy;
+    busyRef.current = true;
     setSavingNote(true);
     setError('');
-    const editorHandle =
-      editorRef.current?.noteId === target.id ? editorRef.current : null;
-    editorHandle?.pause();
+    const control = getSaverControl(target.id);
+    control?.pause();
     try {
-      let current = target;
-      if (editorHandle) {
-        const flushed = await editorHandle.flush();
+      let current = notesRef.current.find((item) => item.id === target.id) ?? target;
+      if (control) {
+        const flushed = await control.flush();
         if (!flushed.ok) return flushed.error || TEXT.drawingSaveError;
         if (flushed.note.version >= current.version) current = flushed.note;
       }
@@ -636,7 +808,8 @@ export default function NotesView({
       notify(TEXT.toastDrawingSaved);
       return null;
     } finally {
-      editorHandle?.resume();
+      control?.resume();
+      busyRef.current = false;
       setSavingNote(false);
     }
   }
@@ -672,7 +845,7 @@ export default function NotesView({
       space: target.space,
       inbox: target.inbox,
     });
-    const label = target.title.trim() || TEXT.untitled;
+    const label = draft.title.trim() || target.title.trim() || TEXT.untitled;
     const copy: Note = {
       ...structuredClone(target),
       id: base.id,
@@ -716,17 +889,18 @@ export default function NotesView({
   }
 
   async function handleDeleteNote(target: Note) {
-    if (busy) return;
-    const label = target.title.trim() || TEXT.untitled;
+    if (busyRef.current) return;
+    const label = noteDisplayTitle(target, TEXT.untitled);
     if (typeof confirm === 'function' && !confirm(TEXT.deleteConfirm(label))) return;
-    const editorHandle =
-      editorRef.current?.noteId === target.id ? editorRef.current : null;
-    editorHandle?.pause();
+    busyRef.current = true;
+    const control = getSaverControl(target.id);
+    control?.pause();
     setSavingNote(true);
     setError('');
     let deleted = false;
     try {
-      const result = await client.remove(target.id, target.version);
+      const latest = notesRef.current.find((item) => item.id === target.id) ?? target;
+      const result = await client.remove(latest.id, latest.version);
       if (!result.ok) {
         if (result.conflict && result.serverNote) {
           setNotes((current) =>
@@ -739,12 +913,13 @@ export default function NotesView({
         return;
       }
       deleted = true;
-      editorHandle?.discard();
+      control?.discard();
       setNotes((current) => current.filter((item) => item.id !== target.id));
       if (selectedId === target.id) setSelectedId(null);
       notify(TEXT.toastDeleted);
     } finally {
-      if (!deleted) editorHandle?.resume();
+      if (!deleted) control?.resume();
+      busyRef.current = false;
       setSavingNote(false);
     }
   }
@@ -768,7 +943,7 @@ export default function NotesView({
       {selectedNote ? (
         <>
           <div className="notes-detail-header">
-            <div>
+            <div className="notes-detail-heading">
               <div className="note-card-meta">
                 <span className="note-kind-badge">
                   <KindIcon kind={selectedNote.kind} />
@@ -796,9 +971,19 @@ export default function NotesView({
                   <span className="note-meta-pill">{TEXT.priorities[selectedNote.priority]}</span>
                 )}
               </div>
-              <h2 className="notes-detail-title">
-                {selectedNote.title.trim() || TEXT.untitled}
-              </h2>
+              <input
+                ref={titleInputRef}
+                type="text"
+                className="notes-detail-title notes-detail-title-input"
+                data-testid="note-title-input"
+                aria-label={TEXT.titleLabel}
+                placeholder={TEXT.untitled}
+                maxLength={NOTE_TITLE_MAX}
+                value={titleValue}
+                disabled={titleLocked}
+                onChange={(event) => handleTitleChange(event.target.value)}
+                onKeyDown={handleTitleKeyDown}
+              />
             </div>
             <div className="notes-detail-actions">
               <button
@@ -919,6 +1104,9 @@ export default function NotesView({
                   <NoteEditor
                     note={selectedNote}
                     client={client}
+                    saver={activeSaver ?? undefined}
+                    saverState={activeSaverState}
+                    paused={editorPaused}
                     handleRef={editorRef}
                     onSaved={handleEditorSaved}
                     onTakeServer={(serverNote) => handleEditorTakeServer(selectedNote, serverNote)}
@@ -1236,6 +1424,8 @@ export default function NotesView({
                   const space = resolveSpace(note.space, projectSpaces);
                   const active = selectedNote?.id === note.id;
                   const doneBom = note.bom.filter((item) => item.done).length;
+                  const cardTitle = noteDisplayTitle(note, TEXT.untitled);
+                  const cardPreview = notePreview(note);
                   return (
                     <button
                       key={note.id}
@@ -1260,9 +1450,7 @@ export default function NotesView({
                           </time>
                         </div>
                       </div>
-                      <strong className="note-card-title">
-                        {note.title.trim() || TEXT.untitled}
-                      </strong>
+                      <strong className="note-card-title">{cardTitle}</strong>
                       {drawingPreviewSrc(note) && (
                         <img
                           className="note-list-drawing"
@@ -1272,7 +1460,7 @@ export default function NotesView({
                         />
                       )}
                       <p className="note-card-excerpt">
-                        {note.text.trim() || TEXT.noPreview}
+                        {cardPreview || TEXT.noPreview}
                       </p>
                       <div className="note-card-meta">
                         {space && (

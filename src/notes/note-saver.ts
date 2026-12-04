@@ -1,9 +1,10 @@
 import type { Note } from '../lib/notes.ts';
 import type { NotesClient } from '../lib/notes-api.ts';
 
-// §4.4: 800 ms debounce, sayfa gizlenince anında kaydet, 409'da yerel taslağı koru (veri kaybı yok).
+// §4.4 + §9.1: 800 ms debounce, başlık + gövde tek kaydedicide, sayfa gizlenince anında kaydet, 409'da yerel taslağı koru.
 export const SAVE_DEBOUNCE_MS = 800;
 export const RETRY_DELAY_MS = 5000;
+export const NOTE_TITLE_MAX = 200;
 
 export type SaverStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict';
 
@@ -13,7 +14,13 @@ export type SaverState = {
   serverNote: Note | null;
 };
 
-export type NoteDraft = { doc: unknown; text: string };
+export type NoteDraft = { title: string; doc: unknown; text: string };
+
+type PendingPatch = {
+  title?: string;
+  doc?: unknown;
+  text?: string;
+};
 
 export type FlushResult =
   | { ok: true; note: Note }
@@ -25,6 +32,7 @@ export type NoteEditorHandle = {
   pause: () => void;
   resume: () => void;
   discard: () => void;
+  focus?: () => void;
 };
 
 type SaverOptions = {
@@ -42,7 +50,7 @@ export function createNoteSaver(options: SaverOptions) {
   const delayMs = options.delayMs ?? SAVE_DEBOUNCE_MS;
   const retryMs = options.retryMs ?? RETRY_DELAY_MS;
   let base = options.base;
-  let pending: NoteDraft | null = null;
+  let pending: PendingPatch | null = null;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let inflight: Promise<void> | null = null;
   let conflict = false;
@@ -70,24 +78,33 @@ export function createNoteSaver(options: SaverOptions) {
     }, ms);
   }
 
+  function getPending(): PendingPatch | null {
+    return pending;
+  }
+
   async function run(): Promise<void> {
     while (pending && !conflict && !discarded) {
+      clearTimer();
       const snapshot = pending;
       pending = null;
       set({ status: 'saving', error: '', serverNote: null });
-      const result = await options.client.save(
-        { ...base, doc: snapshot.doc, text: snapshot.text },
-        base.version,
-      );
+      const nextNote: Note = {
+        ...base,
+        ...(snapshot.title !== undefined ? { title: snapshot.title } : {}),
+        ...(snapshot.doc !== undefined ? { doc: snapshot.doc } : {}),
+        ...(snapshot.text !== undefined ? { text: snapshot.text } : {}),
+      };
+      const result = await options.client.save(nextNote, base.version);
       if (discarded) return;
       if (result.ok) {
         base = result.note;
         options.onSaved(result.note);
-        if (!pending) set({ status: 'saved', error: '', serverNote: null });
+        if (!getPending()) set({ status: 'saved', error: '', serverNote: null });
         continue;
       }
-      // Başarısız: yerel taslak asla düşmez; daha yeni düzenleme varsa o kalır.
-      pending = pending ?? snapshot;
+      // Başarısız: yerel taslak asla düşmez; uçuş sırasında yapılan daha yeni alan değişiklikleri birleştirilir.
+      const newer = getPending();
+      pending = newer ? { ...snapshot, ...newer } : snapshot;
       if (result.conflict) {
         conflict = true;
         clearTimer();
@@ -130,7 +147,18 @@ export function createNoteSaver(options: SaverOptions) {
   return {
     edit(doc: unknown, text: string) {
       if (discarded) return;
-      pending = { doc, text };
+      pending = { ...(pending ?? {}), doc, text };
+      if (conflict) return;
+      set({ status: 'dirty', error: '', serverNote: null });
+      schedule(delayMs);
+    },
+    editTitle(title: string) {
+      if (discarded) return;
+      const next = title.replace(/[\r\n]+/g, ' ').slice(0, NOTE_TITLE_MAX);
+      const currentTitle =
+        pending?.title !== undefined ? pending.title : inflight ? null : base.title;
+      if (currentTitle !== null && next === currentTitle) return;
+      pending = { ...(pending ?? {}), title: next };
       if (conflict) return;
       set({ status: 'dirty', error: '', serverNote: null });
       schedule(delayMs);
@@ -145,7 +173,14 @@ export function createNoteSaver(options: SaverOptions) {
       base = note;
       return pending === null && inflight === null && !conflict;
     },
-    getDraft: (): NoteDraft | null => (discarded ? null : pending),
+    getDraft: (): NoteDraft | null => {
+      if (discarded || !pending) return null;
+      return {
+        title: pending.title ?? base.title,
+        doc: pending.doc !== undefined ? pending.doc : base.doc,
+        text: pending.text !== undefined ? pending.text : base.text,
+      };
+    },
     // Çakışma çözümü: yerel taslak bırakılır (kopya zaten saklandıysa) ve kaydedici yeniden açılır.
     resolveConflict() {
       if (discarded) return;
