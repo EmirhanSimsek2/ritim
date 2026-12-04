@@ -2,6 +2,7 @@
 export interface MediaEnv {
   DB: D1Database;
   MEDIA?: R2Bucket;
+  AI?: Ai;
 }
 
 type Kind = 'audio' | 'image' | 'pdf';
@@ -172,11 +173,85 @@ async function remove(id: string, env: MediaEnv, bucket: R2Bucket) {
   return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store, private' } });
 }
 
+// §5.4 (A): Workers AI ile yazıya dökme + kısa özet. Sonuç döndürülür; nota yazmayı istemci
+// yapar (not sürüm kilidiyle çakışmamak için sunucu notu sessizce değiştirmez).
+const TRANSCRIBE_ROUTE = /^\/api\/media\/([^/]*)\/transcribe$/;
+const WHISPER = '@cf/openai/whisper-large-v3-turbo';
+const LLAMA = '@cf/meta/llama-3.1-8b-instruct';
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+const isQuotaError = (error: unknown) =>
+  /quota|allocation|rate.?limit|too many requests|\b4006\b|\b429\b/i.test(
+    error instanceof Error ? error.message : String(error),
+  );
+
+const parseSummary = (text: string): string[] =>
+  text
+    .split('\n')
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((line) => line.slice(0, 300));
+
+async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R2Bucket) {
+  if (!env.AI) return json(501, 'ai_unavailable', 'Workers AI bu kurulumda etkin değil.');
+  const row = await env.DB.prepare('SELECT id,note_id,kind,mime,bytes FROM media WHERE id=?')
+    .bind(id)
+    .first<Row>();
+  if (!row) return json(404, 'not_found', 'Medya bulunamadı.');
+  if (row.kind !== 'audio') return json(415, 'unsupported_type', 'Yalnızca ses kayıtları yazıya dökülebilir.');
+  if (row.bytes > LIMITS.audio) return json(413, 'too_large', 'Ses dosyası çok büyük.');
+  const object = await bucket.get(id);
+  if (!object) return json(404, 'not_found', 'Medya bulunamadı.');
+  const audio = new Uint8Array(await object.arrayBuffer());
+  if (audio.byteLength > LIMITS.audio) return json(413, 'too_large', 'Ses dosyası çok büyük.');
+  const lang = new URL(request.url).searchParams.get('lang') === 'en' ? 'en' : 'tr';
+  try {
+    const stt = (await env.AI.run(WHISPER, { audio: toBase64(audio) })) as { text?: string };
+    const transcript = (stt.text ?? '').trim().slice(0, 50000);
+    let summary: string[] = [];
+    if (transcript) {
+      const instruction =
+        lang === 'en'
+          ? 'Summarize the transcript in 2-3 short bullet points in English. Output only the bullets, one per line.'
+          : 'Transkripti 2-3 kısa maddeyle Türkçe özetle. Yalnızca maddeleri, her satıra bir tane yaz.';
+      const out = (await env.AI.run(LLAMA, {
+        messages: [
+          { role: 'system', content: instruction },
+          { role: 'user', content: transcript.slice(0, 12000) },
+        ],
+      })) as { response?: string };
+      summary = parseSummary(out.response ?? '');
+    }
+    return Response.json(
+      { ok: true, transcript, summary },
+      { headers: { 'Cache-Control': 'no-store, private' } },
+    );
+  } catch (error) {
+    if (isQuotaError(error)) return json(429, 'ai_quota', 'Workers AI günlük kotası doldu.');
+    return json(502, 'ai_failed', 'Yazıya dökme başarısız oldu.');
+  }
+}
+
 export async function mediaRequest(
   request: Request,
   path: string,
   env: MediaEnv,
 ): Promise<Response | null> {
+  const tr = TRANSCRIBE_ROUTE.exec(path);
+  if (tr) {
+    if (request.method !== 'POST') return null;
+    if (!env.AI) return json(501, 'ai_unavailable', 'Workers AI bu kurulumda etkin değil.');
+    if (!env.MEDIA) return json(503, 'media_unavailable', 'Medya depolama bu kurulumda etkin değil.');
+    if (!ID.test(tr[1])) return json(400, 'invalid_id', 'Geçersiz medya kimliği.');
+    return transcribe(request, tr[1], env, env.MEDIA);
+  }
   const match = ROUTE.exec(path);
   if (!match) return null;
   const method = request.method;
