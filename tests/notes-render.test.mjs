@@ -1,10 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
 import { demoNotes, demoProjectSpaces } from '../src/lib/demo.ts';
 import * as model from '../src/lib/model.ts';
 import * as notesModel from '../src/lib/notes.ts';
@@ -17,57 +14,34 @@ import * as voiceLib from '../src/lib/voice.ts';
 import * as noteDetail from '../src/notes/detail.ts';
 import * as notesFilter from '../src/notes/filter.ts';
 import * as ideaBoardLib from '../src/notes/board.ts';
+import { loadComponent } from './helpers/load-tsx.mjs';
 
-const require = createRequire(import.meta.url);
-
-function loadComponent(relPath, mocks = {}) {
-  const compiled = ts.transpileModule(readFileSync(new URL(relPath, import.meta.url), 'utf8'), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
-      target: ts.ScriptTarget.ES2022,
-    },
-  });
-  const mod = { exports: {} };
-  const customRequire = (name) => {
-    if (Object.hasOwn(mocks, name)) return mocks[name];
-    if (name.endsWith('.css')) return {};
-    return require(name);
-  };
-  new Function('require', 'module', 'exports', compiled.outputText)(
-    customRequire,
-    mod,
-    mod.exports,
-  );
-  return mod.exports;
-}
-
-const EmptyMod = loadComponent('../src/components/Empty.tsx');
-const ErrorBoundaryMod = loadComponent('../src/components/ErrorBoundary.tsx');
-const AudioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', {
+const EmptyMod = loadComponent('../src/components/Empty.tsx', import.meta.url);
+const ErrorBoundaryMod = loadComponent('../src/components/ErrorBoundary.tsx', import.meta.url);
+const AudioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', import.meta.url, {
   '../lib/voice': voiceLib,
 });
-const NoteAudioSectionMod = loadComponent('../src/notes/NoteAudioSection.tsx', {
+const NoteAudioSectionMod = loadComponent('../src/notes/NoteAudioSection.tsx', import.meta.url, {
   '../components/AudioPlayer': AudioPlayerMod,
   '../lib/transcribe': transcribeLib,
 });
-const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', {
+const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', import.meta.url, {
   '../lib/model': model,
   '../lib/notes': notesModel,
   './detail': noteDetail,
 });
-const NoteDocViewMod = loadComponent('../src/notes/NoteDocView.tsx', {
+const NoteDocViewMod = loadComponent('../src/notes/NoteDocView.tsx', import.meta.url, {
   './detail': noteDetail,
 });
-const ProjectSpaceManagerMod = loadComponent('../src/notes/ProjectSpaceManager.tsx', {
+const ProjectSpaceManagerMod = loadComponent('../src/notes/ProjectSpaceManager.tsx', import.meta.url, {
   '../lib/project-spaces': projectSpacesLib,
 });
-const IdeaBoardMod = loadComponent('../src/notes/IdeaBoard.tsx', {
+const IdeaBoardMod = loadComponent('../src/notes/IdeaBoard.tsx', import.meta.url, {
   '../components/Empty': EmptyMod,
   './filter': notesFilter,
   './board': ideaBoardLib,
 });
-const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', {
+const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', import.meta.url, {
   '../components/Empty': EmptyMod,
   '../components/ErrorBoundary': ErrorBoundaryMod,
   './NoteEditor': { default: () => null },

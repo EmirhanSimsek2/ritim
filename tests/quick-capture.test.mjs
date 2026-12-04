@@ -1,56 +1,31 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
 import { demoNotes } from '../src/lib/demo.ts';
 import * as notesLib from '../src/lib/notes.ts';
 import * as quickLib from '../src/lib/quick-capture.ts';
+import { loadComponent } from './helpers/load-tsx.mjs';
 
-const require = createRequire(import.meta.url);
-
-function loadComponent(relPath, mocks = {}) {
-  const compiled = ts.transpileModule(readFileSync(new URL(relPath, import.meta.url), 'utf8'), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
-      target: ts.ScriptTarget.ES2022,
-    },
-  });
-  const mod = { exports: {} };
-  const customRequire = (name) => {
-    if (Object.hasOwn(mocks, name)) return mocks[name];
-    if (name.endsWith('.css')) return {};
-    return require(name);
-  };
-  new Function('require', 'module', 'exports', compiled.outputText)(
-    customRequire,
-    mod,
-    mod.exports,
-  );
-  return mod.exports;
-}
-
-const useDialogTrapMod = loadComponent('../src/components/useDialogTrap.ts', {
+const useDialogTrapMod = loadComponent('../src/components/useDialogTrap.ts', import.meta.url, {
   '../lib/quick-capture': quickLib,
 });
 const voiceLib = await import('../src/lib/voice.ts');
-const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', {
+const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', import.meta.url, {
   '../lib/voice': voiceLib,
 });
-const voiceCaptureMod = loadComponent('../src/components/VoiceCapture.tsx', {
+const voiceCaptureMod = loadComponent('../src/components/VoiceCapture.tsx', import.meta.url, {
   '../lib/voice': voiceLib,
   './AudioPlayer': audioPlayerMod,
 });
-const { default: QuickCapture } = loadComponent('../src/components/QuickCapture.tsx', {
+const { default: QuickCapture } = loadComponent('../src/components/QuickCapture.tsx', import.meta.url, {
   '../lib/notes': notesLib,
   '../lib/quick-capture': quickLib,
   './useDialogTrap': useDialogTrapMod,
   './VoiceCapture': voiceCaptureMod,
 });
-const { default: CommandPalette } = loadComponent('../src/components/CommandPalette.tsx', {
+const { default: CommandPalette } = loadComponent('../src/components/CommandPalette.tsx', import.meta.url, {
   '../lib/notes': notesLib,
   '../lib/quick-capture': quickLib,
   './useDialogTrap': useDialogTrapMod,

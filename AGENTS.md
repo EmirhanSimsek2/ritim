@@ -31,7 +31,7 @@
 - **Şartname:** Görevin atıf yaptığı `docs/NOTLAR_YOL_HARITASI.md` bölümünü (§) önce oku; yalnızca onu uygula.
 - **Sıfır regresyon:** `PUT /api/state` + 409 kilidi, gelecek tarih korumaları, uyku doğrulaması, parçalı yedekleme ve 107 mevcut test aynen kalır.
 - **Stil:** Tailwind yok. Yeni stiller ayrı `src/*.css` dosyasında, renkler yalnızca palet değişkenleriyle (`--paper`, `--ink`, `--green`, …); 6 palet × açık/koyu temada okunur olmalı.
-- **Testler:** Node yerleşik koşucusu, `.ts` uzantılı importlar; bileşen testleri `tests/learnings-render.test.mjs` kalıbıyla (TS transpile + `renderToStaticMarkup`).
+- **Testler:** Node yerleşik koşucusu, `.ts` uzantılı importlar; bileşen testleri `renderToStaticMarkup` ile yazılır ve bileşeni `tests/helpers/load-tsx.mjs` içindeki `loadComponent(yol, import.meta.url, mocks)` ile yükler. Yükleyicinin kopyasını test dosyasına yazma. Eşlemede olmayan yerel içe aktarmalar otomatik çözülür; `mocks`'u yalnızca ağır/tembel modülleri (TipTap, Excalidraw) yer tutucuyla değiştirmek için kullan. Bir bileşene yeni yerel içe aktarma eklediğinde testteki mock listesine eklemen gerekmez.
 - **Arayüz dili:** Varsayılan Türkçe; i18n altyapısı gelene kadar (Faz 5) yeni metinler Türkçe ve tek yerde (bileşen başında sabit) toplanır.
 - **Büyük bağımlılıklar** (Excalidraw, TipTap dilleri) `React.lazy` / dinamik `import()` ile yüklenir; ilk açılış paketi şişmez.
 - **Smoke testleri:** `tests/smoke/harness.mjs` + durum başına bir `tests/smoke/<durum>.smoke.mjs` dosyası (her dosya ayrı Node sürecinde tek durumu mount eder). Aynı dosyaya ikinci durum ekleme, `entry.js`'i sorgu parametresiyle içe aktarma: tembel parçalar varken `main.tsx` iki kez çalışır.
