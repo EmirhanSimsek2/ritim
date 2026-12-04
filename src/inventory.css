@@ -1,0 +1,230 @@
+/* Envanter sekmesi (§9.2) — yalnızca palet değişkenleri kullanılır. */
+.inventory-shell {
+  display: grid;
+  gap: 16px;
+}
+
+.inventory-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.inventory-summary {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.inventory-error-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.inventory-pane {
+  display: grid;
+  gap: 18px;
+  padding: 16px;
+}
+
+.inventory-loading p {
+  margin: 0;
+  color: var(--muted);
+}
+
+.inventory-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.inventory-search-box {
+  flex: 1 1 240px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.inventory-search-box:focus-within {
+  border-color: var(--accent-line);
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.inventory-search-box input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+  min-height: 38px;
+  outline: none;
+}
+
+.inventory-search-box input::placeholder {
+  color: var(--muted);
+}
+
+.inventory-search-clear {
+  width: 28px;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.inventory-category-filter {
+  flex: 0 1 220px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+
+.inventory-groups {
+  display: grid;
+  gap: 22px;
+}
+
+.inventory-group-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.inventory-group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  background: var(--light);
+  color: var(--green);
+}
+
+.inventory-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.inventory-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+}
+
+.inventory-row:first-child {
+  border-top: 0;
+}
+
+.inventory-row-main {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  min-height: 48px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  color: var(--ink);
+  background: transparent;
+}
+
+.inventory-row-main:hover {
+  background: var(--light);
+}
+
+.inventory-name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.inventory-spec {
+  font-size: 12.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.inventory-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.inventory-step {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  color: var(--green);
+  background: var(--paper);
+}
+
+.inventory-step:disabled {
+  color: var(--muted);
+  opacity: 0.5;
+}
+
+.inventory-qty {
+  min-width: 44px;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.inventory-form {
+  display: grid;
+  gap: 12px;
+}
+
+.inventory-form-error {
+  margin: 0;
+  font-size: 13px;
+}
+
+.inventory-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.inventory-delete-btn {
+  margin-left: auto;
+}
+
+.inventory-delete-confirm {
+  display: grid;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.inventory-delete-confirm p {
+  margin: 0;
+  color: var(--ink);
+}

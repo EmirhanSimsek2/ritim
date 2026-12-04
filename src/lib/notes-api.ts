@@ -61,7 +61,7 @@ function parseServerNote(value: unknown): Note | null {
 
 export type NotesFetcher = (input: string, init?: RequestInit) => Promise<Response>;
 
-async function requestJson(
+export async function requestJson(
   fetcher: NotesFetcher,
   path: string,
   options: RequestInit,

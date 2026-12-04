@@ -21,6 +21,7 @@ import {
   createEmptyNote,
   createMemoryNotesClient,
 } from './lib/notes-api';
+import { createApiInventoryClient, createMemoryInventoryClient } from './lib/inventory-api';
 import { attachMediaToNote } from './lib/voice';
 import { uploadMedia } from './lib/media';
 import {
@@ -61,6 +62,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  Boxes,
   LayoutDashboard,
   Timer,
   ChartNoAxesCombined,
@@ -138,6 +140,7 @@ const NAV_ITEMS = [
   { id: 'courses', label: 'Dersler & takvim', icon: BookOpen },
   { id: 'goals', label: 'Hedeflerim', icon: Target },
   { id: 'notes', label: 'Notlar & Fikirler', icon: NotebookPen },
+  { id: 'inventory', label: 'Envanter', icon: Boxes },
   { id: 'settings', label: 'Hesap ve ayarlar', icon: Settings },
 ];
 type StateResponse = { data: TrackerState; revision: number; error?: string };
@@ -145,6 +148,11 @@ type StateResponse = { data: TrackerState; revision: number; error?: string };
 // §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
 const NotesView = lazy(() => import('./notes/NotesView'));
 const NOTES_LOADING_LABEL = 'Notlar & Fikirler yükleniyor…';
+// §9.2: Envanter sekmesi de sekme açılınca yüklenir.
+const InventoryView = lazy(() => import('./inventory/InventoryView'));
+const INVENTORY_LOADING_LABEL = 'Envanter yükleniyor…';
+// Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
+const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'settings'];
 
 const numberOrNull = (s: string) => (s === '' ? null : Number(s));
 
@@ -164,6 +172,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
       if (section === 'gun-plani') return 'planner';
       if (section === 'hedefler') return 'goals';
       if (section === 'notlar') return 'notes';
+      if (section === 'envanter') return 'inventory';
       return 'today';
     }),
     [demoResetKey, setDemoResetKey] = useState(0),
@@ -183,6 +192,12 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     () => (demo ? createMemoryNotesClient() : createApiNotesClient()),
     [demo],
   );
+  const inventoryClient = useMemo(
+    () => (demo ? createMemoryInventoryClient() : createApiInventoryClient()),
+    [demo],
+  );
+  const [inventoryAddRequested, setInventoryAddRequested] = useState(false);
+  const handleInventoryAddHandled = useCallback(() => setInventoryAddRequested(false), []);
   const [quickOverlay, setQuickOverlay] = useState<QuickOverlay>(() => {
     const mode = parseQuickCaptureParam(location.search);
     return mode ? { type: 'capture', mode } : null;
@@ -635,6 +650,11 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
         : 'Çizim gelen kutusuna eklendi',
     );
     return { ok: true as const, note: result.note };
+  }
+  function openInventoryFromPalette(add: boolean) {
+    setQuickOverlay(null);
+    setInventoryAddRequested(add);
+    navigate('inventory');
   }
   function openNoteFromPalette(note: Note) {
     setQuickOverlay(null);
@@ -1209,7 +1229,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
               aria-label={n.label}
               title={n.label}
               aria-current={tab === n.id ? 'page' : undefined}
-              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${['habits', 'review', 'courses', 'notes', 'settings'].includes(n.id) ? 'secondary-nav' : ''}`}
+              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${SECONDARY_TABS.includes(n.id) ? 'secondary-nav' : ''}`}
               onClick={() => navigate(n.id)}
             >
               <n.icon size={19} />
@@ -1289,6 +1309,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
                   latest.current = { data: next, revision: 0 };
                   setDeletedEntries([]);
                   notesClient.reset?.();
+                  inventoryClient.reset?.();
                   setPaletteNotes([]);
                   setFocusNote(null);
                   setDemoResetKey((n) => n + 1);
@@ -2099,6 +2120,19 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
               </Suspense>
             </ErrorBoundary>
           )}
+          {tab === 'inventory' && (
+            <ErrorBoundary scope="inventory">
+              <Suspense fallback={<TabLoading label={INVENTORY_LOADING_LABEL} />}>
+                <InventoryView
+                  client={inventoryClient}
+                  resetKey={demoResetKey}
+                  addRequested={inventoryAddRequested}
+                  onAddRequestHandled={handleInventoryAddHandled}
+                  onNotice={setToast}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
           {tab === 'settings' && (
             <SettingsView
               state={state}
@@ -2186,6 +2220,8 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
         }}
         onQuickCapture={(mode) => setQuickOverlay({ type: 'capture', mode })}
         onSelectNote={openNoteFromPalette}
+        onOpenInventory={() => openInventoryFromPalette(false)}
+        onAddInventoryItem={() => openInventoryFromPalette(true)}
       />
       {modal && (
         <div
@@ -2237,9 +2273,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
             )}
             {modal.type === 'navigation' && (
               <nav className="section-menu" aria-label="Diğer bölümler">
-                {NAV_ITEMS.filter((n) =>
-                  ['habits', 'review', 'courses', 'notes', 'settings'].includes(n.id),
-                ).map((n) => (
+                {NAV_ITEMS.filter((n) => SECONDARY_TABS.includes(n.id)).map((n) => (
                   <button
                     className="button secondary"
                     key={n.id}
