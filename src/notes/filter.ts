@@ -24,7 +24,9 @@ export type ResolvedSpace = {
   archived: boolean;
 };
 
-export function defaultNotesFilter(section: NotesSection = 'inbox'): NotesFilter {
+export type SimpleNotesSection = 'all' | 'inbox' | 'archive';
+
+export function defaultNotesFilter(section: NotesSection = 'all'): NotesFilter {
   return {
     section,
     query: '',
@@ -33,6 +35,17 @@ export function defaultNotesFilter(section: NotesSection = 'inbox'): NotesFilter
     priority: 'all',
     tag: null,
   };
+}
+
+// §9.1: Yeni oluşan notu sade görünümlerden (Tümü · Gelen Kutusu · Arşiv) görünür olana taşır.
+export function filterRevealingNoteSimple(note: Note, current: NotesFilter): NotesFilter {
+  if (filterNotes([note], current).length > 0) return current;
+  const section: SimpleNotesSection = note.archived
+    ? 'archive'
+    : note.inbox && !note.space
+      ? 'inbox'
+      : 'all';
+  return defaultNotesFilter(section);
 }
 
 // Yeni oluşan notun mevcut görünümde görünmemesi (ör. Arşiv'de kopya) durumunda,
@@ -171,13 +184,12 @@ export function filterNotes(notes: readonly Note[], filter: NotesFilter): Note[]
       if (note.archived) return false;
       if (filter.section === 'inbox' && !note.inbox) return false;
       if (filter.section === 'board' && note.kind !== 'idea') return false;
-      if (filter.section === 'spaces') {
-        if (filter.spaceKey !== null) {
-          if (noteSpaceKey(note.space) !== filter.spaceKey) return false;
-        } else if (note.space === null) {
-          return false;
-        }
+      if (filter.section === 'spaces' && filter.spaceKey === null && note.space === null) {
+        return false;
       }
+    }
+    if (filter.spaceKey !== null && noteSpaceKey(note.space) !== filter.spaceKey) {
+      return false;
     }
     if (filter.section !== 'board' && filter.kind !== 'all' && note.kind !== filter.kind) {
       return false;

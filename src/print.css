@@ -29,6 +29,9 @@
   .notes-controls,
   .notes-spaces-panel,
   .notes-list-panel,
+  .notes-list-pane,
+  .notes-detail-nav,
+  .notes-back-btn,
   .idea-board-panel,
   .notes-detail-actions,
   .notes-template-bar,
@@ -67,6 +70,10 @@
   .notes-workspace,
   .notes-detail-layout,
   .notes-board-stack {
+    display: block !important;
+  }
+
+  .notes-workspace[data-mobile-pane] .notes-detail-panel {
     display: block !important;
   }
 
