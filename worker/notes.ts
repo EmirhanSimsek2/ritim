@@ -20,11 +20,11 @@ const fail = (status: number, code: string, error: string, extra: object = {}): 
 });
 const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
 
-type Row = { payload: string; version: number; updated_at: number; archived: number };
+type Row = { id: string; payload: string; version: number; updated_at: number; archived: number };
 
 async function current(env: NotesEnv, id: string): Promise<Note | null> {
   const row = await env.DB.prepare(
-    'SELECT payload,version,updated_at,archived FROM notes WHERE id=?',
+    'SELECT id,payload,version,updated_at,archived FROM notes WHERE id=?',
   )
     .bind(id)
     .first<Row>();
@@ -49,25 +49,38 @@ async function list(url: URL, env: NotesEnv): Promise<NotesResult> {
   const since = param === null ? 0 : Number(param);
   if (param === '' || !Number.isSafeInteger(since) || since < 0)
     return fail(400, 'invalid_since', 'Geçersiz zaman damgası.');
-  const { results } = await env.DB.prepare(
-    'SELECT payload,version,updated_at,archived FROM notes WHERE updated_at>? ORDER BY updated_at,id LIMIT ?',
-  )
-    .bind(since, PAGE + 1)
-    .all<Row>();
+  const afterId = url.searchParams.get('afterId');
+  if (afterId !== null && (param === null || afterId.length === 0 || afterId.length > 100))
+    return fail(400, 'invalid_cursor', 'Geçersiz sayfalama imleci.');
+  const { results } =
+    afterId === null
+      ? await env.DB.prepare(
+          'SELECT id,payload,version,updated_at,archived FROM notes WHERE updated_at>? ORDER BY updated_at,id LIMIT ?',
+        )
+          .bind(since, PAGE + 1)
+          .all<Row>()
+      : await env.DB.prepare(
+          'SELECT id,payload,version,updated_at,archived FROM notes WHERE updated_at>=? AND (updated_at>? OR id>?) ORDER BY updated_at,id LIMIT ?',
+        )
+          .bind(since, since, afterId, PAGE + 1)
+          .all<Row>();
   let rows = results;
   const more = rows.length > PAGE;
   if (more) {
     rows = rows.slice(0, PAGE);
-    // Sayfa sınırında aynı updated_at'e sahip kayıtlar atlanmasın: kesik grubu sonraki sayfaya bırak.
+    // Yalnızca ?since kullanan istemciler için küçük grupları sayfa sınırında bölme;
+    // tüm sayfa aynı updated_at'teyse bileşik (cursor, cursorId) imleci devam eder.
     const last = rows[rows.length - 1].updated_at;
     const kept = rows.filter((r) => r.updated_at < last);
     if (kept.length) rows = kept;
   }
+  const tail = rows.length ? rows[rows.length - 1] : null;
   return {
     status: 200,
     notes: rows.map(asNote),
     more,
-    cursor: rows.length ? rows[rows.length - 1].updated_at : since,
+    cursor: tail ? tail.updated_at : since,
+    cursorId: tail ? tail.id : afterId,
   };
 }
 

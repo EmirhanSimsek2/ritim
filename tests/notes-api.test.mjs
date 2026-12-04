@@ -189,3 +189,50 @@ test('Not uçları: 500 sayfa sınırı ve imleç, aynı zaman damgası atlanmaz
     assert.equal(new Set(seen).size, 502);
   } finally { t.close(); }
 });
+
+test('Not uçları: aynı updated_at değerini paylaşan 500+ not bileşik imleçle eksiksiz sayfalanır', async () => {
+  const t = setup();
+  try {
+    const cookie = await t.login();
+    const insert = t.sqlite.prepare('INSERT INTO notes(id,version,updated_at,archived,payload) VALUES(?,?,?,?,?)');
+    t.sqlite.exec('BEGIN');
+    for (let i = 0; i < 3; i++) {
+      const id = 'a' + i;
+      insert.run(id, 1, 4000, 0, JSON.stringify(makeNote(id)));
+    }
+    for (let i = 0; i < 1050; i++) {
+      const id = 'b' + String(i).padStart(4, '0');
+      insert.run(id, 1, 5000, 0, JSON.stringify(makeNote(id)));
+    }
+    for (let i = 0; i < 2; i++) {
+      const id = 'c' + i;
+      insert.run(id, 1, 6000, 0, JSON.stringify(makeNote(id)));
+    }
+    t.sqlite.exec('COMMIT');
+
+    const seen = [];
+    let since = 0, afterId = null, pages = 0;
+    for (;;) {
+      const query = afterId === null
+        ? '/api/notes?since=' + since
+        : `/api/notes?since=${since}&afterId=${encodeURIComponent(afterId)}`;
+      const res = await t.call(query, { cookie });
+      assert.equal(res.status, 200);
+      const page = res.data;
+      assert.ok(page.notes.length <= 500);
+      seen.push(...page.notes.map((n) => n.id));
+      pages++;
+      if (!page.more) break;
+      since = page.cursor;
+      afterId = page.cursorId;
+      assert.ok(typeof afterId === 'string' && afterId.length > 0);
+    }
+    assert.equal(pages, 4);
+    assert.equal(seen.length, 1055);
+    assert.equal(new Set(seen).size, 1055);
+
+    assert.equal((await t.call('/api/notes?afterId=b0000', { cookie })).status, 400);
+    assert.equal((await t.call('/api/notes?since=5000&afterId=', { cookie })).status, 400);
+    assert.equal((await t.call('/api/notes?since=5000&afterId=' + 'x'.repeat(101), { cookie })).status, 400);
+  } finally { t.close(); }
+});

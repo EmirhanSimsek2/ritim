@@ -14,11 +14,22 @@ async function getJson(path: string): Promise<unknown> {
 export async function collectBackupNotes(get: Fetcher = getJson): Promise<(Note & { scene: unknown })[]> {
   const notes: Note[] = [];
   let since = 0;
+  let afterId: string | null = null;
   for (let page = 0; page < 1000; page++) {
-    const data = (await get('/api/notes?since=' + since)) as { notes: Note[]; more: boolean; cursor: number };
+    const query =
+      afterId === null
+        ? `/api/notes?since=${since}`
+        : `/api/notes?since=${since}&afterId=${encodeURIComponent(afterId)}`;
+    const data = (await get(query)) as {
+      notes: Note[];
+      more: boolean;
+      cursor: number;
+      cursorId?: string | null;
+    };
     notes.push(...data.notes);
     if (!data.more) break;
     since = data.cursor;
+    afterId = data.cursorId ?? null;
   }
   const result: (Note & { scene: unknown })[] = [];
   for (const note of notes) {
