@@ -64,11 +64,14 @@ test('Hızlı yakalama: + Hızlı Not düğmesi, Alt+N koruması, Ctrl+K komut p
     assert.ok(palette, 'Ctrl+K komut paletini açmadı');
     assert.match(palette.textContent ?? '', /ESP32 Sera Sulama Prototipi/);
 
-    // Komut paletinden nota tıklayınca Notlar & Fikirler sekmesine gider
+    // Komut paletinden nota tıklayınca Notlar & Fikirler sekmesi tembel yüklenir
     const noteCmd = palette.querySelector('[data-command-id="note-demo-note-sera-esp32"]');
     assert.ok(noteCmd, 'komut paletinde demo notu listelenmedi');
     noteCmd.click();
-    await new Promise((r) => setTimeout(r, 120));
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline && !root.querySelector('[data-testid="notes-view"]')) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
     assert.equal(root.querySelector('[data-testid="command-palette"]'), null);
     assert.ok(root.querySelector('[data-testid="notes-view"]'), 'Notlar sekmesine geçilmedi');
 

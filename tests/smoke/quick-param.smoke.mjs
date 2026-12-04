@@ -30,9 +30,15 @@ test('/onizleme?hizli=not hızlı yakalamayı açar, URL parametresini siler ve 
       'Enter kaydettikten sonra diyalog kapanmadı',
     );
 
-    // Notlar & Fikirler sekmesinde yeni not Gelen Kutusu'nda görünmeli
+    // Notlar & Fikirler sekmesi tembel yüklenir ve yeni not Gelen Kutusu'nda görünür
     root.querySelector('.nav-item[aria-label="Notlar & Fikirler"]').click();
-    await new Promise((r) => setTimeout(r, 120));
+    const deadline = Date.now() + 3000;
+    while (
+      Date.now() < deadline &&
+      !(root.textContent ?? '').includes('Hızlı osiloskop probu kontrolü')
+    ) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
     assert.match(
       root.textContent ?? '',
       /Hızlı osiloskop probu kontrolü/,
