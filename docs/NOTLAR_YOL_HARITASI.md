@@ -17,7 +17,9 @@
 6. **Yeni paket** yalnızca `package.json`'a **tam sürümle** eklenir (kurulumu Build_System kapısı yapar). Postinstall isteyen paketten kaçın.
 7. **Gizlilik:** AI API anahtarları yalnızca kullanıcının cihazında (localStorage) durur; sunucuya, yedeğe, loga gitmez.
 8. **Büyük bağımlılıklar tembel yüklenir** (`React.lazy` / dinamik `import()`): Excalidraw, TipTap kod renklendirme dilleri.
-   İlk açılış paketinin (index-*.js) gzip boyutu bugünkü ~123 kB'tan en fazla ~40 kB büyüyebilir.
+   İlk açılış paketi (index-*.js) için **uyarı eşiği**: gzip ~163 kB (v2.8.0'daki 123 kB + 40 kB). Bu katı bir kural değildir;
+   aşılırsa görev başarısız sayılmaz, faz sonu raporunda gerekçesiyle belirtilir ve karar kullanıcıya bırakılır.
+   Yalnızca belirli bir sekmede gereken kod o sekme açılınca yüklenmelidir.
 
 ## §1 Veri modeli (`src/lib/notes.ts`)
 

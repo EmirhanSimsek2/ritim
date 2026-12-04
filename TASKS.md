@@ -46,6 +46,7 @@
 
 ## Faz 3 — Excalidraw, fotoğraf/PDF ekleri, sesli not, AI transkripsiyon, CSP
 
+- [ ] [agy] §0.8: Notlar & Fikirler sekmesini (`NotesView`, Fikir Panosu ve yalnızca bu sekmenin kullandığı modüller) `React.lazy` + `Suspense` ile sekme açılınca yükle; Hızlı Not ve `Ctrl+K` her sekmede anında çalışmaya devam etsin; yükleme sırasında palete uygun kısa bir bekleme göstergesi olsun; tüm smoke durumları geçsin; değişiklik öncesi/sonrası ilk açılış paketi (index-*.js gzip) boyutunu `PROJE_DURUMU.md`'ye yaz
 - [ ] [claude] §5.5 + §5.3: `public/_headers` CSP'yi ve `Permissions-Policy: microphone=(self)` değişikliğini gerekçe yorumlarıyla yap; `_headers`'ı ayrıştırıp izinli/yasak yönergeleri doğrulayan `tests/headers.test.mjs` yaz
 - [ ] [agy] §5.1: Excalidraw'ı `React.lazy` ile çizim açılınca yükle, asset/fontları `/excalidraw-assets/`'ten sun (build kopyalama adımı), tam ekran düzenleme, sahne + SVG önizleme kaydı, 1.5 MB uyarısı; hızlı yakalamadaki "Çizim"i bağla
 - [ ] [agy] §5.2: Fotoğraf/PDF ekleri — kamera destekli dosya seçimi, istemcide görsel küçültme, `uploadMedia()` ile yükleme, küçük resim/PDF önizleme, silme
