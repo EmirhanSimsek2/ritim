@@ -238,6 +238,7 @@ export default function NotesView({
   const [workersAiAvailable, setWorkersAiAvailable] = useState(true);
   const [voiceOpenFor, setVoiceOpenFor] = useState<string | null>(null);
   const attachmentsRef = useRef<NoteAttachmentsHandle | null>(null);
+  const [attachDisabledReason, setAttachDisabledReason] = useState<string | null>(null);
   const drawingRef = useRef<DrawingPanelHandle | null>(null);
   const lastResetKey = useRef(resetKey);
   const editorRef = useRef<NoteEditorHandle | null>(null);
@@ -316,7 +317,12 @@ export default function NotesView({
     () => visibleNotes.find((note) => note.id === selectedId) ?? visibleNotes[0] ?? null,
     [visibleNotes, selectedId],
   );
+
+  // Başka nota geçilince açık ses paneli kapanır; geri dönünce eski panel yeniden görünmez.
   const selectedNoteId = selectedNote?.id ?? null;
+  useEffect(() => {
+    setVoiceOpenFor((open) => (open !== null && open !== selectedNoteId ? null : open));
+  }, [selectedNoteId]);
   const activeKey = selectedNoteId ? `${selectedNoteId}:${editorEpoch}` : '';
 
   // §9.1: Başlık ve TipTap editörü aynı kaydediciyi (800 ms debounce + sürüm kilidi) paylaşır.
@@ -978,6 +984,7 @@ export default function NotesView({
       id: 'add-file',
       label: TEXT.addPhotoPdf,
       icon: <ImageIcon size={15} aria-hidden="true" />,
+      disabled: attachDisabledReason !== null,
       onSelect: () => handleAddMenuAction('file'),
     },
     {
@@ -1085,6 +1092,7 @@ export default function NotesView({
                 demo={demo}
                 busy={busy}
                 controlRef={attachmentsRef}
+                onDisabledReasonChange={setAttachDisabledReason}
                 onAttachMedia={(item) => handleAttachMedia(selectedNote, item)}
                 onRemoveMedia={(item) => handleRemoveMedia(selectedNote, item)}
               />

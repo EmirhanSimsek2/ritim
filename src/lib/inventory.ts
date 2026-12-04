@@ -18,7 +18,8 @@ export const DEFAULT_CATEGORIES = [
 ] as const;
 
 export const inventoryItemSchema = z.object({
-  id: z.string().min(1).max(100),
+  // Worker rotası (`/api/inventory/:id`) ile aynı karakter kümesi: aksi halde PUT/DELETE 404 verir.
+  id: z.string().min(1).max(100).regex(/^[A-Za-z0-9_-]+$/, 'Parça kimliği geçersiz.'),
   name: z.string().trim().min(1, 'Parça adı boş olamaz.').max(120),
   category: z.string().trim().min(1, 'Kategori boş olamaz.').max(40),
   spec: z.string().trim().max(200).default(''),

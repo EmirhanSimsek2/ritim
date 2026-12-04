@@ -101,6 +101,7 @@ export default function InventoryView({
     [commit],
   );
 
+  const loadItemsRef = useRef<(() => Promise<void>) | null>(null);
   const batcherRef = useRef<QuantityBatcher | null>(null);
   if (batcherRef.current === null) {
     batcherRef.current = createQuantityBatcher({
@@ -122,6 +123,11 @@ export default function InventoryView({
           else drop(id);
         }
         setError(result.error);
+        // 409 dışı hata (ağ, 5xx): yerel adet kayıtlı sanılmasın, sunucudaki değere dön.
+        // loadItems hatayı temizlediği için mesaj yükleme bitince yeniden gösterilir.
+        if (!result.conflict) {
+          void loadItemsRef.current?.().then(() => setError(result.error));
+        }
       },
     });
   }
@@ -152,6 +158,8 @@ export default function InventoryView({
     },
     [commit],
   );
+
+  loadItemsRef.current = () => loadItems();
 
   const skipFirstLoad = useRef(initialItems !== undefined);
   useEffect(() => {

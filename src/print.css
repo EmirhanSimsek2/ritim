@@ -26,7 +26,6 @@
   .quick-fab-wrap,
   .quick-backdrop,
   .notes-header-bar,
-  .notes-controls,
   .notes-spaces-panel,
   .notes-list-panel,
   .notes-list-pane,
@@ -41,9 +40,6 @@
   .note-voice-panel,
   .note-meta-select,
   .notes-inline-form,
-  .notes-bom-form,
-  .notes-link-form,
-  .notes-bom-controls,
   .notes-tag-pill-remove,
   .notes-demo-hint,
   .notes-meta-hint,
@@ -83,8 +79,6 @@
 
   .card,
   .notes-detail-panel,
-  .notes-meta-panel,
-  .notes-bom-list li,
   .notes-links-list li,
   .note-kind-badge,
   .note-space-pill,
@@ -105,14 +99,6 @@
   .notes-detail-header {
     border-bottom: 1px solid black !important;
     padding-bottom: 10px !important;
-  }
-
-  .notes-meta-panel {
-    border: 0 !important;
-    border-top: 1px solid black !important;
-    border-radius: 0 !important;
-    padding: 12px 0 0 !important;
-    margin-top: 16px !important;
   }
 
   .notes-meta-section {
@@ -161,7 +147,6 @@
   .note-space-pill,
   .note-meta-pill,
   .notes-tag-pill,
-  .notes-bom-list li,
   .notes-links-list li {
     border-color: black !important;
   }

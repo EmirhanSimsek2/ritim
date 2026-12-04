@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import worker from '../worker/index.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
-import { prepareImport } from '../src/lib/import-backup.ts';
+import { prepareImport, parseBackupInventory } from '../src/lib/import-backup.ts';
 import { initialState, stateSchema } from '../src/lib/model.ts';
 
 const VALID_KEY = 'synthetic-test-key-with-sufficient-length-32-chars';
@@ -183,7 +183,8 @@ test('Yedek: içe aktarım envanteri geri yükler, envantersiz eski yedek canlı
 
     // Envanteri olmayan eski yedek: begin'de `inventory` alanı yok.
     const prepared = prepareImport(stateSchema.parse(initialState()), 0);
-    const { inventory: _omit, ...legacyBegin } = prepared.begin;
+    assert.equal(prepared.begin.inventoryPresent, false);
+    const { inventory: _omit, inventoryPresent: _flag, ...legacyBegin } = prepared.begin;
     const begin = await t.call('/api/import/begin', { method: 'POST', cookie, body: legacyBegin });
     assert.equal(begin.status, 200);
     const done = await t.call('/api/import/' + begin.data.id + '/commit', { method: 'POST', cookie, body: {} });
@@ -203,6 +204,48 @@ test('Yedek: içe aktarım envanteri geri yükler, envantersiz eski yedek canlı
     const next = await t.call('/api/inventory/r1', { method: 'PUT', cookie, body: { baseVersion: 4, item: makeItem('r1', { quantity: 8 }) } });
     assert.equal(next.status, 200);
     assert.equal(t.sqlite.prepare('SELECT COUNT(*) AS n FROM import_inventory').get().n, 0);
+  } finally { t.close(); }
+});
+
+test('Yedek: `inventory` alanı var ama boşsa canlı envanter temizlenir; alan yoksa korunur', async () => {
+  const t = setup();
+  try {
+    const cookie = await t.login();
+    await t.call('/api/state', { cookie });
+    await t.call('/api/inventory/live', { method: 'PUT', cookie, body: { baseVersion: 0, item: makeItem('live') } });
+
+    // Alan yok (eski yedek): bayrak false, canlı envanter korunur.
+    const legacy = prepareImport(stateSchema.parse(initialState()), 0, [], [], false);
+    assert.equal(legacy.begin.inventoryPresent, false);
+    const kept = await t.call('/api/import/begin', { method: 'POST', cookie, body: legacy.begin });
+    const keptDone = await t.call('/api/import/' + kept.data.id + '/commit', { method: 'POST', cookie, body: {} });
+    assert.equal(keptDone.status, 200);
+    assert.deepEqual((await t.call('/api/inventory', { cookie })).data.items.map((i) => i.id), ['live']);
+
+    // Alan var ve boş (`inventory: []`): 0 parçada da canlı envanter temizlenir.
+    const empty = prepareImport(stateSchema.parse(initialState()), keptDone.data.revision, [], [], true);
+    assert.equal(empty.begin.inventory, 0);
+    assert.equal(empty.begin.inventoryPresent, true);
+    const cleared = await t.call('/api/import/begin', { method: 'POST', cookie, body: empty.begin });
+    const done = await t.call('/api/import/' + cleared.data.id + '/commit', { method: 'POST', cookie, body: {} });
+    assert.equal(done.status, 200);
+    assert.deepEqual((await t.call('/api/inventory', { cookie })).data.items, []);
+  } finally { t.close(); }
+});
+
+test('Parça kimliği rota ile aynı karakter kümesine sınırlı: yedekte ve API’de geçersiz kimlik reddedilir', async () => {
+  const t = setup();
+  try {
+    const cookie = await t.login();
+    await t.call('/api/state', { cookie });
+    assert.throws(() => parseBackupInventory([makeItem('a b')]), /envanter geçerli değil/);
+    assert.throws(() => parseBackupInventory([makeItem('a/b')]), /envanter geçerli değil/);
+    assert.equal(parseBackupInventory([makeItem('ok_1-A')]).length, 1);
+    const begin = await t.call('/api/import/begin', { method: 'POST', cookie, body: { revision: 0, config: prepareImport(stateSchema.parse(initialState()), 0).begin.config, entries: 0, days: 0, inventory: 1 } });
+    const bad = await t.call('/api/import/' + begin.data.id + '/inventory', { method: 'POST', cookie, body: [makeItem('a b')] });
+    assert.equal(bad.status, 400);
+    const put = await t.call('/api/inventory/ab', { method: 'PUT', cookie, body: { baseVersion: 0, item: makeItem('a b') } });
+    assert.notEqual(put.status, 200);
   } finally { t.close(); }
 });
 
