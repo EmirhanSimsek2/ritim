@@ -79,6 +79,29 @@ test('/onizleme?bolum=notlar tembel TipTap editörünü ağ çağrısız mount e
     assert.ok(root.querySelector('[data-testid="note-more-menu"] [aria-haspopup="menu"]'), '"⋯" menüsü yok');
     assert.ok(root.querySelector('[data-testid="note-add-menu"] [aria-haspopup="menu"]'), '"+ Ekle" menüsü yok');
 
+    // "+ Ekle ▾" menüsü açılınca üç ekleme seçeneği görünür.
+    const addTrigger = root.querySelector('[data-testid="note-add-menu"] [aria-haspopup="menu"]');
+    addTrigger.click();
+    const addOpened = await (async () => {
+      const deadline = Date.now() + 2000;
+      while (Date.now() < deadline) {
+        if (root.querySelector('[data-testid="note-add-menu"] [role="menu"]')) return true;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return false;
+    })();
+    assert.equal(addOpened, true, '"+ Ekle" menüsü açılmadı');
+    assert.deepEqual(
+      [...root.querySelectorAll('[data-testid="note-add-menu"] [role="menuitem"]')].map((i) =>
+        i.textContent?.trim(),
+      ),
+      ['Fotoğraf / PDF', 'Çizim', 'Ses kaydı'],
+    );
+    session.win.document.activeElement?.dispatchEvent(
+      new session.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await new Promise((r) => setTimeout(r, 60));
+
     // Boş notta/içeriksiz bölümler görünmez; demo notunda ek, çizim ve ses yok.
     assert.equal(root.querySelector('details.note-section'), null, 'içeriksiz bölüm görünmemeli');
 
