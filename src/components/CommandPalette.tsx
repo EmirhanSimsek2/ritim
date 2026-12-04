@@ -13,6 +13,7 @@ import {
   Mic,
   PenTool,
   Pin,
+  Plus,
   Search,
   X,
 } from 'lucide-react';
@@ -35,6 +36,8 @@ const TEXT = {
   actionNewNote: 'Yeni hızlı metin notu',
   actionNewVoice: 'Yeni sesli not',
   actionNewDrawing: 'Yeni çizim',
+  actionInventoryGo: "Envanter'e git",
+  actionInventoryAdd: 'Parça ekle',
   soonBadge: 'Yakında',
   archivedBadge: 'Arşiv',
   untitled: 'Başlıksız not',
@@ -58,7 +61,7 @@ type PaletteEntry = {
   badge?: string;
   shortcut?: string;
   pinned?: boolean;
-  icon: 'note' | 'voice' | 'drawing' | 'tab' | NoteKind;
+  icon: 'note' | 'voice' | 'drawing' | 'tab' | 'inventory-add' | NoteKind;
   run: () => void;
 };
 
@@ -73,12 +76,16 @@ type Props = {
   onNavigate: (tabId: string) => void;
   onQuickCapture: (mode: QuickCaptureMode) => void;
   onSelectNote: (note: Note) => void;
+  // §9.2: Envanter komutları; verilmezse paletten gizlenir.
+  onOpenInventory?: () => void;
+  onAddInventoryItem?: () => void;
 };
 
 function EntryIcon({ icon }: { icon: PaletteEntry['icon'] }) {
   if (icon === 'voice') return <Mic size={16} aria-hidden="true" />;
   if (icon === 'drawing') return <PenTool size={16} aria-hidden="true" />;
   if (icon === 'tab') return <ArrowRight size={15} aria-hidden="true" />;
+  if (icon === 'inventory-add') return <Plus size={16} aria-hidden="true" />;
   if (icon === 'idea') return <Lightbulb size={16} aria-hidden="true" />;
   if (icon === 'lab') return <FlaskConical size={16} aria-hidden="true" />;
   return <FileText size={16} aria-hidden="true" />;
@@ -95,6 +102,8 @@ export default function CommandPalette({
   onNavigate,
   onQuickCapture,
   onSelectNote,
+  onOpenInventory,
+  onAddInventoryItem,
 }: Props) {
   const [query, setQuery] = useState(initialQuery);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -168,6 +177,41 @@ export default function CommandPalette({
       }
     }
 
+    const inventoryActions: Array<{
+      id: string;
+      label: string;
+      keywords: string[];
+      icon: 'tab' | 'inventory-add';
+      run?: () => void;
+    }> = [
+      {
+        id: 'action-inventory-go',
+        label: TEXT.actionInventoryGo,
+        keywords: ['envanter', 'komponent', 'parça', 'stok', 'git'],
+        icon: 'tab',
+        run: onOpenInventory,
+      },
+      {
+        id: 'action-inventory-add',
+        label: TEXT.actionInventoryAdd,
+        keywords: ['envanter', 'komponent', 'yeni', 'ekle', 'stok'],
+        icon: 'inventory-add',
+        run: onAddInventoryItem,
+      },
+    ];
+    for (const action of inventoryActions) {
+      const run = action.run;
+      if (run && matchesCommandText(action.label, action.keywords, query)) {
+        list.push({
+          id: action.id,
+          group: 'actions',
+          label: action.label,
+          icon: action.icon,
+          run,
+        });
+      }
+    }
+
     for (const item of navItems) {
       if (matchesCommandText(item.label, [item.id, 'sekme', 'git'], query)) {
         list.push({
@@ -200,7 +244,16 @@ export default function CommandPalette({
     }
 
     return list;
-  }, [navItems, notes, onNavigate, onQuickCapture, onSelectNote, query]);
+  }, [
+    navItems,
+    notes,
+    onNavigate,
+    onQuickCapture,
+    onSelectNote,
+    onOpenInventory,
+    onAddInventoryItem,
+    query,
+  ]);
 
   const safeActiveIndex =
     entries.length === 0 ? -1 : Math.min(activeIndex, entries.length - 1);

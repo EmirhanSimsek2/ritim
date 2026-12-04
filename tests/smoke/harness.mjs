@@ -14,6 +14,7 @@ export const TABS = [
   'Dersler & takvim',
   'Hedeflerim',
   'Notlar & Fikirler',
+  'Envanter',
   'Hesap ve ayarlar',
 ];
 
