@@ -50,6 +50,7 @@ const TEXT = {
   unsupportedMime: 'Bu dosya türü desteklenmiyor.',
   emptyFile: 'Boş dosya yüklenemez.',
   invalidPdf: 'Seçilen dosya geçerli bir PDF belgesi değil.',
+  fileReadError: 'Dosya okunamadı. Yeniden seçmeyi dene.',
   imageDecodeError: 'Fotoğraf okunamadı. Başka bir görsel dene.',
   imageConvertError: 'Fotoğraf desteklenen biçime (JPEG/WebP) dönüştürülemedi.',
   tooLarge: (kind: MediaKind) => {
@@ -305,7 +306,12 @@ export async function prepareAttachmentFile(
 
   if (kind === 'pdf') {
     if (file.size > MEDIA_LIMITS.pdf) return { ok: false, error: TEXT.tooLarge('pdf') };
-    const head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    let head: Uint8Array;
+    try {
+      head = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+    } catch {
+      return { ok: false, error: TEXT.fileReadError };
+    }
     if (!hasPdfHeader(head)) return { ok: false, error: TEXT.invalidPdf };
     return {
       ok: true,
@@ -338,16 +344,18 @@ export async function prepareAttachmentFile(
     const target = computeTargetDimensions(decoded.width, decoded.height, maxEdge);
 
     // Önce WebP dene (hem şeffaflığı korur hem küçük); tarayıcı WebP üretmezse JPEG'e düş.
-    let encoded: Blob | null = await encode(
-      decoded,
-      target.width,
-      target.height,
-      'image/webp',
-      quality,
-    );
+    // encode istisna fırlatırsa (canvas/bellek) null sayılır; sonuç aşağıda kullanıcıya hata olarak döner.
+    const safeEncode = async (mime: 'image/webp' | 'image/jpeg'): Promise<Blob | null> => {
+      try {
+        return await encode(decoded, target.width, target.height, mime, quality);
+      } catch {
+        return null;
+      }
+    };
+    let encoded: Blob | null = await safeEncode('image/webp');
     let encodedMime = encoded ? baseMimeType(encoded.type) : '';
     if (!encoded || encodedMime !== 'image/webp') {
-      encoded = await encode(decoded, target.width, target.height, 'image/jpeg', quality);
+      encoded = await safeEncode('image/jpeg');
       encodedMime = encoded ? baseMimeType(encoded.type) : '';
     }
 

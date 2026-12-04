@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
 import * as media from '../src/lib/media.ts';
+import { loadComponent } from './helpers/load-tsx.mjs';
 
 // §5.2: görsel/PDF sınıflandırma, küçültme, yükleme ve silme (ağ ve canvas taklitleriyle).
 
@@ -88,6 +86,26 @@ test('prepareAttachmentFile okunamayan görseli ve sahte PDF’i reddeder', asyn
   assert.equal(text.ok, false);
 });
 
+test('prepareAttachmentFile okuma/encode istisnalarını hata sonucuna çevirir', async () => {
+  const brokenPdf = new File(['%PDF-1.7'], 'x.pdf', { type: 'application/pdf' });
+  brokenPdf.slice = () => ({ arrayBuffer: async () => { throw new Error('okunamadı'); } });
+  const pdf = await media.prepareAttachmentFile(brokenPdf);
+  assert.equal(pdf.ok, false);
+
+  const img = await media.prepareAttachmentFile(new File([new Uint8Array(10)], 'a.png', { type: 'image/png' }), {
+    decodeImage: async () => ({ width: 10, height: 10, source: {} }),
+    encodeImage: async () => { throw new Error('canvas'); },
+  });
+  assert.equal(img.ok, true); // özgün PNG izinli ve yeniden boyutlanmadı → özgün dosya kullanılır
+  assert.equal(img.resized, false);
+
+  const big = await media.prepareAttachmentFile(new File([new Uint8Array(10)], 'a.png', { type: 'image/png' }), {
+    decodeImage: async () => ({ width: 6000, height: 100, source: {} }),
+    encodeImage: async () => { throw new Error('canvas'); },
+  });
+  assert.equal(big.ok, false);
+});
+
 test('uploadMedia PUT /api/media/:id çağırır ve şemaya uyan öğe döndürür', async () => {
   const calls = [];
   const result = await media.uploadMedia({
@@ -159,19 +177,9 @@ test('deleteMedia DELETE çağırır; 404 başarı sayılır, 500 hata döndür�
 });
 
 // --- Bileşen işaretlemesi ---
-const compiled = ts.transpileModule(
-  readFileSync(new URL('../src/notes/NoteAttachments.tsx', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
+const { default: NoteAttachments } = loadComponent('../src/notes/NoteAttachments.tsx', import.meta.url, {
+  '../lib/media': media,
 });
-const require = createRequire(import.meta.url);
-const mod = { exports: {} };
-const componentRequire = (name) => {
-  if (name === '../lib/media') return media;
-  if (name.endsWith('.css')) return {};
-  return require(name);
-};
-new Function('require', 'module', 'exports', compiled.outputText)(componentRequire, mod, mod.exports);
-const NoteAttachments = mod.exports.default;
 
 function noteWith(items) {
   return { id: NOTE_ID, media: items };

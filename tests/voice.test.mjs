@@ -14,9 +14,9 @@ import {
   formatDuration,
   mediaUrl,
   pickRecorderMime,
-  uploadMedia,
   voiceFileName,
 } from '../src/lib/voice.ts';
+import { uploadMedia } from '../src/lib/media.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
 
 const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', import.meta.url, {
@@ -79,12 +79,15 @@ test('uploadMedia doğru isteği gönderir; hata kodlarını Türkçe mesaja çe
     mime: 'audio/webm;codecs=opus',
     blob: new Blob([new Uint8Array([0x1a, 0x45, 0xdf, 0xa3])]),
   };
-  const respond = (status) => async (url, init) => {
+  const respond = (status, body = null) => async (url, init) => {
     calls.push({ url, init });
-    return new Response(null, { status });
+    return new Response(body === null ? null : JSON.stringify(body), { status });
   };
 
-  assert.deepEqual(await uploadMedia(input, respond(200)), { ok: true });
+  const sent = await uploadMedia({ ...input, fetch: respond(200, { ok: true, bytes: 4 }) });
+  assert.equal(sent.ok, true);
+  assert.equal(sent.item.kind, 'audio');
+  assert.equal(sent.item.mime, 'audio/webm');
   assert.equal(calls[0].init.method, 'PUT');
   assert.equal(calls[0].init.headers['Content-Type'], 'audio/webm;codecs=opus');
   assert.match(calls[0].url, /^\/api\/media\/aaaaaaaa-1111\?/);
@@ -93,10 +96,13 @@ test('uploadMedia doğru isteği gönderir; hata kodlarını Türkçe mesaja çe
   assert.equal(params.get('kind'), 'audio');
   assert.equal(params.get('name'), 'ses.webm');
 
-  assert.match((await uploadMedia(input, respond(413))).error, /25 MB/);
-  assert.match((await uploadMedia(input, respond(503))).error, /etkin değil/);
-  assert.match((await uploadMedia(input, respond(500))).error, /yüklenemedi/);
-  const offline = await uploadMedia(input, async () => { throw new TypeError('fail'); });
+  assert.match((await uploadMedia({ ...input, fetch: respond(413) })).error, /sınır/);
+  assert.match(
+    (await uploadMedia({ ...input, fetch: respond(503, { code: 'media_unavailable' }) })).error,
+    /etkin değil/,
+  );
+  assert.match((await uploadMedia({ ...input, fetch: respond(500) })).error, /yüklenemedi/);
+  const offline = await uploadMedia({ ...input, fetch: async () => { throw new TypeError('fail'); } });
   assert.equal(offline.ok, false);
   assert.match(offline.error, /Bağlantını/);
 });
