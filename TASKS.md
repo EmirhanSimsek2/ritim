@@ -28,11 +28,11 @@
 - [x] [claude] §3.1 + §3.2: JSON dışa aktarımına `notes` ekle, `src/lib/import-backup.ts` + `worker/import.ts` ile `/api/import/notes` aşamasını ve atomik onayı yaz; eski notsuz yedeklerin içe aktarılmasını ve `maxQueries` bütçesini `tests/import-backup.test.mjs`'te test et <!-- claude/sonnet -->
 - [x] [agy] §3.3: `src/lib/demo.ts` önizleme verisine proje alanı, 2 proje fikri (BOM + linkler), 1 lab notu ve 1 gelen kutusu notu ekle; demo verisinin şemalardan geçtiğini test et <!-- agy/gemini-4-neon-high -->
 - [x] [agy] `REVIEW_REPORT.md` içindeki KRİTİK/ÖNEMLİ bulgularını eksiksiz düzelt ve doğrula: (1) [ÖNEMLİ] worker/notes.ts:52 — Aynı updated_at değerini paylaşan 500'den fazla not (import commit hepsine aynı Date.now() yazar) imleç tekrarlanınca sayfalamada atlanıyor. <!-- agy/gemini-4-neon-high -->
-- [ ] [DURAK] Aşama onayı: Faz 1 — veri modeli, D1/R2 uçları, yedekleme ve önizleme verisi (npm test + build + review kanıtı)
+- [x] [DURAK] Aşama onayı: Faz 1 — veri modeli, D1/R2 uçları, yedekleme ve önizleme verisi (npm test + build + review kanıtı) <!-- onay: 2026-12-04 19:56 — kullanıcı Faz 1'i onayladı -->
 
 ## Faz 2 — Notlar & Fikirler arayüzü, hızlı yakalama, TipTap, şablonlar
 
-- [ ] [claude] §4.1: `src/components/ErrorBoundary.tsx` ile `main.tsx` kökünü sar; `happy-dom` + `vite build --ssr` ile `/onizleme`'yi gerçekten mount eden `npm run test:smoke` script'ini ve `tests/smoke/` testini ekle
+- [x] [claude] §4.1: `src/components/ErrorBoundary.tsx` ile `main.tsx` kökünü sar; `happy-dom` + `vite build --ssr` ile `/onizleme`'yi gerçekten mount eden `npm run test:smoke` script'ini ve `tests/smoke/` testini ekle <!-- claude/sonnet -->
 - [ ] [agy] §4.2: Notlar & Fikirler sekmesi iskeleti — `NAV_ITEMS` girişi, `?bolum=notlar`, Gelen Kutusu/Tümü/Alanlar/Arşiv görünümleri, `src/lib/notes-api.ts` (gerçek API + önizleme için bellek-içi uyarlayıcı), §1.3 arama kutusu; smoke testine sekmeyi ekle
 - [ ] [agy] §4.4: TipTap editörünü `React.lazy` ile ekle (başlıklar, listeler, görev listesi, satır içi kod, lowlight ESM kod blokları C/C++/Python/Arduino/MATLAB/Bash), 800 ms debounce kaydetme ve 409 çakışma seçeneklerini uygula
 - [ ] [agy] §4.2: Not ayrıntı paneli — alan seçimi (ders + proje alanı), etiketler, aşama, öncelik, BOM kontrol listesi, https linkler; Notlar sekmesinde proje alanı oluştur/düzenle/arşivle
@@ -54,7 +54,7 @@
 ## Faz 4 — Offline PWA ve IndexedDB kuyruğu
 
 - [ ] [claude] §7.2: `src/lib/local-db.ts` sürümlü IndexedDB şeması, `safe()` sarmalayıcı, bellek-içi yedek, bozuk şemada yeniden kurulum, çıkışta silme; `fake-indexeddb` ile `tests/local-db.test.mjs` (SchemaError/VersionError/QuotaExceeded senaryoları)
-- [ ] [claude] §7.3: Notlar ve medya için outbox senkronizasyonu (online olayı, 30 sn aralık, üstel geri çekilme, 409 çakışma akışı, 401 bekletme); sesli not ve ek yüklemesini outbox'a bağla; sahte fetch ile `tests/sync.test.mjs`
+- [ ] [claude] §7.3: Notlar ve medya için outbox senkronizasyonu (online olayı, 30 sn aralık, üstel geri çekilme, 409 çakışma akışı, 401 bekletme); not listesi çekilirken sayfalama imlecini `since` + not kimliğiyle birlikte taşı (Faz 1 review ÖNERİ'si: aynı `updated_at`'li 500+ not atlanmasın); sesli not ve ek yüklemesini outbox'a bağla; sahte fetch ile `tests/sync.test.mjs`
 - [ ] [agy] §7.3: Mevcut sekmeler için çevrimdışı salt-okunur önbellek (`state-cache`), "Çevrimdışı — son senkron" bandı, çevrimdışıyken düzenleme kontrollerini devre dışı bırak; `PUT /api/state`/409 akışına dokunma
 - [ ] [agy] §7.1: Bağımlılıksız Service Worker + build sonunda asset listesini üreten Vite eklentisi, `/api/*` önbelleğe alınmaz, "Yeni sürüm hazır" bildirimi; üretilen listeyi doğrulayan test
 - [ ] [agy] §7.4: `manifest.webmanifest` `shortcuts` (Hızlı not / Sesli not / Çizim) + 96×96 ikonlar, giriş sonrası `?hizli=` parametresinin korunması

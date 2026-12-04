@@ -2,6 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { KeyRound, LogIn } from 'lucide-react';
 import Tracker from './Tracker';
+import ErrorBoundary from './components/ErrorBoundary';
 import ThemeControl from './theme';
 import { fetchJson } from './lib/api';
 import './globals.css';
@@ -9,6 +10,7 @@ import './dark.css';
 import './palettes.css';
 import './records.css';
 import './workspace.css';
+import './error-boundary.css';
 export default function App() {
   const [status, setStatus] = useState<'loading' | 'in' | 'out'>('loading');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
@@ -82,5 +84,9 @@ export default function App() {
   );
 }
 createRoot(document.getElementById('root')!).render(
-  <StrictMode>{location.pathname.replace(/\/$/, '') === '/onizleme' ? <Tracker demo /> : <App />}</StrictMode>,
+  <StrictMode>
+    <ErrorBoundary>
+      {location.pathname.replace(/\/$/, '') === '/onizleme' ? <Tracker demo /> : <App />}
+    </ErrorBoundary>
+  </StrictMode>,
 );
