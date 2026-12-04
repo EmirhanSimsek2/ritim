@@ -34,3 +34,4 @@
 - **Testler:** Node yerleşik koşucusu, `.ts` uzantılı importlar; bileşen testleri `tests/learnings-render.test.mjs` kalıbıyla (TS transpile + `renderToStaticMarkup`).
 - **Arayüz dili:** Varsayılan Türkçe; i18n altyapısı gelene kadar (Faz 5) yeni metinler Türkçe ve tek yerde (bileşen başında sabit) toplanır.
 - **Büyük bağımlılıklar** (Excalidraw, TipTap dilleri) `React.lazy` / dinamik `import()` ile yüklenir; ilk açılış paketi şişmez.
+- **Smoke testleri:** `tests/smoke/harness.mjs` + durum başına bir `tests/smoke/<durum>.smoke.mjs` dosyası (her dosya ayrı Node sürecinde tek durumu mount eder). Aynı dosyaya ikinci durum ekleme, `entry.js`'i sorgu parametresiyle içe aktarma: tembel parçalar varken `main.tsx` iki kez çalışır.
