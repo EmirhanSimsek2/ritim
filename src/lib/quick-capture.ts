@@ -102,6 +102,20 @@ export function matchGlobalShortcut(event: ShortcutEventLike): GlobalShortcut | 
   return null;
 }
 
+// Ctrl+K: açık (doldurulmuş olabilecek) modal varsa palet açılmaz, form kaybolmaz.
+export function nextOverlayOnPaletteShortcut<T extends { type: string } | null>(
+  current: T,
+  modalOpen: boolean,
+): { type: 'palette' } | T | null {
+  if (modalOpen) return current;
+  return current?.type === 'palette' ? null : { type: 'palette' };
+}
+
+// Hızlı yakalama kaydı bittiğinde yalnızca kendi penceresini kapatır; sonradan açılan paleti değil.
+export function closeCaptureOverlay<T extends { type: string } | null>(current: T): T | null {
+  return current?.type === 'capture' ? null : current;
+}
+
 // §4.3: Tek alanlı metin yakalama → TipTap JSON + düz metin + #etiket + inbox=true.
 export function buildQuickTextNote(
   rawText: string,

@@ -175,15 +175,22 @@ export default function NoteEditor({
     const handle: NoteEditorHandle = {
       noteId: note.id,
       flush: () => saver.flush(),
-      pause: () => saver.pause(),
-      resume: () => saver.resume(),
+      // Silme/şablon sürerken yazım kilitlenir: eski taslak sonradan yeni içeriğin üstüne yazılamaz.
+      pause: () => {
+        saver.pause();
+        editor?.setEditable(false);
+      },
+      resume: () => {
+        saver.resume();
+        editor?.setEditable(saver.getState().status !== 'conflict');
+      },
       discard: () => saver.discard(),
     };
     handleRef.current = handle;
     return () => {
       if (handleRef.current === handle) handleRef.current = null;
     };
-  }, [handleRef, note.id, saver]);
+  }, [handleRef, note.id, saver, editor]);
 
   // Üst bileşen notu başka yolla güncellediyse (sabitle, şablon, yenile) taban sürümü ve içeriği eşle.
   useEffect(() => {

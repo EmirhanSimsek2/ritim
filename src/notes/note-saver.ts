@@ -48,6 +48,7 @@ export function createNoteSaver(options: SaverOptions) {
   let conflict = false;
   let silent = false;
   let discarded = false;
+  let paused = false;
   let state: SaverState = { status: 'idle', error: '', serverNote: null };
 
   function set(next: SaverState) {
@@ -62,7 +63,7 @@ export function createNoteSaver(options: SaverOptions) {
 
   function schedule(ms: number) {
     clearTimer();
-    if (silent || discarded) return;
+    if (silent || discarded || paused) return;
     timer = setTimeout(() => {
       timer = null;
       void flush();
@@ -154,11 +155,14 @@ export function createNoteSaver(options: SaverOptions) {
       set({ status: 'idle', error: '', serverNote: null });
     },
     // Silme gibi kritik işlemler sürerken debounce zamanlayıcısını geçici durdurur (taslak korunur).
+    // Kalıcı bayrak: resume() çağrılana dek yeni düzenlemeler zamanlayıcı kurmaz (flush yine çalışır).
     pause() {
+      paused = true;
       clearTimer();
     },
-    // Silme iptal/başarısız olursa bekleyen taslak için zamanlayıcıyı yeniden kurar.
+    // Silme/şablon iptal veya başarısız olursa bekleyen taslak için zamanlayıcıyı yeniden kurar.
     resume() {
+      paused = false;
       if (!discarded && !silent && !conflict && pending && !inflight && timer === null) {
         schedule(delayMs);
       }

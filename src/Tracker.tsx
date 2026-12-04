@@ -17,8 +17,10 @@ import CommandPalette from './components/CommandPalette';
 import NotesView from './notes/NotesView';
 import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
 import {
+  closeCaptureOverlay,
   hasQuickCaptureParam,
   matchGlobalShortcut,
+  nextOverlayOnPaletteShortcut,
   parseQuickCaptureParam,
   stripQuickCaptureParam,
   type QuickCaptureMode,
@@ -339,10 +341,8 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
       if (!shortcut || busy.current) return;
       if (shortcut === 'command-palette') {
         event.preventDefault();
-        setModal(null);
-        setQuickOverlay((current) =>
-          current?.type === 'palette' ? null : { type: 'palette' },
-        );
+        if (modal) return;
+        setQuickOverlay((current) => nextOverlayOnPaletteShortcut(current, false));
         return;
       }
       if (shortcut === 'quick-note') {
@@ -2100,7 +2100,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
           setModal(null);
           setQuickOverlay({ type: 'capture', mode });
         }}
-        onClose={() => setQuickOverlay(null)}
+        onClose={() => setQuickOverlay(closeCaptureOverlay)}
         onSaveTextNote={saveQuickTextNote}
       />
       <CommandPalette
