@@ -1,0 +1,182 @@
+import { noteSchema, type Note } from '../src/lib/notes.ts';
+
+// Not uçları (§2.2). Yanıt biçimi import.ts ile aynı: { status, ...gövde }; index.ts `reply()` ile gönderir.
+export interface NotesEnv {
+  DB: D1Database;
+  MEDIA?: R2Bucket;
+}
+export type NotesResult = { status: number; [key: string]: unknown };
+
+const MAX_BODY_BYTES = 1_800_000;
+const MAX_SCENE_BYTES = 1_500_000;
+const PAGE = 500;
+const ROUTE = /^\/api\/notes\/([A-Za-z0-9_-]{1,100})(\/scene)?$/;
+
+const fail = (status: number, code: string, error: string, extra: object = {}): NotesResult => ({
+  status,
+  error,
+  code,
+  ...extra,
+});
+const bytes = (text: string) => new TextEncoder().encode(text).byteLength;
+
+type Row = { payload: string; version: number; updated_at: number; archived: number };
+
+async function current(env: NotesEnv, id: string): Promise<Note | null> {
+  const row = await env.DB.prepare(
+    'SELECT payload,version,updated_at,archived FROM notes WHERE id=?',
+  )
+    .bind(id)
+    .first<Row>();
+  return row ? asNote(row) : null;
+}
+// Sürümün tek doğruluk kaynağı sütunlardır; payload içindeki kopya her zaman onlarla eşitlenir.
+const asNote = (row: Row): Note => ({
+  ...JSON.parse(row.payload),
+  version: row.version,
+  updatedAt: row.updated_at,
+  archived: !!row.archived,
+});
+
+async function readBody(request: Request) {
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return null;
+  const text = await request.text();
+  return bytes(text) > MAX_BODY_BYTES ? null : text;
+}
+
+async function list(url: URL, env: NotesEnv): Promise<NotesResult> {
+  const param = url.searchParams.get('since');
+  const since = param === null ? 0 : Number(param);
+  if (param === '' || !Number.isSafeInteger(since) || since < 0)
+    return fail(400, 'invalid_since', 'Geçersiz zaman damgası.');
+  const { results } = await env.DB.prepare(
+    'SELECT payload,version,updated_at,archived FROM notes WHERE updated_at>? ORDER BY updated_at,id LIMIT ?',
+  )
+    .bind(since, PAGE + 1)
+    .all<Row>();
+  let rows = results;
+  const more = rows.length > PAGE;
+  if (more) {
+    rows = rows.slice(0, PAGE);
+    // Sayfa sınırında aynı updated_at'e sahip kayıtlar atlanmasın: kesik grubu sonraki sayfaya bırak.
+    const last = rows[rows.length - 1].updated_at;
+    const kept = rows.filter((r) => r.updated_at < last);
+    if (kept.length) rows = kept;
+  }
+  return {
+    status: 200,
+    notes: rows.map(asNote),
+    more,
+    cursor: rows.length ? rows[rows.length - 1].updated_at : since,
+  };
+}
+
+async function scene(id: string, env: NotesEnv): Promise<NotesResult> {
+  const row = await env.DB.prepare('SELECT scene FROM notes WHERE id=?')
+    .bind(id)
+    .first<{ scene: string | null }>();
+  if (!row) return fail(404, 'not_found', 'Not bulunamadı.');
+  return { status: 200, scene: row.scene === null ? null : JSON.parse(row.scene) };
+}
+
+async function put(request: Request, id: string, env: NotesEnv): Promise<NotesResult> {
+  const text = await readBody(request);
+  if (text === null) return fail(413, 'too_large', 'İstek çok büyük.');
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return fail(400, 'invalid_json', 'İstek biçimini kontrol et.');
+  }
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
+  const data = raw as { baseVersion?: unknown; note?: unknown; scene?: unknown };
+  const base = data.baseVersion;
+  if (typeof base !== 'number' || !Number.isSafeInteger(base) || base < 0)
+    return fail(400, 'invalid_version', 'Geçersiz not sürümü.');
+  const parsed = noteSchema.safeParse(data.note);
+  if (!parsed.success)
+    return fail(400, 'invalid_note', parsed.error.issues[0]?.message ?? 'Notu kontrol et.');
+  if (parsed.data.id !== id)
+    return fail(400, 'id_mismatch', 'Not kimliği adresle uyuşmuyor.');
+  let sceneJson: string | null = null;
+  const hasScene = data.scene !== undefined;
+  if (hasScene && data.scene !== null) {
+    if (typeof data.scene !== 'object' || Array.isArray(data.scene))
+      return fail(400, 'invalid_scene', 'Çizim sahnesi geçersiz.');
+    sceneJson = JSON.stringify(data.scene);
+    if (bytes(sceneJson) > MAX_SCENE_BYTES)
+      return fail(413, 'scene_too_large', 'Çizim sahnesi çok büyük.');
+  }
+  const version = base + 1,
+    updatedAt = Date.now();
+  const note: Note = { ...parsed.data, version, updatedAt };
+  const payload = JSON.stringify(note),
+    archived = note.archived ? 1 : 0;
+  const result =
+    base === 0
+      ? await env.DB.prepare(
+          'INSERT INTO notes(id,version,updated_at,archived,payload,scene) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+        )
+          .bind(id, version, updatedAt, archived, payload, sceneJson)
+          .run()
+      : await env.DB.prepare(
+          'UPDATE notes SET version=?,updated_at=?,archived=?,payload=?,scene=CASE WHEN ? THEN ? ELSE scene END WHERE id=? AND version=?',
+        )
+          .bind(version, updatedAt, archived, payload, hasScene ? 1 : 0, sceneJson, id, base)
+          .run();
+  if (!result.meta.changes)
+    return fail(
+      409,
+      'version_conflict',
+      'Not başka bir cihazda değişti. Güncel sürüm yüklendi.',
+      { note: await current(env, id) },
+    );
+  return { status: 200, version, updatedAt };
+}
+
+async function remove(url: URL, id: string, env: NotesEnv): Promise<NotesResult> {
+  const param = url.searchParams.get('baseVersion');
+  const base = param === null || param === '' ? NaN : Number(param);
+  if (!Number.isSafeInteger(base) || base < 1)
+    return fail(400, 'invalid_version', 'Geçersiz not sürümü.');
+  const existing = await current(env, id);
+  if (!existing) return fail(404, 'not_found', 'Not bulunamadı.');
+  const { results: media } = await env.DB.prepare('SELECT id FROM media WHERE note_id=?')
+    .bind(id)
+    .all<{ id: string }>();
+  // Medya satırları yalnızca sürüm hâlâ tutuyorsa silinir; ikisi aynı atomik batch içinde.
+  const result = await env.DB.batch([
+    env.DB.prepare(
+      'DELETE FROM media WHERE note_id=? AND EXISTS(SELECT 1 FROM notes WHERE id=? AND version=?)',
+    ).bind(id, id, base),
+    env.DB.prepare('DELETE FROM notes WHERE id=? AND version=?').bind(id, base),
+  ]);
+  if (!result[1].meta.changes)
+    return fail(
+      409,
+      'version_conflict',
+      'Not başka bir cihazda değişti. Güncel sürüm yüklendi.',
+      { note: await current(env, id) },
+    );
+  // D1 başarılı olduktan sonra R2; başarısız olursa yetim nesne kalır ama veri tutarlıdır.
+  if (env.MEDIA && media.length) await env.MEDIA.delete(media.map((m) => m.id));
+  return { status: 200, ok: true };
+}
+
+export async function notesRequest(
+  request: Request,
+  path: string,
+  env: NotesEnv,
+): Promise<NotesResult | null> {
+  const url = new URL(request.url);
+  const method = request.method;
+  if (path === '/api/notes') return method === 'GET' ? list(url, env) : null;
+  const match = ROUTE.exec(path);
+  if (!match) return null;
+  const [, id, isScene] = match;
+  if (isScene) return method === 'GET' ? scene(id, env) : null;
+  if (method === 'PUT') return put(request, id, env);
+  if (method === 'DELETE') return remove(url, id, env);
+  return null;
+}
