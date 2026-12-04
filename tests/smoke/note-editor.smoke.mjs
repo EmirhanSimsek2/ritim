@@ -51,11 +51,54 @@ test('/onizleme?bolum=notlar tembel TipTap editörünü ağ çağrısız mount e
       assert.ok(languages.includes(id), `kod dili seçeneği eksik: ${id}`);
     }
 
+    const statusEl = editor.querySelector('[role="status"]');
+    assert.equal(
+      statusEl?.getAttribute('data-status'),
+      'idle',
+      'ilk açılışta setEditable onUpdate tetikleyip temiz notu dirty yapmamalı',
+    );
+
     assert.equal(
       session.root.querySelector('[data-testid="note-editor-conflict"]'),
       null,
       'çakışma uyarısı kendiliğinden görünmemeli',
     );
+
+    // §4.5 + §4.4: şablon uygulamasında pause/resume eski belgeyi yeni şablonun üstüne yazmamalı.
+    const templateBtn = session.root.querySelector('button[data-template-apply="project-idea"]');
+    assert.ok(templateBtn, 'Proje Fikri şablon düğmesi bulunamadı');
+    templateBtn.click();
+
+    const deadline = Date.now() + 3000;
+    while (
+      Date.now() < deadline &&
+      !(editor.querySelector('.ProseMirror')?.textContent ?? '').includes('Datasheet/GitHub linkleri')
+    ) {
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    assert.ok(
+      (editor.querySelector('.ProseMirror')?.textContent ?? '').includes('Datasheet/GitHub linkleri'),
+      'şablon uygulandıktan sonra yeni içerik editöre yüklenmedi',
+    );
+
+    // 800 ms otomatik kayıt debounce süresini aş: pause/resume onUpdate tetikleseydi eski belge geri yazılırdı.
+    await new Promise((r) => setTimeout(r, 950));
+    const afterText = editor.querySelector('.ProseMirror')?.textContent ?? '';
+    assert.ok(
+      afterText.includes('Datasheet/GitHub linkleri') && afterText.includes('Riskler'),
+      'debounce sonrası eski belge şablon içeriğinin üstüne yazıldı',
+    );
+    assert.notEqual(
+      statusEl?.getAttribute('data-status'),
+      'dirty',
+      'şablon sonrası editör gereksiz yere dirty kalmamalı',
+    );
+    assert.equal(
+      editor.querySelector('button[data-editor-action="bold"]')?.disabled,
+      false,
+      'şablon tamamlandığında araç çubuğu kilidi açılmalı',
+    );
+
     assert.deepEqual(session.fetchCalls, [], 'önizleme editöründe ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
   } finally {
