@@ -1,8 +1,33 @@
-import { blankDay, initialState, shiftDate, today, weekStart } from './model';
-import { scheduleGoals } from './goals';
-import { movePlanBlock } from './plan-actions';
-export function demoState(planner = false, goals = false) {
+import {
+  blankDay,
+  initialState,
+  shiftDate,
+  today,
+  weekStart,
+  type ProjectSpace,
+  type TrackerState,
+} from './model.ts';
+import { scheduleGoals } from './goals.ts';
+import { movePlanBlock } from './plan-actions.ts';
+import { noteText, type Note } from './notes.ts';
+
+export const DEMO_PROJECT_SPACE_ID = 'demo-space-sera';
+
+export function demoProjectSpaces(): ProjectSpace[] {
+  return [
+    {
+      id: DEMO_PROJECT_SPACE_ID,
+      name: 'Akıllı Sera',
+      code: 'SERA',
+      color: '#3c8c6c',
+      archived: false,
+    },
+  ];
+}
+
+export function demoState(planner = false, goals = false): TrackerState {
   let state = initialState();
+  state.projectSpaces = demoProjectSpaces();
   state.days[today()] = {
     ...blankDay(),
     pages: 3,
@@ -225,4 +250,277 @@ export function demoState(planner = false, goals = false) {
     });
   }
   return state;
+}
+
+const HOUR_MS = 3_600_000;
+const DAY_MS = 24 * HOUR_MS;
+
+const heading = (level: number, text: string) => ({
+  type: 'heading',
+  attrs: { level },
+  content: [{ type: 'text', text }],
+});
+
+const paragraph = (text: string) => ({
+  type: 'paragraph',
+  content: [{ type: 'text', text }],
+});
+
+const bulletList = (items: string[]) => ({
+  type: 'bulletList',
+  content: items.map((item) => ({
+    type: 'listItem',
+    content: [paragraph(item)],
+  })),
+});
+
+const taskList = (items: readonly (readonly [boolean, string])[]) => ({
+  type: 'taskList',
+  content: items.map(([checked, text]) => ({
+    type: 'taskItem',
+    attrs: { checked },
+    content: [paragraph(text)],
+  })),
+});
+
+const codeBlock = (language: string, code: string) => ({
+  type: 'codeBlock',
+  attrs: { language },
+  content: [{ type: 'text', text: code }],
+});
+
+const buildDoc = (...content: unknown[]) => ({ type: 'doc', content });
+
+// /onizleme bellek-içi örnek notları (§3.3): ağ çağrısı yapılmaz, medya ekleri boş kalır.
+export function demoNotes(now = Date.now()): Note[] {
+  const at = (agoMs: number) => Math.max(0, Math.trunc(now - agoMs));
+
+  const seraDoc = buildDoc(
+    heading(2, 'Amaç'),
+    paragraph(
+      'Toprak nemi eşik değerin altına indiğinde 12V mini pompayı kontrollü süreyle çalıştıran ve ölçümleri yerel ağda gösteren sulama prototipi.',
+    ),
+    heading(2, 'Donanım ve Güç'),
+    bulletList([
+      'ESP32-WROOM-32 uyku modunda (deep sleep) 15 dakikada bir sensör okur.',
+      'Pompa MOSFET üzerinden sürülür; geri dönüş diyotu ve ayrı 5V buck regülatörü kullanılır.',
+    ]),
+    heading(2, 'Sonraki Adımlar'),
+    taskList([
+      [true, 'Kapasitif sensör kuru/ıslak ADC kalibrasyonunu tamamla'],
+      [false, 'MOSFET kapı direnci ve pompa çalışma zaman aşımını test et'],
+    ]),
+  );
+
+  const scopeDoc = buildDoc(
+    heading(2, 'Amaç'),
+    paragraph(
+      'Laboratuvar dışında temel PWM ve analog sensör sinyallerini incelemek için taşınabilir tek kanallı cep osiloskopu.',
+    ),
+    heading(2, 'Mimari Araştırma'),
+    bulletList([
+      'STM32F411 12-bit ADC + DMA çift tampon ile 1 MSPS civarı sürekli örnekleme.',
+      'TL072 ön katman: yüksek giriş empedansı, koruma diyotları ve 1.65V DC ofset.',
+    ]),
+  );
+
+  const labDoc = buildDoc(
+    heading(2, 'Hafta 6 · FFT ve Pencereleme'),
+    paragraph(
+      'Dikdörtgen pencere yerine Hann penceresi uygulandığında spektral sızıntı belirgin biçimde azaldı; ana lob hafifçe genişledi.',
+    ),
+    codeBlock(
+      'matlab',
+      'fs = 1000;\nt = 0:1/fs:1-1/fs;\nx = sin(2*pi*50*t) + 0.4*sin(2*pi*120.5*t);\nX = abs(fft(x .* hann(length(x))\'));',
+    ),
+    heading(2, 'Rapor Kontrol Listesi'),
+    taskList([
+      [true, 'Dikdörtgen ve Hann spektrum grafiklerini karşılaştır'],
+      [false, 'Örnek sayısı N=256 ve N=1024 farkını özetle'],
+    ]),
+  );
+
+  const inboxDoc = buildDoc(
+    paragraph(
+      'Masaüstü 5V güç kaynağının yük altındaki dalgalanmasını osiloskopta AC kuplajla ölçüp notlara ekle; 100 uF + 100 nF kombinasyonunu karşılaştır.',
+    ),
+  );
+
+  return [
+    {
+      id: 'demo-note-sera-esp32',
+      version: 1,
+      createdAt: at(5 * DAY_MS),
+      updatedAt: at(3 * HOUR_MS),
+      kind: 'idea',
+      title: 'ESP32 Sera Sulama Prototipi',
+      doc: seraDoc,
+      text: noteText(seraDoc),
+      space: { type: 'project', id: DEMO_PROJECT_SPACE_ID },
+      inbox: false,
+      tags: ['esp32', 'sera', 'sulama', 'iot'],
+      stage: 'prototype',
+      priority: 'high',
+      pinned: true,
+      archived: false,
+      bom: [
+        {
+          id: 'demo-bom-sera-1',
+          part: 'ESP32-WROOM-32 geliştirme kartı',
+          qty: 1,
+          done: true,
+          note: 'Wi-Fi + BLE ana denetleyici',
+        },
+        {
+          id: 'demo-bom-sera-2',
+          part: 'Kapasitif toprak nem sensörü v1.2',
+          qty: 2,
+          done: true,
+          note: 'Korozyona dayanıklı prob',
+        },
+        {
+          id: 'demo-bom-sera-3',
+          part: 'DHT22 sıcaklık ve nem sensörü',
+          qty: 1,
+          done: true,
+          note: '10k pull-up direnç ile',
+        },
+        {
+          id: 'demo-bom-sera-4',
+          part: '12V mini dalgıç su pompası',
+          qty: 1,
+          done: false,
+          note: 'Silikon hortum dahil',
+        },
+        {
+          id: 'demo-bom-sera-5',
+          part: 'IRLZ44N logic-level N-MOSFET',
+          qty: 2,
+          done: false,
+          note: 'Pompa anahtarlama + 1N4007 diyot',
+        },
+        {
+          id: 'demo-bom-sera-6',
+          part: '12V 2A adaptör ve 5V buck dönüştürücü',
+          qty: 1,
+          done: false,
+          note: 'ESP32 ve pompa ortak şase',
+        },
+      ],
+      links: [
+        {
+          id: 'demo-link-sera-ds',
+          label: 'ESP32-WROOM-32 Datasheet',
+          url: 'https://www.espressif.com/sites/default/files/documentation/esp32-wroom-32_datasheet_en.pdf',
+          kind: 'datasheet',
+        },
+        {
+          id: 'demo-link-sera-gh',
+          label: 'ESP-IDF Örnek Deposu',
+          url: 'https://github.com/espressif/esp-idf',
+          kind: 'github',
+        },
+      ],
+      media: [],
+      drawing: null,
+    },
+    {
+      id: 'demo-note-stm32-scope',
+      version: 1,
+      createdAt: at(4 * DAY_MS),
+      updatedAt: at(DAY_MS),
+      kind: 'idea',
+      title: 'STM32 Cep Osiloskopu',
+      doc: scopeDoc,
+      text: noteText(scopeDoc),
+      space: null,
+      inbox: false,
+      tags: ['stm32', 'osiloskop', 'adc', 'gömülü'],
+      stage: 'research',
+      priority: 'medium',
+      pinned: false,
+      archived: false,
+      bom: [
+        {
+          id: 'demo-bom-scope-1',
+          part: 'STM32F411CEU6 Black Pill kartı',
+          qty: 1,
+          done: true,
+          note: '12-bit ADC + DMA',
+        },
+        {
+          id: 'demo-bom-scope-2',
+          part: 'TL072 işlemsel yükselteç',
+          qty: 2,
+          done: false,
+          note: 'Analog ön katman ve 1.65V ofset',
+        },
+        {
+          id: 'demo-bom-scope-3',
+          part: '2.4 inç SPI TFT ekran (ILI9341)',
+          qty: 1,
+          done: false,
+          note: '320×240 dalga formu çizimi',
+        },
+      ],
+      links: [
+        {
+          id: 'demo-link-scope-ds',
+          label: 'STM32F411xC/xE Datasheet',
+          url: 'https://www.st.com/resource/en/datasheet/stm32f411ce.pdf',
+          kind: 'datasheet',
+        },
+        {
+          id: 'demo-link-scope-gh',
+          label: 'STM32CubeF4 Donanım Kitaplığı',
+          url: 'https://github.com/STMicroelectronics/STM32CubeF4',
+          kind: 'github',
+        },
+      ],
+      media: [],
+      drawing: null,
+    },
+    {
+      id: 'demo-note-ss-lab',
+      version: 1,
+      createdAt: at(2 * DAY_MS),
+      updatedAt: at(6 * HOUR_MS),
+      kind: 'lab',
+      title: 'Lab 4: FFT ve Pencereleme Etkileri',
+      doc: labDoc,
+      text: noteText(labDoc),
+      space: { type: 'course', id: 'ss' },
+      inbox: false,
+      tags: ['lab', 'fft', 'matlab', 'spektrum'],
+      stage: null,
+      priority: 'medium',
+      pinned: false,
+      archived: false,
+      bom: [],
+      links: [],
+      media: [],
+      drawing: null,
+    },
+    {
+      id: 'demo-note-inbox',
+      version: 1,
+      createdAt: at(HOUR_MS),
+      updatedAt: at(HOUR_MS),
+      kind: 'note',
+      title: 'Güç kaynağı dalgalanma ölçümü',
+      doc: inboxDoc,
+      text: noteText(inboxDoc),
+      space: null,
+      inbox: true,
+      tags: ['güç', 'ölçüm'],
+      stage: null,
+      priority: 'low',
+      pinned: false,
+      archived: false,
+      bom: [],
+      links: [],
+      media: [],
+      drawing: null,
+    },
+  ];
 }
