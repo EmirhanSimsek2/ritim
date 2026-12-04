@@ -1,6 +1,7 @@
 import { elapsed, getSleepError, type TrackerState } from './model.ts';
 import { importChunks } from './import-chunks.ts';
 import { noteSchema, type Note } from './notes.ts';
+import { inventoryItemSchema, MAX_INVENTORY_ITEMS, type InventoryItem } from './inventory.ts';
 
 const CHUNK_BYTES = 220000;
 const MAX_SCENE_BYTES = 1_500_000; // worker/notes.ts MAX_SCENE_BYTES ile aynı
@@ -27,8 +28,26 @@ export function parseBackupNotes(raw: unknown): BackupNote[] {
   });
 }
 
+// Yedek dosyasındaki `inventory` alanını doğrular. Alan yoksa (envantersiz eski yedek) boş liste döner.
+export function parseBackupInventory(raw: unknown): InventoryItem[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_INVENTORY_ITEMS) throw Error('Yedekteki envanter geçerli değil.');
+  const seen = new Set<string>();
+  return raw.map((item) => {
+    const parsed = inventoryItemSchema.safeParse(item);
+    if (!parsed.success || seen.has(parsed.data.id)) throw Error('Yedekteki envanter geçerli değil.');
+    seen.add(parsed.data.id);
+    return parsed.data;
+  });
+}
+
 // Prepare every batch before beginning a server-side import job.
-export function prepareImport(incoming: TrackerState, revision: number, notes: BackupNote[] = []) {
+export function prepareImport(
+  incoming: TrackerState,
+  revision: number,
+  notes: BackupNote[] = [],
+  inventory: InventoryItem[] = [],
+) {
   if (new Set(incoming.entries.map((entry) => entry.id)).size !== incoming.entries.length)
     throw Error('Yedekte tekrar eden oturum kimlikleri var.');
   for (const [date, day] of Object.entries(incoming.days)) {
@@ -55,6 +74,7 @@ export function prepareImport(incoming: TrackerState, revision: number, notes: B
     days: dayRecords.length,
     habitDays: habitRecords.length,
     notes: noteRecords.length,
+    inventory: inventory.length,
   };
   if (bytesOf(begin) > CHUNK_BYTES)
     throw Error('Yedeğin ayarları tek aktarım sınırını aşıyor. Mevcut kayıtların değiştirilmedi.');
@@ -64,6 +84,7 @@ export function prepareImport(incoming: TrackerState, revision: number, notes: B
     days: importChunks(dayRecords),
     habitDays: importChunks(habitRecords),
     notes: importChunks(noteRecords),
+    inventory: importChunks(inventory),
     deferredScenes,
     skippedScenes,
   };

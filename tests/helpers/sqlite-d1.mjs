@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 export function sqliteD1({ maxQueries = Infinity } = {}) {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for (const migration of ['0001_initial.sql', '0002_habits.sql', '0003_notes.sql'])
+  for (const migration of ['0001_initial.sql', '0002_habits.sql', '0003_notes.sql', '0004_inventory.sql'])
     sqlite.exec(readFileSync(new URL('../../migrations/' + migration, import.meta.url), 'utf8'));
   const metrics = { queries: 0, statements: 0, maxPayloadBytes: 0 };
   function query() {

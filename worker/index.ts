@@ -8,6 +8,7 @@ import { patchSchema } from '../src/lib/patch.ts';
 import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
+import { inventoryRequest } from './inventory.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
 
 export interface Env {
@@ -163,6 +164,13 @@ export default {
       }
       if (path === '/api/notes' || path.startsWith('/api/notes/')) {
         const result = await notesRequest(request, path, env);
+        if (result) {
+          const { status, ...data } = result;
+          return reply(data, status);
+        }
+      }
+      if (path === '/api/inventory' || path.startsWith('/api/inventory/')) {
+        const result = await inventoryRequest(request, path, env);
         if (result) {
           const { status, ...data } = result;
           return reply(data, status);

@@ -10,6 +10,7 @@ import {
 import { scheduleGoals } from './goals.ts';
 import { movePlanBlock } from './plan-actions.ts';
 import { noteText, type Note } from './notes.ts';
+import type { InventoryItem } from './inventory.ts';
 
 export const DEMO_PROJECT_SPACE_ID = 'demo-space-sera';
 
@@ -282,6 +283,32 @@ const taskList = (items: readonly (readonly [boolean, string])[]) => ({
     content: [paragraph(text)],
   })),
 });
+
+// /onizleme bellek-içi örnek envanteri (§9.2): ağ çağrısı yapılmaz.
+export function demoInventory(now = Date.now()): InventoryItem[] {
+  const rows: [string, string, string, number][] = [
+    ['Arduino Uno R3', 'Mikrodenetleyici', 'ATmega328P', 3],
+    ['ESP32 DevKit V1', 'Mikrodenetleyici', 'ESP32-WROOM-32, 30 pin', 4],
+    ['Kapasitif toprak nemi sensörü', 'Sensör', 'v1.2, 3.3–5 V', 2],
+    ['DHT22', 'Sensör', 'Sıcaklık ve nem', 2],
+    ['IRLZ44N', 'Transistör / MOSFET', 'N kanal, mantık seviyeli', 10],
+    ['Direnç', 'Direnç', '10 kΩ ¼W', 100],
+    ['Elektrolitik kondansatör', 'Kondansatör', '470 µF 16 V', 12],
+    ['LED', 'LED', '5 mm kırmızı', 50],
+    ['L298N motor sürücü', 'Modül', 'Çift H köprüsü', 1],
+    ['Jumper kablo', 'Kablo / Konnektör', 'Erkek-dişi, 20 cm', 40],
+  ];
+  return rows.map(([name, category, spec, quantity], index) => ({
+    id: `demo-inv-${index + 1}`,
+    name,
+    category,
+    spec,
+    quantity,
+    createdAt: Math.max(0, Math.trunc(now - (index + 2) * 86_400_000)),
+    updatedAt: Math.max(0, Math.trunc(now - (index + 1) * 3_600_000)),
+    version: 1,
+  }));
+}
 
 const codeBlock = (language: string, code: string) => ({
   type: 'codeBlock',

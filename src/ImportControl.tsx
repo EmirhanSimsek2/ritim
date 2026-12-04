@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { Upload, LoaderCircle } from 'lucide-react';
 import { stateSchema, type TrackerState } from './lib/model';
-import { prepareImport, parseBackupNotes } from './lib/import-backup';
+import { prepareImport, parseBackupNotes, parseBackupInventory } from './lib/import-backup';
 import { fetchJson } from './lib/api';
 
 class ImportRequestError extends Error {
@@ -62,9 +62,10 @@ export default function ImportControl({ revision, onImported }: {
       if (!parsed.success) throw Error('Bu dosya geçerli bir Ritim yedeği değil.');
       const incoming = parsed.data;
       const backupNotes = parseBackupNotes(raw !== null && typeof raw === 'object' && 'notes' in raw ? raw.notes : undefined);
-      const prepared = prepareImport(incoming, revision, backupNotes);
+      const backupInventory = parseBackupInventory(raw !== null && typeof raw === 'object' && 'inventory' in raw ? raw.inventory : undefined);
+      const prepared = prepareImport(incoming, revision, backupNotes, backupInventory);
       const blockCount = Object.values(incoming.days).reduce((sum, day) => sum + day.blocks.length, 0);
-      if (!confirm(`${prepared.begin.entries} oturum, ${prepared.begin.days} günlük, ${blockCount} zaman bloğu, ${incoming.habits.length} alışkanlık ve ${prepared.begin.habitDays} gün alışkanlık kaydı${prepared.begin.notes ? ` ve ${prepared.begin.notes} not` : ''} geri yüklenecek. Mevcut kayıtların ve alışkanlık planlarının tamamının yerini bu yedek alacak. Önce kendi yedeğini indirdiğinden emin ol. Devam edilsin mi?`)) return;
+      if (!confirm(`${prepared.begin.entries} oturum, ${prepared.begin.days} günlük, ${blockCount} zaman bloğu, ${incoming.habits.length} alışkanlık ve ${prepared.begin.habitDays} gün alışkanlık kaydı${prepared.begin.notes ? ` ve ${prepared.begin.notes} not` : ''}${prepared.begin.inventory ? ` ve ${prepared.begin.inventory} envanter parçası` : ''} geri yüklenecek. Mevcut kayıtların ve alışkanlık planlarının tamamının yerini bu yedek alacak. Önce kendi yedeğini indirdiğinden emin ol. Devam edilsin mi?`)) return;
       setBusy(true);
       setMessage('Yedek hazırlanıyor…');
       const started = await post('/api/import/begin', prepared.begin);
@@ -75,6 +76,7 @@ export default function ImportControl({ revision, onImported }: {
       await upload(base + '/days', prepared.days, 'Günlükler aktarılıyor', prepared.begin.days);
       await upload(base + '/habit-days', prepared.habitDays, 'Alışkanlık kayıtları aktarılıyor', prepared.begin.habitDays);
       await upload(base + '/notes', prepared.notes, 'Notlar aktarılıyor', prepared.begin.notes);
+      await upload(base + '/inventory', prepared.inventory, 'Envanter aktarılıyor', prepared.begin.inventory);
       commitSent = true;
       setMessage('Yedek doğrulanıyor…');
       await post(base + '/commit', {});
