@@ -1,0 +1,439 @@
+// §7.3 — Outbox senkronizasyon motoru: notlar ve medya çevrimdışı yazılır, buradan sırayla gönderilir.
+// Tetikleyiciler: açılış, `online` olayı, 30 sn aralık. Hata durumunda üstel geri çekilme; 409'da çakışma kullanıcıya bırakılır
+// (veri silinmez); 401'de oturum yenilenene kadar kuyruk bekler. `PUT /api/state` bu motorun kapsamı dışındadır.
+import { localDelete, localGet, localPut } from './local-db.ts';
+import { deleteMedia, uploadMedia } from './media.ts';
+import { createApiNotesClient, requestJson, type NotesClient, type NotesFetcher } from './notes-api.ts';
+import { noteSchema, type Note } from './notes.ts';
+import {
+  cancelQueuedMedia,
+  enqueueNotePut,
+  listOutbox,
+  putLocalNote,
+  removeOutboxEntry,
+  saveOutboxEntry,
+  type MediaBlobRecord,
+  type NoteRecord,
+  type OutboxEntry,
+} from './outbox.ts';
+
+const TEXT = {
+  copySuffix: ' (kopya)',
+  blobMissing: 'Yerel dosya bulunamadı.',
+  pullError: 'Notlar çekilemedi.',
+  invalidResponse: 'Sunucudan geçerli bir yanıt alınamadı.',
+};
+
+export const SYNC_INTERVAL_MS = 30_000;
+export const BACKOFF_BASE_MS = 2_000;
+export const BACKOFF_MAX_MS = 5 * 60_000;
+const CURSOR_KEY = 'notes-cursor';
+const MAX_PULL_PAGES = 1000;
+
+/** 1. denemeden sonra base, sonra iki katı… `max` ile sınırlı. */
+export function backoffDelay(attempts: number, base = BACKOFF_BASE_MS, max = BACKOFF_MAX_MS): number {
+  return Math.min(max, base * 2 ** Math.max(0, attempts - 1));
+}
+
+// ---- Sayfalı çekme (since + afterId bileşik imleci) ----
+export interface PullCursor {
+  since: number;
+  afterId: string | null;
+}
+
+export async function getPullCursor(): Promise<PullCursor> {
+  const rec = await localGet<{ since?: number; afterId?: string | null }>('state-cache', CURSOR_KEY);
+  const since = typeof rec?.since === 'number' && Number.isSafeInteger(rec.since) && rec.since >= 0 ? rec.since : 0;
+  return { since, afterId: typeof rec?.afterId === 'string' && rec.afterId ? rec.afterId : null };
+}
+
+function saveCursor(c: PullCursor) {
+  return localPut('state-cache', { key: CURSOR_KEY, since: c.since, afterId: c.afterId });
+}
+
+export type PullResult = { ok: true; pulled: number } | { ok: false; status?: number; error: string };
+
+/**
+ * İmleçten sonra değişen notları çeker. Aynı `updated_at`'e sahip 500+ not atlanmasın diye imleç her sayfada
+ * `since` + son not kimliği (`afterId`) ile ilerler ve her sayfadan sonra kalıcı yazılır (yarıda kesilirse kaldığı yerden sürer).
+ * Gönderilmemiş yerel değişikliği olan (`dirty`) notların üzerine yazılmaz.
+ */
+export async function pullNotes(fetcher: NotesFetcher, options: { timeoutMs?: number; signal?: AbortSignal } = {}): Promise<PullResult> {
+  let cursor = await getPullCursor();
+  let pulled = 0;
+  try {
+    for (let page = 0; page < MAX_PULL_PAGES; page++) {
+      const path =
+        cursor.afterId === null
+          ? `/api/notes?since=${cursor.since}`
+          : `/api/notes?since=${cursor.since}&afterId=${encodeURIComponent(cursor.afterId)}`;
+      const { ok, status, body } = await requestJson(
+        fetcher,
+        path,
+        { cache: 'no-store', signal: options.signal },
+        TEXT.pullError,
+        options.timeoutMs ?? 15_000,
+      );
+      if (!ok) return { ok: false, status, error: String(body.error ?? TEXT.pullError) };
+      if (!Array.isArray(body.notes)) return { ok: false, error: `${TEXT.pullError} ${TEXT.invalidResponse}` };
+      const next = body.cursor;
+      if (typeof next !== 'number' || !Number.isSafeInteger(next) || next < 0) {
+        return { ok: false, error: `${TEXT.pullError} ${TEXT.invalidResponse}` };
+      }
+      for (const raw of body.notes) {
+        const parsed = noteSchema.safeParse(raw);
+        if (!parsed.success) continue;
+        const local = await localGet<NoteRecord>('notes', parsed.data.id);
+        if (local?.dirty) continue;
+        await putLocalNote(parsed.data, false);
+        pulled++;
+      }
+      cursor = { since: next, afterId: typeof body.cursorId === 'string' && body.cursorId ? body.cursorId : null };
+      await saveCursor(cursor);
+      if (!body.more) break;
+    }
+  } catch (cause) {
+    return { ok: false, error: cause instanceof Error ? cause.message : TEXT.pullError };
+  }
+  return { ok: true, pulled };
+}
+
+// ---- Motor ----
+export interface SyncStatus {
+  pending: number;
+  conflicts: number;
+  failed: number;
+  paused: boolean;
+}
+
+export interface FlushResult {
+  sent: number;
+  remaining: number;
+  stoppedBy: 'retry' | 'auth' | 'offline' | null;
+}
+
+export type ConflictChoice = 'server' | 'copy';
+
+export interface SyncOptions {
+  fetch?: NotesFetcher;
+  now?: () => number;
+  intervalMs?: number;
+  baseDelayMs?: number;
+  maxDelayMs?: number;
+  isOnline?: () => boolean;
+  newId?: () => string;
+  setInterval?: (fn: () => void, ms: number) => unknown;
+  clearInterval?: (handle: unknown) => void;
+}
+
+type Outcome = 'done' | 'retry' | 'auth' | 'conflict' | 'failed';
+
+function canon(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canon).join(',')}]`;
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canon(o[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(v) ?? 'null';
+}
+
+/** Yanıtı kaybolan (zaman aşımı) ama sunucuda uygulanmış PUT'un yeniden denemesi 409 döner; içerik aynıysa başarı sayılır. */
+function sameContent(a: Note, b: Note): boolean {
+  return canon({ ...a, version: 0, updatedAt: 0 }) === canon({ ...b, version: 0, updatedAt: 0 });
+}
+
+function transient(status: number | undefined): boolean {
+  return status === undefined || status >= 500 || status === 408 || status === 429;
+}
+
+export function createSyncEngine(options: SyncOptions = {}) {
+  const fetcher: NotesFetcher = options.fetch ?? ((input, init) => fetch(input, init));
+  const client: NotesClient = createApiNotesClient({ fetch: fetcher });
+  const now = options.now ?? (() => Date.now());
+  const intervalMs = options.intervalMs ?? SYNC_INTERVAL_MS;
+  const base = options.baseDelayMs ?? BACKOFF_BASE_MS;
+  const max = options.maxDelayMs ?? BACKOFF_MAX_MS;
+  const online = options.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
+  const newId = options.newId ?? (() => crypto.randomUUID());
+  const setTimer = options.setInterval ?? ((fn, ms) => setInterval(fn, ms));
+  const clearTimer = options.clearInterval ?? ((h) => clearInterval(h as ReturnType<typeof setInterval>));
+
+  let paused = false;
+  let started = false;
+  let timer: unknown = null;
+  let inflight: Promise<FlushResult> | null = null;
+  const listeners = new Set<(s: SyncStatus) => void>();
+  const target = globalThis as unknown as Partial<EventTarget>;
+
+  async function status(): Promise<SyncStatus> {
+    const all = await listOutbox();
+    return {
+      pending: all.filter((e) => e.status === 'pending').length,
+      conflicts: all.filter((e) => e.status === 'conflict').length,
+      failed: all.filter((e) => e.status === 'failed').length,
+      paused,
+    };
+  }
+
+  async function notify() {
+    if (listeners.size === 0) return;
+    const s = await status();
+    for (const fn of listeners) fn(s);
+  }
+
+  async function park(entry: OutboxEntry, state: 'conflict' | 'failed', error: string, serverNote?: Note | null) {
+    entry.status = state;
+    entry.error = error;
+    if (serverNote !== undefined) entry.serverNote = serverNote;
+    await saveOutboxEntry(entry);
+  }
+
+  /** Önceki not işlemi başarılı olunca aynı nota ait sonraki işlemlerin `baseVersion` değerini yeni sürüme çeker. */
+  async function rebase(entries: OutboxEntry[], from: number, noteId: string, version: number): Promise<boolean> {
+    let later = false;
+    for (let i = from + 1; i < entries.length; i++) {
+      const e = entries[i];
+      if (e.noteId !== noteId || (e.kind !== 'note-put' && e.kind !== 'note-delete') || e.status !== 'pending') continue;
+      later = true;
+      e.payload = { ...e.payload, baseVersion: version };
+      await saveOutboxEntry(e);
+    }
+    return later;
+  }
+
+  async function sendNotePut(entries: OutboxEntry[], i: number): Promise<Outcome> {
+    const entry = entries[i];
+    const note = entry.payload.note as Note;
+    const baseVersion = Number(entry.payload.baseVersion);
+    const res = await client.save(note, baseVersion, entry.payload.scene);
+    if (res.ok) {
+      const later = await rebase(entries, i, note.id, res.note.version);
+      if (!later) await putLocalNote(res.note, false);
+      return 'done';
+    }
+    if (res.conflict) {
+      const sv = res.serverNote;
+      if (entry.attempts > 0 && sv && sv.version === baseVersion + 1 && sameContent(sv, note)) {
+        const later = await rebase(entries, i, note.id, sv.version);
+        if (!later) await putLocalNote(sv, false);
+        return 'done';
+      }
+      await park(entry, 'conflict', res.error, sv);
+      return 'conflict';
+    }
+    if (res.status === 401) return 'auth';
+    if (transient(res.status)) return 'retry';
+    await park(entry, 'failed', res.error);
+    return 'failed';
+  }
+
+  async function sendNoteDelete(entry: OutboxEntry): Promise<Outcome> {
+    const id = String(entry.payload.id);
+    const res = await client.remove(id, Number(entry.payload.baseVersion));
+    if (res.ok || (!res.conflict && res.status === 404)) {
+      await localDelete('notes', id);
+      return 'done';
+    }
+    if (res.conflict) {
+      await park(entry, 'conflict', res.error, res.serverNote);
+      return 'conflict';
+    }
+    if (res.status === 401) return 'auth';
+    if (transient(res.status)) return 'retry';
+    await park(entry, 'failed', res.error);
+    return 'failed';
+  }
+
+  async function sendMediaPut(entry: OutboxEntry): Promise<Outcome> {
+    const rec = await localGet<MediaBlobRecord>('media-blobs', String(entry.mediaId));
+    if (!rec) {
+      await park(entry, 'failed', TEXT.blobMissing);
+      return 'failed';
+    }
+    const res = await uploadMedia({
+      id: rec.id,
+      noteId: rec.noteId,
+      kind: rec.kind,
+      blob: rec.blob,
+      mime: rec.mime,
+      name: rec.name,
+      createdAt: rec.createdAt,
+      fetch: fetcher,
+    });
+    if (res.ok) {
+      // Yerel kopya çevrimdışı oynatma için kalır; artık yüklendi, iptal edilemez.
+      await localPut('media-blobs', { ...rec, uploaded: true } as unknown as Record<string, unknown>);
+      return 'done';
+    }
+    if (res.status === 401) return 'auth';
+    if (res.retryable) return 'retry';
+    await park(entry, 'failed', res.error);
+    return 'failed';
+  }
+
+  async function sendMediaDelete(entry: OutboxEntry): Promise<Outcome> {
+    const id = String(entry.mediaId);
+    const res = await deleteMedia(id, { fetch: fetcher });
+    if (res.ok) {
+      await localDelete('media-blobs', id);
+      return 'done';
+    }
+    if (res.status === 401) return 'auth';
+    if (res.retryable) return 'retry';
+    await park(entry, 'failed', res.error);
+    return 'failed';
+  }
+
+  async function run(force: boolean): Promise<FlushResult> {
+    const entries = await listOutbox();
+    const blocked = new Set<string>();
+    let sent = 0;
+    let stoppedBy: FlushResult['stoppedBy'] = null;
+
+    if (paused) stoppedBy = 'auth';
+    else if (!force && !online()) stoppedBy = 'offline';
+
+    for (let i = 0; i < entries.length && !stoppedBy; i++) {
+      const entry = entries[i];
+      if (entry.noteId && blocked.has(entry.noteId)) continue;
+      if (entry.status !== 'pending') {
+        if (entry.noteId) blocked.add(entry.noteId); // Aynı notun sonraki işlemleri sırayı bozmasın diye bekler.
+        continue;
+      }
+      // Sıra korunur: geri çekilme süresi dolmamış başa takılan iş, arkasındakileri de bekletir.
+      if (!force && entry.nextAt > now()) {
+        stoppedBy = 'retry';
+        break;
+      }
+      let outcome: Outcome;
+      try {
+        if (entry.kind === 'note-put') outcome = await sendNotePut(entries, i);
+        else if (entry.kind === 'note-delete') outcome = await sendNoteDelete(entry);
+        else if (entry.kind === 'media-put') outcome = await sendMediaPut(entry);
+        else if (entry.kind === 'media-delete') outcome = await sendMediaDelete(entry);
+        else continue; // `transcribe` gibi henüz işleyicisi olmayan türler kuyrukta bekler.
+      } catch {
+        outcome = 'retry';
+      }
+
+      if (outcome === 'done') {
+        await removeOutboxEntry(entry.seq!);
+        sent++;
+      } else if (outcome === 'retry') {
+        entry.attempts += 1;
+        entry.nextAt = now() + backoffDelay(entry.attempts, base, max);
+        await saveOutboxEntry(entry);
+        stoppedBy = 'retry';
+      } else if (outcome === 'auth') {
+        paused = true;
+        stoppedBy = 'auth';
+      } else if (entry.noteId) {
+        blocked.add(entry.noteId); // conflict | failed
+      }
+    }
+
+    // İmleç yalnızca kuyruk boşken/ilerlemişken çekilir: yerel `dirty` kopyalar sunucudan ezilmesin.
+    if (!stoppedBy) {
+      const pull = await pullNotes(fetcher);
+      if (!pull.ok) {
+        if (pull.status === 401) {
+          paused = true;
+          stoppedBy = 'auth';
+        } else stoppedBy = 'retry';
+      }
+    }
+    const remaining = (await listOutbox()).length;
+    await notify();
+    return { sent, remaining, stoppedBy };
+  }
+
+  /** Kuyruğu sırayla boşaltır. `force` geri çekilmeyi ve çevrimdışı denetimini atlar (`online` olayı, açılış). */
+  function flush(opts: { force?: boolean } = {}): Promise<FlushResult> {
+    if (inflight) return inflight;
+    inflight = run(opts.force === true).finally(() => {
+      inflight = null;
+    });
+    return inflight;
+  }
+
+  const onOnline = () => void flush({ force: true });
+  const onExpired = () => {
+    paused = true;
+  };
+
+  return {
+    flush,
+    status,
+    /** Oturum yenilenince çağrılır: bekleyen kuyruğu hemen yeniden dener. */
+    resume(): Promise<FlushResult> {
+      paused = false;
+      return flush({ force: true });
+    },
+    isPaused: () => paused,
+    subscribe(fn: (s: SyncStatus) => void): () => void {
+      listeners.add(fn);
+      return () => listeners.delete(fn);
+    },
+    start() {
+      if (started) return;
+      started = true;
+      paused = false;
+      target.addEventListener?.('online', onOnline);
+      target.addEventListener?.('ritim-session-expired', onExpired);
+      timer = setTimer(() => void flush(), intervalMs);
+      void flush({ force: true });
+    },
+    stop() {
+      if (!started) return;
+      started = false;
+      target.removeEventListener?.('online', onOnline);
+      target.removeEventListener?.('ritim-session-expired', onExpired);
+      if (timer !== null) clearTimer(timer);
+      timer = null;
+    },
+    /**
+     * §4.4 çakışma akışı: 'server' = sunucudakini al (yerel değişiklik bırakılır),
+     * 'copy' = yerel sürümü yeni bir not olarak sakla (veri kaybı yok). Başarıda `true`.
+     */
+    async resolveConflict(seq: number, choice: ConflictChoice): Promise<boolean> {
+      const entries = await listOutbox();
+      const entry = entries.find((e) => e.seq === seq);
+      if (!entry || entry.status !== 'conflict' || !entry.noteId) return false;
+      const noteId = entry.noteId;
+      const puts = entries.filter((e) => e.noteId === noteId && e.kind === 'note-put');
+      const lastPut = puts[puts.length - 1];
+      let copyId: string | null = null;
+      if (choice === 'copy' && lastPut) {
+        const local = lastPut.payload.note as Note;
+        copyId = newId();
+        const copy: Note = { ...local, id: copyId, version: 1, title: `${local.title}${TEXT.copySuffix}`.slice(0, 200) };
+        await enqueueNotePut(copy, 0, lastPut.payload.scene);
+      }
+      for (const e of entries) {
+        if (e.noteId !== noteId || e.seq === undefined) continue;
+        if (e.kind === 'media-put' && copyId) {
+          // Kopya, yerel sürümün eklerini taşır: bekleyen yüklemeler yeni nota yönlendirilir.
+          const blob = await localGet<MediaBlobRecord>('media-blobs', String(e.mediaId));
+          if (blob) await localPut('media-blobs', { ...blob, noteId: copyId } as unknown as Record<string, unknown>);
+          await saveOutboxEntry({ ...e, noteId: copyId, status: 'pending', attempts: 0, nextAt: 0 });
+        } else if (e.kind === 'media-put') {
+          await cancelQueuedMedia(String(e.mediaId));
+        } else {
+          await removeOutboxEntry(e.seq);
+        }
+      }
+      if (entry.serverNote) await putLocalNote(entry.serverNote, false);
+      else await localDelete('notes', noteId);
+      await notify();
+      return true;
+    },
+  };
+}
+
+export type SyncEngine = ReturnType<typeof createSyncEngine>;
+
+let shared: SyncEngine | null = null;
+/** Uygulama genelinde tek motor (Tracker oturum açıkken `start()` eder). */
+export function getSyncEngine(): SyncEngine {
+  return (shared ??= createSyncEngine());
+}

@@ -134,6 +134,7 @@ export default function NoteAttachments({
           mime: prepared.mime,
           name: prepared.name,
           signal: controller.signal,
+          queueOffline: true,
         });
         if (!mountedRef.current || controller.signal.aborted) break;
         if (!uploaded.ok) {

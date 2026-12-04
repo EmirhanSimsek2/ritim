@@ -4,12 +4,12 @@ import { noteSchema, type Note, type NoteKind } from './notes.ts';
 export type SaveNoteResult =
   | { ok: true; note: Note }
   | { ok: false; conflict: true; serverNote: Note | null; error: string }
-  | { ok: false; conflict: false; error: string };
+  | { ok: false; conflict: false; error: string; status?: number };
 
 export type DeleteNoteResult =
   | { ok: true }
   | { ok: false; conflict: true; serverNote: Note | null; error: string }
-  | { ok: false; conflict: false; error: string };
+  | { ok: false; conflict: false; error: string; status?: number };
 
 export interface NotesClient {
   list(signal?: AbortSignal): Promise<Note[]>;
@@ -203,7 +203,7 @@ export function createApiNotesClient(options?: {
             error: String(body.error ?? TEXT.conflict),
           };
         }
-        if (!ok) return { ok: false, conflict: false, error: String(body.error ?? TEXT.saveError) };
+        if (!ok) return { ok: false, conflict: false, error: String(body.error ?? TEXT.saveError), status };
         const version = body.version;
         const updatedAt = body.updatedAt;
         if (
@@ -242,7 +242,7 @@ export function createApiNotesClient(options?: {
           };
         }
         if (!ok) {
-          return { ok: false, conflict: false, error: String(body.error ?? TEXT.deleteError) };
+          return { ok: false, conflict: false, error: String(body.error ?? TEXT.deleteError), status };
         }
         return { ok: true };
       } catch (cause) {

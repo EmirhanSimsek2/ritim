@@ -1,5 +1,6 @@
 import { noteMediaSchema, type Note } from './notes.ts';
 import type { NotesFetcher } from './notes-api.ts';
+import { cancelQueuedMedia, enqueueMediaPut } from './outbox.ts';
 
 export type MediaKind = Note['media'][number]['kind'];
 export type NoteMediaItem = Note['media'][number];
@@ -478,15 +479,36 @@ export interface UploadMediaInput {
   signal?: AbortSignal;
   fetch?: NotesFetcher;
   timeoutMs?: number;
+  /** §7.3: Ağ/oturum/sunucu hatasında dosyayı IndexedDB + outbox'a alıp `queued: true` ile başarılı döner. */
+  queueOffline?: boolean;
 }
 
 export type UploadMediaResult =
-  | { ok: true; item: NoteMediaItem }
+  | { ok: true; item: NoteMediaItem; queued?: true }
   | { ok: false; error: string; code?: string; status?: number; retryable: boolean };
 
-// §2.3 + §5.2 + §5.3: Tüm medya yüklemelerinin (fotoğraf, PDF, ses) ortak tek giriş noktası.
-// Faz 4'te outbox/IndexedDB entegrasyonu bu tek fonksiyon üzerinden bağlanacaktır.
+// §2.3 + §5.2 + §5.3 + §7.3: Tüm medya yüklemelerinin (fotoğraf, PDF, ses) ortak tek giriş noktası.
+// `queueOffline` açıkken geçici hatalar outbox'a düşer; `src/lib/sync.ts` bu fonksiyonu `queueOffline` olmadan çağırır.
 export async function uploadMedia(input: UploadMediaInput): Promise<UploadMediaResult> {
+  const id = (input.id ?? generateMediaId()).trim();
+  const result = await uploadMediaNow({ ...input, id });
+  if (result.ok || !input.queueOffline) return result;
+  // Kullanıcı iptali (retryable=false, status yok) ve kalıcı hatalar (4xx) kuyruğa alınmaz.
+  if (!(result.retryable || result.status === 401)) return result;
+  if (!isValidMediaId(id)) return result;
+  try {
+    const mime = baseMimeType(input.mime ?? input.blob.type ?? '');
+    const name = sanitizeMediaName(input.name, input.kind, mime);
+    const createdAt = input.createdAt ?? Date.now();
+    await enqueueMediaPut({ id, noteId: input.noteId.trim(), kind: input.kind, blob: input.blob, mime, name, createdAt });
+    const item = noteMediaSchema.safeParse({ id, kind: input.kind, mime, bytes: input.blob.size, name, createdAt });
+    return item.success ? { ok: true, item: item.data, queued: true } : result;
+  } catch {
+    return result;
+  }
+}
+
+async function uploadMediaNow(input: UploadMediaInput): Promise<UploadMediaResult> {
   const id = (input.id ?? generateMediaId()).trim();
   if (!isValidMediaId(id)) {
     return { ok: false, error: TEXT.invalidId, code: 'invalid_id', retryable: false };
@@ -587,6 +609,12 @@ export async function deleteMedia(
 ): Promise<DeleteMediaResult> {
   if (!isValidMediaId(id)) {
     return { ok: false, error: TEXT.invalidId, code: 'invalid_id', retryable: false };
+  }
+  // §7.3: Henüz yüklenmemiş (kuyruktaki) medya için sunucuya gitmeden yerelde iptal et.
+  try {
+    if (await cancelQueuedMedia(id)) return { ok: true };
+  } catch {
+    // Yerel depo okunamadıysa sunucu silmesine devam et.
   }
   const fetcher: NotesFetcher = options.fetch ?? ((url, init) => fetch(url, init));
   const timeoutMs = options.timeoutMs ?? DEFAULT_DELETE_TIMEOUT_MS;

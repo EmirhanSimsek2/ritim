@@ -24,6 +24,7 @@ import {
 import { createApiInventoryClient, createMemoryInventoryClient } from './lib/inventory-api';
 import { attachMediaToNote } from './lib/voice';
 import { uploadMedia } from './lib/media';
+import { getSyncEngine } from './lib/sync';
 import {
   closeCaptureOverlay,
   hasQuickCaptureParam,
@@ -211,6 +212,13 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
   const [paletteNotes, setPaletteNotes] = useState<Note[]>([]);
   const [paletteLoading, setPaletteLoading] = useState(false);
   const [paletteError, setPaletteError] = useState('');
+  // §7.3: Oturum açıkken outbox senkronizasyonu (açılış, online olayı, 30 sn). Önizlemede ağ yok.
+  useEffect(() => {
+    if (demo) return;
+    const engine = getSyncEngine();
+    engine.start();
+    return () => engine.stop();
+  }, [demo]);
   useEffect(() => {
     if (!hasQuickCaptureParam(location.search)) return;
     history.replaceState(
@@ -614,6 +622,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
         name: media.name,
         mime: media.mime,
         blob,
+        queueOffline: true,
       });
       if (!uploaded.ok) return { ok: false as const, error: uploaded.error };
     }
