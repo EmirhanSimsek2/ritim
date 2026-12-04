@@ -75,6 +75,9 @@ test('/onizleme?bolum=envanter Envanter sekmesini mount eder: liste, arama, filt
     await waitFor(() => root.querySelector('[data-testid="inventory-form"]'), 'düzenleme formu açılmadı');
     assert.equal(root.querySelector('[data-testid="inventory-form"] input[name="name"]').value, 'Direnç');
     assert.equal(root.querySelector('[data-testid="inventory-form"] input[name="spec"]').value, '10 kΩ ¼W');
+    // Esc dinleyicisi form DOM'a girdikten bir an sonra (efektte) bağlanır; ilk odak ondan sonra verildiği
+    // için odak ad alanına geçince Esc güvenle gönderilebilir (aksi halde test arada bir 'form kapanmadı' der).
+    await waitFor(() => win.document.activeElement?.getAttribute('name') === 'name', 'form odağı almadı');
     win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => !root.querySelector('[data-testid="inventory-form"]'), 'Esc formu kapatmadı');
 
@@ -116,6 +119,9 @@ test('/onizleme?bolum=envanter Envanter sekmesini mount eder: liste, arama, filt
     await openPalette();
     root.querySelector('[data-command-id="action-inventory-add"]').click();
     await waitFor(() => root.querySelector('[data-testid="inventory-form"]'), 'palet "Parça ekle" formu açmadı');
+    // Esc dinleyicisi form DOM'a girdikten bir an sonra (efektte) bağlanır; ilk odak ondan sonra verildiği
+    // için odak ad alanına geçince Esc güvenle gönderilebilir (aksi halde test arada bir 'form kapanmadı' der).
+    await waitFor(() => win.document.activeElement?.getAttribute('name') === 'name', 'form odağı almadı');
     win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => !root.querySelector('[data-testid="inventory-form"]'), 'form kapanmadı');
 
