@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Window } from 'happy-dom';
+import ts from 'typescript';
 import { noteSchema } from '../src/lib/notes.ts';
+import * as voiceLib from '../src/lib/voice.ts';
 import {
   MAX_VOICE_MS,
   VOICE_MIME_CANDIDATES,
@@ -13,6 +20,38 @@ import {
   uploadMedia,
   voiceFileName,
 } from '../src/lib/voice.ts';
+
+const require = createRequire(import.meta.url);
+
+function loadComponent(relPath, mocks = {}) {
+  const compiled = ts.transpileModule(readFileSync(new URL(relPath, import.meta.url), 'utf8'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX,
+      target: ts.ScriptTarget.ES2022,
+    },
+  });
+  const mod = { exports: {} };
+  const customRequire = (name) => {
+    if (Object.hasOwn(mocks, name)) return mocks[name];
+    if (name.endsWith('.css')) return {};
+    return require(name);
+  };
+  new Function('require', 'module', 'exports', compiled.outputText)(
+    customRequire,
+    mod,
+    mod.exports,
+  );
+  return mod.exports;
+}
+
+const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', {
+  '../lib/voice': voiceLib,
+});
+const { default: VoiceCapture } = loadComponent('../src/components/VoiceCapture.tsx', {
+  '../lib/voice': voiceLib,
+  './AudioPlayer': audioPlayerMod,
+});
 
 test('MIME seçimi şartname sırasını izler ve desteklenmiyorsa null döner', () => {
   assert.deepEqual([...VOICE_MIME_CANDIDATES], [
@@ -86,4 +125,103 @@ test('uploadMedia doğru isteği gönderir; hata kodlarını Türkçe mesaja çe
   const offline = await uploadMedia(input, async () => { throw new TypeError('fail'); });
   assert.equal(offline.ok, false);
   assert.match(offline.error, /Bağlantını/);
+});
+
+test('VoiceCapture: getUserMedia beklenirken unmount ve çift tıklamada akış sızdırmaz', async () => {
+  const win = new Window({ url: 'http://localhost/' });
+  const saved = new Map();
+  const setGlobal = (key, value) => {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  };
+
+  let pendingResolve;
+  let getUserMediaCalls = 0;
+  let recorderConstructed = 0;
+
+  class FakeMediaRecorder {
+    static isTypeSupported(mime) {
+      return mime === 'audio/webm;codecs=opus';
+    }
+    constructor() {
+      recorderConstructed++;
+      this.state = 'inactive';
+    }
+    start() {
+      this.state = 'recording';
+    }
+    stop() {
+      this.state = 'inactive';
+    }
+  }
+
+  const fakeNav = {
+    mediaDevices: {
+      getUserMedia() {
+        getUserMediaCalls++;
+        return new Promise((resolve) => {
+          pendingResolve = resolve;
+        });
+      },
+    },
+  };
+
+  setGlobal('window', win);
+  setGlobal('document', win.document);
+  setGlobal('HTMLElement', win.HTMLElement);
+  setGlobal('Element', win.Element);
+  setGlobal('Node', win.Node);
+  setGlobal('Event', win.Event);
+  setGlobal('CustomEvent', win.CustomEvent);
+  setGlobal('MouseEvent', win.MouseEvent);
+  setGlobal('requestAnimationFrame', win.requestAnimationFrame.bind(win));
+  setGlobal('cancelAnimationFrame', win.cancelAnimationFrame.bind(win));
+  setGlobal('navigator', fakeNav);
+  setGlobal('MediaRecorder', FakeMediaRecorder);
+  setGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+
+  try {
+    const host = win.document.createElement('div');
+    win.document.body.appendChild(host);
+    const root = createRoot(host);
+    const props = {
+      createNote: async () => ({ ok: false, error: '' }),
+      attachAudio: async () => ({ ok: false, error: '' }),
+      onDone: () => {},
+      onCancel: () => {},
+    };
+
+    await act(async () => {
+      root.render(createElement(VoiceCapture, props));
+    });
+
+    const btn = host.querySelector('button[aria-label="Kaydı başlat"]');
+    assert.ok(btn);
+
+    // Çift tıklama: getUserMedia yalnızca bir kez çağrılır ve buton kilitlenir.
+    await act(async () => {
+      btn.click();
+      btn.click();
+    });
+    assert.equal(getUserMediaCalls, 1);
+    assert.equal(btn.disabled, true);
+
+    // İzin çözülmeden unmount olursa, sonradan gelen akışın track'leri hemen durdurulur.
+    await act(async () => {
+      root.unmount();
+    });
+    let stopped = 0;
+    pendingResolve({
+      getTracks: () => [{ stop: () => { stopped++; } }],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    assert.equal(stopped, 1);
+    assert.equal(recorderConstructed, 0);
+  } finally {
+    for (const [key, desc] of saved.entries()) {
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete globalThis[key];
+    }
+    await win.happyDOM.close();
+  }
 });

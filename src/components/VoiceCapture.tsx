@@ -13,6 +13,7 @@ import AudioPlayer from './AudioPlayer';
 
 const TEXT = {
   start: 'Kaydı başlat',
+  starting: 'Mikrofon açılıyor…',
   stop: 'Kaydı durdur',
   recording: 'Kayıt sürüyor',
   limit: 'En fazla 15 dk',
@@ -55,6 +56,7 @@ export default function VoiceCapture({
   onCancel,
 }: Props) {
   const [phase, setPhase] = useState<Phase>('idle');
+  const [starting, setStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
@@ -62,6 +64,8 @@ export default function VoiceCapture({
   const [failed, setFailed] = useState(false);
   const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
+  const mountedRef = useRef(true);
+  const startingRef = useRef(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -90,20 +94,24 @@ export default function VoiceCapture({
     streamRef.current = null;
   }
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
       clearTimer();
       const recorder = recorderRef.current;
       if (recorder) {
         recorder.ondataavailable = null;
+        recorder.onerror = null;
         recorder.onstop = null;
         if (recorder.state !== 'inactive') recorder.stop();
       }
+      recorderRef.current = null;
       releaseStream();
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-    },
-    [],
-  );
+      urlRef.current = null;
+    };
+  }, []);
 
   function discard() {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -119,6 +127,7 @@ export default function VoiceCapture({
   }
 
   async function startRecording() {
+    if (startingRef.current || phase !== 'idle') return;
     setError('');
     setInfo('');
     const mime = pickRecorderMime((m) => MediaRecorder.isTypeSupported(m));
@@ -126,11 +135,23 @@ export default function VoiceCapture({
       setError(TEXT.unsupported);
       return;
     }
+    startingRef.current = true;
+    setStarting(true);
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      setError(TEXT.micDenied);
+      startingRef.current = false;
+      if (mountedRef.current) {
+        setStarting(false);
+        setError(TEXT.micDenied);
+      }
+      return;
+    }
+    // İzin penceresi açıkken bileşen söküldüyse akışı hemen kapatıp çık.
+    if (!mountedRef.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      startingRef.current = false;
       return;
     }
     streamRef.current = stream;
@@ -140,6 +161,8 @@ export default function VoiceCapture({
       recorder = new MediaRecorder(stream, { mimeType: mime });
     } catch {
       releaseStream();
+      startingRef.current = false;
+      setStarting(false);
       setError(TEXT.recordError);
       return;
     }
@@ -150,12 +173,16 @@ export default function VoiceCapture({
     recorder.onerror = () => {
       clearTimer();
       releaseStream();
+      recorderRef.current = null;
+      if (!mountedRef.current) return;
       setError(TEXT.recordError);
       setPhase('idle');
     };
     recorder.onstop = () => {
       clearTimer();
       releaseStream();
+      recorderRef.current = null;
+      if (!mountedRef.current) return;
       const blob = new Blob(chunksRef.current, { type: mime });
       chunksRef.current = [];
       if (blob.size === 0) {
@@ -169,14 +196,26 @@ export default function VoiceCapture({
         return;
       }
       blobRef.current = { blob, mime };
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const url = URL.createObjectURL(blob);
       urlRef.current = url;
       setBlobUrl(url);
       setPhase('review');
     };
-    startedAtRef.current = Date.now();
-    setElapsed(0);
-    recorder.start(1000);
+    try {
+      startedAtRef.current = Date.now();
+      setElapsed(0);
+      recorder.start(1000);
+    } catch {
+      recorderRef.current = null;
+      releaseStream();
+      startingRef.current = false;
+      setStarting(false);
+      setError(TEXT.recordError);
+      return;
+    }
+    startingRef.current = false;
+    setStarting(false);
     setPhase('recording');
     timerRef.current = setInterval(() => {
       const ms = Date.now() - startedAtRef.current;
@@ -236,7 +275,7 @@ export default function VoiceCapture({
             type="button"
             className={`voice-record-button${phase === 'recording' ? ' is-recording' : ''}`}
             aria-label={phase === 'recording' ? TEXT.stop : TEXT.start}
-            disabled={!supported && phase === 'idle'}
+            disabled={(!supported && phase === 'idle') || starting}
             onClick={() => (phase === 'recording' ? stopRecording() : void startRecording())}
           >
             {phase === 'recording' ? (
@@ -260,6 +299,8 @@ export default function VoiceCapture({
                   <span className="voice-dot" aria-hidden="true" />
                   {TEXT.recording}
                 </span>
+              ) : starting ? (
+                TEXT.starting
               ) : supported ? (
                 `${TEXT.idleHint} ${TEXT.limit}.`
               ) : (
