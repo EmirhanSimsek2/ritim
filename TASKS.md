@@ -38,7 +38,7 @@
 - [x] [agy] §4.2: Not ayrıntı paneli — alan seçimi (ders + proje alanı), etiketler, aşama, öncelik, BOM kontrol listesi, https linkler; Notlar sekmesinde proje alanı oluştur/düzenle/arşivle <!-- agy/gemini-4-neon-high -->
 - [x] [agy] §4.2: Fikir Panosu — aşama sütunları (Fikir→Araştırma→Tasarım→Prototip→Tamamlandı), sürükle-bırak ve klavyeyle aşama değiştirme, öncelik/etiket filtresi <!-- agy/gemini-4-neon-high -->
 - [x] [agy] §4.3: Her sekmede sabit "+ Hızlı Not" düğmesi (metin; ses/çizim Faz 3'te bağlanacak), `Alt+N`, `Ctrl+K` komut paleti, `?hizli=` parametresi; odak tuzağı ve `Esc` ile erişilebilirlik <!-- agy/gemini-4-neon-high -->
-- [ ] [agy] §4.5 + §4.6: Proje Fikri / Ders-Lab Notu şablonları, `noteToMarkdown` (.md indirme) ve `@media print` yazdırma stili; `tests/note-export.test.mjs` yaz
+- [x] [agy] §4.5 + §4.6: Proje Fikri / Ders-Lab Notu şablonları, `noteToMarkdown` (.md indirme) ve `@media print` yazdırma stili; `tests/note-export.test.mjs` yaz <!-- agy/gemini-4-neon-high -->
 - [ ] [DURAK] Aşama onayı: Faz 2 — Notlar arayüzü 6 palet × açık/koyu temada elle kontrol, smoke + test + build kanıtı
 
 ## Faz 3 — Excalidraw, fotoğraf/PDF ekleri, sesli not, AI transkripsiyon, CSP

@@ -9,6 +9,8 @@ import { demoNotes, demoProjectSpaces } from '../src/lib/demo.ts';
 import * as model from '../src/lib/model.ts';
 import * as notesModel from '../src/lib/notes.ts';
 import * as notesApi from '../src/lib/notes-api.ts';
+import * as noteExport from '../src/lib/note-export.ts';
+import * as noteTemplates from '../src/lib/note-templates.ts';
 import * as projectSpacesLib from '../src/lib/project-spaces.ts';
 import * as noteDetail from '../src/notes/detail.ts';
 import * as notesFilter from '../src/notes/filter.ts';
@@ -44,6 +46,9 @@ const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', {
   '../lib/notes': notesModel,
   './detail': noteDetail,
 });
+const NoteDocViewMod = loadComponent('../src/notes/NoteDocView.tsx', {
+  './detail': noteDetail,
+});
 const ProjectSpaceManagerMod = loadComponent('../src/notes/ProjectSpaceManager.tsx', {
   '../lib/project-spaces': projectSpacesLib,
 });
@@ -55,10 +60,13 @@ const IdeaBoardMod = loadComponent('../src/notes/IdeaBoard.tsx', {
 const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', {
   '../components/Empty': EmptyMod,
   '../lib/notes-api': notesApi,
+  '../lib/note-export': noteExport,
+  '../lib/note-templates': noteTemplates,
   './filter': notesFilter,
   './board': ideaBoardLib,
   './IdeaBoard': IdeaBoardMod,
   './NoteDetailMeta': NoteDetailMetaMod,
+  './NoteDocView': NoteDocViewMod,
   './ProjectSpaceManager': ProjectSpaceManagerMod,
 });
 const { default: NoteDetailMeta } = NoteDetailMetaMod;
@@ -88,6 +96,12 @@ test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenl
   assert.match(inboxHtml, /type="search"/);
   assert.match(inboxHtml, /Güç kaynağı dalgalanma ölçümü/);
   assert.match(inboxHtml, /data-testid="note-detail-meta"/);
+  assert.match(inboxHtml, /data-template-create="project-idea"/);
+  assert.match(inboxHtml, /data-template-create="course-lab"/);
+  assert.match(inboxHtml, /data-template-apply="project-idea"/);
+  assert.match(inboxHtml, /data-template-apply="course-lab"/);
+  assert.match(inboxHtml, /\.md indir/);
+  assert.match(inboxHtml, /Yazdır/);
 
   const allHtml = renderView({
     initialSection: 'all',

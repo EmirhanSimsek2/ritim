@@ -171,6 +171,16 @@ test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount 
       'STM32 fikri Tasarım sütununa taşınmadı',
     );
 
+    // §4.5 + §4.6: Tek tık Proje Fikri şablonu ve dışa aktarım düğmeleri görünür ve çalışır.
+    const createIdeaTemplateBtn = session.root.querySelector('[data-template-create="project-idea"]');
+    assert.ok(createIdeaTemplateBtn, 'Proje Fikri şablon düğmesi bulunamadı');
+    createIdeaTemplateBtn.click();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.match(session.root.textContent ?? '', /MCU\/Platform/, 'Proje Fikri şablonu içeriği oluşmadı');
+    assert.match(session.root.textContent ?? '', /Malzeme 1/, 'Proje Fikri BOM kalemleri oluşmadı');
+    assert.match(session.root.textContent ?? '', /\.md indir/, 'Markdown indirme düğmesi görünmüyor');
+    assert.match(session.root.textContent ?? '', /Yazdır/, 'Yazdır düğmesi görünmüyor');
+
     assert.deepEqual(session.fetchCalls, [], 'önizleme notlarında ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
   } finally {

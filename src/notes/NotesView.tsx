@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
+  Download,
   FileText,
   FlaskConical,
   Inbox,
@@ -9,6 +10,7 @@ import {
   Lightbulb,
   Pin,
   Plus,
+  Printer,
   RefreshCw,
   Search,
   Trash2,
@@ -17,6 +19,13 @@ import {
 import Empty from '../components/Empty';
 import type { ProjectSpace } from '../lib/model';
 import type { Note, NoteKind } from '../lib/notes';
+import { downloadNoteMarkdown } from '../lib/note-export';
+import {
+  NOTE_TEMPLATES,
+  applyNoteTemplate,
+  createNoteFromTemplate,
+  type NoteTemplateId,
+} from '../lib/note-templates';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
 import {
   createApiNotesClient,
@@ -39,6 +48,7 @@ import {
 import type { NoteStage } from './board';
 import IdeaBoard from './IdeaBoard';
 import NoteDetailMeta from './NoteDetailMeta';
+import NoteDocView from './NoteDocView';
 import ProjectSpaceManager from './ProjectSpaceManager';
 
 const TEXT = {
@@ -53,6 +63,11 @@ const TEXT = {
   newNote: 'Yeni not',
   newIdea: 'Yeni fikir',
   creating: 'Oluşturuluyor…',
+  templateCreateLabel: 'Şablonla yeni not oluştur',
+  templateBarLabel: 'Şablon ekle',
+  templateApplyHint: 'Mevcut içerik korunur; boş değilse sona eklenir.',
+  exportMarkdown: '.md indir',
+  printNote: 'Yazdır',
   loading: 'Notların yükleniyor…',
   retry: 'Yeniden dene',
   dismissError: 'Uyarıyı kapat',
@@ -110,6 +125,9 @@ const TEXT = {
     `"${title}" notu ve bağlı ekleri kalıcı olarak silinsin mi?`,
   demoHint: 'Önizleme modunda değişiklikler yalnızca bu oturumda tutulur; ağ çağrısı yapılmaz.',
   toastCreated: 'Yeni not oluşturuldu',
+  toastTemplateCreated: (label: string) => `${label} şablonuyla not oluşturuldu`,
+  toastTemplateApplied: (label: string) => `${label} şablonu nota eklendi`,
+  toastExported: (filename: string) => `${filename} indirildi`,
   toastPinned: 'Not sabitlendi',
   toastUnpinned: 'Sabitleme kaldırıldı',
   toastArchived: 'Not arşivlendi',
@@ -262,6 +280,11 @@ export default function NotesView({
     onNotice?.(demo ? `Önizleme · ${message}` : message);
   }
 
+  const activeCourseId =
+    filter.section === 'spaces' && filter.spaceKey?.startsWith('course:')
+      ? filter.spaceKey.slice('course:'.length)
+      : null;
+
   async function handleCreateNote() {
     if (busy) return;
     setCreating(true);
@@ -304,6 +327,85 @@ export default function NotesView({
       notify(TEXT.toastCreated);
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleCreateFromTemplate(templateId: NoteTemplateId) {
+    if (busy) return;
+    setCreating(true);
+    setError('');
+    try {
+      let space: Note['space'] = null;
+      if (filter.section === 'spaces' && filter.spaceKey) {
+        const [type, id] = filter.spaceKey.split(':');
+        if ((type === 'course' || type === 'project') && id) {
+          space = { type, id };
+        }
+      }
+      const draft = createNoteFromTemplate(templateId, {
+        activeCourseId,
+        space: templateId === 'course-lab' && activeCourseId ? null : space,
+        inbox:
+          templateId === 'project-idea' && filter.section === 'board'
+            ? false
+            : space === null && !(templateId === 'course-lab' && activeCourseId),
+      });
+      const result = await client.save(draft, 0);
+      if (!result.ok) {
+        if (result.conflict && result.serverNote) {
+          setNotes((current) => [
+            result.serverNote!,
+            ...current.filter((item) => item.id !== result.serverNote!.id),
+          ]);
+        }
+        setError(result.error);
+        return;
+      }
+      setNotes((current) => [result.note, ...current]);
+      setSelectedId(result.note.id);
+      if (
+        filter.section === 'archive' ||
+        (filter.section === 'board' && result.note.kind !== 'idea') ||
+        (filter.section === 'inbox' && !result.note.inbox)
+      ) {
+        setFilter((current) => ({
+          ...current,
+          section: result.note.space ? 'spaces' : result.note.inbox ? 'inbox' : 'all',
+        }));
+      }
+      const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
+      notify(TEXT.toastTemplateCreated(templateMeta?.label ?? TEXT.newNote));
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function handleApplyTemplate(target: Note, templateId: NoteTemplateId) {
+    const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
+    const next = applyNoteTemplate(target, templateId, { activeCourseId });
+    await handleUpdateNote(
+      target,
+      {
+        kind: next.kind,
+        stage: next.stage,
+        space: next.space,
+        inbox: next.inbox,
+        doc: next.doc,
+        text: next.text,
+        bom: next.bom,
+      },
+      TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
+    );
+  }
+
+  function handleExportMarkdown(target: Note) {
+    const filename = downloadNoteMarkdown(target, { projectSpaces });
+    notify(TEXT.toastExported(filename));
+  }
+
+  function handlePrintNote() {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') {
+      window.print();
     }
   }
 
@@ -431,6 +533,22 @@ export default function NotesView({
               <button
                 type="button"
                 className="button secondary"
+                onClick={() => handleExportMarkdown(selectedNote)}
+              >
+                <Download size={15} aria-hidden="true" />
+                {TEXT.exportMarkdown}
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                onClick={handlePrintNote}
+              >
+                <Printer size={15} aria-hidden="true" />
+                {TEXT.printNote}
+              </button>
+              <button
+                type="button"
+                className="button secondary"
                 disabled={busy}
                 onClick={() =>
                   handleUpdateNote(
@@ -476,13 +594,33 @@ export default function NotesView({
 
           <div className="notes-detail-layout">
             <div className="notes-detail-main">
-              <div className="notes-detail-body">
-                {selectedNote.text.trim() ? (
-                  <p>{selectedNote.text}</p>
-                ) : (
-                  <p className="muted">{TEXT.noPreview}</p>
-                )}
+              <div
+                className="notes-template-bar"
+                role="group"
+                aria-label={TEXT.templateBarLabel}
+                title={TEXT.templateApplyHint}
+              >
+                <span className="notes-template-bar-label">{TEXT.templateBarLabel}:</span>
+                {NOTE_TEMPLATES.map((template) => (
+                  <button
+                    key={template.id}
+                    type="button"
+                    className="button secondary notes-template-btn"
+                    data-template-apply={template.id}
+                    disabled={busy}
+                    title={template.description}
+                    onClick={() => handleApplyTemplate(selectedNote, template.id)}
+                  >
+                    <KindIcon kind={template.kind} />
+                    {template.label}
+                  </button>
+                ))}
               </div>
+              <NoteDocView
+                doc={selectedNote.doc}
+                text={selectedNote.text}
+                emptyLabel={TEXT.noPreview}
+              />
             </div>
             <NoteDetailMeta
               key={selectedNote.id}
@@ -529,15 +667,31 @@ export default function NotesView({
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="button primary"
-          disabled={busy || loading}
-          onClick={handleCreateNote}
-        >
-          <Plus size={16} aria-hidden="true" />
-          {creating ? TEXT.creating : filter.section === 'board' ? TEXT.newIdea : TEXT.newNote}
-        </button>
+        <div className="notes-create-actions" role="group" aria-label={TEXT.templateCreateLabel}>
+          {NOTE_TEMPLATES.map((template) => (
+            <button
+              key={template.id}
+              type="button"
+              className="button secondary"
+              data-template-create={template.id}
+              disabled={busy || loading}
+              title={template.description}
+              onClick={() => handleCreateFromTemplate(template.id)}
+            >
+              <KindIcon kind={template.kind} />
+              {template.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className="button primary"
+            disabled={busy || loading}
+            onClick={handleCreateNote}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {creating ? TEXT.creating : filter.section === 'board' ? TEXT.newIdea : TEXT.newNote}
+          </button>
+        </div>
       </div>
 
       {error && (
