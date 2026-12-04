@@ -22,6 +22,7 @@ import type { NotesClient } from '../lib/notes-api.ts';
 import {
   createNoteSaver,
   type NoteDraft,
+  type NoteEditorHandle,
   type SaverState,
 } from './note-saver.ts';
 import '../note-editor.css';
@@ -74,9 +75,17 @@ type Props = {
   onTakeServer: (serverNote: Note | null) => Promise<boolean>;
   // Çakışma: yerel taslağı yeni bir not olarak sakla.
   onKeepCopy: (draft: NoteDraft, serverNote: Note | null) => Promise<boolean>;
+  handleRef?: { current: NoteEditorHandle | null };
 };
 
-export default function NoteEditor({ note, client, onSaved, onTakeServer, onKeepCopy }: Props) {
+export default function NoteEditor({
+  note,
+  client,
+  onSaved,
+  onTakeServer,
+  onKeepCopy,
+  handleRef,
+}: Props) {
   const [saverState, setSaverState] = useState<SaverState>({
     status: 'idle',
     error: '',
@@ -159,6 +168,22 @@ export default function NoteEditor({ note, client, onSaved, onTakeServer, onKeep
       flushNow();
     };
   }, [saver]);
+
+  // Üst bileşenin şablon ekleme (flush) ve not silme (pause/resume/discard) eşgüdümü için kol.
+  useEffect(() => {
+    if (!handleRef) return;
+    const handle: NoteEditorHandle = {
+      noteId: note.id,
+      flush: () => saver.flush(),
+      pause: () => saver.pause(),
+      resume: () => saver.resume(),
+      discard: () => saver.discard(),
+    };
+    handleRef.current = handle;
+    return () => {
+      if (handleRef.current === handle) handleRef.current = null;
+    };
+  }, [handleRef, note.id, saver]);
 
   // Üst bileşen notu başka yolla güncellediyse (sabitle, şablon, yenile) taban sürümü ve içeriği eşle.
   useEffect(() => {

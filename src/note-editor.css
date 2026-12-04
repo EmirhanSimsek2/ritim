@@ -94,11 +94,14 @@
   overflow-wrap: anywhere;
 }
 
-.note-editor-content > * + * {
-  margin-top: 10px;
+.note-editor-content p {
+  margin: 0;
 }
 
-.note-editor-content p {
+.note-editor-content h1,
+.note-editor-content h2,
+.note-editor-content h3 {
+  display: block;
   margin: 0;
 }
 
@@ -115,6 +118,10 @@
 .note-editor-content h3 {
   font-size: 14px;
   font-weight: 600;
+}
+
+.note-editor-content > :not(:first-child) {
+  margin-top: 10px;
 }
 
 .note-editor-content ul,
