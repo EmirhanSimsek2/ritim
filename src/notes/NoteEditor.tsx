@@ -1,0 +1,313 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { EditorContent, useEditor, useEditorState, type JSONContent } from '@tiptap/react';
+import StarterKit from '@tiptap/starter-kit';
+import TaskList from '@tiptap/extension-task-list';
+import TaskItem from '@tiptap/extension-task-item';
+import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
+import { common, createLowlight } from 'lowlight';
+import matlab from 'highlight.js/lib/languages/matlab';
+import {
+  Bold,
+  Heading1,
+  Heading2,
+  Heading3,
+  Italic,
+  List,
+  ListChecks,
+  ListOrdered,
+  Code,
+} from 'lucide-react';
+import { noteText, type Note } from '../lib/notes.ts';
+import type { NotesClient } from '../lib/notes-api.ts';
+import {
+  createNoteSaver,
+  type NoteDraft,
+  type SaverState,
+} from './note-saver.ts';
+import '../note-editor.css';
+
+const TEXT = {
+  editorLabel: 'Not içeriği',
+  toolbarLabel: 'Biçimlendirme araç çubuğu',
+  h1: 'Başlık 1',
+  h2: 'Başlık 2',
+  h3: 'Başlık 3',
+  bold: 'Kalın',
+  italic: 'İtalik',
+  bulletList: 'Madde listesi',
+  orderedList: 'Numaralı liste',
+  taskList: 'Görev listesi',
+  inlineCode: 'Satır içi kod',
+  codeBlock: 'Kod bloğu',
+  codeLanguage: 'Kod bloğu dili',
+  autoLanguage: 'Otomatik',
+  statusDirty: 'Kaydedilmemiş değişiklikler…',
+  statusSaving: 'Kaydediliyor…',
+  statusSaved: 'Kaydedildi',
+  statusError: (message: string) => `${message} Yeniden denenecek.`,
+  conflictTitle: 'Bu not başka cihazda değişti',
+  conflictBody:
+    'Yazdıkların bu ekranda güvende; hiçbir şey silinmedi. Nasıl devam etmek istediğini seç.',
+  takeServer: 'Sunucudakini al',
+  keepCopy: 'Benimkini kopya olarak sakla',
+  resolving: 'İşleniyor…',
+};
+
+// §4.4: yalnızca ESM yolları. `common` içinde c/cpp/python/arduino/bash var; MATLAB ayrıca kaydedilir.
+const lowlight = createLowlight(common);
+lowlight.register({ matlab });
+
+const LANGUAGES: ReadonlyArray<{ id: string; label: string }> = [
+  { id: 'c', label: 'C' },
+  { id: 'cpp', label: 'C++' },
+  { id: 'python', label: 'Python' },
+  { id: 'arduino', label: 'Arduino' },
+  { id: 'matlab', label: 'MATLAB' },
+  { id: 'bash', label: 'Bash' },
+];
+
+type Props = {
+  note: Note;
+  client: Pick<NotesClient, 'save'>;
+  onSaved: (note: Note) => void;
+  // Çakışma: sunucudaki notu al (null → sunucuda not artık yok).
+  onTakeServer: (serverNote: Note | null) => Promise<boolean>;
+  // Çakışma: yerel taslağı yeni bir not olarak sakla.
+  onKeepCopy: (draft: NoteDraft, serverNote: Note | null) => Promise<boolean>;
+};
+
+export default function NoteEditor({ note, client, onSaved, onTakeServer, onKeepCopy }: Props) {
+  const [saverState, setSaverState] = useState<SaverState>({
+    status: 'idle',
+    error: '',
+    serverNote: null,
+  });
+  const [resolving, setResolving] = useState(false);
+
+  // Callback'ler her render'da değişebilir; kaydedici en güncel olanı çağırır.
+  const [handlers] = useState(() => ({ onSaved }));
+  handlers.onSaved = onSaved;
+
+  const saver = useMemo(
+    () =>
+      createNoteSaver({
+        client,
+        base: note,
+        onSaved: (saved) => handlers.onSaved(saved),
+        onState: setSaverState,
+      }),
+    // Kaydedici not başına bir kez kurulur; sonraki prop değişimleri syncBase ile işlenir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [client, note.id],
+  );
+
+  const editor = useEditor({
+    extensions: [
+      StarterKit.configure({ codeBlock: false, link: false, underline: false }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
+      CodeBlockLowlight.configure({ lowlight }),
+    ],
+    content: note.doc as JSONContent,
+    editorProps: {
+      attributes: {
+        class: 'note-editor-content',
+        role: 'textbox',
+        'aria-multiline': 'true',
+        'aria-label': TEXT.editorLabel,
+      },
+    },
+    onUpdate: ({ editor: instance }) => {
+      const json = instance.getJSON();
+      saver.edit(json, noteText(json));
+    },
+  });
+
+  const active = useEditorState({
+    editor,
+    selector: ({ editor: instance }) => ({
+      h1: instance?.isActive('heading', { level: 1 }) ?? false,
+      h2: instance?.isActive('heading', { level: 2 }) ?? false,
+      h3: instance?.isActive('heading', { level: 3 }) ?? false,
+      bold: instance?.isActive('bold') ?? false,
+      italic: instance?.isActive('italic') ?? false,
+      bulletList: instance?.isActive('bulletList') ?? false,
+      orderedList: instance?.isActive('orderedList') ?? false,
+      taskList: instance?.isActive('taskList') ?? false,
+      code: instance?.isActive('code') ?? false,
+      codeBlock: instance?.isActive('codeBlock') ?? false,
+      language:
+        (instance?.getAttributes('codeBlock').language as string | null | undefined) ?? '',
+    }),
+  });
+
+  // Sayfa gizlenince / kapanırken bekleyen düzenlemeyi anında gönder; sökülürken de.
+  useEffect(() => {
+    saver.setSilent(false);
+    const flushNow = () => {
+      void saver.flush();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushNow();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', flushNow);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', flushNow);
+      saver.setSilent(true);
+      flushNow();
+    };
+  }, [saver]);
+
+  // Üst bileşen notu başka yolla güncellediyse (sabitle, şablon, yenile) taban sürümü ve içeriği eşle.
+  useEffect(() => {
+    if (!editor) return;
+    const canReload = saver.syncBase(note);
+    if (canReload && JSON.stringify(editor.getJSON()) !== JSON.stringify(note.doc)) {
+      editor.commands.setContent(note.doc as JSONContent, { emitUpdate: false });
+    }
+  }, [editor, note, saver]);
+
+  const conflict = saverState.status === 'conflict';
+  useEffect(() => {
+    editor?.setEditable(!conflict);
+  }, [editor, conflict]);
+
+  async function takeServer() {
+    setResolving(true);
+    try {
+      const ok = await onTakeServer(saverState.serverNote);
+      if (ok) saver.resolveConflict();
+    } finally {
+      setResolving(false);
+    }
+  }
+
+  async function keepCopy() {
+    if (!editor) return;
+    setResolving(true);
+    try {
+      const json = editor.getJSON();
+      const draft = saver.getDraft() ?? { doc: json, text: noteText(json) };
+      const ok = await onKeepCopy(draft, saverState.serverNote);
+      if (ok) saver.resolveConflict();
+    } finally {
+      setResolving(false);
+    }
+  }
+
+  const statusText =
+    saverState.status === 'dirty'
+      ? TEXT.statusDirty
+      : saverState.status === 'saving'
+        ? TEXT.statusSaving
+        : saverState.status === 'saved'
+          ? TEXT.statusSaved
+          : saverState.status === 'error'
+            ? TEXT.statusError(saverState.error)
+            : '';
+
+  function tool(
+    id: string,
+    label: string,
+    pressed: boolean,
+    run: () => void,
+    icon: ReactNode,
+  ) {
+    return (
+      <button
+        type="button"
+        className="note-editor-btn"
+        data-editor-action={id}
+        aria-label={label}
+        title={label}
+        aria-pressed={pressed}
+        disabled={!editor || conflict}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={run}
+      >
+        {icon}
+      </button>
+    );
+  }
+
+  const chain = () => editor!.chain().focus();
+
+  return (
+    <div className="note-editor" data-testid="note-editor">
+      <div className="note-editor-toolbar" role="toolbar" aria-label={TEXT.toolbarLabel}>
+        {tool('h1', TEXT.h1, active?.h1 ?? false, () => chain().toggleHeading({ level: 1 }).run(), <Heading1 size={16} aria-hidden="true" />)}
+        {tool('h2', TEXT.h2, active?.h2 ?? false, () => chain().toggleHeading({ level: 2 }).run(), <Heading2 size={16} aria-hidden="true" />)}
+        {tool('h3', TEXT.h3, active?.h3 ?? false, () => chain().toggleHeading({ level: 3 }).run(), <Heading3 size={16} aria-hidden="true" />)}
+        <span className="note-editor-sep" aria-hidden="true" />
+        {tool('bold', TEXT.bold, active?.bold ?? false, () => chain().toggleBold().run(), <Bold size={16} aria-hidden="true" />)}
+        {tool('italic', TEXT.italic, active?.italic ?? false, () => chain().toggleItalic().run(), <Italic size={16} aria-hidden="true" />)}
+        <span className="note-editor-sep" aria-hidden="true" />
+        {tool('bulletList', TEXT.bulletList, active?.bulletList ?? false, () => chain().toggleBulletList().run(), <List size={16} aria-hidden="true" />)}
+        {tool('orderedList', TEXT.orderedList, active?.orderedList ?? false, () => chain().toggleOrderedList().run(), <ListOrdered size={16} aria-hidden="true" />)}
+        {tool('taskList', TEXT.taskList, active?.taskList ?? false, () => chain().toggleTaskList().run(), <ListChecks size={16} aria-hidden="true" />)}
+        <span className="note-editor-sep" aria-hidden="true" />
+        {tool('code', TEXT.inlineCode, active?.code ?? false, () => chain().toggleCode().run(), <Code size={16} aria-hidden="true" />)}
+        {tool('codeBlock', TEXT.codeBlock, active?.codeBlock ?? false, () => chain().toggleCodeBlock().run(), <span aria-hidden="true">{'{ }'}</span>)}
+        <select
+          className="note-editor-lang"
+          aria-label={TEXT.codeLanguage}
+          data-editor-action="codeLanguage"
+          disabled={!editor || conflict || !active?.codeBlock}
+          value={active?.language ?? ''}
+          onChange={(event) =>
+            chain()
+              .updateAttributes('codeBlock', { language: event.target.value || null })
+              .run()
+          }
+        >
+          <option value="">{TEXT.autoLanguage}</option>
+          {LANGUAGES.map((language) => (
+            <option key={language.id} value={language.id}>
+              {language.label}
+            </option>
+          ))}
+        </select>
+        <span
+          className="note-editor-status"
+          role="status"
+          data-status={saverState.status}
+        >
+          {statusText}
+        </span>
+      </div>
+
+      {conflict && (
+        <div className="note-editor-conflict" role="alert" data-testid="note-editor-conflict">
+          <strong>{TEXT.conflictTitle}</strong>
+          <p>{TEXT.conflictBody}</p>
+          <div className="note-editor-conflict-actions">
+            <button
+              type="button"
+              className="button secondary"
+              data-conflict-action="take-server"
+              disabled={resolving}
+              onClick={takeServer}
+            >
+              {resolving ? TEXT.resolving : TEXT.takeServer}
+            </button>
+            <button
+              type="button"
+              className="button primary"
+              data-conflict-action="keep-copy"
+              disabled={resolving}
+              onClick={keepCopy}
+            >
+              {resolving ? TEXT.resolving : TEXT.keepCopy}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="note-editor-surface">
+        <EditorContent editor={editor} />
+      </div>
+    </div>
+  );
+}

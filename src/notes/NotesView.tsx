@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import Empty from '../components/Empty';
+import ErrorBoundary from '../components/ErrorBoundary';
+import type { NoteDraft } from './note-saver';
 import type { ProjectSpace } from '../lib/model';
 import type { Note, NoteKind } from '../lib/notes';
 import { downloadNoteMarkdown } from '../lib/note-export';
@@ -51,7 +53,14 @@ import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
 import ProjectSpaceManager from './ProjectSpaceManager';
 
+// §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
+const NoteEditor = lazy(() => import('./NoteEditor'));
+
 const TEXT = {
+  editorLoading: 'Editör yükleniyor…',
+  copySuffix: '(kopya)',
+  toastServerTaken: 'Sunucudaki sürüm yüklendi',
+  toastCopyKept: (title: string) => `Değişikliklerin "${title}" olarak kopyalandı`,
   sectionsLabel: 'Not görünümleri',
   sections: {
     inbox: 'Gelen Kutusu',
@@ -196,6 +205,7 @@ export default function NotesView({
   const [selectedId, setSelectedId] = useState<string | null>(
     () => initialNotes?.[0]?.id ?? null,
   );
+  const [editorEpoch, setEditorEpoch] = useState(0);
   const lastResetKey = useRef(resetKey);
   const busy = creating || savingNote;
 
@@ -441,6 +451,69 @@ export default function NotesView({
     }
   }
 
+  // §4.4 editör: kendi 800 ms debounce'u ile kaydeder; sonuç yalnızca liste durumuna yansıtılır.
+  function handleEditorSaved(saved: Note) {
+    setNotes((current) => current.map((item) => (item.id === saved.id ? saved : item)));
+  }
+
+  // 409 → "Sunucudakini al": sunucu sürümü listeye girer, editör yeniden kurulur (yerel taslak bırakılır).
+  async function handleEditorTakeServer(target: Note, serverNote: Note | null): Promise<boolean> {
+    if (serverNote) {
+      setNotes((current) =>
+        current.map((item) => (item.id === serverNote.id ? serverNote : item)),
+      );
+    } else {
+      setNotes((current) => current.filter((item) => item.id !== target.id));
+      setSelectedId(null);
+    }
+    setEditorEpoch((value) => value + 1);
+    notify(TEXT.toastServerTaken);
+    return true;
+  }
+
+  // 409 → "Benimkini kopya olarak sakla": yerel taslak yeni notla kaydedilir; başarısızsa editör çakışmada kalır.
+  async function handleEditorKeepCopy(
+    target: Note,
+    draft: NoteDraft,
+    serverNote: Note | null,
+  ): Promise<boolean> {
+    const base = createEmptyNote({
+      kind: target.kind,
+      space: target.space,
+      inbox: target.inbox,
+    });
+    const label = target.title.trim() || TEXT.untitled;
+    const copy: Note = {
+      ...structuredClone(target),
+      id: base.id,
+      version: 1,
+      createdAt: base.createdAt,
+      updatedAt: base.updatedAt,
+      title: `${label} ${TEXT.copySuffix}`.slice(0, 200),
+      doc: draft.doc,
+      text: draft.text,
+      pinned: false,
+      archived: false,
+      media: [],
+      drawing: null,
+    };
+    const result = await client.save(copy, 0);
+    if (!result.ok) {
+      setError(result.error);
+      return false;
+    }
+    setNotes((current) => {
+      const rest = serverNote
+        ? current.map((item) => (item.id === serverNote.id ? serverNote : item))
+        : current.filter((item) => item.id !== target.id);
+      return [result.note, ...rest];
+    });
+    setSelectedId(result.note.id);
+    setEditorEpoch((value) => value + 1);
+    notify(TEXT.toastCopyKept(result.note.title));
+    return true;
+  }
+
   async function handleMoveIdeaStage(target: Note, nextStage: NoteStage): Promise<boolean> {
     const ok = await handleUpdateNote(
       target,
@@ -616,11 +689,32 @@ export default function NotesView({
                   </button>
                 ))}
               </div>
-              <NoteDocView
-                doc={selectedNote.doc}
-                text={selectedNote.text}
-                emptyLabel={TEXT.noPreview}
-              />
+              <ErrorBoundary scope="note-editor" key={`${selectedNote.id}:${editorEpoch}`}>
+                <Suspense
+                  fallback={
+                    <>
+                      <p className="note-editor-loading" role="status">
+                        {TEXT.editorLoading}
+                      </p>
+                      <NoteDocView
+                        doc={selectedNote.doc}
+                        text={selectedNote.text}
+                        emptyLabel={TEXT.noPreview}
+                      />
+                    </>
+                  }
+                >
+                  <NoteEditor
+                    note={selectedNote}
+                    client={client}
+                    onSaved={handleEditorSaved}
+                    onTakeServer={(serverNote) => handleEditorTakeServer(selectedNote, serverNote)}
+                    onKeepCopy={(draft, serverNote) =>
+                      handleEditorKeepCopy(selectedNote, draft, serverNote)
+                    }
+                  />
+                </Suspense>
+              </ErrorBoundary>
             </div>
             <NoteDetailMeta
               key={selectedNote.id}

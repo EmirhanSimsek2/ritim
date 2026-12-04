@@ -41,6 +41,7 @@ function loadComponent(relPath, mocks = {}) {
 }
 
 const EmptyMod = loadComponent('../src/components/Empty.tsx');
+const ErrorBoundaryMod = loadComponent('../src/components/ErrorBoundary.tsx');
 const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', {
   '../lib/model': model,
   '../lib/notes': notesModel,
@@ -59,6 +60,8 @@ const IdeaBoardMod = loadComponent('../src/notes/IdeaBoard.tsx', {
 });
 const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', {
   '../components/Empty': EmptyMod,
+  '../components/ErrorBoundary': ErrorBoundaryMod,
+  './NoteEditor': { default: () => null },
   '../lib/notes-api': notesApi,
   '../lib/note-export': noteExport,
   '../lib/note-templates': noteTemplates,
