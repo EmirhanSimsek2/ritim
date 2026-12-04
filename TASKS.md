@@ -16,11 +16,11 @@
 - [x] Build_System `web` profili: bağımlılık eşitleme kapısı (`core/web_gate.py`), lint/test/test:smoke/build kapıları, ErrorBoundary/smoke/Cloudflare kuralları <!-- elle, Build_System dalı fix/web-profile-and-ritim-findings -->
 - [x] Build_System `doctor`: node/npm, engines.node, node_modules, wrangler/D1/.dev.vars ve .gitignore (.env.local) kontrolleri; `web.yml` CI şablonu <!-- elle -->
 - [x] Ritim `feat/notes-voice-offline-i18n` dalı, `agentctl init --profile web` (mevcut CI/README/.gitignore korunarak), şartname `docs/NOTLAR_YOL_HARITASI.md` <!-- elle -->
-- [ ] [DURAK] Aşama onayı: Faz 0 — Build_System düzeltmeleri (79/79 test), Ritim temel çizgisi 107/107 test + build, kapı Ritim'de GEÇTİ
+- [x] [DURAK] Aşama onayı: Faz 0 — Build_System düzeltmeleri (79/79 test), Ritim temel çizgisi 107/107 test + build, kapı Ritim'de GEÇTİ <!-- onay: 2026-12-04 19:30 — kullanıcı Faz 0'ı onayladı -->
 
 ## Faz 1 — Veri modeli, D1 `0003_notes.sql`, R2 medya API, yedekleme ve önizleme
 
-- [ ] [claude] §1.1 + §1.3: `src/lib/notes.ts` (not Zod şeması, `parseInlineTags`, `noteText`) ve `src/lib/search.ts` (`foldTr`, `matchesQuery`, Levenshtein≤1 kuralı) yaz; `tests/notes-model.test.mjs` ve `tests/search.test.mjs` ile `islemci→İşlemci`, `guc→Güç`, `cizim→Çizim`, `sema/seme→Şema` durumlarını test et
+- [x] [claude] §1.1 + §1.3: `src/lib/notes.ts` (not Zod şeması, `parseInlineTags`, `noteText`) ve `src/lib/search.ts` (`foldTr`, `matchesQuery`, Levenshtein≤1 kuralı) yaz; `tests/notes-model.test.mjs` ve `tests/search.test.mjs` ile `islemci→İşlemci`, `guc→Güç`, `cizim→Çizim`, `sema/seme→Şema` durumlarını test et <!-- claude/sonnet -->
 - [ ] [claude] §1.2: `stateSchema.projectSpaces` (proje alanı şeması, `default([])`) ekle; `PUT /api/state` alanı göndermeyen eski istemcide D1'deki proje alanlarını korusun; yama/409 davranışını değiştirmeden `tests/worker.test.mjs`'e test ekle
 - [ ] [claude] §2.1 + §2.4: `migrations/0003_notes.sql` yaz, `tests/helpers/sqlite-d1.mjs` migrasyon listesine ekle, `tests/helpers/memory-r2.mjs` bellek-içi R2 taklidini (put/get+range/head/delete, bayt sınırı, çağrı sayacı) ve kendi testini yaz
 - [ ] [claude] §2.2: `worker/notes.ts` not uçlarını (`GET /api/notes?since`, `GET /api/notes/:id/scene`, `PUT /api/notes/:id` sürüm kilidi + 409, `DELETE`) yaz, `worker/index.ts`'ten yönlendir; `tests/notes-api.test.mjs` ile 401/403/400/409/413 ve sürüm artışını test et
