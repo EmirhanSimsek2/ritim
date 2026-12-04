@@ -48,7 +48,7 @@ import type { TimeBlock } from './lib/timeline';
 import Habits, { HabitWeekOverview } from './Habits';
 import { getPatch } from './lib/patch';
 import { fetchJson } from './lib/api';
-import { collectBackupNotes } from './lib/export-backup';
+import { collectBackupNotes, collectBackupInventory } from './lib/export-backup';
 
 import {
   Suspense,
@@ -485,11 +485,13 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     if (!data) return;
     // Önizlemede ağ çağrısı yok; notlar canlı hesaptan, sahneleriyle birlikte eklenir (§3.1).
     let notes: Awaited<ReturnType<typeof collectBackupNotes>> = [];
+    let inventory: Awaited<ReturnType<typeof collectBackupInventory>> = [];
     if (!demo) {
       try {
         notes = await collectBackupNotes();
+        inventory = await collectBackupInventory();
       } catch {
-        setError('Notlar yedeğe eklenemedi. Yedek indirilmedi; yeniden dene.');
+        setError('Notlar veya envanter yedeğe eklenemedi. Yedek indirilmedi; yeniden dene.');
         return;
       }
     }
@@ -497,7 +499,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
       new Blob(
         [
           JSON.stringify(
-            { exportedAt: new Date().toISOString(), revision, data, notes },
+            { exportedAt: new Date().toISOString(), revision, data, notes, inventory },
             null,
             2,
           ),
