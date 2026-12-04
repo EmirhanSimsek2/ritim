@@ -33,12 +33,10 @@ test('/onizleme?bolum=notlar yeni notta başlığa odaklanır, başlığı tek k
 
     const existingInput = session.root.querySelector('[data-testid="note-title-input"]');
     assert.ok(existingInput, 'düzenlenebilir başlık alanı bulunamadı');
-    assert.equal(existingInput.value, 'Güç kaynağı dalgalanma ölçümü');
+    assert.equal(existingInput.value, 'ESP32 Sera Sulama Prototipi');
 
     // Yeni not oluştur → odak otomatik olarak başlık input'unda olmalı.
-    const createBtn = [...session.root.querySelectorAll('.notes-create-actions button')].find(
-      (btn) => btn.textContent?.includes('Yeni not'),
-    );
+    const createBtn = session.root.querySelector('[data-testid="new-note-btn"]');
     assert.ok(createBtn, 'Yeni not düğmesi bulunamadı');
     createBtn.click();
 

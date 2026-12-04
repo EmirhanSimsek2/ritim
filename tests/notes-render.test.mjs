@@ -6,55 +6,20 @@ import { demoNotes, demoProjectSpaces } from '../src/lib/demo.ts';
 import * as model from '../src/lib/model.ts';
 import * as notesModel from '../src/lib/notes.ts';
 import * as notesApi from '../src/lib/notes-api.ts';
-import * as noteExport from '../src/lib/note-export.ts';
-import * as noteTemplates from '../src/lib/note-templates.ts';
 import * as projectSpacesLib from '../src/lib/project-spaces.ts';
-import * as transcribeLib from '../src/lib/transcribe.ts';
-import * as voiceLib from '../src/lib/voice.ts';
 import * as noteDetail from '../src/notes/detail.ts';
-import * as notesFilter from '../src/notes/filter.ts';
-import * as ideaBoardLib from '../src/notes/board.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
 
-const EmptyMod = loadComponent('../src/components/Empty.tsx', import.meta.url);
-const ErrorBoundaryMod = loadComponent('../src/components/ErrorBoundary.tsx', import.meta.url);
-const AudioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', import.meta.url, {
-  '../lib/voice': voiceLib,
-});
-const NoteAudioSectionMod = loadComponent('../src/notes/NoteAudioSection.tsx', import.meta.url, {
-  '../components/AudioPlayer': AudioPlayerMod,
-  '../lib/transcribe': transcribeLib,
-});
 const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', import.meta.url, {
   '../lib/model': model,
   '../lib/notes': notesModel,
   './detail': noteDetail,
 });
-const NoteDocViewMod = loadComponent('../src/notes/NoteDocView.tsx', import.meta.url, {
-  './detail': noteDetail,
-});
 const ProjectSpaceManagerMod = loadComponent('../src/notes/ProjectSpaceManager.tsx', import.meta.url, {
   '../lib/project-spaces': projectSpacesLib,
 });
-const IdeaBoardMod = loadComponent('../src/notes/IdeaBoard.tsx', import.meta.url, {
-  '../components/Empty': EmptyMod,
-  './filter': notesFilter,
-  './board': ideaBoardLib,
-});
 const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', import.meta.url, {
-  '../components/Empty': EmptyMod,
-  '../components/ErrorBoundary': ErrorBoundaryMod,
   './NoteEditor': { default: () => null },
-  '../lib/notes-api': notesApi,
-  '../lib/note-export': noteExport,
-  '../lib/note-templates': noteTemplates,
-  './filter': notesFilter,
-  './board': ideaBoardLib,
-  './IdeaBoard': IdeaBoardMod,
-  './NoteAudioSection': NoteAudioSectionMod,
-  './NoteDetailMeta': NoteDetailMetaMod,
-  './NoteDocView': NoteDocViewMod,
-  './ProjectSpaceManager': ProjectSpaceManagerMod,
 });
 const { default: NoteDetailMeta } = NoteDetailMetaMod;
 const { default: ProjectSpaceManager } = ProjectSpaceManagerMod;
@@ -73,22 +38,29 @@ function renderView(props = {}) {
   );
 }
 
-test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenle render eder', () => {
+test('NotesView Tümü, Gelen Kutusu ve Arşiv görünümlerini, açılır filtreleri ve XSS kaçışını güvenle render eder', () => {
   const inboxHtml = renderView({ initialSection: 'inbox' });
-  assert.match(inboxHtml, /Gelen Kutusu/);
-  assert.match(inboxHtml, /Tümü/);
-  assert.match(inboxHtml, /Alanlar/);
-  assert.match(inboxHtml, /Fikir Panosu/);
-  assert.match(inboxHtml, /Arşiv/);
+  assert.match(inboxHtml, /data-section="all"[^>]*><span>Tümü<\/span>/);
+  assert.match(inboxHtml, /data-section="inbox"[^>]*><span>Gelen Kutusu<\/span>/);
+  assert.match(inboxHtml, /data-section="archive"[^>]*><span>Arşiv<\/span>/);
+  assert.doesNotMatch(inboxHtml, /data-section="spaces"/);
+  assert.doesNotMatch(inboxHtml, /data-section="board"/);
+  assert.doesNotMatch(inboxHtml, /Fikir Panosu/);
+  assert.match(inboxHtml, /data-testid="new-note-btn"/);
+  assert.doesNotMatch(inboxHtml, /data-template-create=/);
+  assert.doesNotMatch(inboxHtml, /Yeni fikir/);
   assert.match(inboxHtml, /type="search"/);
+  assert.match(inboxHtml, /data-testid="space-filter-trigger"/);
+  assert.match(inboxHtml, /data-testid="priority-filter"/);
+  assert.doesNotMatch(inboxHtml, /aria-label="Tür filtresi"/);
+  assert.doesNotMatch(inboxHtml, /notes-tag-bar/);
   assert.match(inboxHtml, /Güç kaynağı dalgalanma ölçümü/);
   assert.match(inboxHtml, /data-testid="note-detail-meta"/);
-  assert.match(inboxHtml, /data-template-create="project-idea"/);
-  assert.match(inboxHtml, /data-template-create="course-lab"/);
   assert.match(inboxHtml, /data-template-apply="project-idea"/);
   assert.match(inboxHtml, /data-template-apply="course-lab"/);
   assert.match(inboxHtml, /\.md indir/);
   assert.match(inboxHtml, /Yazdır/);
+  assert.match(inboxHtml, /data-testid="notes-back-btn"/);
 
   const allHtml = renderView({
     initialSection: 'all',
@@ -106,33 +78,15 @@ test('NotesView Gelen Kutusu, Tümü, Alanlar ve Arşiv görünümlerini güvenl
   assert.match(allHtml, /&lt;script&gt;/);
   assert.doesNotMatch(allHtml, /<script>/);
 
-  const spacesHtml = renderView({
-    initialSection: 'spaces',
-    onProjectSpaceAction: async () => true,
-  });
-  assert.match(spacesHtml, /Ders alanları/);
-  assert.match(spacesHtml, /Proje alanları/);
-  assert.match(spacesHtml, /Yeni proje alanı/);
-  assert.match(spacesHtml, /Akıllı Sera/);
-  assert.match(spacesHtml, /Signals and Systems/);
-  assert.match(spacesHtml, /background:#3c8c6c/);
-
   const archiveHtml = renderView({ initialSection: 'archive' });
   assert.match(archiveHtml, /Arşivlenmiş not yok\./);
 
-  const boardHtml = renderView({ initialSection: 'board' });
-  assert.match(boardHtml, /data-testid="idea-board"/);
-  assert.match(boardHtml, /data-stage="idea"/);
-  assert.match(boardHtml, /data-stage="research"/);
-  assert.match(boardHtml, /data-stage="design"/);
-  assert.match(boardHtml, /data-stage="prototype"/);
-  assert.match(boardHtml, /data-stage="done"/);
-  assert.match(boardHtml, /Yeni fikir/);
-  assert.doesNotMatch(boardHtml, /aria-label="Tür filtresi"/);
-  assert.match(boardHtml, /aria-label="Öncelik filtresi"/);
-  assert.match(boardHtml, /#esp32/);
-  assert.doesNotMatch(boardHtml, /#matlab/);
-  assert.match(boardHtml, /data-testid="note-detail-meta"/);
+  // Kaldırılan eski görünüm adları (spaces/board) güvenle Tümü görünümüne düşer.
+  for (const legacySection of ['spaces', 'board']) {
+    const fallbackHtml = renderView({ initialSection: legacySection });
+    assert.match(fallbackHtml, /class="notes-section-btn selected" aria-pressed="true" data-section="all"/);
+    assert.doesNotMatch(fallbackHtml, /data-testid="idea-board"/);
+  }
 });
 
 test('NoteDetailMeta alan, aşama, öncelik, etiket, BOM ve https link denetimlerini render eder', () => {

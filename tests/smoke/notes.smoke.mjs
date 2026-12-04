@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mountPreview } from './harness.mjs';
 
-test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount eder', async () => {
+test('/onizleme?bolum=notlar sade Notlar listesini, açılır filtreleri ve dar ekran geçişini ağ çağrısız mount eder', async () => {
   const session = await mountPreview(
     'http://localhost/onizleme?bolum=notlar',
     '.note-card',
@@ -17,60 +17,113 @@ test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount 
       null,
       'ErrorBoundary yedek ekranı göründü',
     );
-    for (const section of ['inbox', 'all', 'spaces', 'board', 'archive']) {
-      assert.ok(
-        session.root.querySelector(`[data-section="${section}"]`),
-        `görünüm düğmesi eksik: ${section}`,
-      );
-    }
+
+    // Tek segment: Tümü · Gelen Kutusu · Arşiv; Alanlar ve Fikir Panosu yok.
+    const sections = [...session.root.querySelectorAll('[data-section]')].map((el) =>
+      el.getAttribute('data-section'),
+    );
+    assert.deepEqual(sections, ['all', 'inbox', 'archive']);
+    assert.equal(session.root.querySelector('[data-testid="idea-board"]'), null);
+    assert.equal(session.root.querySelector('[data-template-create]'), null);
+    assert.equal(session.root.querySelector('.notes-tag-bar'), null);
+
+    // Arama + küçük alan ve öncelik açılır menüleri mevcut; tür filtresi yok.
+    assert.ok(session.root.querySelector('input[type="search"]'), 'arama kutusu görünmüyor');
     assert.ok(
-      session.root.querySelector('input[type="search"]'),
-      'arama kutusu görünmüyor',
+      session.root.querySelector('[data-testid="space-filter-trigger"]'),
+      'alan filtresi menüsü görünmüyor',
     );
     assert.ok(
-      session.root.querySelector('[data-testid="note-detail-meta"]'),
-      'not ayrıntı paneli görünmüyor',
+      session.root.querySelector('[data-testid="priority-filter"]'),
+      'öncelik filtresi görünmüyor',
     );
+    assert.equal(session.root.querySelector('select[aria-label="Tür filtresi"]'), null);
+
+    // Liste kartlarında tür rozeti yok; yüksek/orta öncelik gösterilir, düşük öncelik gösterilmez.
+    assert.equal(
+      session.root.querySelector('.notes-list .note-kind-badge'),
+      null,
+      'liste kartında tür rozeti görünmemeli',
+    );
+    assert.equal(session.root.querySelectorAll('.note-card').length, 4);
+    assert.ok(
+      session.root.querySelector('.notes-list .note-card-priority[data-priority="high"]'),
+      'yüksek öncelik rozeti görünmüyor',
+    );
+    assert.equal(
+      session.root.querySelector('.notes-list .note-card-priority[data-priority="low"]'),
+      null,
+      'düşük öncelik liste kartında gösterilmemeli',
+    );
+
+    // Karttaki etikete tıklamak listeyi filtreler; aktif etiket rozetine tıklamak filtreyi kaldırır.
+    const matlabTag = session.root.querySelector('button[data-card-tag="matlab"]');
+    assert.ok(matlabTag, '#matlab etiket düğmesi bulunamadı');
+    matlabTag.click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(session.root.querySelectorAll('.note-card').length, 1);
+    const activeTag = session.root.querySelector('[data-testid="active-tag-filter"]');
+    assert.ok(activeTag, 'aktif etiket filtresi görünmüyor');
+    activeTag.click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(session.root.querySelectorAll('.note-card').length, 4);
+
+    // Alan menüsü açılır, ders filtresi çalışır ve içindeki "Alanları düzenle" diyalogu açar.
+    session.root.querySelector('[data-testid="space-filter-trigger"]').click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.ok(
+      session.root.querySelector('[data-testid="space-filter-menu"]'),
+      'alan filtresi menüsü açılmadı',
+    );
+    session.root.querySelector('[data-space-option="course:ss"]').click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(session.root.querySelectorAll('.note-card').length, 1);
+
+    session.root.querySelector('[data-testid="space-filter-trigger"]').click();
+    await new Promise((r) => setTimeout(r, 40));
+    const manageBtn = session.root.querySelector('[data-testid="manage-spaces-btn"]');
+    assert.ok(manageBtn, 'Alanları düzenle seçeneği alan menüsünde yok');
+    manageBtn.click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok(
+      session.root.querySelector('[data-testid="project-spaces-dialog"]'),
+      'Alanları düzenle penceresi açılmadı',
+    );
+    session.root
+      .querySelector('[data-testid="project-spaces-dialog"] button[aria-label="Pencereyi kapat"]')
+      .click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(session.root.querySelector('[data-testid="project-spaces-dialog"]'), null);
+
+    // Gelen Kutusu segmentine geçince yalnızca gelen kutusu notu görünür.
+    session.root.querySelector('[data-section="inbox"]').click();
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(session.root.querySelectorAll('.note-card').length, 1);
     assert.match(
-      session.root.textContent ?? '',
+      session.root.querySelector('.notes-list')?.textContent ?? '',
       /Güç kaynağı dalgalanma ölçümü/,
-      'önizleme gelen kutusu notu yüklenmedi',
     );
 
-    // Fikir Panosu görünümüne geç ve klavye/butonla aşama değiştirmeyi doğrula.
-    session.root.querySelector('[data-section="board"]').click();
+    // Dar ekran akışı: nota tıklayınca detail, Listeye dön basınca list.
+    const workspace = session.root.querySelector('.notes-workspace');
+    assert.equal(workspace?.getAttribute('data-mobile-pane'), 'list');
+    session.root.querySelector('.note-card-main').click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(workspace?.getAttribute('data-mobile-pane'), 'detail');
+    const backBtn = session.root.querySelector('[data-testid="notes-back-btn"]');
+    assert.ok(backBtn, 'Listeye dön geri düğmesi bulunamadı');
+    backBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(workspace?.getAttribute('data-mobile-pane'), 'list');
+
+    // Tek "Yeni not" düğmesi yeni not oluşturur.
+    const createBtn = session.root.querySelector('[data-testid="new-note-btn"]');
+    assert.ok(createBtn, 'Yeni not düğmesi bulunamadı');
+    assert.match(createBtn.textContent ?? '', /Yeni not/);
+    createBtn.click();
     await new Promise((r) => setTimeout(r, 80));
-    assert.ok(
-      session.root.querySelector('[data-testid="idea-board"]'),
-      'Fikir Panosu görünümü açılmadı',
-    );
-    const columns = [...session.root.querySelectorAll('.idea-board-column')].map((el) =>
-      el.getAttribute('data-stage'),
-    );
-    assert.deepEqual(columns, ['idea', 'research', 'design', 'prototype', 'done']);
-
-    const advanceBtn = session.root.querySelector(
-      'button[aria-label="STM32 Cep Osiloskopu fikrini Tasarım aşamasına ilerlet"]',
-    );
-    assert.ok(advanceBtn, 'STM32 fikri için aşama ilerletme düğmesi bulunamadı');
-    advanceBtn.click();
-    await new Promise((r) => setTimeout(r, 100));
-    assert.ok(
-      session.root.querySelector(
-        '.idea-board-column[data-stage="design"] [data-note-id="demo-note-stm32-scope"]',
-      ),
-      'STM32 fikri Tasarım sütununa taşınmadı',
-    );
-
-    // §4.5 + §4.6: Tek tık Proje Fikri şablonu ve dışa aktarım düğmeleri görünür ve çalışır.
-    const createIdeaTemplateBtn = session.root.querySelector('[data-template-create="project-idea"]');
-    assert.ok(createIdeaTemplateBtn, 'Proje Fikri şablon düğmesi bulunamadı');
-    createIdeaTemplateBtn.click();
-    await new Promise((r) => setTimeout(r, 100));
-    assert.match(session.root.textContent ?? '', /MCU\/Platform/, 'Proje Fikri şablonu içeriği oluşmadı');
-    assert.match(session.root.textContent ?? '', /Malzeme 1/, 'Proje Fikri BOM kalemleri oluşmadı');
-    assert.match(session.root.textContent ?? '', /\.md indir/, 'Markdown indirme düğmesi görünmüyor');
-    assert.match(session.root.textContent ?? '', /Yazdır/, 'Yazdır düğmesi görünmüyor');
+    assert.equal(workspace?.getAttribute('data-mobile-pane'), 'detail');
+    assert.equal(session.root.querySelectorAll('.note-card').length, 2);
 
     assert.deepEqual(session.fetchCalls, [], 'önizleme notlarında ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);

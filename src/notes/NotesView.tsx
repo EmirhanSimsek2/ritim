@@ -2,11 +2,10 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
 import {
   Archive,
   ArchiveRestore,
+  ArrowLeft,
   Download,
   FileText,
   FlaskConical,
-  Inbox,
-  Layers,
   Lightbulb,
   Pin,
   Plus,
@@ -18,6 +17,7 @@ import {
 } from 'lucide-react';
 import Empty from '../components/Empty';
 import ErrorBoundary from '../components/ErrorBoundary';
+import { useDialogTrap } from '../components/useDialogTrap';
 import {
   createNoteSaver,
   NOTE_TITLE_MAX,
@@ -34,7 +34,6 @@ import { downloadNoteMarkdown } from '../lib/note-export';
 import {
   NOTE_TEMPLATES,
   applyNoteTemplate,
-  createNoteFromTemplate,
   type NoteTemplateId,
 } from '../lib/note-templates';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
@@ -46,20 +45,17 @@ import {
   type NotesClient,
 } from '../lib/notes-api';
 import {
-  collectTags,
   countBySection,
   countBySpace,
   defaultNotesFilter,
-  filterRevealingNote,
   filterNotes,
-  listSpaces,
+  filterRevealingNoteSimple,
   resolveSpace,
   type NotePriority,
   type NotesFilter,
   type NotesSection,
+  type SimpleNotesSection,
 } from './filter';
-import type { NoteStage } from './board';
-import IdeaBoard from './IdeaBoard';
 import NoteAudioSection from './NoteAudioSection';
 import NoteAttachments from './NoteAttachments';
 import NoteDetailMeta from './NoteDetailMeta';
@@ -68,10 +64,17 @@ import DrawingPanel from './DrawingPanel';
 import { drawingPreviewSrc, type DrawingScene } from './drawing';
 import { noteDisplayTitle, notePreview } from './preview';
 import ProjectSpaceManager from './ProjectSpaceManager';
+import SpaceFilterMenu from './SpaceFilterMenu';
 import '../notes.css';
 
 // §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
 const NoteEditor = lazy(() => import('./NoteEditor'));
+
+const VISIBLE_SECTIONS: readonly SimpleNotesSection[] = ['all', 'inbox', 'archive'];
+
+function normalizeSimpleSection(section: NotesSection): SimpleNotesSection {
+  return section === 'inbox' || section === 'archive' ? section : 'all';
+}
 
 const TEXT = {
   editorLoading: 'Editör yükleniyor…',
@@ -80,16 +83,12 @@ const TEXT = {
   toastCopyKept: (title: string) => `Değişikliklerin "${title}" olarak kopyalandı`,
   sectionsLabel: 'Not görünümleri',
   sections: {
-    inbox: 'Gelen Kutusu',
     all: 'Tümü',
-    spaces: 'Alanlar',
-    board: 'Fikir Panosu',
+    inbox: 'Gelen Kutusu',
     archive: 'Arşiv',
-  } as Record<NotesSection, string>,
+  } as Record<SimpleNotesSection, string>,
   newNote: 'Yeni not',
-  newIdea: 'Yeni fikir',
   creating: 'Oluşturuluyor…',
-  templateCreateLabel: 'Şablonla yeni not oluştur',
   templateBarLabel: 'Şablon ekle',
   templateApplyHint: 'Mevcut içerik korunur; boş değilse sona eklenir.',
   exportMarkdown: '.md indir',
@@ -98,14 +97,14 @@ const TEXT = {
   retry: 'Yeniden dene',
   dismissError: 'Uyarıyı kapat',
   searchLabel: 'Notlarda ara',
-  searchPlaceholder: 'Başlık, metin, #etiket veya malzeme ara…',
+  searchPlaceholder: 'Notlarda ara…',
   clearSearch: 'Aramayı temizle',
-  kindLabel: 'Tür filtresi',
   priorityLabel: 'Öncelik filtresi',
-  allKinds: 'Tüm türler',
   allPriorities: 'Tüm öncelikler',
-  allTags: 'Tüm etiketler',
   clearFilters: 'Filtreleri temizle',
+  removeTagFilter: (tag: string) => `#${tag} etiket filtresini kaldır`,
+  manageSpacesTitle: 'Alanları düzenle',
+  closeDialog: 'Pencereyi kapat',
   kinds: {
     note: 'Not',
     idea: 'Fikir',
@@ -116,6 +115,11 @@ const TEXT = {
     medium: 'Orta öncelik',
     low: 'Düşük öncelik',
   } as Record<NotePriority, string>,
+  priorityShort: {
+    high: 'Yüksek',
+    medium: 'Orta',
+    low: 'Düşük',
+  } as Record<NotePriority, string>,
   stages: {
     idea: 'Fikir',
     research: 'Araştırma',
@@ -123,25 +127,18 @@ const TEXT = {
     prototype: 'Prototip',
     done: 'Tamamlandı',
   } as Record<NonNullable<Note['stage']>, string>,
-  coursesHeading: 'Ders alanları',
-  allSpaces: 'Tüm alanlar',
   titleLabel: 'Not başlığı',
   untitled: 'Başlıksız not',
   noPreview: 'Henüz içerik eklenmedi.',
   pinnedBadge: 'Sabit',
   inboxBadge: 'Gelen kutusu',
   archivedBadge: 'Arşivde',
-  bomCount: (done: number, total: number) => `Malzeme ${done}/${total}`,
-  linkCount: (count: number) => `${count} bağlantı`,
   noteCount: (count: number) => `${count} not`,
   emptySearch: 'Aramana veya seçili filtrelere uyan not bulunamadı.',
   emptyInbox: 'Gelen kutun boş. Yeni bir notla hızlıca başlayabilirsin.',
   emptyAll: 'Henüz not eklemedin. Yeni not düğmesiyle ilk notunu oluştur.',
-  emptySpaces: 'Bu alanda henüz not yok.',
-  emptyBoard: 'Henüz proje fikri eklemedin.',
   emptyArchive: 'Arşivlenmiş not yok.',
   selectPrompt: 'İçeriğini görmek için soldan bir not seç veya yeni bir not oluştur.',
-  selectIdeaPrompt: 'Ayrıntılarını ve malzeme listesini görmek için panodan bir fikir seç.',
   detailBack: 'Listeye dön',
   pin: 'Sabitle',
   unpin: 'Sabitlemeyi kaldır',
@@ -152,7 +149,6 @@ const TEXT = {
     `"${title}" notu ve bağlı ekleri kalıcı olarak silinsin mi?`,
   demoHint: 'Önizleme modunda değişiklikler yalnızca bu oturumda tutulur; ağ çağrısı yapılmaz.',
   toastCreated: 'Yeni not oluşturuldu',
-  toastTemplateCreated: (label: string) => `${label} şablonuyla not oluşturuldu`,
   toastTemplateApplied: (label: string) => `${label} şablonu nota eklendi`,
   toastExported: (filename: string) => `${filename} indirildi`,
   toastPinned: 'Not sabitlendi',
@@ -162,7 +158,6 @@ const TEXT = {
   toastDeleted: 'Not silindi',
   toastAttachmentAdded: 'Ek nota eklendi',
   toastAttachmentRemoved: 'Ek silindi',
-  toastStageMoved: (stage: string) => `Aşama "${stage}" olarak güncellendi`,
   toastTranscribed: 'Ses kaydı yazıya döküldü',
   loadError: 'Notlar yüklenemedi.',
   drawingBusy: 'Başka bir kayıt sürüyor; biraz sonra yeniden dene.',
@@ -219,12 +214,13 @@ export default function NotesView({
   focusNote = null,
   client: providedClient,
   initialNotes,
-  initialSection = 'inbox',
+  initialSection = 'all',
   onProjectSpaceAction,
   onEditingChange,
   onNotice,
   onOpenSettings,
 }: Props) {
+  const defaultSection = normalizeSimpleSection(initialSection);
   const client = useMemo(
     () => providedClient ?? (demo ? createMemoryNotesClient() : createApiNotesClient()),
     [providedClient, demo],
@@ -234,10 +230,12 @@ export default function NotesView({
   const [creating, setCreating] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
   const [error, setError] = useState('');
-  const [filter, setFilter] = useState<NotesFilter>(() => defaultNotesFilter(initialSection));
+  const [filter, setFilter] = useState<NotesFilter>(() => defaultNotesFilter(defaultSection));
   const [selectedId, setSelectedId] = useState<string | null>(
     () => initialNotes?.[0]?.id ?? null,
   );
+  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
+  const [spacesDialogOpen, setSpacesDialogOpen] = useState(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [saverStateEntry, setSaverStateEntry] = useState<{ key: string; state: SaverState }>({
     key: '',
@@ -256,6 +254,7 @@ export default function NotesView({
   const lastTitleVersionRef = useRef<{ key: string; version: number }>({ key: '', version: 0 });
   const titleInputRef = useRef<HTMLInputElement | null>(null);
   const pendingTitleFocusIdRef = useRef<string | null>(null);
+  const spacesDialogRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const busy = creating || savingNote;
   const notesRef = useRef<Note[]>(notes);
@@ -263,6 +262,13 @@ export default function NotesView({
   // Asenkron çağrılar (ek yükleme sonrası) eski render kapanımını görmesin diye busy'nin güncel kopyası.
   const busyRef = useRef(busy);
   busyRef.current = busy;
+
+  useDialogTrap({
+    active: spacesDialogOpen,
+    dialogRef: spacesDialogRef,
+    onClose: () => setSpacesDialogOpen(false),
+    disabled: savingSpaces,
+  });
 
   useEffect(() => {
     mountedRef.current = true;
@@ -295,26 +301,23 @@ export default function NotesView({
     if (lastResetKey.current !== resetKey) {
       lastResetKey.current = resetKey;
       client.reset?.();
-      setFilter(defaultNotesFilter(initialSection));
+      setFilter(defaultNotesFilter(defaultSection));
       setSelectedId(null);
+      setMobilePane('list');
     }
     loadNotes(controller.signal);
     return () => controller.abort();
-  }, [client, initialNotes, initialSection, loadNotes, resetKey, refreshKey]);
+  }, [client, initialNotes, defaultSection, loadNotes, resetKey, refreshKey]);
 
   useEffect(() => {
     if (!focusNote) return;
     setSelectedId(focusNote.id);
     setFilter(defaultNotesFilter(focusNote.archived ? 'archive' : 'all'));
+    setMobilePane('detail');
   }, [focusNote]);
 
   const sectionCounts = useMemo(() => countBySection(notes), [notes]);
   const spaceCounts = useMemo(() => countBySpace(notes), [notes]);
-  const spaces = useMemo(() => listSpaces(projectSpaces), [projectSpaces]);
-  const availableTags = useMemo(
-    () => collectTags(notes, filter.section),
-    [notes, filter.section],
-  );
   const visibleNotes = useMemo(() => filterNotes(notes, filter), [notes, filter]);
 
   const selectedNote = useMemo(
@@ -448,38 +451,63 @@ export default function NotesView({
 
   const hasActiveFilters =
     filter.query.trim() !== '' ||
-    (filter.section !== 'board' && filter.kind !== 'all') ||
+    filter.spaceKey !== null ||
     filter.priority !== 'all' ||
     filter.tag !== null;
 
-  function selectSection(section: NotesSection) {
+  const activeSection = normalizeSimpleSection(filter.section);
+
+  function selectSection(section: SimpleNotesSection) {
     setFilter((current) => ({
       ...current,
       section,
-      spaceKey: section === 'spaces' ? current.spaceKey : null,
-      kind: section === 'board' ? 'all' : current.kind,
+      spaceKey: section === 'inbox' ? null : current.spaceKey,
+      kind: 'all',
       tag: null,
     }));
+    setMobilePane('list');
+  }
+
+  function handleSelectSpace(spaceKey: string | null) {
+    setFilter((current) => ({
+      ...current,
+      section: spaceKey !== null && current.section === 'inbox' ? 'all' : current.section,
+      spaceKey,
+    }));
+    setMobilePane('list');
+  }
+
+  function toggleTagFilter(tag: string) {
+    setFilter((current) => ({
+      ...current,
+      tag: current.tag === tag ? null : tag,
+    }));
+    setMobilePane('list');
   }
 
   function clearFilters() {
     setFilter((current) => ({
       ...current,
       query: '',
+      spaceKey: null,
       kind: 'all',
       priority: 'all',
       tag: null,
     }));
   }
 
+  function handleSelectNote(noteId: string) {
+    setSelectedId(noteId);
+    setMobilePane('detail');
+  }
+
   function notify(message: string) {
     onNotice?.(demo ? `Önizleme · ${message}` : message);
   }
 
-  const activeCourseId =
-    filter.section === 'spaces' && filter.spaceKey?.startsWith('course:')
-      ? filter.spaceKey.slice('course:'.length)
-      : null;
+  const activeCourseId = filter.spaceKey?.startsWith('course:')
+    ? filter.spaceKey.slice('course:'.length)
+    : null;
 
   async function handleCreateNote() {
     if (busy) return;
@@ -487,22 +515,17 @@ export default function NotesView({
     setError('');
     try {
       let space: Note['space'] = null;
-      if (filter.section === 'spaces' && filter.spaceKey) {
-        const [type, id] = filter.spaceKey.split(':');
+      if (filter.spaceKey) {
+        const [type, ...rest] = filter.spaceKey.split(':');
+        const id = rest.join(':');
         if ((type === 'course' || type === 'project') && id) {
           space = { type, id };
         }
       }
-      const kind: NoteKind =
-        filter.section === 'board'
-          ? 'idea'
-          : filter.kind !== 'all'
-            ? filter.kind
-            : 'note';
       const draft = createEmptyNote({
-        kind,
+        kind: 'note',
         space,
-        inbox: filter.section === 'board' ? false : space === null,
+        inbox: space === null,
       });
       const result = await client.save(draft, 0);
       if (!result.ok) {
@@ -518,50 +541,9 @@ export default function NotesView({
       pendingTitleFocusIdRef.current = result.note.id;
       setNotes((current) => [result.note, ...current]);
       setSelectedId(result.note.id);
-      setFilter((current) => filterRevealingNote(result.note, current));
+      setMobilePane('detail');
+      setFilter((current) => filterRevealingNoteSimple(result.note, current));
       notify(TEXT.toastCreated);
-    } finally {
-      setCreating(false);
-    }
-  }
-
-  async function handleCreateFromTemplate(templateId: NoteTemplateId) {
-    if (busy) return;
-    setCreating(true);
-    setError('');
-    try {
-      let space: Note['space'] = null;
-      if (filter.section === 'spaces' && filter.spaceKey) {
-        const [type, id] = filter.spaceKey.split(':');
-        if ((type === 'course' || type === 'project') && id) {
-          space = { type, id };
-        }
-      }
-      const draft = createNoteFromTemplate(templateId, {
-        activeCourseId,
-        space: templateId === 'course-lab' && activeCourseId ? null : space,
-        inbox:
-          templateId === 'project-idea' && filter.section === 'board'
-            ? false
-            : space === null && !(templateId === 'course-lab' && activeCourseId),
-      });
-      const result = await client.save(draft, 0);
-      if (!result.ok) {
-        if (result.conflict && result.serverNote) {
-          setNotes((current) => [
-            result.serverNote!,
-            ...current.filter((item) => item.id !== result.serverNote!.id),
-          ]);
-        }
-        setError(result.error);
-        return;
-      }
-      pendingTitleFocusIdRef.current = result.note.id;
-      setNotes((current) => [result.note, ...current]);
-      setSelectedId(result.note.id);
-      setFilter((current) => filterRevealingNote(result.note, current));
-      const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
-      notify(TEXT.toastTemplateCreated(templateMeta?.label ?? TEXT.newNote));
     } finally {
       setCreating(false);
     }
@@ -872,20 +854,11 @@ export default function NotesView({
       return [result.note, ...rest];
     });
     setSelectedId(result.note.id);
-    setFilter((current) => filterRevealingNote(result.note, current));
+    setMobilePane('detail');
+    setFilter((current) => filterRevealingNoteSimple(result.note, current));
     setEditorEpoch((value) => value + 1);
     notify(TEXT.toastCopyKept(result.note.title));
     return true;
-  }
-
-  async function handleMoveIdeaStage(target: Note, nextStage: NoteStage): Promise<boolean> {
-    const ok = await handleUpdateNote(
-      target,
-      { stage: nextStage },
-      TEXT.toastStageMoved(TEXT.stages[nextStage]),
-    );
-    if (ok) setSelectedId(target.id);
-    return ok;
   }
 
   async function handleDeleteNote(target: Note) {
@@ -915,7 +888,10 @@ export default function NotesView({
       deleted = true;
       control?.discard();
       setNotes((current) => current.filter((item) => item.id !== target.id));
-      if (selectedId === target.id) setSelectedId(null);
+      if (selectedId === target.id) {
+        setSelectedId(null);
+        setMobilePane('list');
+      }
       notify(TEXT.toastDeleted);
     } finally {
       if (!deleted) control?.resume();
@@ -926,22 +902,30 @@ export default function NotesView({
 
   const emptyMessage = hasActiveFilters
     ? TEXT.emptySearch
-    : filter.section === 'inbox'
+    : activeSection === 'inbox'
       ? TEXT.emptyInbox
-      : filter.section === 'spaces'
-        ? TEXT.emptySpaces
-        : filter.section === 'board'
-          ? TEXT.emptyBoard
-          : filter.section === 'archive'
-            ? TEXT.emptyArchive
-            : TEXT.emptyAll;
+      : activeSection === 'archive'
+        ? TEXT.emptyArchive
+        : TEXT.emptyAll;
 
   const selectedSpace = selectedNote ? resolveSpace(selectedNote.space, projectSpaces) : null;
+  const effectiveMobilePane = selectedNote ? mobilePane : 'list';
 
   const detailPanel = (
     <section className="card notes-detail-panel" aria-live="polite">
       {selectedNote ? (
         <>
+          <div className="notes-detail-nav">
+            <button
+              type="button"
+              className="text-button notes-back-btn"
+              data-testid="notes-back-btn"
+              onClick={() => setMobilePane('list')}
+            >
+              <ArrowLeft size={16} aria-hidden="true" />
+              {TEXT.detailBack}
+            </button>
+          </div>
           <div className="notes-detail-header">
             <div className="notes-detail-heading">
               <div className="note-card-meta">
@@ -1132,7 +1116,7 @@ export default function NotesView({
                 projectSpaces={projectSpaces}
                 busy={busy}
                 onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
-                onTagClick={(tag) => setFilter((current) => ({ ...current, tag }))}
+                onTagClick={toggleTagFilter}
               />
               <NoteAttachments
                 key={`attachments:${selectedNote.id}`}
@@ -1148,7 +1132,7 @@ export default function NotesView({
           {demo && <p className="helper notes-demo-hint">{TEXT.demoHint}</p>}
         </>
       ) : (
-        <Empty>{filter.section === 'board' ? TEXT.selectIdeaPrompt : TEXT.selectPrompt}</Empty>
+        <Empty>{TEXT.selectPrompt}</Empty>
       )}
     </section>
   );
@@ -1157,52 +1141,30 @@ export default function NotesView({
     <div className="notes-shell" data-testid="notes-view">
       <div className="notes-header-bar">
         <div className="notes-sections" role="group" aria-label={TEXT.sectionsLabel}>
-          {(
-            [
-              { id: 'inbox', icon: Inbox },
-              { id: 'all', icon: FileText },
-              { id: 'spaces', icon: Layers },
-              { id: 'board', icon: Lightbulb },
-              { id: 'archive', icon: Archive },
-            ] as const
-          ).map(({ id, icon: Icon }) => (
+          {VISIBLE_SECTIONS.map((id) => (
             <button
               key={id}
               type="button"
-              className={`notes-section-btn ${filter.section === id ? 'selected' : ''}`}
-              aria-pressed={filter.section === id}
+              className={`notes-section-btn ${activeSection === id ? 'selected' : ''}`}
+              aria-pressed={activeSection === id}
               data-section={id}
               onClick={() => selectSection(id)}
             >
-              <Icon size={16} aria-hidden="true" />
               <span>{TEXT.sections[id]}</span>
               <span className="notes-count">{sectionCounts[id]}</span>
             </button>
           ))}
         </div>
-        <div className="notes-create-actions" role="group" aria-label={TEXT.templateCreateLabel}>
-          {NOTE_TEMPLATES.map((template) => (
-            <button
-              key={template.id}
-              type="button"
-              className="button secondary"
-              data-template-create={template.id}
-              disabled={busy || loading}
-              title={template.description}
-              onClick={() => handleCreateFromTemplate(template.id)}
-            >
-              <KindIcon kind={template.kind} />
-              {template.label}
-            </button>
-          ))}
+        <div className="notes-create-actions">
           <button
             type="button"
             className="button primary"
+            data-testid="new-note-btn"
             disabled={busy || loading}
             onClick={handleCreateNote}
           >
             <Plus size={16} aria-hidden="true" />
-            {creating ? TEXT.creating : filter.section === 'board' ? TEXT.newIdea : TEXT.newNote}
+            {creating ? TEXT.creating : TEXT.newNote}
           </button>
         </div>
       </div>
@@ -1231,188 +1193,84 @@ export default function NotesView({
         </div>
       )}
 
-      <section className="card notes-controls">
-        <div className="notes-search-row">
-          <label className="notes-search-box">
-            <Search size={16} aria-hidden="true" />
-            <input
-              type="search"
-              aria-label={TEXT.searchLabel}
-              placeholder={TEXT.searchPlaceholder}
-              value={filter.query}
-              onChange={(event) =>
-                setFilter((current) => ({ ...current, query: event.target.value }))
-              }
-            />
-            {filter.query && (
-              <button
-                type="button"
-                className="icon-button notes-search-clear"
-                aria-label={TEXT.clearSearch}
-                onClick={() => setFilter((current) => ({ ...current, query: '' }))}
-              >
-                <X size={15} />
-              </button>
-            )}
-          </label>
-          <div className="notes-select-filters">
-            {filter.section !== 'board' && (
-              <select
-                aria-label={TEXT.kindLabel}
-                value={filter.kind}
-                onChange={(event) =>
-                  setFilter((current) => ({
-                    ...current,
-                    kind: event.target.value as NotesFilter['kind'],
-                  }))
-                }
-              >
-                <option value="all">{TEXT.allKinds}</option>
-                <option value="note">{TEXT.kinds.note}</option>
-                <option value="idea">{TEXT.kinds.idea}</option>
-                <option value="lab">{TEXT.kinds.lab}</option>
-              </select>
-            )}
-            <select
-              aria-label={TEXT.priorityLabel}
-              value={filter.priority}
-              onChange={(event) =>
-                setFilter((current) => ({
-                  ...current,
-                  priority: event.target.value as NotesFilter['priority'],
-                }))
-              }
-            >
-              <option value="all">{TEXT.allPriorities}</option>
-              <option value="high">{TEXT.priorities.high}</option>
-              <option value="medium">{TEXT.priorities.medium}</option>
-              <option value="low">{TEXT.priorities.low}</option>
-            </select>
-          </div>
-        </div>
-
-        {availableTags.length > 0 && (
-          <div className="notes-tag-bar" role="group" aria-label={TEXT.allTags}>
-            <button
-              type="button"
-              className={`notes-tag-chip ${filter.tag === null ? 'selected' : ''}`}
-              aria-pressed={filter.tag === null}
-              onClick={() => setFilter((current) => ({ ...current, tag: null }))}
-            >
-              {TEXT.allTags}
-            </button>
-            {availableTags.slice(0, 12).map((tag) => (
-              <button
-                key={tag}
-                type="button"
-                className={`notes-tag-chip ${filter.tag === tag ? 'selected' : ''}`}
-                aria-pressed={filter.tag === tag}
-                onClick={() =>
-                  setFilter((current) => ({
-                    ...current,
-                    tag: current.tag === tag ? null : tag,
-                  }))
-                }
-              >
-                #{tag}
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {filter.section === 'spaces' && (
-        <section className="card notes-spaces-panel" aria-label={TEXT.sections.spaces}>
-          <div className="notes-spaces-header">
-            <button
-              type="button"
-              className={`notes-space-chip ${filter.spaceKey === null ? 'selected' : ''}`}
-              aria-pressed={filter.spaceKey === null}
-              onClick={() => setFilter((current) => ({ ...current, spaceKey: null }))}
-            >
-              <span>{TEXT.allSpaces}</span>
-              <span className="notes-count">{sectionCounts.spaces}</span>
-            </button>
-          </div>
-          <div className="notes-spaces-groups">
-            <div>
-              <h3>{TEXT.coursesHeading}</h3>
-              <div className="notes-spaces-grid">
-                {spaces.courses.map((space) => (
-                  <button
-                    key={space.key}
-                    type="button"
-                    className={`notes-space-chip ${filter.spaceKey === space.key ? 'selected' : ''}`}
-                    aria-pressed={filter.spaceKey === space.key}
-                    onClick={() =>
-                      setFilter((current) => ({
-                        ...current,
-                        spaceKey: current.spaceKey === space.key ? null : space.key,
-                      }))
-                    }
-                  >
-                    <i className="notes-space-dot" style={{ background: space.color }} />
-                    <span className="notes-space-name">{space.name}</span>
-                    <small>{space.code}</small>
-                    <span className="notes-count">{spaceCounts[space.key] ?? 0}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            <ProjectSpaceManager
-              projectSpaces={projectSpaces}
-              spaceCounts={spaceCounts}
-              selectedSpaceKey={filter.spaceKey}
-              busy={savingSpaces}
-              onSelectSpace={(spaceKey) =>
-                setFilter((current) => ({ ...current, spaceKey }))
-              }
-              onAction={onProjectSpaceAction}
-              onEditingChange={onEditingChange}
-            />
-          </div>
-        </section>
-      )}
-
       {loading ? (
         <section className="card notes-loading" role="status">
           <p>{TEXT.loading}</p>
         </section>
-      ) : filter.section === 'board' ? (
-        <div className="notes-board-stack">
-          <IdeaBoard
-            ideas={visibleNotes}
-            totalIdeasCount={sectionCounts.board}
-            hasActiveFilters={hasActiveFilters}
-            activeTag={filter.tag}
-            projectSpaces={projectSpaces}
-            selectedNoteId={selectedNote?.id ?? null}
-            busy={busy}
-            onSelectNote={setSelectedId}
-            onMoveStage={handleMoveIdeaStage}
-            onTagClick={(tag) =>
-              setFilter((current) => ({
-                ...current,
-                tag: current.tag === tag ? null : tag,
-              }))
-            }
-            onClearFilters={clearFilters}
-            onCreateIdea={handleCreateNote}
-          />
-          {detailPanel}
-        </div>
       ) : (
-        <div className="notes-workspace">
-          <section className="card notes-list-panel" aria-label={TEXT.sections[filter.section]}>
-            <div className="card-heading">
-              <div>
-                <h2>{TEXT.sections[filter.section]}</h2>
-                <p>{TEXT.noteCount(visibleNotes.length)}</p>
+        <div className="notes-workspace" data-mobile-pane={effectiveMobilePane}>
+          <section className="card notes-list-pane" aria-label={TEXT.sections[activeSection]}>
+            <div className="notes-list-controls">
+              <label className="notes-search-box">
+                <Search size={15} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label={TEXT.searchLabel}
+                  placeholder={TEXT.searchPlaceholder}
+                  value={filter.query}
+                  onChange={(event) =>
+                    setFilter((current) => ({ ...current, query: event.target.value }))
+                  }
+                />
+                {filter.query && (
+                  <button
+                    type="button"
+                    className="icon-button notes-search-clear"
+                    aria-label={TEXT.clearSearch}
+                    onClick={() => setFilter((current) => ({ ...current, query: '' }))}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </label>
+
+              <div className="notes-filter-row">
+                <SpaceFilterMenu
+                  projectSpaces={projectSpaces}
+                  spaceCounts={spaceCounts}
+                  selectedSpaceKey={filter.spaceKey}
+                  onSelectSpace={handleSelectSpace}
+                  onManageSpaces={() => setSpacesDialogOpen(true)}
+                />
+                <select
+                  className="notes-filter-select"
+                  data-testid="priority-filter"
+                  aria-label={TEXT.priorityLabel}
+                  value={filter.priority}
+                  onChange={(event) => {
+                    setFilter((current) => ({
+                      ...current,
+                      priority: event.target.value as NotesFilter['priority'],
+                    }));
+                    setMobilePane('list');
+                  }}
+                >
+                  <option value="all">{TEXT.allPriorities}</option>
+                  <option value="high">{TEXT.priorities.high}</option>
+                  <option value="medium">{TEXT.priorities.medium}</option>
+                  <option value="low">{TEXT.priorities.low}</option>
+                </select>
               </div>
-              {hasActiveFilters && (
-                <button type="button" className="text-button" onClick={clearFilters}>
-                  {TEXT.clearFilters}
-                </button>
+
+              {(filter.tag !== null || hasActiveFilters) && (
+                <div className="notes-active-filters">
+                  {filter.tag !== null && (
+                    <button
+                      type="button"
+                      className="notes-active-tag-pill"
+                      data-testid="active-tag-filter"
+                      aria-label={TEXT.removeTagFilter(filter.tag)}
+                      onClick={() => toggleTagFilter(filter.tag!)}
+                    >
+                      <span>#{filter.tag}</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  <span className="notes-list-count">{TEXT.noteCount(visibleNotes.length)}</span>
+                  <button type="button" className="text-button" onClick={clearFilters}>
+                    {TEXT.clearFilters}
+                  </button>
+                </div>
               )}
             </div>
 
@@ -1423,77 +1281,87 @@ export default function NotesView({
                 {visibleNotes.map((note) => {
                   const space = resolveSpace(note.space, projectSpaces);
                   const active = selectedNote?.id === note.id;
-                  const doneBom = note.bom.filter((item) => item.done).length;
                   const cardTitle = noteDisplayTitle(note, TEXT.untitled);
                   const cardPreview = notePreview(note);
+                  const showPriority =
+                    note.priority === 'high' || note.priority === 'medium';
+                  const hasFooter = Boolean(space || showPriority || note.tags.length > 0);
+                  const thumbSrc = drawingPreviewSrc(note);
+
                   return (
-                    <button
+                    <article
                       key={note.id}
-                      type="button"
                       className={`note-card ${active ? 'active' : ''}`}
-                      aria-current={active ? 'true' : undefined}
-                      onClick={() => setSelectedId(note.id)}
+                      data-note-id={note.id}
                     >
-                      <div className="note-card-top">
-                        <span className="note-kind-badge">
-                          <KindIcon kind={note.kind} />
-                          {TEXT.kinds[note.kind]}
-                        </span>
-                        <div className="note-card-flags">
-                          {note.pinned && (
-                            <span className="note-flag" title={TEXT.pinnedBadge}>
-                              <Pin size={13} aria-hidden="true" />
+                      <button
+                        type="button"
+                        className="note-card-main"
+                        aria-current={active ? 'true' : undefined}
+                        onClick={() => handleSelectNote(note.id)}
+                      >
+                        <div className="note-card-top">
+                          <strong className="note-card-title">{cardTitle}</strong>
+                          <div className="note-card-flags">
+                            {note.pinned && (
+                              <span className="note-flag" title={TEXT.pinnedBadge}>
+                                <Pin size={12} aria-hidden="true" />
+                              </span>
+                            )}
+                            <time dateTime={new Date(note.updatedAt).toISOString()}>
+                              {formatNoteDate(note.updatedAt)}
+                            </time>
+                          </div>
+                        </div>
+                        {thumbSrc && (
+                          <img
+                            className="note-list-drawing"
+                            src={thumbSrc}
+                            alt={TEXT.drawingThumbAlt}
+                            loading="lazy"
+                          />
+                        )}
+                        {cardPreview && <p className="note-card-excerpt">{cardPreview}</p>}
+                      </button>
+
+                      {hasFooter && (
+                        <div className="note-card-footer">
+                          {space && (
+                            <span className="note-card-space">
+                              <i
+                                className="notes-space-dot"
+                                style={{ background: space.color }}
+                              />
+                              <span>{space.code}</span>
                             </span>
                           )}
-                          <time dateTime={new Date(note.updatedAt).toISOString()}>
-                            {formatNoteDate(note.updatedAt)}
-                          </time>
-                        </div>
-                      </div>
-                      <strong className="note-card-title">{cardTitle}</strong>
-                      {drawingPreviewSrc(note) && (
-                        <img
-                          className="note-list-drawing"
-                          src={drawingPreviewSrc(note)!}
-                          alt={TEXT.drawingThumbAlt}
-                          loading="lazy"
-                        />
-                      )}
-                      <p className="note-card-excerpt">
-                        {cardPreview || TEXT.noPreview}
-                      </p>
-                      <div className="note-card-meta">
-                        {space && (
-                          <span className="note-space-pill">
-                            <i className="notes-space-dot" style={{ background: space.color }} />
-                            {space.code}
-                          </span>
-                        )}
-                        {note.stage && (
-                          <span className="note-meta-pill">{TEXT.stages[note.stage]}</span>
-                        )}
-                        {note.priority && (
-                          <span className="note-meta-pill">{TEXT.priorities[note.priority]}</span>
-                        )}
-                        {note.bom.length > 0 && (
-                          <span className="note-meta-pill">
-                            {TEXT.bomCount(doneBom, note.bom.length)}
-                          </span>
-                        )}
-                        {note.links.length > 0 && (
-                          <span className="note-meta-pill">
-                            {TEXT.linkCount(note.links.length)}
-                          </span>
-                        )}
-                      </div>
-                      {note.tags.length > 0 && (
-                        <div className="note-card-tags">
-                          {note.tags.slice(0, 5).map((tag) => (
-                            <span key={tag}>#{tag}</span>
-                          ))}
+                          {showPriority && note.priority && (
+                            <span
+                              className="note-card-priority"
+                              data-priority={note.priority}
+                            >
+                              {TEXT.priorityShort[note.priority]}
+                            </span>
+                          )}
+                          {note.tags.length > 0 && (
+                            <div className="note-card-tags">
+                              {note.tags.slice(0, 5).map((tag) => (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  className={`note-card-tag ${filter.tag === tag ? 'selected' : ''}`}
+                                  aria-pressed={filter.tag === tag}
+                                  data-card-tag={tag}
+                                  onClick={() => toggleTagFilter(tag)}
+                                >
+                                  #{tag}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
                       )}
-                    </button>
+                    </article>
                   );
                 })}
               </div>
@@ -1501,6 +1369,51 @@ export default function NotesView({
           </section>
 
           {detailPanel}
+        </div>
+      )}
+
+      {spacesDialogOpen && (
+        <div
+          className="modal-backdrop"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingSpaces) {
+              setSpacesDialogOpen(false);
+            }
+          }}
+        >
+          <div
+            ref={spacesDialogRef}
+            className="modal notes-spaces-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notes-spaces-modal-title"
+            data-testid="project-spaces-dialog"
+          >
+            <header>
+              <h2 id="notes-spaces-modal-title">{TEXT.manageSpacesTitle}</h2>
+              <button
+                type="button"
+                className="icon-button"
+                disabled={savingSpaces}
+                aria-label={TEXT.closeDialog}
+                onClick={() => setSpacesDialogOpen(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </header>
+            <ProjectSpaceManager
+              projectSpaces={projectSpaces}
+              spaceCounts={spaceCounts}
+              selectedSpaceKey={filter.spaceKey}
+              busy={savingSpaces}
+              onSelectSpace={(spaceKey) => {
+                handleSelectSpace(spaceKey);
+                setSpacesDialogOpen(false);
+              }}
+              onAction={onProjectSpaceAction}
+              onEditingChange={onEditingChange}
+            />
+          </div>
         </div>
       )}
     </div>
