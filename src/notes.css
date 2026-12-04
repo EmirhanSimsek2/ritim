@@ -1449,3 +1449,8 @@ button.idea-card-tag.selected {
     min-height: 44px;
   }
 }
+
+/* Yalnızca DOM yalıtımı için (TipTap ↔ React kardeş düğümler); yerleşimi etkilemez. */
+.note-editor-slot {
+  display: contents;
+}
