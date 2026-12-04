@@ -22,10 +22,12 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] Faz 2 (§4.2 Fikir Panosu): `IdeaBoard` + `board.ts` ile 5 aşama sütunu (Fikir→Araştırma→Tasarım→Prototip→Tamamlandı), sürükle-bırak ve klavye/düğme/seçici ile aşama değiştirme, öncelik ve etiket filtresi.
 - [x] Faz 2 (§4.3 Hızlı yakalama & komut paleti): Tüm sekmelerde sabit `+ Hızlı Not` düğmesi ve `Metin · Ses · Çizim` menüsü (metin aktif, ses/çizim Faz 3 yer tutucu), `Alt+N`, `Ctrl+K`/`⌘K` komut paleti (sekmeler, işlemler, §1.3 not araması), `?hizli=` parametresi (`history.replaceState` ile temizlenir), odak tuzağı ve `Esc` erişilebilirliği.
 - [x] Faz 2 (§4.5 + §4.6 Şablonlar, Markdown dışa aktarım & yazdırma): `src/lib/note-templates.ts` (Proje Fikri: 5 BOM kalemi + başlıklar; Ders / Lab Notu: görev listesi + aktif ders eşleme; dolu notta sona ekleme), `src/lib/note-export.ts` (`noteToMarkdown`, `ritim-not-<slug>.md` indirme), `NoteDocView`, `src/print.css` (`@media print`) ve `tests/note-export.test.mjs`.
+- [x] Faz 2 (§4.4 TipTap editörü): `src/notes/NoteEditor.tsx` (`React.lazy`; H1–H3, listeler, görev listesi, satır içi kod, lowlight ESM kod blokları C/C++/Python/Arduino/MATLAB/Bash), `src/notes/note-saver.ts` (800 ms debounce, sayfa gizlenince flush, 409'da "Sunucudakini al" / "Benimkini kopya olarak sakla"), `src/note-editor.css`, `tests/note-saver.test.mjs`, `tests/smoke/note-editor.smoke.mjs`.
 
 ## Sıradaki Hedef
-- Faz 2 kalan: TipTap editör (§4.4, `React.lazy`) ve Faz 2 aşama onayı.
+- Faz 2 kalan: Faz 2 aşama onayı (Tier 0 kapısı `npm install` + test/smoke/build sonrası).
 
 ## Açık Sorular / Riskler
+- TipTap paketleri `3.0.0` ile sabitlendi (elle, kurulum yapılmadan); `npm install` sonrası sürüm/API uyumu (`setContent(…, { emitUpdate })`, `useEditorState`, StarterKit'te `link`/`underline` kapatma) build ile doğrulanmalı.
 - `Permissions-Policy: microphone=()` ses kaydını engelliyor (Faz 3'te `microphone=(self)`).
 - Medya ikili dosyaları JSON yedeğine girmeyecek (§3.1); kullanıcıya uyarı gösterilecek.

@@ -1,0 +1,258 @@
+/* §4.4 TipTap editörü. Renkler yalnızca palet değişkenleriyle (6 palet × açık/koyu). */
+.note-editor {
+  display: grid;
+  gap: 10px;
+}
+
+.note-editor-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--field-bg);
+}
+
+.note-editor-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.note-editor-btn:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--light);
+}
+
+.note-editor-btn[aria-pressed='true'] {
+  border-color: var(--accent-line);
+  background: var(--light);
+  color: var(--green);
+}
+
+.note-editor-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.note-editor-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 2px;
+  background: var(--line);
+}
+
+.note-editor-lang {
+  min-height: 34px;
+  max-width: 130px;
+  font-size: 12px;
+}
+
+.note-editor-status {
+  margin-left: auto;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.note-editor-status[data-status='error'] {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.note-editor-surface {
+  min-height: 220px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field-bg);
+}
+
+.note-editor-surface:focus-within {
+  border-color: var(--accent-line);
+}
+
+.note-editor-content {
+  outline: none;
+  min-height: 190px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.note-editor-content > * + * {
+  margin-top: 10px;
+}
+
+.note-editor-content p {
+  margin: 0;
+}
+
+.note-editor-content h1 {
+  font-size: 19px;
+  font-weight: 650;
+}
+
+.note-editor-content h2 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.note-editor-content h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.note-editor-content ul,
+.note-editor-content ol {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.note-editor-content ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.note-editor-content ul[data-type='taskList'] li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.note-editor-content ul[data-type='taskList'] li > label {
+  margin-top: 4px;
+  flex-shrink: 0;
+}
+
+.note-editor-content ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-editor-content ul[data-type='taskList'] input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--green);
+}
+
+.note-editor-content ul[data-type='taskList'] li[data-checked='true'] > div {
+  text-decoration: line-through;
+  color: var(--muted);
+}
+
+.note-editor-content code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--light);
+  color: var(--green);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+
+.note-editor-content pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--light);
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.note-editor-content pre code {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+}
+
+.note-editor-content .hljs-keyword,
+.note-editor-content .hljs-built_in,
+.note-editor-content .hljs-type,
+.note-editor-content .hljs-literal {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.note-editor-content .hljs-string,
+.note-editor-content .hljs-number,
+.note-editor-content .hljs-symbol,
+.note-editor-content .hljs-meta {
+  color: color-mix(in srgb, var(--green) 60%, var(--ink));
+}
+
+.note-editor-content .hljs-comment,
+.note-editor-content .hljs-quote {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.note-editor-content .hljs-title,
+.note-editor-content .hljs-function,
+.note-editor-content .hljs-variable {
+  color: color-mix(in srgb, var(--green) 35%, var(--ink));
+}
+
+.note-editor-conflict {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--light);
+  color: var(--ink);
+}
+
+.note-editor-conflict strong {
+  font-size: 14px;
+}
+
+.note-editor-conflict p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.note-editor-conflict-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.note-editor-loading {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+@media print {
+  .note-editor-toolbar,
+  .note-editor-conflict {
+    display: none;
+  }
+
+  .note-editor-surface {
+    border: 0;
+    padding: 0;
+    background: none;
+  }
+}

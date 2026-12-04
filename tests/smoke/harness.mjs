@@ -45,6 +45,10 @@ export async function mountPreview(url, readySelector) {
     requestAnimationFrame: win.requestAnimationFrame.bind(win),
     cancelAnimationFrame: win.cancelAnimationFrame.bind(win),
   };
+  // ProseMirror/TipTap (§4.4) bu DOM sınıflarına küresel adlarıyla erişir; happy-dom'da olanlar eklenir.
+  for (const name of ['DOMParser', 'Range', 'Text', 'DocumentFragment', 'Selection', 'ResizeObserver']) {
+    if (win[name] !== undefined) globals[name] = win[name];
+  }
   for (const [key, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   }
