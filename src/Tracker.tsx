@@ -11,6 +11,8 @@ import ReadingForm from './components/ReadingForm';
 import GoalsForm from './components/GoalsForm';
 import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
 import SettingsView from './components/SettingsView';
+import ErrorBoundary from './components/ErrorBoundary';
+import NotesView from './notes/NotesView';
 import { sortExams } from './lib/exams';
 import { clearReadingDay } from './lib/reading';
 import { version as appVersion } from '../package.json';
@@ -66,6 +68,7 @@ import {
   Settings,
   Menu,
   CloudAlert,
+  NotebookPen,
 } from 'lucide-react';
 import {
   COURSES,
@@ -106,6 +109,7 @@ const NAV_ITEMS = [
   { id: 'review', label: 'Haftalık bakış', icon: ChartNoAxesCombined },
   { id: 'courses', label: 'Dersler & takvim', icon: BookOpen },
   { id: 'goals', label: 'Hedeflerim', icon: Target },
+  { id: 'notes', label: 'Notlar & Fikirler', icon: NotebookPen },
   { id: 'settings', label: 'Hesap ve ayarlar', icon: Settings },
 ];
 type StateResponse = { data: TrackerState; revision: number; error?: string };
@@ -123,13 +127,14 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
   const [deletedEntries, setDeletedEntries] = useState<
     { entry: Entry; index: number }[]
   >([]);
-  const [tab, setTab] = useState(() =>
-      new URLSearchParams(location.search).get('bolum') === 'gun-plani'
-        ? 'planner'
-        : new URLSearchParams(location.search).get('bolum') === 'hedefler'
-          ? 'goals'
-          : 'today',
-    ),
+  const [tab, setTab] = useState(() => {
+      const section = new URLSearchParams(location.search).get('bolum');
+      if (section === 'gun-plani') return 'planner';
+      if (section === 'hedefler') return 'goals';
+      if (section === 'notlar') return 'notes';
+      return 'today';
+    }),
+    [demoResetKey, setDemoResetKey] = useState(0),
     [date, setDate] = useState(today),
     [week, setWeek] = useState(() => weekStart(today())),
     [modal, setModal] = useState<Modal>(() =>
@@ -1005,7 +1010,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
               aria-label={n.label}
               title={n.label}
               aria-current={tab === n.id ? 'page' : undefined}
-              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${['habits', 'review', 'courses', 'settings'].includes(n.id) ? 'secondary-nav' : ''}`}
+              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${['habits', 'review', 'courses', 'notes', 'settings'].includes(n.id) ? 'secondary-nav' : ''}`}
               onClick={() => navigate(n.id)}
             >
               <n.icon size={19} />
@@ -1084,6 +1089,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
                   setRevision(0);
                   latest.current = { data: next, revision: 0 };
                   setDeletedEntries([]);
+                  setDemoResetKey((n) => n + 1);
                   setToast('');
                   setError('');
                 }}
@@ -1123,6 +1129,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
                       review: 'Haftana bir bakış.',
                       courses: 'Derslerin, bir arada.',
                       goals: 'Hedeflerim',
+                      notes: 'Notlar & Fikirler',
                       settings: 'Hesap ve ayarlar',
                     } as Record<string, string>
                   )[tab]
@@ -1145,6 +1152,8 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
                           'Derslere göre çalışma sürelerin ve sınav takvimin.',
                         goals:
                           'Haftalık ders süresi ve günlük okuma, uyku hedeflerin.',
+                        notes:
+                          'Ders notların, proje fikirlerin ve hızlı yakaladığın düşünceler.',
                         settings:
                           'Görünüm, faaliyet kategorileri ve veri işlemleri.',
                       } as Record<string, string>
@@ -1869,6 +1878,16 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
               onEditGoals={() => setModal({ type: 'goals' })}
             />
           )}
+          {tab === 'notes' && (
+            <ErrorBoundary scope="notes">
+              <NotesView
+                demo={demo}
+                projectSpaces={state.projectSpaces}
+                resetKey={demoResetKey}
+                onNotice={setToast}
+              />
+            </ErrorBoundary>
+          )}
           {tab === 'settings' && (
             <SettingsView
               state={state}
@@ -1983,7 +2002,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
             {modal.type === 'navigation' && (
               <nav className="section-menu" aria-label="Diğer bölümler">
                 {NAV_ITEMS.filter((n) =>
-                  ['habits', 'review', 'courses', 'settings'].includes(n.id),
+                  ['habits', 'review', 'courses', 'notes', 'settings'].includes(n.id),
                 ).map((n) => (
                   <button
                     className="button secondary"

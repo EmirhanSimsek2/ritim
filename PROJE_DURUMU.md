@@ -16,11 +16,12 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 
 ## Tamamlananlar
 - [x] Faz 0: Build_System `web` profili/doctor düzeltmeleri, `agentctl init`, şartname ve fazlı TASKS.md.
+- [x] Faz 1: Not/medya veri modeli, `0003_notes.sql`, D1/R2 uçları, yedekleme ve `/onizleme` verileri.
+- [x] Faz 2 (başlangıç): Kök/bölüm `ErrorBoundary` + `test:smoke`; Notlar & Fikirler sekmesi iskeleti (`?bolum=notlar`, Gelen Kutusu/Tümü/Alanlar/Arşiv, `notes-api.ts` API + önizleme bellek-içi uyarlayıcısı, §1.3 arama).
 
 ## Sıradaki Hedef
-- Faz 1: veri modeli, `0003_notes.sql`, not/medya uçları, yedekleme ve önizleme verisi.
+- Faz 2 devamı: TipTap editör (`React.lazy`), not ayrıntı düzenleme paneli, Fikir Panosu, hızlı yakalama ve dışa aktarım.
 
 ## Açık Sorular / Riskler
-- React kökünde ErrorBoundary yok (Faz 2 ilk görevi). `test:smoke` henüz yok (Faz 2 ilk görevi).
 - `Permissions-Policy: microphone=()` ses kaydını engelliyor (Faz 3'te `microphone=(self)`).
 - Medya ikili dosyaları JSON yedeğine girmeyecek (§3.1); kullanıcıya uyarı gösterilecek.
