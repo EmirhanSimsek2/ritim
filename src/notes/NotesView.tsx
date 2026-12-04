@@ -548,18 +548,50 @@ export default function NotesView({
 
   // §5.2: Yüklenen ek nota eklenir. Bileşen art arda dosyalar için güncel notu prop'tan okur;
   // bu yüzden kayıt sonrası liste durumundan en güncel sürüm alınır.
+  // Diğer kayıt akışları gibi savingNote kilidini alır ve metin editörünü duraklatıp boşaltır (409 yarışı önlenir).
+  async function saveMediaPatch(
+    target: Note,
+    buildMedia: (media: Note['media']) => Note['media'] | null,
+    successMessage: string,
+  ): Promise<boolean> {
+    if (busy) return false;
+    setSavingNote(true);
+    setError('');
+    const editorHandle =
+      editorRef.current?.noteId === target.id ? editorRef.current : null;
+    editorHandle?.pause();
+    try {
+      let latest = notesRef.current.find((n) => n.id === target.id) ?? target;
+      if (editorHandle) {
+        const flushed = await editorHandle.flush();
+        if (!flushed.ok) {
+          if (!flushed.conflict && flushed.error) setError(flushed.error);
+          return false;
+        }
+        if (flushed.note.version >= latest.version) latest = flushed.note;
+      }
+      const media = buildMedia(latest.media);
+      if (!media) return true;
+      return await saveNotePatch(latest, { media }, successMessage);
+    } finally {
+      editorHandle?.resume();
+      setSavingNote(false);
+    }
+  }
+
   async function handleAttachMedia(target: Note, item: NoteMediaItem): Promise<boolean> {
-    const latest = notesRef.current.find((n) => n.id === target.id) ?? target;
-    if (latest.media.some((m) => m.id === item.id)) return true;
-    return saveNotePatch(latest, { media: [...latest.media, item] }, TEXT.toastAttachmentAdded);
+    return saveMediaPatch(
+      target,
+      (media) => (media.some((m) => m.id === item.id) ? null : [...media, item]),
+      TEXT.toastAttachmentAdded,
+    );
   }
 
   // Not önce güncellenir, ardından sunucudaki dosya silinir (yetim referans kalmaz).
   async function handleRemoveMedia(target: Note, item: NoteMediaItem): Promise<boolean> {
-    const latest = notesRef.current.find((n) => n.id === target.id) ?? target;
-    const ok = await saveNotePatch(
-      latest,
-      { media: latest.media.filter((m) => m.id !== item.id) },
+    const ok = await saveMediaPatch(
+      target,
+      (media) => media.filter((m) => m.id !== item.id),
       TEXT.toastAttachmentRemoved,
     );
     if (ok) void deleteMedia(item.id);

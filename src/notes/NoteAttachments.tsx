@@ -34,6 +34,7 @@ const TEXT = {
     total > 1 ? `Görsel hazırlanıyor (${index}/${total})…` : 'Dosya hazırlanıyor…',
   uploading: (index: number, total: number) =>
     total > 1 ? `Yükleniyor (${index}/${total})…` : 'Yükleniyor…',
+  unexpectedError: 'Dosya eklenirken beklenmeyen bir hata oluştu. Yeniden dene.',
   saveFailed: 'Ek yüklendi ancak not güncellenemedi. Yeniden dene.',
   open: 'Aç',
   openNewTab: 'Yeni sekmede aç',
@@ -142,7 +143,12 @@ export default function NoteAttachments({
           continue;
         }
 
-        const attached = await onAttachMedia(uploaded.item);
+        let attached = false;
+        try {
+          attached = await onAttachMedia(uploaded.item);
+        } catch {
+          attached = false;
+        }
         if (!mountedRef.current) {
           if (!attached) void deleteMedia(uploaded.item.id);
           break;
@@ -155,10 +161,13 @@ export default function NoteAttachments({
         }
         currentCount++;
       }
+    } catch {
+      // Beklenmeyen istisna (okuma/küçültme/yükleme): sessizce reddetme, kullanıcıya göster.
+      errors.push(TEXT.unexpectedError);
+    } finally {
       if (mountedRef.current && errors.length > 0) {
         setError(errors.join(' '));
       }
-    } finally {
       if (abortRef.current === controller) abortRef.current = null;
       if (mountedRef.current) {
         setUploading(false);

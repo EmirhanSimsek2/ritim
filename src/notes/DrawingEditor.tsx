@@ -24,10 +24,20 @@ type Props = {
 
 type ExportArgs = Parameters<typeof exportToSvg>[0];
 
+function sceneSignature(
+  elements: readonly { id: string; version: number; isDeleted?: boolean }[],
+  background: string,
+  files: object,
+): string {
+  const parts = elements.filter((el) => !el.isDeleted).map((el) => `${el.id}:${el.version}`);
+  return `${background}|${parts.join(',')}|${Object.keys(files).sort().join(',')}`;
+}
+
 export default function DrawingEditor({ initialScene, onSave, onClose }: Props) {
   const dialogRef = useRef<HTMLElement | null>(null);
   const latest = useRef<{ elements: ExportArgs['elements']; background: string; files: ExportArgs['files'] } | null>(null);
   const dirty = useRef(false);
+  const baseline = useRef<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -37,7 +47,8 @@ export default function DrawingEditor({ initialScene, onSave, onClose }: Props) 
     onClose();
   }
 
-  useDialogTrap({ active: true, dialogRef, onClose: requestClose, disabled: saving });
+  // Esc'i Excalidraw yönetir (menü/tuval/portal); diyalog yalnızca Kapat düğmesiyle kapanır.
+  useDialogTrap({ active: true, dialogRef, onClose: requestClose, disabled: saving, closeOnEscape: false });
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -128,7 +139,11 @@ export default function DrawingEditor({ initialScene, onSave, onClose }: Props) 
             langCode="tr-TR"
             initialData={initialData}
             onChange={(elements, appState, files) => {
-              if (latest.current) dirty.current = true;
+              // Yalnızca içerik (öğe sürümleri, arka plan, dosyalar) değişince kirli say;
+              // kaydırma/yakınlaştırma/araç değişimleri onChange'i tetikler ama sahneyi değiştirmez.
+              const signature = sceneSignature(elements, appState.viewBackgroundColor, files);
+              if (baseline.current === null) baseline.current = signature;
+              else if (signature !== baseline.current) dirty.current = true;
               latest.current = {
                 elements,
                 background: appState.viewBackgroundColor,

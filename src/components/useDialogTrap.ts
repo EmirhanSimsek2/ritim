@@ -8,6 +8,8 @@ type Options = {
   focusKey?: string | number | null;
   onClose: () => void;
   disabled?: boolean;
+  // false: Esc yakalanmaz (ör. Excalidraw kendi Esc davranışını yönetir; kapatma düğmeyle yapılır).
+  closeOnEscape?: boolean;
 };
 
 // Erişilebilir diyalog odak tuzağı (§4.3): açılışta odaklar, Tab'ı hapseder, Esc ile kapatır ve odağı geri verir.
@@ -18,7 +20,10 @@ export function useDialogTrap({
   focusKey = null,
   onClose,
   disabled = false,
+  closeOnEscape = true,
 }: Options) {
+  const closeOnEscapeRef = useRef(closeOnEscape);
+  closeOnEscapeRef.current = closeOnEscape;
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   const disabledRef = useRef(disabled);
@@ -35,7 +40,7 @@ export function useDialogTrap({
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        if (disabledRef.current) return;
+        if (disabledRef.current || !closeOnEscapeRef.current) return;
         event.preventDefault();
         event.stopPropagation();
         onCloseRef.current();

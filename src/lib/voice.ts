@@ -82,40 +82,4 @@ export function mediaUrl(id: string): string {
   return `/api/media/${encodeURIComponent(id)}`;
 }
 
-export type UploadMediaResult = { ok: true } | { ok: false; error: string };
-export type UploadFetcher = (input: string, init?: RequestInit) => Promise<Response>;
-
-const UPLOAD_TEXT = {
-  failed: 'Ses yüklenemedi.',
-  network: 'Bağlantını kontrol edip yeniden dene.',
-  unavailable: 'Medya depolama bu kurulumda etkin değil.',
-  tooLarge: 'Kayıt 25 MB sınırını aşıyor.',
-  session: 'Oturumun sona erdi. Yeniden giriş yap.',
-};
-
-// Tüm medya yüklemeleri tek noktadan geçer (Faz 4'te IndexedDB outbox bu fonksiyona bağlanacak).
-// Aynı id ile yeniden deneme sunucuda idempotenttir (§2.3).
-export async function uploadMedia(
-  input: { id: string; noteId: string; kind: 'audio' | 'image' | 'pdf'; name: string; mime: string; blob: Blob },
-  fetcher: UploadFetcher = (url, init) => fetch(url, init),
-): Promise<UploadMediaResult> {
-  const query = new URLSearchParams({ note: input.noteId, kind: input.kind, name: input.name });
-  let response: Response;
-  try {
-    response = await fetcher(`${mediaUrl(input.id)}?${query.toString()}`, {
-      method: 'PUT',
-      headers: { 'Content-Type': input.mime },
-      body: input.blob,
-    });
-  } catch {
-    return { ok: false, error: `${UPLOAD_TEXT.failed} ${UPLOAD_TEXT.network}` };
-  }
-  if (response.ok) return { ok: true };
-  if (response.status === 401 && typeof window !== 'undefined') {
-    window.dispatchEvent(new Event('ritim-session-expired'));
-  }
-  if (response.status === 401) return { ok: false, error: UPLOAD_TEXT.session };
-  if (response.status === 413) return { ok: false, error: UPLOAD_TEXT.tooLarge };
-  if (response.status === 503) return { ok: false, error: UPLOAD_TEXT.unavailable };
-  return { ok: false, error: UPLOAD_TEXT.failed };
-}
+// Yükleme: §5.3 gereği tüm medya (ses dahil) `src/lib/media.ts` içindeki `uploadMedia` ile yüklenir.

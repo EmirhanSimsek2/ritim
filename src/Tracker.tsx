@@ -21,7 +21,8 @@ import {
   createEmptyNote,
   createMemoryNotesClient,
 } from './lib/notes-api';
-import { attachMediaToNote, uploadMedia } from './lib/voice';
+import { attachMediaToNote } from './lib/voice';
+import { uploadMedia } from './lib/media';
 import {
   closeCaptureOverlay,
   hasQuickCaptureParam,
