@@ -7,3 +7,16 @@ dist/
 wrangler.jsonc
 *.log
 *.tsbuildinfo
+
+# Build_System otomatik rapor ve önbellekleri
+RUN_SUMMARY.md
+REVIEW_REPORT.md
+.agent/review_bundle.md
+.agent/kicad_summary.md
+REVIEW_BUNDLE_TMP.md
+.agent/run.lock
+.agent/failed_backups/
+.TASKS.md.tmp
+__pycache__/
+*.py[cod]
+.pytest_cache/
