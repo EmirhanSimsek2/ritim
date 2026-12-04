@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import worker from '../worker/index.ts';
 import { prepareImport, parseBackupNotes } from '../src/lib/import-backup.ts';
+import { collectBackupNotes } from '../src/lib/export-backup.ts';
 import { blankDay, initialState, shiftDate, stateSchema } from '../src/lib/model.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 
@@ -457,5 +458,31 @@ test('5000 notluk yedek son onayı ve not paketleri 50 D1 çağrısı bütçesi 
     db.resetQueries();
     assert.equal((await db.call('/api/import/' + next.data.id + '/notes', chunk)).status, 200);
     assert.ok(db.metrics.queries <= 3, String(db.metrics.queries));
+  } finally { db.close(); }
+});
+
+test('500’den fazla not geri yüklendikten sonra collectBackupNotes aynı updated_at ile tüm notları eksiksiz toplar', async () => {
+  const db = setup();
+  try {
+    const count = 605, prepared = prepareImport(initialState(), 7);
+    const begin = await db.call('/api/import/begin', { ...prepared.begin, notes: count });
+    assert.equal(begin.status, 200);
+    const insert = db.sqlite.prepare('INSERT INTO import_notes(job,id,payload,scene) VALUES(?,?,?,NULL)');
+    db.sqlite.exec('BEGIN');
+    for (let i = 0; i < count; i++) {
+      const id = 'n' + String(i).padStart(4, '0');
+      insert.run(begin.data.id, id, JSON.stringify(makeNote(id)));
+    }
+    db.sqlite.exec('COMMIT');
+    assert.equal((await db.call('/api/import/' + begin.data.id + '/commit', {})).status, 200);
+    assert.equal(db.sqlite.prepare('SELECT COUNT(DISTINCT updated_at) AS n FROM notes').get().n, 1);
+
+    const exported = await collectBackupNotes(async (path) => {
+      const res = await db.call(path);
+      assert.equal(res.status, 200, path);
+      return res.data;
+    });
+    assert.equal(exported.length, count);
+    assert.equal(new Set(exported.map((n) => n.id)).size, count);
   } finally { db.close(); }
 });
