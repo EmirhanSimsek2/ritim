@@ -26,7 +26,7 @@
 - [x] [claude] §2.2: `worker/notes.ts` not uçlarını (`GET /api/notes?since`, `GET /api/notes/:id/scene`, `PUT /api/notes/:id` sürüm kilidi + 409, `DELETE`) yaz, `worker/index.ts`'ten yönlendir; `tests/notes-api.test.mjs` ile 401/403/400/409/413 ve sürüm artışını test et <!-- claude/sonnet -->
 - [x] [claude] §2.3: `worker/media.ts` medya uçlarını (`PUT/GET/DELETE /api/media/:id`, MIME beyaz listesi + magic number, boyut sınırları, Range, `MEDIA` yoksa 503) yaz, `Env` tipine `MEDIA?: R2Bucket` ve `AI?` ekle, `wrangler.example.jsonc`'a R2/AI binding örneği ekle; `tests/media-api.test.mjs` yaz <!-- claude/sonnet -->
 - [x] [claude] §3.1 + §3.2: JSON dışa aktarımına `notes` ekle, `src/lib/import-backup.ts` + `worker/import.ts` ile `/api/import/notes` aşamasını ve atomik onayı yaz; eski notsuz yedeklerin içe aktarılmasını ve `maxQueries` bütçesini `tests/import-backup.test.mjs`'te test et <!-- claude/sonnet -->
-- [ ] [agy] §3.3: `src/lib/demo.ts` önizleme verisine proje alanı, 2 proje fikri (BOM + linkler), 1 lab notu ve 1 gelen kutusu notu ekle; demo verisinin şemalardan geçtiğini test et
+- [x] [agy] §3.3: `src/lib/demo.ts` önizleme verisine proje alanı, 2 proje fikri (BOM + linkler), 1 lab notu ve 1 gelen kutusu notu ekle; demo verisinin şemalardan geçtiğini test et <!-- agy/gemini-4-neon-high -->
 - [ ] [DURAK] Aşama onayı: Faz 1 — veri modeli, D1/R2 uçları, yedekleme ve önizleme verisi (npm test + build + review kanıtı)
 
 ## Faz 2 — Notlar & Fikirler arayüzü, hızlı yakalama, TipTap, şablonlar
