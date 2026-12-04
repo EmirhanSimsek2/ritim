@@ -35,6 +35,20 @@ export function defaultNotesFilter(section: NotesSection = 'inbox'): NotesFilter
   };
 }
 
+// Yeni oluşan notun mevcut görünümde görünmemesi (ör. Arşiv'de kopya) durumunda,
+// notun bulunduğu listeye geçen filtreyi döner; zaten görünürse filtre aynen kalır.
+export function filterRevealingNote(note: Note, current: NotesFilter): NotesFilter {
+  if (filterNotes([note], current).length > 0) return current;
+  const section: NotesSection = note.archived
+    ? 'archive'
+    : note.space
+      ? 'spaces'
+      : note.inbox
+        ? 'inbox'
+        : 'all';
+  return defaultNotesFilter(section);
+}
+
 export function noteSpaceKey(space: Note['space']): string | null {
   return space ? `${space.type}:${space.id}` : null;
 }

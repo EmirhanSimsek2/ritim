@@ -59,6 +59,15 @@
   min-height: 34px;
   max-width: 130px;
   font-size: 12px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--field-bg);
+  color: var(--ink);
+}
+
+.note-editor-lang:disabled {
+  opacity: 0.55;
 }
 
 .note-editor-status {

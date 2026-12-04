@@ -40,6 +40,7 @@ import {
   countBySection,
   countBySpace,
   defaultNotesFilter,
+  filterRevealingNote,
   filterNotes,
   listSpaces,
   resolveSpace,
@@ -395,10 +396,11 @@ export default function NotesView({
     if (busy) return;
     setSavingNote(true);
     setError('');
+    const editorHandle =
+      editorRef.current?.noteId === target.id ? editorRef.current : null;
+    editorHandle?.pause();
     try {
       let currentTarget = target;
-      const editorHandle =
-        editorRef.current?.noteId === target.id ? editorRef.current : null;
       if (editorHandle) {
         const flushed = await editorHandle.flush();
         if (!flushed.ok) {
@@ -425,6 +427,7 @@ export default function NotesView({
         TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
       );
     } finally {
+      editorHandle?.resume();
       setSavingNote(false);
     }
   }
@@ -538,6 +541,7 @@ export default function NotesView({
       return [result.note, ...rest];
     });
     setSelectedId(result.note.id);
+    setFilter((current) => filterRevealingNote(result.note, current));
     setEditorEpoch((value) => value + 1);
     notify(TEXT.toastCopyKept(result.note.title));
     return true;
