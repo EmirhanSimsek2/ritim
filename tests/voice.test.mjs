@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Window } from 'happy-dom';
-import ts from 'typescript';
 import { noteSchema } from '../src/lib/notes.ts';
 import * as voiceLib from '../src/lib/voice.ts';
 import {
@@ -20,35 +17,12 @@ import {
   uploadMedia,
   voiceFileName,
 } from '../src/lib/voice.ts';
+import { loadComponent } from './helpers/load-tsx.mjs';
 
-const require = createRequire(import.meta.url);
-
-function loadComponent(relPath, mocks = {}) {
-  const compiled = ts.transpileModule(readFileSync(new URL(relPath, import.meta.url), 'utf8'), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
-      target: ts.ScriptTarget.ES2022,
-    },
-  });
-  const mod = { exports: {} };
-  const customRequire = (name) => {
-    if (Object.hasOwn(mocks, name)) return mocks[name];
-    if (name.endsWith('.css')) return {};
-    return require(name);
-  };
-  new Function('require', 'module', 'exports', compiled.outputText)(
-    customRequire,
-    mod,
-    mod.exports,
-  );
-  return mod.exports;
-}
-
-const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', {
+const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', import.meta.url, {
   '../lib/voice': voiceLib,
 });
-const { default: VoiceCapture } = loadComponent('../src/components/VoiceCapture.tsx', {
+const { default: VoiceCapture } = loadComponent('../src/components/VoiceCapture.tsx', import.meta.url, {
   '../lib/voice': voiceLib,
   './AudioPlayer': audioPlayerMod,
 });

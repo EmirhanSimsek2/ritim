@@ -1,41 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
 import { demoNotes, demoProjectSpaces } from '../src/lib/demo.ts';
 import { createEmptyNote } from '../src/lib/notes-api.ts';
 import * as notesFilter from '../src/notes/filter.ts';
 import * as ideaBoardLib from '../src/notes/board.ts';
+import { loadComponent } from './helpers/load-tsx.mjs';
 
-const require = createRequire(import.meta.url);
-
-function loadComponent(relPath, mocks = {}) {
-  const compiled = ts.transpileModule(readFileSync(new URL(relPath, import.meta.url), 'utf8'), {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
-      target: ts.ScriptTarget.ES2022,
-    },
-  });
-  const mod = { exports: {} };
-  const customRequire = (name) => {
-    if (Object.hasOwn(mocks, name)) return mocks[name];
-    if (name.endsWith('.css')) return {};
-    return require(name);
-  };
-  new Function('require', 'module', 'exports', compiled.outputText)(
-    customRequire,
-    mod,
-    mod.exports,
-  );
-  return mod.exports;
-}
-
-const EmptyMod = loadComponent('../src/components/Empty.tsx');
-const { default: IdeaBoard } = loadComponent('../src/notes/IdeaBoard.tsx', {
+const EmptyMod = loadComponent('../src/components/Empty.tsx', import.meta.url);
+const { default: IdeaBoard } = loadComponent('../src/notes/IdeaBoard.tsx', import.meta.url, {
   '../components/Empty': EmptyMod,
   './filter': notesFilter,
   './board': ideaBoardLib,
