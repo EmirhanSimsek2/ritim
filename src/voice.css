@@ -1,0 +1,100 @@
+/* Sesli not (§5.3) — yalnızca palet değişkenleri kullanılır. */
+
+.voice-capture {
+  display: grid;
+  gap: 14px;
+}
+
+.voice-recorder {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.voice-record-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--green);
+  color: var(--accent-ink, var(--paper));
+  border: 1px solid var(--accent-line);
+}
+
+.voice-record-button:hover:not(:disabled) {
+  background: var(--accent-hover, var(--green));
+}
+
+.voice-record-button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 3px;
+}
+
+.voice-record-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.voice-record-button.is-recording {
+  box-shadow: 0 0 0 6px color-mix(in srgb, var(--green) 28%, transparent);
+  animation: voice-pulse 1.4s ease-in-out infinite;
+}
+
+.voice-meta {
+  display: grid;
+  gap: 4px;
+}
+
+.voice-timer {
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.voice-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+
+.voice-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  animation: voice-blink 1s steps(2, start) infinite;
+}
+
+.voice-review {
+  display: grid;
+  gap: 6px;
+}
+
+.audio-player {
+  width: 100%;
+  min-height: 40px;
+  accent-color: var(--green);
+}
+
+@keyframes voice-pulse {
+  50% {
+    box-shadow: 0 0 0 11px color-mix(in srgb, var(--green) 10%, transparent);
+  }
+}
+
+@keyframes voice-blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-record-button.is-recording,
+  .voice-dot {
+    animation: none;
+  }
+}

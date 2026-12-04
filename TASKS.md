@@ -48,11 +48,11 @@
 
 - [x] [agy] §0.8: Notlar & Fikirler sekmesini (`NotesView`, Fikir Panosu ve yalnızca bu sekmenin kullandığı modüller) `React.lazy` + `Suspense` ile sekme açılınca yükle; Hızlı Not ve `Ctrl+K` her sekmede anında çalışmaya devam etsin; yükleme sırasında palete uygun kısa bir bekleme göstergesi olsun; tüm smoke durumları geçsin; değişiklik öncesi/sonrası ilk açılış paketi (index-*.js gzip) boyutunu `PROJE_DURUMU.md`'ye yaz <!-- agy/gemini-4-neon-high -->
 - [x] [claude] §5.5 + §5.3: `public/_headers` CSP'yi ve `Permissions-Policy: microphone=(self)` değişikliğini gerekçe yorumlarıyla yap; `_headers`'ı ayrıştırıp izinli/yasak yönergeleri doğrulayan `tests/headers.test.mjs` yaz <!-- claude/sonnet -->
-- [ ] [agy] §5.1: Excalidraw'ı `React.lazy` ile çizim açılınca yükle, asset/fontları `/excalidraw-assets/`'ten sun (build kopyalama adımı), tam ekran düzenleme, sahne + SVG önizleme kaydı, 1.5 MB uyarısı; hızlı yakalamadaki "Çizim"i bağla
-- [ ] [agy] §5.2: Fotoğraf/PDF ekleri — kamera destekli dosya seçimi, istemcide görsel küçültme, `uploadMedia()` ile yükleme, küçük resim/PDF önizleme, silme
-- [ ] [claude] §5.3: `MediaRecorder` tek dokunuş sesli not (MIME sırası, süre göstergesi, 15 dk sınır), oynatıcı, başarısız yüklemede yeniden dene; hızlı yakalamadaki "Ses"i bağla
+- [!] [agy] §5.1: Excalidraw'ı `React.lazy` ile çizim açılınca yükle, asset/fontları `/excalidraw-assets/`'ten sun (build kopyalama adımı), tam ekran düzenleme, sahne + SVG önizleme kaydı, 1.5 MB uyarısı; hızlı yakalamadaki "Çizim"i bağla <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
+- [!] [claude] §5.2: Fotoğraf/PDF ekleri — kamera destekli dosya seçimi, istemcide görsel küçültme, `uploadMedia()` ile yükleme, küçük resim/PDF önizleme, silme <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
+- [x] [claude] §5.3: `MediaRecorder` tek dokunuş sesli not (MIME sırası, süre göstergesi, 15 dk sınır), oynatıcı, başarısız yüklemede yeniden dene; hızlı yakalamadaki "Ses"i bağla <!-- claude/sonnet -->
 - [ ] [claude] §5.4 (A): `POST /api/media/:id/transcribe` Workers AI uç noktası (Whisper + Llama özet, `AI` yoksa 501, kota 429); sahte `AI` binding ile `tests/transcribe-api.test.mjs` yaz
-- [ ] [agy] §5.4 (B): `src/lib/transcribe.ts` Gemini/Groq istemcisi (fetch enjekte edilebilir), Ayarlar'da cihazda saklanan anahtar + sil düğmesi, sağlayıcı seçimi sırası, yapılandırma yoksa Ayarlar yönlendirmesi; sahte fetch testleri
+- [ ] [claude] §5.4 (B): `src/lib/transcribe.ts` Gemini/Groq istemcisi (fetch enjekte edilebilir), Ayarlar'da cihazda saklanan anahtar + sil düğmesi, sağlayıcı seçimi sırası, yapılandırma yoksa Ayarlar yönlendirmesi; sahte fetch testleri
 - [ ] [DURAK] Aşama onayı: Faz 3 — çizim/ses/ek akışları yerelde denendi, CSP testi, bundle boyutu raporu
 
 ## Faz 4 — Offline PWA ve IndexedDB kuyruğu
