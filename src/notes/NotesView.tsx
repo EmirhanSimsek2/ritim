@@ -56,6 +56,8 @@ import NoteAudioSection from './NoteAudioSection';
 import NoteAttachments from './NoteAttachments';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
+import DrawingPanel from './DrawingPanel';
+import { drawingPreviewSrc, type DrawingScene } from './drawing';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import '../notes.css';
 
@@ -153,6 +155,10 @@ const TEXT = {
   toastStageMoved: (stage: string) => `Aşama "${stage}" olarak güncellendi`,
   toastTranscribed: 'Ses kaydı yazıya döküldü',
   loadError: 'Notlar yüklenemedi.',
+  drawingBusy: 'Başka bir kayıt sürüyor; biraz sonra yeniden dene.',
+  drawingSaveError: 'Çizim kaydedilemedi.',
+  toastDrawingSaved: 'Çizim kaydedildi',
+  drawingThumbAlt: 'Çizim önizlemesi',
 };
 
 type Props = {
@@ -560,6 +566,44 @@ export default function NotesView({
     return ok;
   }
 
+  // §5.1: çizim = sahne JSON + SVG önizleme; metin editörü bekleyen değişikliği önce yazar (409 önlenir).
+  async function handleSaveDrawing(
+    target: Note,
+    scene: DrawingScene,
+    svg: string,
+  ): Promise<string | null> {
+    if (busy) return TEXT.drawingBusy;
+    setSavingNote(true);
+    setError('');
+    const editorHandle =
+      editorRef.current?.noteId === target.id ? editorRef.current : null;
+    editorHandle?.pause();
+    try {
+      let current = target;
+      if (editorHandle) {
+        const flushed = await editorHandle.flush();
+        if (!flushed.ok) return flushed.error || TEXT.drawingSaveError;
+        if (flushed.note.version >= current.version) current = flushed.note;
+      }
+      const next: Note = { ...current, drawing: { updatedAt: Date.now(), svg } };
+      const result = await client.save(next, current.version, scene);
+      if (!result.ok) {
+        if (result.conflict && result.serverNote) {
+          setNotes((list) =>
+            list.map((item) => (item.id === result.serverNote!.id ? result.serverNote! : item)),
+          );
+        }
+        return result.error || TEXT.drawingSaveError;
+      }
+      setNotes((list) => list.map((item) => (item.id === result.note.id ? result.note : item)));
+      notify(TEXT.toastDrawingSaved);
+      return null;
+    } finally {
+      editorHandle?.resume();
+      setSavingNote(false);
+    }
+  }
+
   // §4.4 editör: kendi 800 ms debounce'u ile kaydeder; sonuç yalnızca liste durumuna yansıtılır.
   function handleEditorSaved(saved: Note) {
     setNotes((current) => current.map((item) => (item.id === saved.id ? saved : item)));
@@ -817,7 +861,10 @@ export default function NotesView({
                 }
                 onOpenSettings={onOpenSettings}
               />
-              <ErrorBoundary scope="note-editor" key={`${selectedNote.id}:${editorEpoch}`}>
+              {/* TipTap kendi DOM'unu yönetir; kardeş bileşenler (çizim paneli) eklenirken React'in
+                  insertBefore/removeChild çapası editörün içine düşmesin diye ayrı kapsayıcıda tutulur. */}
+              <div className="note-editor-slot">
+                <ErrorBoundary scope="note-editor" key={`${selectedNote.id}:${editorEpoch}`}>
                 <Suspense
                   fallback={
                     <>
@@ -843,7 +890,15 @@ export default function NotesView({
                     }
                   />
                 </Suspense>
-              </ErrorBoundary>
+                </ErrorBoundary>
+              </div>
+              <DrawingPanel
+                key={selectedNote.id}
+                note={selectedNote}
+                client={client}
+                busy={busy}
+                onSaveDrawing={handleSaveDrawing}
+              />
             </div>
             <div className="notes-detail-side">
               <NoteDetailMeta
@@ -1171,6 +1226,14 @@ export default function NotesView({
                       <strong className="note-card-title">
                         {note.title.trim() || TEXT.untitled}
                       </strong>
+                      {drawingPreviewSrc(note) && (
+                        <img
+                          className="note-list-drawing"
+                          src={drawingPreviewSrc(note)!}
+                          alt={TEXT.drawingThumbAlt}
+                          loading="lazy"
+                        />
+                      )}
                       <p className="note-card-excerpt">
                         {note.text.trim() || TEXT.noPreview}
                       </p>

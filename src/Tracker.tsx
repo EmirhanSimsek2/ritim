@@ -14,8 +14,13 @@ import SettingsView from './components/SettingsView';
 import ErrorBoundary from './components/ErrorBoundary';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
+import type { DrawingScene } from './notes/drawing';
 import CommandPalette from './components/CommandPalette';
-import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
+import {
+  createApiNotesClient,
+  createEmptyNote,
+  createMemoryNotesClient,
+} from './lib/notes-api';
 import { attachMediaToNote, uploadMedia } from './lib/voice';
 import {
   closeCaptureOverlay,
@@ -605,6 +610,28 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     ]);
     setToast(demo ? 'Önizleme · Sesli not eklendi' : 'Sesli not gelen kutusuna eklendi');
     return { ok: true as const };
+  }
+  async function saveQuickDrawingNote(scene: DrawingScene, svg: string) {
+    const { drawingNoteFields } = await import('./notes/drawing');
+    const draft = {
+      ...createEmptyNote({ kind: 'note', space: null, inbox: true }),
+      ...drawingNoteFields(svg, Date.now()),
+    };
+    const result = await notesClient.save(draft, 0, scene);
+    if (!result.ok) {
+      return { ok: false as const, error: result.error };
+    }
+    setNotesRefreshKey((n) => n + 1);
+    setPaletteNotes((prev) => [
+      result.note,
+      ...prev.filter((item) => item.id !== result.note.id),
+    ]);
+    setToast(
+      demo
+        ? 'Önizleme · Çizim gelen kutusuna eklendi'
+        : 'Çizim gelen kutusuna eklendi',
+    );
+    return { ok: true as const, note: result.note };
   }
   function openNoteFromPalette(note: Note) {
     setQuickOverlay(null);
@@ -2141,6 +2168,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
         onClose={() => setQuickOverlay(closeCaptureOverlay)}
         onSaveTextNote={saveQuickTextNote}
         onAttachAudio={attachQuickAudio}
+        onSaveDrawing={saveQuickDrawingNote}
       />
       <CommandPalette
         open={quickOverlay?.type === 'palette'}

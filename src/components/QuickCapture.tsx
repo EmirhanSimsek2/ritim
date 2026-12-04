@@ -1,4 +1,6 @@
 import {
+  Suspense,
+  lazy,
   useEffect,
   useMemo,
   useRef,
@@ -14,6 +16,10 @@ import {
 } from '../lib/quick-capture';
 import { useDialogTrap } from './useDialogTrap';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
+import type { DrawingScene } from '../notes/drawing';
+
+// §5.1: Excalidraw ilk açılış paketine girmez; "Çizim" seçilince yüklenir.
+const DrawingEditorHost = lazy(() => import('../notes/DrawingEditorHost'));
 
 const TEXT = {
   fabLabel: 'Hızlı Not',
@@ -40,9 +46,7 @@ const TEXT = {
   cancel: 'İptal',
   save: 'Kaydet',
   saving: 'Kaydediliyor…',
-  placeholderDrawing:
-    'Hızlı çizim aracı Faz 3’te bağlanacak. Şimdilik fikrini hızlı metin notu olarak Gelen Kutusu’na ekleyebilirsin.',
-  switchToText: 'Metin notuna geç',
+  drawingSaveError: 'Çizim kaydedilemedi.',
 };
 
 export type QuickSaveResult =
@@ -60,6 +64,7 @@ type Props = {
     media: Note['media'][number],
     blob: Blob,
   ) => Promise<VoiceSaveResult>;
+  onSaveDrawing: (scene: DrawingScene, svg: string) => Promise<QuickSaveResult>;
 };
 
 export default function QuickCapture({
@@ -69,6 +74,7 @@ export default function QuickCapture({
   onClose,
   onSaveTextNote,
   onAttachAudio,
+  onSaveDrawing,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [draft, setDraft] = useState('');
@@ -114,7 +120,8 @@ export default function QuickCapture({
   }, [menuOpen]);
 
   useDialogTrap({
-    active: mode !== null,
+    // Çizim modunda tam ekran editör kendi odak tuzağını/Esc davranışını yönetir.
+    active: mode !== null && mode !== 'drawing',
     dialogRef,
     initialFocusRef: mode === 'note' ? textareaRef : undefined,
     focusKey: mode,
@@ -169,6 +176,11 @@ export default function QuickCapture({
     }
   }
 
+  async function saveDrawing(scene: DrawingScene, svg: string): Promise<string | null> {
+    const result = await onSaveDrawing(scene, svg);
+    return result.ok ? null : result.error || TEXT.drawingSaveError;
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void submitDraft();
@@ -217,13 +229,12 @@ export default function QuickCapture({
             <button
               type="button"
               role="menuitem"
-              className="quick-fab-item is-soon"
+              className="quick-fab-item"
               data-quick-mode="drawing"
               onClick={() => openMode('drawing')}
             >
               <PenTool size={16} aria-hidden="true" />
               <span>{TEXT.optionDrawing}</span>
-              <span className="quick-soon-badge">{TEXT.soonBadge}</span>
             </button>
           </div>
         )}
@@ -242,7 +253,13 @@ export default function QuickCapture({
         </button>
       </div>
 
-      {mode !== null && (
+      {mode === 'drawing' && (
+        <Suspense fallback={null}>
+          <DrawingEditorHost initialScene={null} onSave={saveDrawing} onClose={onClose} />
+        </Suspense>
+      )}
+
+      {mode !== null && mode !== 'drawing' && (
         <div
           className="quick-backdrop"
           onMouseDown={(event) => {
@@ -334,7 +351,7 @@ export default function QuickCapture({
                   </div>
                 </div>
               </form>
-            ) : mode === 'voice' ? (
+            ) : (
               <VoiceCapture
                 createNote={onSaveTextNote}
                 attachAudio={onAttachAudio}
@@ -342,27 +359,6 @@ export default function QuickCapture({
                 onDone={onClose}
                 onCancel={onClose}
               />
-            ) : (
-              <div className="quick-placeholder">
-                <p role="status">{TEXT.placeholderDrawing}</p>
-                <div className="quick-dialog-actions">
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={onClose}
-                  >
-                    {TEXT.close}
-                  </button>
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={() => openMode('note')}
-                  >
-                    <FileText size={15} aria-hidden="true" />
-                    {TEXT.switchToText}
-                  </button>
-                </div>
-              </div>
             )}
           </section>
         </div>
