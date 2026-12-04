@@ -222,6 +222,16 @@ export const goalHistorySchema = z
     'Hedef dönemleri tarih sırasıyla ve farklı başlangıçlarla kaydedilmeli.',
   );
 
+// Küçük olduğu için durum yapılandırmasında tutulur (§1.2); model.ts'te durur çünkü notes.ts model.ts'i içe aktarır.
+export const projectSpaceSchema = z.object({
+  id: z.string().min(1).max(100),
+  name: z.string().trim().min(1).max(60),
+  code: z.string().trim().min(1).max(12),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  archived: z.boolean(),
+});
+export type ProjectSpace = z.infer<typeof projectSpaceSchema>;
+
 export const stateSchema = z.object({
   schema: z.literal(1),
   startedOn: dateSchema,
@@ -238,6 +248,14 @@ export const stateSchema = z.object({
     )
     .default([]),
   planTemplates: planTemplatesSchema.optional(),
+  projectSpaces: z
+    .array(projectSpaceSchema)
+    .max(100)
+    .refine(
+      (spaces) => new Set(spaces.map((s) => s.id)).size === spaces.length,
+      'Proje alanı kimlikleri tekrarlanamaz.',
+    )
+    .default([]),
   activities: z.array(z.string().trim().min(1).max(100)).min(1).max(50),
   goals: goalSchema,
   goalHistory: goalHistorySchema.optional(),
@@ -354,6 +372,7 @@ export function initialState(): TrackerState {
     habits: [],
     habitDays: {},
     jars: [],
+    projectSpaces: [],
     activities: [
       'Spor',
       'Sosyalleşme',

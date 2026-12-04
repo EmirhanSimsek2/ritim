@@ -63,6 +63,36 @@ test('Worker öğrenmeler: eski istemci eksik alanı korur, açık boş liste si
   } finally { db.close(); }
 });
 
+test('Worker proje alanları: eski istemci eksik alanı korur, açık boş liste siler, 409 veriyi ezmez', async () => {
+  const db = setup();
+  try {
+    const login = await db.call('/api/login', { method: 'POST', body: { key: VALID_KEY } });
+    const cookie = login.headers.get('Set-Cookie').split(';')[0];
+    const get = async () => (await db.call('/api/state', { cookie })).data;
+    const first = await get();
+    assert.deepEqual(first.data.projectSpaces, []);
+    const space = { id: 'proj-1', name: 'Robot kol', code: 'RK', color: '#2f7d4f', archived: false };
+    const put = (revision, config) => db.call('/api/state', { method: 'PUT', cookie, body: { revision, patch: { config } } });
+    const { entries, days, habitDays, ...config } = first.data;
+    assert.equal((await put(0, { ...config, projectSpaces: [space] })).status, 200);
+    // Eski istemci alanı hiç göndermez: D1'deki değer korunur, diğer ayarlar yine de uygulanır.
+    const oldClient = { ...config, activities: [...config.activities, 'Lehim'] };
+    delete oldClient.projectSpaces;
+    assert.equal((await put(1, oldClient)).status, 200);
+    let stored = (await get()).data;
+    assert.deepEqual(stored.projectSpaces, [space]);
+    assert.ok(stored.activities.includes('Lehim'));
+    // Bayat revizyon 409 döner ve veriyi değiştirmez.
+    assert.equal((await put(1, { ...config, projectSpaces: [] })).status, 409);
+    assert.deepEqual((await get()).data.projectSpaces, [space]);
+    // Geçersiz alan reddedilir.
+    assert.equal((await put(2, { ...config, projectSpaces: [{ ...space, color: 'red' }] })).status, 400);
+    // Açık boş liste gerçekten siler.
+    assert.equal((await put(2, { ...config, projectSpaces: [] })).status, 200);
+    assert.deepEqual((await get()).data.projectSpaces, []);
+  } finally { db.close(); }
+});
+
 test('Worker öğrenmeler: gelecek güne ekleme/değiştirme/boşaltma/gün silme 400; değişmeyen plan geçer', async () => {
   const db = setup();
   try {

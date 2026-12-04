@@ -227,6 +227,13 @@ export default {
             if (
               !Object.prototype.hasOwnProperty.call(
                 rawPatch.config,
+                'projectSpaces',
+              )
+            )
+              patch.config.projectSpaces = oldConfig.projectSpaces ?? [];
+            if (
+              !Object.prototype.hasOwnProperty.call(
+                rawPatch.config,
                 'planTemplates',
               )
             )
