@@ -1,0 +1,358 @@
+// §7.2 — Yerel IndexedDB katmanı (`ritim-local`). Bağımlılıksız, sürümlü şema.
+// Her erişim `safe()` üzerinden geçer: IDB yoksa/bozuksa/dolmuşsa ekran düşmez, bellek-içi yedeğe geçilir.
+
+export const DB_NAME = 'ritim-local';
+export const DB_VERSION = 1;
+
+export type StoreName = 'state-cache' | 'notes' | 'scenes' | 'media-blobs' | 'outbox';
+export type OutboxKind = 'note-put' | 'note-delete' | 'media-put' | 'media-delete' | 'transcribe';
+
+interface StoreDef {
+  keyPath: string;
+  autoIncrement: boolean;
+  indexes: { name: string; keyPath: string }[];
+}
+
+// Depo tanımları tek yerde: upgrade adımları, şema doğrulaması ve bellek yedeği bunu kullanır.
+export const STORE_DEFS: Record<StoreName, StoreDef> = {
+  'state-cache': { keyPath: 'key', autoIncrement: false, indexes: [] },
+  notes: { keyPath: 'id', autoIncrement: false, indexes: [{ name: 'by-updated', keyPath: 'updatedAt' }] },
+  scenes: { keyPath: 'id', autoIncrement: false, indexes: [] },
+  'media-blobs': { keyPath: 'id', autoIncrement: false, indexes: [] },
+  outbox: { keyPath: 'seq', autoIncrement: true, indexes: [] },
+};
+const STORE_NAMES = Object.keys(STORE_DEFS) as StoreName[];
+
+function createStore(db: IDBDatabase, tx: IDBTransaction | null, name: StoreName) {
+  const def = STORE_DEFS[name];
+  const store = db.objectStoreNames.contains(name)
+    ? tx!.objectStore(name)
+    : db.createObjectStore(name, { keyPath: def.keyPath, autoIncrement: def.autoIncrement });
+  for (const ix of def.indexes) if (!store.indexNames.contains(ix.name)) store.createIndex(ix.name, ix.keyPath);
+}
+
+// Sıralı upgrade adımları: UPGRADES[i], (i+1). sürüme geçiş. Yeni şema = yeni adım + DB_VERSION artışı.
+const UPGRADES: ((db: IDBDatabase, tx: IDBTransaction) => void)[] = [
+  (db, tx) => {
+    for (const name of STORE_NAMES) createStore(db, tx, name);
+  },
+];
+
+// ---- Durum ----
+type Warning = { kind: 'unavailable' | 'rebuilt' | 'quota' | 'version'; message: string };
+type Listener = (w: Warning) => void;
+
+let dbPromise: Promise<IDBDatabase> | null = null;
+let memoryMode = false;
+let warned = false;
+let recoveredNotes: unknown[] = [];
+const listeners = new Set<Listener>();
+const memory = new Map<StoreName, Map<IDBValidKey, unknown>>();
+let memorySeq = 0;
+
+const MESSAGES: Record<Warning['kind'], string> = {
+  unavailable: 'Yerel depolama kullanılamıyor (özel mod olabilir). Değişiklikler yalnızca bu sekme açıkken saklanır.',
+  rebuilt: 'Yerel veritabanı bozulmuştu ve yeniden kuruldu. Kurtarılan notları yedek olarak indirebilirsin.',
+  quota: 'Cihaz depolama alanı doldu. Değişiklikler yalnızca bu sekme açıkken saklanır.',
+  version: 'Yerel veritabanı daha yeni bir sürümden. Değişiklikler yalnızca bu sekme açıkken saklanır.',
+};
+
+/** Tek seferlik uyarı aboneliği; dönüş değeri abonelikten çıkar. */
+export function onLocalDbWarning(fn: Listener): () => void {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function warnOnce(kind: Warning['kind']) {
+  if (warned) return;
+  warned = true;
+  for (const fn of listeners) fn({ kind, message: MESSAGES[kind] });
+}
+
+export function isLocalDbMemoryMode(): boolean {
+  return memoryMode;
+}
+
+function errName(e: unknown): string {
+  return typeof e === 'object' && e !== null && 'name' in e ? String((e as { name: unknown }).name) : '';
+}
+
+const SCHEMA_ERRORS = new Set(['NotFoundError', 'SchemaError']);
+const MEMORY_ERRORS = new Set(['VersionError', 'QuotaExceededError', 'InvalidStateError', 'SecurityError', 'UnknownError', 'NoIndexedDB']);
+
+function memStore(name: StoreName) {
+  let m = memory.get(name);
+  if (!m) memory.set(name, (m = new Map()));
+  return m;
+}
+
+function switchToMemory(kind: Warning['kind']) {
+  memoryMode = true;
+  closeDb();
+  warnOnce(kind);
+}
+
+function closeDb() {
+  const p = dbPromise;
+  dbPromise = null;
+  p?.then((db) => db.close()).catch(() => {});
+}
+
+// ---- Açma ve doğrulama ----
+function getFactory(): IDBFactory {
+  const f = (globalThis as { indexedDB?: IDBFactory }).indexedDB;
+  if (!f) throw new DOMException('IndexedDB yok', 'NoIndexedDB');
+  return f;
+}
+
+function verifySchema(db: IDBDatabase) {
+  for (const name of STORE_NAMES) {
+    if (!db.objectStoreNames.contains(name)) throw new DOMException(`Eksik depo: ${name}`, 'NotFoundError');
+    const def = STORE_DEFS[name];
+    if (def.indexes.length === 0) continue;
+    const tx = db.transaction(name, 'readonly');
+    for (const ix of def.indexes) {
+      if (!tx.objectStore(name).indexNames.contains(ix.name)) throw new DOMException(`Eksik indeks: ${ix.name}`, 'SchemaError');
+    }
+  }
+}
+
+function openRaw(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    let req: IDBOpenDBRequest;
+    try {
+      req = getFactory().open(DB_NAME, DB_VERSION);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    req.onupgradeneeded = (ev) => {
+      const tx = req.transaction!;
+      for (let v = ev.oldVersion; v < DB_VERSION; v++) UPGRADES[v](req.result, tx);
+    };
+    req.onblocked = () => reject(new DOMException('Açma engellendi', 'InvalidStateError'));
+    req.onerror = () => reject(req.error ?? new DOMException('Açılamadı', 'UnknownError'));
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onversionchange = () => {
+        db.close();
+        if (dbPromise) dbPromise = null;
+      };
+      try {
+        verifySchema(db);
+        resolve(db);
+      } catch (e) {
+        db.close();
+        reject(e);
+      }
+    };
+  });
+}
+
+function getDb(): Promise<IDBDatabase> {
+  if (!dbPromise) {
+    dbPromise = openRaw();
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
+  }
+  return dbPromise;
+}
+
+function deleteRaw(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    let req: IDBOpenDBRequest;
+    try {
+      req = getFactory().deleteDatabase(DB_NAME);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+    req.onblocked = () => resolve();
+  });
+}
+
+/** Bozuk şemada: notları best-effort yedekle, veritabanını sil, sıfırdan kur. */
+async function rebuild(): Promise<void> {
+  closeDb();
+  try {
+    const raw = await new Promise<IDBDatabase>((resolve, reject) => {
+      const r = getFactory().open(DB_NAME);
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    try {
+      if (raw.objectStoreNames.contains('notes')) {
+        recoveredNotes = await new Promise<unknown[]>((resolve, reject) => {
+          const r = raw.transaction('notes', 'readonly').objectStore('notes').getAll();
+          r.onsuccess = () => resolve(r.result);
+          r.onerror = () => reject(r.error);
+        });
+      }
+    } finally {
+      raw.close();
+    }
+  } catch {
+    // Yedek alınamadıysa yine de yeniden kur.
+  }
+  await deleteRaw();
+}
+
+/** Yeniden kurulumda kurtarılan notlar (JSON olarak indirilebilir). */
+export function getRecoveredNotes(): unknown[] {
+  return recoveredNotes.slice();
+}
+
+export function recoveredNotesJson(): string {
+  return JSON.stringify({ app: 'ritim', kind: 'notes-recovery', notes: recoveredNotes }, null, 2);
+}
+
+// ---- safe() ----
+/**
+ * Her sorgu buradan geçer. `run` gerçek IDB işlemi, `mem` aynı işin bellek-içi karşılığıdır.
+ * Şema hatasında bir kez yeniden kurar; kurtarılamayan IDB hatasında bellek moduna düşer ve bir kez uyarır.
+ * Tanınmayan hatalar (programlama hatası) maskelenmeden fırlatılır.
+ */
+export async function safe<T>(run: (db: IDBDatabase) => Promise<T>, mem: () => T): Promise<T> {
+  if (memoryMode) return mem();
+  let rebuilt = false;
+  for (;;) {
+    try {
+      return await run(await getDb());
+    } catch (e) {
+      const name = errName(e);
+      if (SCHEMA_ERRORS.has(name) && !rebuilt) {
+        rebuilt = true;
+        try {
+          await rebuild();
+          warnOnce('rebuilt');
+          continue;
+        } catch {
+          switchToMemory('unavailable');
+          return mem();
+        }
+      }
+      if (SCHEMA_ERRORS.has(name) || MEMORY_ERRORS.has(name)) {
+        switchToMemory(
+          name === 'QuotaExceededError' ? 'quota' : name === 'VersionError' ? 'version' : 'unavailable',
+        );
+        return mem();
+      }
+      throw e;
+    }
+  }
+}
+
+// ---- Genel erişim API'si ----
+function done<T>(tx: IDBTransaction, req: IDBRequest<T> | null): Promise<T> {
+  return new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve(req ? req.result : (undefined as T));
+    tx.onabort = () => reject(tx.error ?? new DOMException('İşlem iptal', 'UnknownError'));
+    tx.onerror = () => reject(tx.error ?? req?.error);
+  });
+}
+
+function memKey(store: StoreName, value: Record<string, unknown>): IDBValidKey {
+  const def = STORE_DEFS[store];
+  if (def.autoIncrement && value[def.keyPath] === undefined) value[def.keyPath] = ++memorySeq;
+  return value[def.keyPath] as IDBValidKey;
+}
+
+export function localGet<T = unknown>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
+  return safe(
+    (db) => {
+      const tx = db.transaction(store, 'readonly');
+      return done<T | undefined>(tx, tx.objectStore(store).get(key));
+    },
+    () => {
+      const v = memStore(store).get(key);
+      return v === undefined ? undefined : (structuredClone(v) as T);
+    },
+  );
+}
+
+export function localGetAll<T = unknown>(store: StoreName): Promise<T[]> {
+  return safe(
+    (db) => {
+      const tx = db.transaction(store, 'readonly');
+      return done<T[]>(tx, tx.objectStore(store).getAll());
+    },
+    () =>
+      [...memStore(store).entries()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([, v]) => structuredClone(v) as T),
+  );
+}
+
+/** Kaydı yazar; `outbox` için `seq` yoksa otomatik atanır ve anahtar döner. */
+export function localPut(store: StoreName, value: Record<string, unknown>): Promise<IDBValidKey> {
+  return safe(
+    (db) => {
+      const tx = db.transaction(store, 'readwrite');
+      return done<IDBValidKey>(tx, tx.objectStore(store).put(value));
+    },
+    () => {
+      const copy = structuredClone(value);
+      const key = memKey(store, copy);
+      memStore(store).set(key, copy);
+      return key;
+    },
+  );
+}
+
+export function localDelete(store: StoreName, key: IDBValidKey): Promise<void> {
+  return safe(
+    (db) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).delete(key);
+      return done<void>(tx, null);
+    },
+    () => {
+      memStore(store).delete(key);
+    },
+  );
+}
+
+export function localClear(store: StoreName): Promise<void> {
+  return safe(
+    (db) => {
+      const tx = db.transaction(store, 'readwrite');
+      tx.objectStore(store).clear();
+      return done<void>(tx, null);
+    },
+    () => {
+      memStore(store).clear();
+    },
+  );
+}
+
+/** Gönderilmemiş outbox işi sayısı (çıkışta uyarı için). */
+export async function countPendingOutbox(): Promise<number> {
+  return (await localGetAll('outbox')).length;
+}
+
+/** Çıkışta çağrılır: bağlantıyı kapatır, bellek yedeğini temizler, veritabanını siler. Asla fırlatmaz. */
+export async function deleteLocalDb(): Promise<void> {
+  closeDb();
+  memory.clear();
+  memorySeq = 0;
+  recoveredNotes = [];
+  try {
+    await deleteRaw();
+  } catch {
+    // IDB yok / engelli: silinecek bir şey yok.
+  }
+}
+
+/** Yalnızca testler için: tüm modül durumunu sıfırlar (veritabanını silmez). */
+export function resetLocalDbForTests(): void {
+  closeDb();
+  memoryMode = false;
+  warned = false;
+  recoveredNotes = [];
+  memory.clear();
+  memorySeq = 0;
+  listeners.clear();
+}

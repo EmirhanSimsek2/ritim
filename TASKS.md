@@ -74,7 +74,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 
 ## Faz 4 — Offline PWA ve IndexedDB kuyruğu
 
-- [ ] [claude] §7.2: `src/lib/local-db.ts` sürümlü IndexedDB şeması, `safe()` sarmalayıcı, bellek-içi yedek, bozuk şemada yeniden kurulum, çıkışta silme; `fake-indexeddb` ile `tests/local-db.test.mjs` (SchemaError/VersionError/QuotaExceeded senaryoları)
+- [x] [claude] §7.2: `src/lib/local-db.ts` sürümlü IndexedDB şeması, `safe()` sarmalayıcı, bellek-içi yedek, bozuk şemada yeniden kurulum, çıkışta silme; `fake-indexeddb` ile `tests/local-db.test.mjs` (SchemaError/VersionError/QuotaExceeded senaryoları) <!-- claude/sonnet -->
 - [ ] [claude] §7.3: Notlar ve medya için outbox senkronizasyonu (online olayı, 30 sn aralık, üstel geri çekilme, 409 çakışma akışı, 401 bekletme); not listesi çekilirken sayfalama imlecini `since` + not kimliğiyle birlikte taşı (Faz 1 review ÖNERİ'si: aynı `updated_at`'li 500+ not atlanmasın); sesli not ve ek yüklemesini outbox'a bağla (tek giriş noktası `src/lib/media.ts` `uploadMedia`; Faz 3 incelemesinde birleştirildi); sahte fetch ile `tests/sync.test.mjs`
 - [ ] [agy] §7.3 + §9.2: Envanter için çevrimdışı okuma önbelleği ve değişikliklerin notlarla aynı outbox üzerinden senkronu (409 akışı korunur); testler
 - [ ] [agy] §7.3: Mevcut sekmeler için çevrimdışı salt-okunur önbellek (`state-cache`), "Çevrimdışı — son senkron" bandı, çevrimdışıyken düzenleme kontrollerini devre dışı bırak; `PUT /api/state`/409 akışına dokunma
