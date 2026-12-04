@@ -1,6 +1,7 @@
 // §7.3 — Outbox kuyruğu yardımcıları. Yalnızca IndexedDB katmanına (`local-db.ts`) bağlıdır;
 // `media.ts` (kuyruğa alma) ve `sync.ts` (gönderme) bu dosyayı paylaşır, böylece döngüsel içe aktarma olmaz.
 import { localDelete, localGet, localGetAll, localPut, type OutboxKind } from './local-db.ts';
+import type { InventoryItem } from './inventory.ts';
 import type { Note } from './notes.ts';
 
 export type OutboxStatus = 'pending' | 'conflict' | 'failed';
@@ -10,6 +11,7 @@ export interface OutboxEntry {
   kind: OutboxKind;
   noteId: string | null;
   mediaId: string | null;
+  inventoryId?: string | null;
   payload: Record<string, unknown>;
   createdAt: number;
   attempts: number;
@@ -17,7 +19,17 @@ export interface OutboxEntry {
   status: OutboxStatus;
   error?: string;
   serverNote?: Note | null;
+  serverItem?: InventoryItem | null;
 }
+
+export interface InventoryRecord {
+  id: string;
+  updatedAt: number;
+  dirty: boolean;
+  item: InventoryItem;
+}
+
+const INVENTORY_SYNCED_KEY = 'inventory-synced';
 
 export interface MediaBlobRecord {
   id: string;
@@ -43,7 +55,8 @@ export async function listOutbox(): Promise<OutboxEntry[]> {
 }
 
 export async function enqueueOutbox(
-  entry: Pick<OutboxEntry, 'kind' | 'payload'> & Partial<Pick<OutboxEntry, 'noteId' | 'mediaId'>>,
+  entry: Pick<OutboxEntry, 'kind' | 'payload'> &
+    Partial<Pick<OutboxEntry, 'noteId' | 'mediaId' | 'inventoryId'>>,
   now = Date.now(),
 ): Promise<number> {
   const full: OutboxEntry = {
@@ -51,6 +64,7 @@ export async function enqueueOutbox(
     payload: entry.payload,
     noteId: entry.noteId ?? null,
     mediaId: entry.mediaId ?? null,
+    inventoryId: entry.inventoryId ?? null,
     createdAt: now,
     attempts: 0,
     nextAt: 0,
@@ -122,4 +136,126 @@ export async function cancelQueuedMedia(id: string): Promise<boolean> {
   }
   await localDelete('media-blobs', id);
   return true;
+}
+
+// ---- Envanter yerel önbelleği ve outbox yardımcıları (§7.3 + §9.2) ----
+
+export function putLocalInventoryItem(item: InventoryItem, dirty: boolean): Promise<unknown> {
+  const rec: InventoryRecord = { id: item.id, updatedAt: item.updatedAt, dirty, item };
+  return localPut('inventory', rec as unknown as Record<string, unknown>);
+}
+
+export function getLocalInventoryItem(id: string): Promise<InventoryRecord | undefined> {
+  return localGet<InventoryRecord>('inventory', id);
+}
+
+export async function listLocalInventory(): Promise<InventoryItem[]> {
+  const rows = await localGetAll<InventoryRecord>('inventory');
+  return rows.map((row) => row.item);
+}
+
+export function deleteLocalInventoryItem(id: string): Promise<void> {
+  return localDelete('inventory', id);
+}
+
+export async function getInventorySyncedAt(): Promise<number | null> {
+  const rec = await localGet<{ syncedAt?: number }>('state-cache', INVENTORY_SYNCED_KEY);
+  return typeof rec?.syncedAt === 'number' && Number.isFinite(rec.syncedAt) ? rec.syncedAt : null;
+}
+
+export function setInventorySyncedAt(syncedAt: number): Promise<unknown> {
+  return localPut('state-cache', { key: INVENTORY_SYNCED_KEY, syncedAt });
+}
+
+export async function hasQueuedInventory(id: string): Promise<boolean> {
+  return (await listOutbox()).some((e) => e.inventoryId === id);
+}
+
+export async function listInventoryOutbox(): Promise<OutboxEntry[]> {
+  return (await listOutbox()).filter((e) => e.kind === 'inventory-put' || e.kind === 'inventory-delete');
+}
+
+/**
+ * Sunucudan gelen tam envanter listesini yerel önbellekle birleştirir:
+ * - Kuyrukta işlemi bulunan veya `dirty` olan yerel kayıtlar sunucu tarafından ezilmez.
+ * - Sunucuda artık olmayan temiz yerel kayıtlar başka cihazda silinmiş sayılır ve kaldırılır.
+ */
+export async function mergeServerInventory(
+  items: readonly InventoryItem[],
+  syncedAt = Date.now(),
+): Promise<InventoryItem[]> {
+  const queuedIds = new Set<string>();
+  for (const e of await listOutbox()) {
+    if (e.inventoryId) queuedIds.add(e.inventoryId);
+  }
+  const localRows = await localGetAll<InventoryRecord>('inventory');
+  const localById = new Map(localRows.map((row) => [row.id, row]));
+  const serverIds = new Set<string>();
+
+  for (const item of items) {
+    serverIds.add(item.id);
+    if (queuedIds.has(item.id) || localById.get(item.id)?.dirty) continue;
+    await putLocalInventoryItem(item, false);
+  }
+  for (const row of localRows) {
+    if (!serverIds.has(row.id) && !row.dirty && !queuedIds.has(row.id)) {
+      await localDelete('inventory', row.id);
+    }
+  }
+  await setInventorySyncedAt(syncedAt);
+  return listLocalInventory();
+}
+
+/**
+ * Envanter kaydını yerelde işaretler ve outbox'a ekler.
+ * Henüz hiç gönderilmemiş (`attempts === 0`) bekleyen bir `inventory-put` varsa aynı `baseVersion`
+ * korunarak payload güncellenir (gereksiz ardışık PUT önlenir; `attempts > 0` ise `lose-response` güvenliği için yeni girdi açılır).
+ */
+export async function enqueueInventoryPut(
+  item: InventoryItem,
+  baseVersion: number,
+  now = Date.now(),
+): Promise<number> {
+  await putLocalInventoryItem(item, true);
+  const mine = (await listOutbox()).filter((e) => e.inventoryId === item.id);
+  const last = mine[mine.length - 1];
+  if (last && last.kind === 'inventory-put' && last.status === 'pending' && last.attempts === 0 && last.seq !== undefined) {
+    await saveOutboxEntry({ ...last, payload: { ...last.payload, item } });
+    return last.seq;
+  }
+  return enqueueOutbox({ kind: 'inventory-put', inventoryId: item.id, payload: { item, baseVersion } }, now);
+}
+
+/**
+ * Envanter parçasını yerelden hemen kaldırır ve silme işini outbox'a ekler.
+ * Parça henüz hiç sunucuya gönderilmemiş yeni bir kayıt (`baseVersion === 0`, `attempts === 0`) ise
+ * bekleyen ekleme iptal edilir ve sunucuya DELETE gönderilmez (`null` döner).
+ */
+export async function enqueueInventoryDelete(
+  id: string,
+  baseVersion: number,
+  now = Date.now(),
+): Promise<number | null> {
+  await deleteLocalInventoryItem(id);
+  const mine = (await listOutbox()).filter((e) => e.inventoryId === id);
+  if (
+    mine.length === 1 &&
+    mine[0].kind === 'inventory-put' &&
+    mine[0].status === 'pending' &&
+    mine[0].attempts === 0 &&
+    mine[0].seq !== undefined
+  ) {
+    const putBase = Number(mine[0].payload.baseVersion);
+    await removeOutboxEntry(mine[0].seq);
+    if (putBase === 0) return null;
+    return enqueueOutbox(
+      { kind: 'inventory-delete', inventoryId: id, payload: { id, baseVersion: putBase } },
+      now,
+    );
+  }
+  const last = mine[mine.length - 1];
+  if (last && last.kind === 'inventory-delete' && last.status === 'pending' && last.seq !== undefined) {
+    return last.seq;
+  }
+  return enqueueOutbox({ kind: 'inventory-delete', inventoryId: id, payload: { id, baseVersion } }, now);
 }

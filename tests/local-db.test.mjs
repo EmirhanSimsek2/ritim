@@ -138,3 +138,26 @@ test('deleteLocalDb: çıkışta veritabanı ve bellek yedeği silinir', async (
   assert.ok(!names.includes(db.DB_NAME));
   assert.equal(await db.localGet('notes', 'n1'), undefined);
 });
+
+test('v1 -> v2 upgrade: mevcut notlar korunur ve inventory deposu uyarısız eklenir', async () => {
+  const v1 = await rawOpen(1, (d) => {
+    d.createObjectStore('state-cache', { keyPath: 'key' });
+    const notes = d.createObjectStore('notes', { keyPath: 'id' });
+    notes.createIndex('by-updated', 'updatedAt');
+    d.createObjectStore('scenes', { keyPath: 'id' });
+    d.createObjectStore('media-blobs', { keyPath: 'id' });
+    d.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+  });
+  await new Promise((res) => {
+    const tx = v1.transaction('notes', 'readwrite');
+    tx.objectStore('notes').put({ id: 'eski-not', updatedAt: 42, dirty: false });
+    tx.oncomplete = res;
+  });
+  v1.close();
+
+  await db.localPut('inventory', { id: 'inv-1', updatedAt: 100, dirty: false });
+  assert.equal((await db.localGet('notes', 'eski-not')).updatedAt, 42, 'mevcut not korunmalı');
+  assert.equal((await db.localGet('inventory', 'inv-1')).id, 'inv-1');
+  assert.equal(db.isLocalDbMemoryMode(), false);
+  assert.equal(warnings.length, 0, 'temiz sürüm yükseltmesinde uyarı olmamalı');
+});

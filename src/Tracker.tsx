@@ -21,7 +21,8 @@ import {
   createEmptyNote,
   createMemoryNotesClient,
 } from './lib/notes-api';
-import { createApiInventoryClient, createMemoryInventoryClient } from './lib/inventory-api';
+import { createMemoryInventoryClient } from './lib/inventory-api';
+import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { attachMediaToNote } from './lib/voice';
 import { uploadMedia } from './lib/media';
 import { getSyncEngine } from './lib/sync';
@@ -194,7 +195,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     [demo],
   );
   const inventoryClient = useMemo(
-    () => (demo ? createMemoryInventoryClient() : createApiInventoryClient()),
+    () => (demo ? createMemoryInventoryClient() : createOfflineInventoryClient({ sync: getSyncEngine() })),
     [demo],
   );
   const [inventoryAddRequested, setInventoryAddRequested] = useState(false);
