@@ -1,14 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import {
-  Camera,
-  ExternalLink,
-  FileText,
-  Image as ImageIcon,
-  Paperclip,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ExternalLink, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import type { Note } from '../lib/notes';
+import CollapsibleSection from './CollapsibleSection';
 import {
   MAX_MEDIA_PER_NOTE,
   deleteMedia,
@@ -22,12 +15,7 @@ import '../note-attachments.css';
 
 const TEXT = {
   heading: 'Ekler',
-  empty: 'Henüz fotoğraf veya PDF eklenmedi.',
-  pickFile: 'Fotoğraf / PDF seç',
-  takePhoto: 'Fotoğraf çek',
   fileInputLabel: 'Fotoğraf veya PDF dosyası seç',
-  cameraInputLabel: 'Kamera ile fotoğraf çek veya dosya seç',
-  hint: 'Görseller en uzun kenar 2560 px olarak küçültülür (en fazla 10 MB; PDF 20 MB).',
   demoDisabled: 'Fotoğraf ve PDF ekleme önizlemede kapalı.',
   limitReached: `Bir nota en fazla ${MAX_MEDIA_PER_NOTE} ek yüklenebilir.`,
   preparing: (index: number, total: number) =>
@@ -51,6 +39,13 @@ type Props = {
   busy?: boolean;
   onAttachMedia?: (item: NoteMediaItem) => Promise<boolean>;
   onRemoveMedia?: (item: NoteMediaItem) => Promise<boolean>;
+  controlRef?: { current: NoteAttachmentsHandle | null };
+};
+
+export type NoteAttachmentsHandle = {
+  pick: () => void;
+  // null → ekleme açık; metin → menü maddesi kapalı olmalı (önizleme / ek sınırı).
+  disabledReason: string | null;
 };
 
 export default function NoteAttachments({
@@ -59,9 +54,9 @@ export default function NoteAttachments({
   busy = false,
   onAttachMedia,
   onRemoveMedia,
+  controlRef,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
@@ -193,14 +188,29 @@ export default function NoteAttachments({
 
   const previewUrl = previewItem && !demo ? mediaUrl(previewItem.id) : null;
 
-  return (
-    <div className="notes-meta-section" data-testid="note-attachments">
-      <div className="notes-meta-heading">
-        <h3>{TEXT.heading}</h3>
-        {attachments.length > 0 && <span className="notes-count">{attachments.length}</span>}
-      </div>
+  // §9.1: "+ Ekle ▾" menüsü dosya seçiciyi buradan açar; boş durumda yalnızca gizli girdi kalır.
+  useEffect(() => {
+    if (!controlRef) return;
+    const handle: NoteAttachmentsHandle = {
+      pick: () => fileInputRef.current?.click(),
+      disabledReason: addDisabled
+        ? demo
+          ? TEXT.demoDisabled
+          : limitReached
+            ? TEXT.limitReached
+            : ''
+        : null,
+    };
+    controlRef.current = handle;
+    return () => {
+      if (controlRef.current === handle) controlRef.current = null;
+    };
+  }, [controlRef, addDisabled, demo, limitReached]);
 
-      {attachments.length > 0 ? (
+  return (
+    <div className="note-attachments" data-testid="note-attachments">
+      {attachments.length > 0 && (
+        <CollapsibleSection title={TEXT.heading} count={attachments.length}>
         <ul className="note-attachments-list">
           {attachments.map((item) => {
             const href = demo ? null : mediaUrl(item.id);
@@ -276,67 +286,26 @@ export default function NoteAttachments({
             );
           })}
         </ul>
-      ) : (
-        <p className="muted notes-meta-empty">{TEXT.empty}</p>
+        </CollapsibleSection>
       )}
 
-      <div className="note-attachments-controls">
-        <input
-          ref={cameraInputRef}
-          type="file"
-          accept="image/*,application/pdf"
-          capture="environment"
-          className="notes-sr-only"
-          aria-label={TEXT.cameraInputLabel}
-          data-testid="attachment-camera-input"
-          disabled={addDisabled}
-          onChange={handleFileSelection}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,application/pdf"
-          multiple
-          className="notes-sr-only"
-          aria-label={TEXT.fileInputLabel}
-          data-testid="attachment-file-input"
-          disabled={addDisabled}
-          onChange={handleFileSelection}
-        />
-        <button
-          type="button"
-          className="button secondary notes-compact-btn"
-          data-attachment-action="pick"
-          disabled={addDisabled}
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <Paperclip size={14} aria-hidden="true" />
-          {TEXT.pickFile}
-        </button>
-        <button
-          type="button"
-          className="button secondary notes-compact-btn"
-          data-attachment-action="camera"
-          disabled={addDisabled}
-          onClick={() => cameraInputRef.current?.click()}
-        >
-          <Camera size={14} aria-hidden="true" />
-          {TEXT.takePhoto}
-        </button>
-      </div>
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,application/pdf"
+        multiple
+        className="notes-sr-only"
+        tabIndex={-1}
+        aria-label={TEXT.fileInputLabel}
+        data-testid="attachment-file-input"
+        disabled={addDisabled}
+        onChange={handleFileSelection}
+      />
 
       {statusText && (
         <p className="note-attachment-status" role="status">
           {statusText}
         </p>
-      )}
-
-      {demo ? (
-        <p className="helper notes-meta-hint note-attachments-demo-hint">{TEXT.demoDisabled}</p>
-      ) : limitReached ? (
-        <p className="helper notes-meta-hint">{TEXT.limitReached}</p>
-      ) : (
-        <p className="helper notes-meta-hint">{TEXT.hint}</p>
       )}
 
       {error && (

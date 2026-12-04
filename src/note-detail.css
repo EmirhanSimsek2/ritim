@@ -1,0 +1,213 @@
+/* §9.1 sade not ayrıntısı — yalnızca palet değişkenleri; kart içinde kart yok, ayrım boşlukla. */
+
+/* Ayrıntı alanı tek çerçeve düzeyidir (editör yüzeyi); dış kart çerçevesi kalkar. */
+.card.notes-detail-panel {
+  padding: 4px 4px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+/* Tek meta satırı: alan, öncelik, etiket çipleri, "etiket ekle". */
+.note-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.note-meta-select {
+  width: auto;
+  max-width: 100%;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.note-meta-select:focus-visible,
+.note-tag-input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.note-tag-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.note-tag-input {
+  width: 110px;
+  min-height: 34px;
+  padding: 4px 8px;
+  border: 0;
+  border-bottom: 1px dashed var(--line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.note-tag-input::placeholder {
+  color: var(--muted);
+}
+
+.note-tag-add {
+  width: 30px;
+  height: 30px;
+}
+
+.note-meta-error {
+  flex-basis: 100%;
+}
+
+/* Katlanabilir bölümler (Ekler, Çizim, Ses): çerçevesiz, büyük harfsiz başlık. */
+.note-section {
+  display: block;
+}
+
+.note-section-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 2px 4px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.note-section-summary::-webkit-details-marker {
+  display: none;
+}
+
+.note-section-summary:hover {
+  color: var(--ink);
+}
+
+.note-section-summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.note-section-chevron {
+  transition: transform 0.15s;
+}
+
+.note-section[open] > .note-section-summary .note-section-chevron {
+  transform: rotate(90deg);
+}
+
+.note-section-body {
+  display: grid;
+  gap: 10px;
+  padding: 8px 0 0 20px;
+}
+
+.note-drawing-preview {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.note-drawing-edit {
+  justify-self: start;
+}
+
+.note-voice-panel {
+  min-width: 0;
+}
+
+/* "+ Ekle ▾" satırı. */
+.note-add-row {
+  display: flex;
+}
+
+.note-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Ortak açılır menü ("⋯" ve "+ Ekle ▾"). */
+.popup-menu {
+  position: relative;
+  display: inline-block;
+}
+
+.popup-menu-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 40;
+  display: grid;
+  gap: 2px;
+  min-width: 190px;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+.popup-menu-list.align-end {
+  right: 0;
+}
+
+.popup-menu-list.align-start {
+  left: 0;
+}
+
+.popup-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 13.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.popup-menu-item:hover,
+.popup-menu-item:focus-visible {
+  background: var(--light);
+  outline: none;
+}
+
+.popup-menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+
+.popup-menu-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .note-meta-select,
+  .note-tag-input {
+    font-size: 16px;
+    min-height: 44px;
+  }
+
+  .popup-menu-item {
+    min-height: 44px;
+  }
+
+  .note-section-body {
+    padding-left: 4px;
+  }
+}

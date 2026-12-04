@@ -3,11 +3,14 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  ChevronDown,
   Download,
-  FileText,
-  FlaskConical,
-  Lightbulb,
+  Image as ImageIcon,
+  Mic,
+  MoreHorizontal,
+  PenTool,
   Pin,
+  PinOff,
   Plus,
   Printer,
   RefreshCw,
@@ -17,6 +20,7 @@ import {
 } from 'lucide-react';
 import Empty from '../components/Empty';
 import ErrorBoundary from '../components/ErrorBoundary';
+import VoiceCapture, { type VoiceSaveResult } from '../components/VoiceCapture';
 import { useDialogTrap } from '../components/useDialogTrap';
 import {
   createNoteSaver,
@@ -28,14 +32,9 @@ import {
   type SaverState,
 } from './note-saver';
 import type { ProjectSpace } from '../lib/model';
-import type { Note, NoteKind } from '../lib/notes';
-import { deleteMedia, type NoteMediaItem } from '../lib/media';
+import type { Note } from '../lib/notes';
+import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from '../lib/media';
 import { downloadNoteMarkdown } from '../lib/note-export';
-import {
-  NOTE_TEMPLATES,
-  applyNoteTemplate,
-  type NoteTemplateId,
-} from '../lib/note-templates';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
 import type { TranscribeResult } from '../lib/transcribe';
 import {
@@ -57,15 +56,17 @@ import {
   type SimpleNotesSection,
 } from './filter';
 import NoteAudioSection from './NoteAudioSection';
-import NoteAttachments from './NoteAttachments';
+import NoteAttachments, { type NoteAttachmentsHandle } from './NoteAttachments';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
-import DrawingPanel from './DrawingPanel';
+import DrawingPanel, { type DrawingPanelHandle } from './DrawingPanel';
 import { drawingPreviewSrc, type DrawingScene } from './drawing';
 import { noteDisplayTitle, notePreview } from './preview';
+import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
 import '../notes.css';
+import '../note-detail.css';
 
 // §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
 const NoteEditor = lazy(() => import('./NoteEditor'));
@@ -89,8 +90,16 @@ const TEXT = {
   } as Record<SimpleNotesSection, string>,
   newNote: 'Yeni not',
   creating: 'Oluşturuluyor…',
-  templateBarLabel: 'Şablon ekle',
-  templateApplyHint: 'Mevcut içerik korunur; boş değilse sona eklenir.',
+  moreActions: 'Not işlemleri',
+  addMenu: 'Ekle',
+  addMenuLabel: 'Nota ekle',
+  addPhotoPdf: 'Fotoğraf / PDF',
+  addDrawing: 'Çizim',
+  addVoice: 'Ses kaydı',
+  voiceTitle: 'Ses kaydı ekle',
+  voiceAttachFailed: 'Ses kaydı nota eklenemedi. Yeniden dene.',
+  voiceLimit: `Bir nota en fazla ${MAX_MEDIA_PER_NOTE} ek yüklenebilir.`,
+  voiceDemoDisabled: 'Ses kaydı ekleme önizlemede kapalı.',
   exportMarkdown: '.md indir',
   printNote: 'Yazdır',
   loading: 'Notların yükleniyor…',
@@ -105,11 +114,6 @@ const TEXT = {
   removeTagFilter: (tag: string) => `#${tag} etiket filtresini kaldır`,
   manageSpacesTitle: 'Alanları düzenle',
   closeDialog: 'Pencereyi kapat',
-  kinds: {
-    note: 'Not',
-    idea: 'Fikir',
-    lab: 'Lab / Ders',
-  } as Record<NoteKind, string>,
   priorities: {
     high: 'Yüksek öncelik',
     medium: 'Orta öncelik',
@@ -120,19 +124,10 @@ const TEXT = {
     medium: 'Orta',
     low: 'Düşük',
   } as Record<NotePriority, string>,
-  stages: {
-    idea: 'Fikir',
-    research: 'Araştırma',
-    design: 'Tasarım',
-    prototype: 'Prototip',
-    done: 'Tamamlandı',
-  } as Record<NonNullable<Note['stage']>, string>,
   titleLabel: 'Not başlığı',
   untitled: 'Başlıksız not',
   noPreview: 'Henüz içerik eklenmedi.',
   pinnedBadge: 'Sabit',
-  inboxBadge: 'Gelen kutusu',
-  archivedBadge: 'Arşivde',
   noteCount: (count: number) => `${count} not`,
   emptySearch: 'Aramana veya seçili filtrelere uyan not bulunamadı.',
   emptyInbox: 'Gelen kutun boş. Yeni bir notla hızlıca başlayabilirsin.',
@@ -149,7 +144,7 @@ const TEXT = {
     `"${title}" notu ve bağlı ekleri kalıcı olarak silinsin mi?`,
   demoHint: 'Önizleme modunda değişiklikler yalnızca bu oturumda tutulur; ağ çağrısı yapılmaz.',
   toastCreated: 'Yeni not oluşturuldu',
-  toastTemplateApplied: (label: string) => `${label} şablonu nota eklendi`,
+  toastVoiceAdded: 'Ses kaydı nota eklendi',
   toastExported: (filename: string) => `${filename} indirildi`,
   toastPinned: 'Not sabitlendi',
   toastUnpinned: 'Sabitleme kaldırıldı',
@@ -199,12 +194,6 @@ function formatNoteDate(ms: number): string {
   }
 }
 
-function KindIcon({ kind }: { kind: NoteKind }) {
-  if (kind === 'idea') return <Lightbulb size={15} aria-hidden="true" />;
-  if (kind === 'lab') return <FlaskConical size={15} aria-hidden="true" />;
-  return <FileText size={15} aria-hidden="true" />;
-}
-
 export default function NotesView({
   demo = false,
   projectSpaces,
@@ -247,6 +236,9 @@ export default function NotesView({
     value: initialNotes?.[0]?.title ?? '',
   }));
   const [workersAiAvailable, setWorkersAiAvailable] = useState(true);
+  const [voiceOpenFor, setVoiceOpenFor] = useState<string | null>(null);
+  const attachmentsRef = useRef<NoteAttachmentsHandle | null>(null);
+  const drawingRef = useRef<DrawingPanelHandle | null>(null);
   const lastResetKey = useRef(resetKey);
   const editorRef = useRef<NoteEditorHandle | null>(null);
   const activeSaverRef = useRef<NoteSaver | null>(null);
@@ -505,10 +497,6 @@ export default function NotesView({
     onNotice?.(demo ? `Önizleme · ${message}` : message);
   }
 
-  const activeCourseId = filter.spaceKey?.startsWith('course:')
-    ? filter.spaceKey.slice('course:'.length)
-    : null;
-
   async function handleCreateNote() {
     if (busy) return;
     setCreating(true);
@@ -546,47 +534,6 @@ export default function NotesView({
       notify(TEXT.toastCreated);
     } finally {
       setCreating(false);
-    }
-  }
-
-  async function handleApplyTemplate(target: Note, templateId: NoteTemplateId) {
-    if (busyRef.current) return;
-    busyRef.current = true;
-    setSavingNote(true);
-    setError('');
-    const control = getSaverControl(target.id);
-    control?.pause();
-    try {
-      let currentTarget = notesRef.current.find((item) => item.id === target.id) ?? target;
-      if (control) {
-        const flushed = await control.flush();
-        if (!flushed.ok) {
-          if (!flushed.conflict && flushed.error) setError(flushed.error);
-          return;
-        }
-        if (flushed.note.version >= currentTarget.version) {
-          currentTarget = flushed.note;
-        }
-      }
-      const templateMeta = NOTE_TEMPLATES.find((item) => item.id === templateId);
-      const next = applyNoteTemplate(currentTarget, templateId, { activeCourseId });
-      await saveNotePatch(
-        currentTarget,
-        {
-          kind: next.kind,
-          stage: next.stage,
-          space: next.space,
-          inbox: next.inbox,
-          doc: next.doc,
-          text: next.text,
-          bom: next.bom,
-        },
-        TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
-      );
-    } finally {
-      control?.resume();
-      busyRef.current = false;
-      setSavingNote(false);
     }
   }
 
@@ -744,6 +691,64 @@ export default function NotesView({
       (media) => (media.some((m) => m.id === item.id) ? null : [...media, item]),
       TEXT.toastAttachmentAdded,
     );
+  }
+
+  // §9.1: "+ Ekle ▾" → Ses kaydı. VoiceCapture mevcut notu "oluşturulmuş" sayar; yükleme + nota ekleme burada yapılır.
+  async function handleAttachVoice(
+    target: Note,
+    media: Note['media'][number],
+    blob: Blob,
+  ): Promise<VoiceSaveResult> {
+    const latest = notesRef.current.find((item) => item.id === target.id) ?? target;
+    if (!latest.media.some((item) => item.id === media.id) && latest.media.length >= MAX_MEDIA_PER_NOTE) {
+      return { ok: false, error: TEXT.voiceLimit };
+    }
+    let item: NoteMediaItem = media;
+    // Önizlemede (demo) ağ yok: yükleme atlanır, yalnızca bellek-içi nota eklenir.
+    if (!demo) {
+      const uploaded = await uploadMedia({
+        id: media.id,
+        noteId: target.id,
+        kind: 'audio',
+        name: media.name,
+        mime: media.mime,
+        blob,
+      });
+      if (!uploaded.ok) return { ok: false, error: uploaded.error };
+      item = uploaded.item;
+    }
+    const attached = await handleAttachMedia(target, item);
+    if (!attached) {
+      // Not kaydı başarısızsa sunucuda yetim medya nesnesi bırakma.
+      if (!demo) void deleteMedia(media.id);
+      return { ok: false, error: TEXT.voiceAttachFailed };
+    }
+    return { ok: true };
+  }
+
+  function handleAddMenuAction(action: 'file' | 'drawing' | 'voice') {
+    if (busyRef.current || !selectedNote) return;
+    if (action === 'file') {
+      const handle = attachmentsRef.current;
+      if (!handle) return;
+      if (handle.disabledReason) {
+        notify(handle.disabledReason);
+        return;
+      }
+      handle.pick();
+    } else if (action === 'drawing') {
+      drawingRef.current?.open();
+    } else {
+      if (demo) {
+        notify(TEXT.voiceDemoDisabled);
+        return;
+      }
+      if (selectedNote.media.length >= MAX_MEDIA_PER_NOTE) {
+        notify(TEXT.voiceLimit);
+        return;
+      }
+      setVoiceOpenFor(selectedNote.id);
+    }
   }
 
   // Not önce güncellenir, ardından sunucudaki dosya silinir (yetim referans kalmaz).
@@ -908,8 +913,86 @@ export default function NotesView({
         ? TEXT.emptyArchive
         : TEXT.emptyAll;
 
-  const selectedSpace = selectedNote ? resolveSpace(selectedNote.space, projectSpaces) : null;
   const effectiveMobilePane = selectedNote ? mobilePane : 'list';
+
+  // §9.1: sağ üstteki "⋯" menüsü ve alttaki "+ Ekle ▾" menüsü.
+  const moreItems: PopupMenuItem[] = selectedNote
+    ? [
+        {
+          id: 'export-md',
+          label: TEXT.exportMarkdown,
+          icon: <Download size={15} aria-hidden="true" />,
+          onSelect: () => handleExportMarkdown(selectedNote),
+        },
+        {
+          id: 'print',
+          label: TEXT.printNote,
+          icon: <Printer size={15} aria-hidden="true" />,
+          onSelect: handlePrintNote,
+        },
+        {
+          id: 'pin',
+          label: selectedNote.pinned ? TEXT.unpin : TEXT.pin,
+          icon: selectedNote.pinned ? (
+            <PinOff size={15} aria-hidden="true" />
+          ) : (
+            <Pin size={15} aria-hidden="true" />
+          ),
+          disabled: busy,
+          onSelect: () =>
+            void handleUpdateNote(
+              selectedNote,
+              { pinned: !selectedNote.pinned },
+              selectedNote.pinned ? TEXT.toastUnpinned : TEXT.toastPinned,
+            ),
+        },
+        {
+          id: 'archive',
+          label: selectedNote.archived ? TEXT.unarchive : TEXT.archive,
+          icon: selectedNote.archived ? (
+            <ArchiveRestore size={15} aria-hidden="true" />
+          ) : (
+            <Archive size={15} aria-hidden="true" />
+          ),
+          disabled: busy,
+          onSelect: () =>
+            void handleUpdateNote(
+              selectedNote,
+              { archived: !selectedNote.archived },
+              selectedNote.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
+            ),
+        },
+        {
+          id: 'delete',
+          label: TEXT.deleteNote,
+          icon: <Trash2 size={15} aria-hidden="true" />,
+          danger: true,
+          disabled: busy,
+          onSelect: () => void handleDeleteNote(selectedNote),
+        },
+      ]
+    : [];
+
+  const addItems: PopupMenuItem[] = [
+    {
+      id: 'add-file',
+      label: TEXT.addPhotoPdf,
+      icon: <ImageIcon size={15} aria-hidden="true" />,
+      onSelect: () => handleAddMenuAction('file'),
+    },
+    {
+      id: 'add-drawing',
+      label: TEXT.addDrawing,
+      icon: <PenTool size={15} aria-hidden="true" />,
+      onSelect: () => handleAddMenuAction('drawing'),
+    },
+    {
+      id: 'add-voice',
+      label: TEXT.addVoice,
+      icon: <Mic size={15} aria-hidden="true" />,
+      onSelect: () => handleAddMenuAction('voice'),
+    },
+  ];
 
   const detailPanel = (
     <section className="card notes-detail-panel" aria-live="polite">
@@ -928,33 +1011,6 @@ export default function NotesView({
           </div>
           <div className="notes-detail-header">
             <div className="notes-detail-heading">
-              <div className="note-card-meta">
-                <span className="note-kind-badge">
-                  <KindIcon kind={selectedNote.kind} />
-                  {TEXT.kinds[selectedNote.kind]}
-                </span>
-                {selectedSpace && (
-                  <span className="note-space-pill">
-                    <i
-                      className="notes-space-dot"
-                      style={{ background: selectedSpace.color }}
-                    />
-                    {selectedSpace.name}
-                  </span>
-                )}
-                {selectedNote.inbox && !selectedNote.archived && (
-                  <span className="note-meta-pill">{TEXT.inboxBadge}</span>
-                )}
-                {selectedNote.archived && (
-                  <span className="note-meta-pill">{TEXT.archivedBadge}</span>
-                )}
-                {selectedNote.stage && (
-                  <span className="note-meta-pill">{TEXT.stages[selectedNote.stage]}</span>
-                )}
-                {selectedNote.priority && (
-                  <span className="note-meta-pill">{TEXT.priorities[selectedNote.priority]}</span>
-                )}
-              </div>
               <input
                 ref={titleInputRef}
                 type="text"
@@ -969,103 +1025,25 @@ export default function NotesView({
                 onKeyDown={handleTitleKeyDown}
               />
             </div>
-            <div className="notes-detail-actions">
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => handleExportMarkdown(selectedNote)}
-              >
-                <Download size={15} aria-hidden="true" />
-                {TEXT.exportMarkdown}
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                onClick={handlePrintNote}
-              >
-                <Printer size={15} aria-hidden="true" />
-                {TEXT.printNote}
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() =>
-                  handleUpdateNote(
-                    selectedNote,
-                    { pinned: !selectedNote.pinned },
-                    selectedNote.pinned ? TEXT.toastUnpinned : TEXT.toastPinned,
-                  )
-                }
-              >
-                <Pin size={15} aria-hidden="true" />
-                {selectedNote.pinned ? TEXT.unpin : TEXT.pin}
-              </button>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={busy}
-                onClick={() =>
-                  handleUpdateNote(
-                    selectedNote,
-                    { archived: !selectedNote.archived },
-                    selectedNote.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
-                  )
-                }
-              >
-                {selectedNote.archived ? (
-                  <ArchiveRestore size={15} aria-hidden="true" />
-                ) : (
-                  <Archive size={15} aria-hidden="true" />
-                )}
-                {selectedNote.archived ? TEXT.unarchive : TEXT.archive}
-              </button>
-              <button
-                type="button"
-                className="button secondary danger"
-                disabled={busy}
-                onClick={() => handleDeleteNote(selectedNote)}
-              >
-                <Trash2 size={15} aria-hidden="true" />
-                {TEXT.deleteNote}
-              </button>
-            </div>
+            <PopupMenu
+              className="notes-detail-actions"
+              label={TEXT.moreActions}
+              triggerClassName="icon-button note-more-btn"
+              trigger={<MoreHorizontal size={18} aria-hidden="true" />}
+              items={moreItems}
+              testId="note-more-menu"
+            />
           </div>
 
           <div className="notes-detail-layout">
             <div className="notes-detail-main">
-              <div
-                className="notes-template-bar"
-                role="group"
-                aria-label={TEXT.templateBarLabel}
-                title={TEXT.templateApplyHint}
-              >
-                <span className="notes-template-bar-label">{TEXT.templateBarLabel}:</span>
-                {NOTE_TEMPLATES.map((template) => (
-                  <button
-                    key={template.id}
-                    type="button"
-                    className="button secondary notes-template-btn"
-                    data-template-apply={template.id}
-                    disabled={busy}
-                    title={template.description}
-                    onClick={() => handleApplyTemplate(selectedNote, template.id)}
-                  >
-                    <KindIcon kind={template.kind} />
-                    {template.label}
-                  </button>
-                ))}
-              </div>
-              <NoteAudioSection
+              <NoteDetailMeta
+                key={`meta:${selectedNote.id}`}
                 note={selectedNote}
-                demo={demo}
+                projectSpaces={projectSpaces}
                 busy={busy}
-                workersAiAvailable={workersAiAvailable}
-                onWorkersAiUnavailable={() => setWorkersAiAvailable(false)}
-                onSaveTranscript={(mediaId, result) =>
-                  handleSaveTranscript(selectedNote.id, mediaId, result)
-                }
-                onOpenSettings={onOpenSettings}
+                onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
+                onTagClick={toggleTagFilter}
               />
               {/* TipTap kendi DOM'unu yönetir; kardeş bileşenler (çizim paneli) eklenirken React'in
                   insertBefore/removeChild çapası editörün içine düşmesin diye ayrı kapsayıcıda tutulur. */}
@@ -1101,31 +1079,63 @@ export default function NotesView({
                 </Suspense>
                 </ErrorBoundary>
               </div>
-              <DrawingPanel
-                key={selectedNote.id}
-                note={selectedNote}
-                client={client}
-                busy={busy}
-                onSaveDrawing={handleSaveDrawing}
-              />
-            </div>
-            <div className="notes-detail-side">
-              <NoteDetailMeta
-                key={selectedNote.id}
-                note={selectedNote}
-                projectSpaces={projectSpaces}
-                busy={busy}
-                onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
-                onTagClick={toggleTagFilter}
-              />
               <NoteAttachments
                 key={`attachments:${selectedNote.id}`}
                 note={selectedNote}
                 demo={demo}
                 busy={busy}
+                controlRef={attachmentsRef}
                 onAttachMedia={(item) => handleAttachMedia(selectedNote, item)}
                 onRemoveMedia={(item) => handleRemoveMedia(selectedNote, item)}
               />
+              <DrawingPanel
+                key={`drawing:${selectedNote.id}`}
+                note={selectedNote}
+                client={client}
+                busy={busy}
+                controlRef={drawingRef}
+                onSaveDrawing={handleSaveDrawing}
+              />
+              <NoteAudioSection
+                note={selectedNote}
+                demo={demo}
+                busy={busy}
+                workersAiAvailable={workersAiAvailable}
+                onWorkersAiUnavailable={() => setWorkersAiAvailable(false)}
+                onSaveTranscript={(mediaId, result) =>
+                  handleSaveTranscript(selectedNote.id, mediaId, result)
+                }
+                onOpenSettings={onOpenSettings}
+              />
+              {voiceOpenFor === selectedNote.id && (
+                <section className="note-voice-panel" aria-label={TEXT.voiceTitle}>
+                  <VoiceCapture
+                    key={selectedNote.id}
+                    createNote={async () => ({ ok: true as const, note: selectedNote })}
+                    attachAudio={(target, media, blob) => handleAttachVoice(target, media, blob)}
+                    onDone={() => setVoiceOpenFor(null)}
+                    onCancel={() => setVoiceOpenFor(null)}
+                  />
+                </section>
+              )}
+              <div className="note-add-row">
+                <PopupMenu
+                  className="note-add-menu"
+                  label={TEXT.addMenuLabel}
+                  align="start"
+                  disabled={busy}
+                  triggerClassName="button secondary note-add-btn"
+                  trigger={
+                    <>
+                      <Plus size={15} aria-hidden="true" />
+                      <span>{TEXT.addMenu}</span>
+                      <ChevronDown size={14} aria-hidden="true" />
+                    </>
+                  }
+                  items={addItems}
+                  testId="note-add-menu"
+                />
+              </div>
             </div>
           </div>
 

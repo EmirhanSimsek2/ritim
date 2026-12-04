@@ -65,20 +65,48 @@ test('/onizleme?bolum=notlar yeni notta başlığa odaklanır, başlığı tek k
 
     // Başlığı değiştirip 800 ms dolmadan Sabitle'ye bas: tek kaydedici önce flush eder, sahte 409 oluşmaz.
     setInputValue(session.win, titleInput, 'Deney 7 Sabit Başlık');
-    const pinBtn = [...session.root.querySelectorAll('.notes-detail-actions button')].find(
-      (btn) => btn.textContent?.includes('Sabitle'),
+    // §9.1: Sabitle artık sağ üstteki "⋯" menüsünde; menü klavye/odak davranışıyla açılır.
+    assert.equal(
+      session.root.querySelector('.notes-detail-actions [role="menu"]'),
+      null,
+      'menü kapalıyken menü öğeleri DOM\'da olmamalı',
     );
-    assert.ok(pinBtn, 'Sabitle düğmesi bulunamadı');
-    pinBtn.click();
+    const moreTrigger = session.root.querySelector('.notes-detail-actions button[aria-haspopup="menu"]');
+    assert.ok(moreTrigger, '"⋯" menü düğmesi bulunamadı');
+    moreTrigger.click();
+    const menuOpened = await waitFor(
+      () => session.root.querySelector('.notes-detail-actions [role="menu"]') !== null,
+    );
+    assert.equal(menuOpened, true, '"⋯" menüsü açılmadı');
+    const menuLabels = [...session.root.querySelectorAll('.notes-detail-actions [role="menuitem"]')].map(
+      (item) => item.textContent?.trim(),
+    );
+    assert.deepEqual(menuLabels, ['.md indir', 'Yazdır', 'Sabitle', 'Arşivle', 'Sil']);
+    const firstItem = session.root.querySelector('.notes-detail-actions [role="menuitem"]');
+    assert.equal(session.win.document.activeElement, firstItem, 'menü açılınca odak ilk öğede olmalı');
+
+    // Esc menüyü kapatır ve odak düğmeye döner.
+    session.win.document.activeElement.dispatchEvent(
+      new session.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    const menuClosed = await waitFor(
+      () => session.root.querySelector('.notes-detail-actions [role="menu"]') === null,
+    );
+    assert.equal(menuClosed, true, 'Esc menüyü kapatmalı');
+    assert.equal(session.win.document.activeElement, moreTrigger, 'Esc sonrası odak düğmeye dönmeli');
+
+    moreTrigger.click();
+    await waitFor(() => session.root.querySelector('[data-menu-action="pin"]') !== null);
+    const pinItem = session.root.querySelector('[data-menu-action="pin"]');
+    assert.ok(pinItem, 'Sabitle menü öğesi bulunamadı');
+    pinItem.click();
 
     const pinnedAndRenamed = await waitFor(() => {
       const hasTitle = [...session.root.querySelectorAll('.note-card-title')].some(
         (el) => el.textContent === 'Deney 7 Sabit Başlık',
       );
-      const unpinShown = [...session.root.querySelectorAll('.notes-detail-actions button')].some(
-        (btn) => btn.textContent?.includes('Sabitlemeyi kaldır'),
-      );
-      return hasTitle && unpinShown;
+      const pinnedFlag = session.root.querySelector('.note-card.active .note-flag') !== null;
+      return hasTitle && pinnedFlag;
     });
     assert.equal(
       pinnedAndRenamed,
@@ -89,6 +117,14 @@ test('/onizleme?bolum=notlar yeni notta başlığa odaklanır, başlığı tek k
       session.root.querySelector('[data-testid="note-editor-conflict"]'),
       null,
       'eşzamanlı başlık + sabitlemede sahte 409 oluşmamalı',
+    );
+
+    // Sabitlendikten sonra menü öğesi "Sabitlemeyi kaldır" olur.
+    moreTrigger.click();
+    await waitFor(() => session.root.querySelector('[data-menu-action="pin"]') !== null);
+    assert.match(
+      session.root.querySelector('[data-menu-action="pin"]')?.textContent ?? '',
+      /Sabitlemeyi kaldır/,
     );
 
     assert.deepEqual(session.fetchCalls, [], 'önizlemede ağ çağrısı yapılmamalı');
