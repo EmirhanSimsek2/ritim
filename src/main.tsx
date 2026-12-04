@@ -13,6 +13,7 @@ import './workspace.css';
 import './notes.css';
 import './quick-capture.css';
 import './error-boundary.css';
+import './print.css';
 export default function App() {
   const [status, setStatus] = useState<'loading' | 'in' | 'out'>('loading');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);

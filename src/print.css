@@ -1,0 +1,184 @@
+/* Yazdırma / PDF stili (§4.6): gezinme, düğmeler ve hızlı not gizlenir; açık zemin, siyah metin, kırılabilir kod blokları. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  :root,
+  :root[data-palette],
+  :root[data-palette][data-theme='dark'],
+  [data-theme='dark'],
+  html,
+  body {
+    color-scheme: light !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  .sidebar,
+  .topbar,
+  footer,
+  .mobile-tools,
+  .record-notices,
+  .toast,
+  .error-banner,
+  .modal-backdrop,
+  .quick-fab-wrap,
+  .quick-backdrop,
+  .notes-header-bar,
+  .notes-controls,
+  .notes-spaces-panel,
+  .notes-list-panel,
+  .idea-board-panel,
+  .notes-detail-actions,
+  .notes-template-bar,
+  .notes-meta-grid,
+  .notes-inline-form,
+  .notes-bom-form,
+  .notes-link-form,
+  .notes-bom-controls,
+  .notes-tag-pill-remove,
+  .notes-demo-hint,
+  .notes-meta-hint,
+  button:not(.notes-tag-pill-label),
+  .button,
+  .icon-button,
+  button.text-button {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block !important;
+    min-height: auto !important;
+  }
+
+  .main {
+    margin-left: 0 !important;
+    width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .page-content {
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .notes-workspace,
+  .notes-detail-layout,
+  .notes-board-stack {
+    display: block !important;
+  }
+
+  .card,
+  .notes-detail-panel,
+  .notes-meta-panel,
+  .notes-bom-list li,
+  .notes-links-list li,
+  .note-kind-badge,
+  .note-space-pill,
+  .note-meta-pill,
+  .notes-tag-pill,
+  .note-doc-code-wrap,
+  .note-doc-quote {
+    background: white !important;
+    color: black !important;
+    box-shadow: none !important;
+  }
+
+  .notes-detail-panel {
+    border: 0 !important;
+    padding: 0 !important;
+  }
+
+  .notes-detail-header {
+    border-bottom: 1px solid black !important;
+    padding-bottom: 10px !important;
+  }
+
+  .notes-meta-panel {
+    border: 0 !important;
+    border-top: 1px solid black !important;
+    border-radius: 0 !important;
+    padding: 12px 0 0 !important;
+    margin-top: 16px !important;
+  }
+
+  .notes-meta-section {
+    border-top-color: black !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  p,
+  li,
+  strong,
+  small,
+  span,
+  a,
+  td,
+  th,
+  .muted,
+  .notes-detail-title,
+  .notes-detail-body,
+  .notes-tag-pill-label {
+    color: black !important;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .notes-tag-pill-label {
+    display: inline !important;
+    padding: 2px 6px !important;
+  }
+
+  .note-kind-badge,
+  .note-space-pill,
+  .note-meta-pill,
+  .notes-tag-pill,
+  .notes-bom-list li,
+  .notes-links-list li {
+    border-color: black !important;
+  }
+
+  .notes-links-list a::after {
+    content: ' (' attr(href) ')';
+    font-size: 10px;
+    overflow-wrap: anywhere;
+  }
+
+  pre,
+  pre code,
+  .note-doc-code,
+  .note-doc-code-wrap {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
+    overflow: visible !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+    background: white !important;
+    color: black !important;
+  }
+
+  .note-doc-code,
+  pre {
+    border: 1px solid black !important;
+    padding: 8px 10px !important;
+  }
+
+  .note-doc-inline-code,
+  code {
+    background: white !important;
+    color: black !important;
+    border-color: black !important;
+  }
+}
