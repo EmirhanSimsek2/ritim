@@ -719,6 +719,7 @@ export default function NotesView({
         name: media.name,
         mime: media.mime,
         blob,
+        queueOffline: true,
       });
       if (!uploaded.ok) return { ok: false, error: uploaded.error };
       item = uploaded.item;
