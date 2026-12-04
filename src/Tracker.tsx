@@ -25,6 +25,7 @@ import type { TimeBlock } from './lib/timeline';
 import Habits, { HabitWeekOverview } from './Habits';
 import { getPatch } from './lib/patch';
 import { fetchJson } from './lib/api';
+import { collectBackupNotes } from './lib/export-backup';
 
 import {
   useCallback,
@@ -377,13 +378,23 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
       setError('Çıkış yapılamadı. Yeniden dene.');
     }
   }
-  function exportData() {
+  async function exportData() {
     if (!data) return;
+    // Önizlemede ağ çağrısı yok; notlar canlı hesaptan, sahneleriyle birlikte eklenir (§3.1).
+    let notes: Awaited<ReturnType<typeof collectBackupNotes>> = [];
+    if (!demo) {
+      try {
+        notes = await collectBackupNotes();
+      } catch {
+        setError('Notlar yedeğe eklenemedi. Yedek indirilmedi; yeniden dene.');
+        return;
+      }
+    }
     const url = URL.createObjectURL(
       new Blob(
         [
           JSON.stringify(
-            { exportedAt: new Date().toISOString(), revision, data },
+            { exportedAt: new Date().toISOString(), revision, data, notes },
             null,
             2,
           ),

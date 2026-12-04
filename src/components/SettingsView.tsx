@@ -10,6 +10,7 @@ import {
 import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
 import ImportControl from '../ImportControl';
+import { EXPORT_MEDIA_WARNING } from '../lib/export-backup';
 
 type Props = {
   state: TrackerState;
@@ -18,7 +19,7 @@ type Props = {
   saving: boolean;
   syncError: string;
   syncLabel: string;
-  exportData: () => void;
+  exportData: () => void | Promise<void>;
   logout: () => void;
   onEditActivities: () => void;
   reload: (silent?: boolean, force?: boolean) => Promise<boolean>;
@@ -70,6 +71,7 @@ export default function SettingsView({
           <Download size={16} />
           Verilerimi indir
         </button>
+        <p className="helper">{EXPORT_MEDIA_WARNING}</p>
         {demo ? (
           <p className="helper">
             Yedekten geri yükleme kişisel hesabında kullanılabilir. Önizlemedeki değişiklikler sayfa

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { entrySchema, daySchema, habitDaySchema, dateSchema, getSleepError } from '../src/lib/model.ts';
 import { configSchema } from '../src/lib/patch.ts';
+import { noteSchema } from '../src/lib/notes.ts';
 
 const beginSchema = z.object({
   revision: z.number().int().min(0),
@@ -8,6 +9,12 @@ const beginSchema = z.object({
   entries: z.number().int().min(0).max(50000),
   days: z.number().int().min(0).max(50000),
   habitDays: z.number().int().min(0).max(50000).default(0),
+  // Eski istemciler `notes` göndermez → 0 ve canlı notlara dokunulmaz.
+  notes: z.number().int().min(0).max(5000).default(0),
+});
+const noteRecordSchema = z.object({
+  note: noteSchema,
+  scene: z.record(z.string(), z.unknown()).nullable(),
 });
 
 // Recheck jobs staged by an older Worker before replacing any tracking data.
@@ -57,18 +64,18 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     const data = parsed.data, id = crypto.randomUUID();
     await db.batch([
       db.prepare('DELETE FROM import_jobs WHERE created_at<?').bind(Date.now() - 86400000),
-      db.prepare('INSERT INTO import_jobs(id,base_revision,config,entries_count,days_count,habit_days_count,created_at) VALUES(?,?,?,?,?,?,?)')
-        .bind(id, data.revision, JSON.stringify(data.config), data.entries, data.days, data.habitDays, Date.now()),
+      db.prepare('INSERT INTO import_jobs(id,base_revision,config,entries_count,days_count,habit_days_count,notes_count,created_at) VALUES(?,?,?,?,?,?,?,?)')
+        .bind(id, data.revision, JSON.stringify(data.config), data.entries, data.days, data.habitDays, data.notes, Date.now()),
     ]);
     return { status: 200, id };
   }
-  const match = path.match(/^\/api\/import\/([a-f0-9-]{36})\/(entries|days|habit-days|commit)$/);
+  const match = path.match(/^\/api\/import\/([a-f0-9-]{36})\/(entries|days|habit-days|notes|commit)$/);
   if (!match) return { status: 404, error: 'İçe aktarma işlemi bulunamadı.' };
   const [, id, action] = match;
   const job = await db.prepare(
-    'SELECT base_revision,entries_count,days_count,habit_days_count FROM import_jobs WHERE id=? AND created_at>?',
+    'SELECT base_revision,entries_count,days_count,habit_days_count,notes_count FROM import_jobs WHERE id=? AND created_at>?',
   ).bind(id, Date.now() - 86400000).first<{
-    base_revision: number; entries_count: number; days_count: number; habit_days_count: number;
+    base_revision: number; entries_count: number; days_count: number; habit_days_count: number; notes_count: number;
   }>();
   if (!job) return { status: 404, error: 'İçe aktarma süresi dolmuş. Yeniden dosya seç.' };
   if (action === 'entries') {
@@ -99,16 +106,28 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     ).bind(id, day.date, JSON.stringify(day.data))));
     return { status: 200, ok: true };
   }
+  if (action === 'notes') {
+    const parsed = z.array(noteRecordSchema).min(1).max(20).safeParse(payload);
+    if (!parsed.success) return { status: 400, error: 'Notlar geçerli değil.' };
+    await db.batch(parsed.data.map(({ note, scene }) => db.prepare(
+      'INSERT INTO import_notes(job,id,payload,scene) VALUES(?,?,?,?) ON CONFLICT(job,id) DO UPDATE SET payload=excluded.payload,scene=excluded.scene',
+    ).bind(id, note.id, JSON.stringify(note), scene === null ? null : JSON.stringify(scene))));
+    return { status: 200, ok: true };
+  }
   const sleepError = await stagedSleepError(db, id);
   if (sleepError) return { status: 400, error: sleepError };
   const results = await db.batch([
-    db.prepare("UPDATE tracker_meta SET revision=revision+1,config=(SELECT config FROM import_jobs WHERE id=?),last_mutation=? WHERE id='owner' AND revision=? AND (SELECT COUNT(*) FROM import_entries WHERE job=?)=? AND (SELECT COUNT(*) FROM import_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_habit_days WHERE job=?)=?").bind(id,id,job.base_revision,id,job.entries_count,id,job.days_count,id,job.habit_days_count),
+    db.prepare("UPDATE tracker_meta SET revision=revision+1,config=(SELECT config FROM import_jobs WHERE id=?),last_mutation=? WHERE id='owner' AND revision=? AND (SELECT COUNT(*) FROM import_entries WHERE job=?)=? AND (SELECT COUNT(*) FROM import_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_habit_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_notes WHERE job=?)=?").bind(id,id,job.base_revision,id,job.entries_count,id,job.days_count,id,job.habit_days_count,id,job.notes_count),
     db.prepare("DELETE FROM tracker_entries WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),
     db.prepare("INSERT INTO tracker_entries(id,payload) SELECT id,payload FROM import_entries WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id,id),
     db.prepare("DELETE FROM tracker_days WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),
     db.prepare("INSERT INTO tracker_days(day,payload) SELECT day,payload FROM import_days WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id,id),
     db.prepare("DELETE FROM tracker_habit_days WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),
     db.prepare("INSERT INTO tracker_habit_days(day,payload) SELECT day,payload FROM import_habit_days WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id,id),
+    // Notlar aynı atomik batch içinde değişir; notsuz (eski) yedekte notes_count=0 olduğundan canlı notlara dokunulmaz.
+    // updated_at onay anıdır: `GET /api/notes?since` ile eşitlenen diğer cihazlar geri yüklenen notları görür.
+    db.prepare("DELETE FROM notes WHERE ?>0 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.notes_count,id),
+    db.prepare("INSERT INTO notes(id,version,updated_at,archived,payload,scene) SELECT id,json_extract(payload,'$.version'),?,json_extract(payload,'$.archived'),payload,scene FROM import_notes WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(Date.now(),id,id),
     db.prepare('DELETE FROM import_jobs WHERE id=?').bind(id),
   ]);
   if (!results[0].meta.changes)
