@@ -6,7 +6,7 @@ import {
   inventoryItemSchema,
   type InventoryItem,
 } from '../lib/inventory';
-import type { InventoryClient } from '../lib/inventory-api';
+import type { InventoryClient, InventoryConflict } from '../lib/inventory-api';
 import InventoryItemForm, { type InventoryDraft } from './InventoryItemForm';
 import {
   categoryChoices,
@@ -37,8 +37,21 @@ const TEXT = {
   editItem: (name: string) => `${name}: düzenle`,
   summary: (parts: number, units: number) => `${parts} çeşit · ${units} adet`,
   saved: 'Parça kaydedildi.',
+  savedOffline: 'Parça çevrimdışı kuyruğa alındı.',
   deleted: 'Parça silindi.',
+  deletedOffline: 'Silme çevrimdışı kuyruğa alındı.',
   notFound: 'Parça bulunamadı. Liste yenilendi.',
+  offlineBanner: 'Çevrimdışı önbellekten gösteriliyor. Değişiklikler bağlanınca senkron edilir.',
+  pendingBanner: (count: number) => `${count} değişiklik senkron bekliyor.`,
+  conflictHeading: 'Çakışan envanter değişiklikleri',
+  conflictChanged: (name: string) => `${name} başka bir cihazda değişti.`,
+  conflictLocalQty: (qty: number) => `Bu cihazda: ${qty} adet`,
+  conflictLocalDeleted: 'Bu cihazda: silindi',
+  conflictServerQty: (qty: number) => `Sunucuda: ${qty} adet`,
+  conflictServerDeleted: 'Sunucuda: silindi',
+  keepServer: 'Sunucudakini al',
+  keepLocal: 'Benimkini uygula',
+  conflictResolved: 'Çakışma çözüldü.',
 };
 
 const QUANTITY_BATCH_MS = 600;
@@ -51,6 +64,9 @@ type Props = {
   // Komut paleti "Parça ekle": true iken ekleme formu açılır, ardından onAddRequestHandled çağrılır.
   addRequested?: boolean;
   initialItems?: InventoryItem[];
+  initialFromCache?: boolean;
+  initialPending?: number;
+  initialConflicts?: InventoryConflict[];
   onAddRequestHandled?: () => void;
   onNotice?: (message: string) => void;
 };
@@ -60,12 +76,19 @@ export default function InventoryView({
   resetKey = 0,
   addRequested = false,
   initialItems,
+  initialFromCache = false,
+  initialPending = 0,
+  initialConflicts,
   onAddRequestHandled,
   onNotice,
 }: Props) {
   const [items, setItems] = useState<InventoryItem[]>(initialItems ?? []);
   const [loading, setLoading] = useState(initialItems === undefined);
   const [error, setError] = useState('');
+  const [fromCache, setFromCache] = useState(initialFromCache);
+  const [pendingCount, setPendingCount] = useState(initialPending);
+  const [conflicts, setConflicts] = useState<InventoryConflict[]>(initialConflicts ?? []);
+  const [resolvingSeq, setResolvingSeq] = useState<number | null>(null);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(null);
@@ -141,6 +164,30 @@ export default function InventoryView({
     [batcher],
   );
 
+  const syncFromCache = useCallback(
+    async (updateItems: boolean) => {
+      const reader = clientRef.current.readCache;
+      if (!reader) return;
+      try {
+        const snap = await reader();
+        setFromCache(snap.fromCache);
+        setPendingCount(snap.pending);
+        setConflicts(snap.conflicts);
+        if (updateItems) {
+          const localById = new Map(itemsRef.current.map((entry) => [entry.id, entry]));
+          const merged = snap.items.map((item) => {
+            const local = localById.get(item.id);
+            return local && batcher.hasPending(item.id) ? { ...item, quantity: local.quantity } : item;
+          });
+          commit(merged);
+        }
+      } catch {
+        // Önbellek okuma hatası mevcut görünümü bozmasın.
+      }
+    },
+    [batcher, commit],
+  );
+
   const loadItems = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
@@ -149,6 +196,7 @@ export default function InventoryView({
         const loaded = await clientRef.current.list(signal);
         if (signal?.aborted) return;
         commit(loaded);
+        await syncFromCache(false);
       } catch (cause) {
         if (signal?.aborted) return;
         setError(cause instanceof Error ? cause.message : 'Envanter yüklenemedi.');
@@ -156,7 +204,7 @@ export default function InventoryView({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [commit],
+    [commit, syncFromCache],
   );
 
   loadItemsRef.current = () => loadItems();
@@ -171,6 +219,14 @@ export default function InventoryView({
     void loadItems(controller.signal);
     return () => controller.abort();
   }, [loadItems, resetKey]);
+
+  useEffect(() => {
+    const sub = client.subscribe;
+    if (!sub) return;
+    return sub(() => {
+      void syncFromCache(true);
+    });
+  }, [client, syncFromCache]);
 
   const openAdd = useCallback(() => {
     setFormError('');
@@ -231,7 +287,7 @@ export default function InventoryView({
       if (result.ok) {
         upsert(result.item);
         setForm(null);
-        onNotice?.(TEXT.saved);
+        onNotice?.(result.queued ? TEXT.savedOffline : TEXT.saved);
       } else if (result.conflict) {
         if (result.serverItem) upsert(result.serverItem);
         else if (form.mode === 'edit') drop(form.id);
@@ -260,7 +316,7 @@ export default function InventoryView({
       if (result.ok) {
         drop(current.id);
         setForm(null);
-        onNotice?.(TEXT.deleted);
+        onNotice?.(result.queued ? TEXT.deletedOffline : TEXT.deleted);
       } else if (result.conflict) {
         if (result.serverItem) upsert(result.serverItem);
         else drop(current.id);
@@ -271,6 +327,21 @@ export default function InventoryView({
       }
     } finally {
       setFormBusy(false);
+    }
+  }
+
+  async function handleResolveConflict(seq: number, choice: 'server' | 'local') {
+    const resolver = clientRef.current.resolveConflict;
+    if (!resolver || resolvingSeq !== null) return;
+    setResolvingSeq(seq);
+    try {
+      const ok = await resolver(seq, choice);
+      if (ok) {
+        await syncFromCache(true);
+        noticeRef.current?.(TEXT.conflictResolved);
+      }
+    } finally {
+      setResolvingSeq(null);
     }
   }
 
@@ -304,6 +375,63 @@ export default function InventoryView({
           {TEXT.addItem}
         </button>
       </div>
+
+      {(fromCache || pendingCount > 0) && (
+        <div className="inventory-sync-banner" data-testid="inventory-offline-banner" role="status">
+          {fromCache && <span>{TEXT.offlineBanner}</span>}
+          {pendingCount > 0 && <span>{TEXT.pendingBanner(pendingCount)}</span>}
+        </div>
+      )}
+
+      {conflicts.length > 0 && (
+        <section
+          className="inventory-conflict-panel"
+          data-testid="inventory-conflict-panel"
+          role="alert"
+          aria-label={TEXT.conflictHeading}
+        >
+          {conflicts.map((conflict) => {
+            const name = conflict.localItem?.name ?? conflict.serverItem?.name ?? conflict.itemId;
+            const busy = resolvingSeq === conflict.seq;
+            return (
+              <div key={conflict.seq} className="inventory-conflict-item">
+                <div className="inventory-conflict-text">
+                  <strong>{TEXT.conflictChanged(name)}</strong>
+                  <span className="inventory-conflict-meta">
+                    {conflict.localItem
+                      ? TEXT.conflictLocalQty(conflict.localItem.quantity)
+                      : TEXT.conflictLocalDeleted}
+                    {' · '}
+                    {conflict.serverItem
+                      ? TEXT.conflictServerQty(conflict.serverItem.quantity)
+                      : TEXT.conflictServerDeleted}
+                  </span>
+                </div>
+                <div className="inventory-conflict-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    data-conflict-server={conflict.seq}
+                    disabled={busy}
+                    onClick={() => void handleResolveConflict(conflict.seq, 'server')}
+                  >
+                    {TEXT.keepServer}
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    data-conflict-local={conflict.seq}
+                    disabled={busy}
+                    onClick={() => void handleResolveConflict(conflict.seq, 'local')}
+                  >
+                    {TEXT.keepLocal}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
 
       {error && (
         <div className="error-banner" role="alert">

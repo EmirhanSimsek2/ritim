@@ -4,19 +4,39 @@ import { requestJson, type NotesFetcher } from './notes-api.ts';
 
 // Envanter istemcisi (§9.2): GET/PUT/DELETE /api/inventory; /onizleme için bellek-içi uyarlayıcı.
 export type SaveItemResult =
-  | { ok: true; item: InventoryItem }
+  | { ok: true; item: InventoryItem; queued?: boolean }
   | { ok: false; conflict: true; serverItem: InventoryItem | null; error: string }
-  | { ok: false; conflict: false; error: string };
+  | { ok: false; conflict: false; error: string; status?: number };
 
 export type DeleteItemResult =
-  | { ok: true }
+  | { ok: true; queued?: boolean }
   | { ok: false; conflict: true; serverItem: InventoryItem | null; error: string }
-  | { ok: false; conflict: false; error: string };
+  | { ok: false; conflict: false; error: string; status?: number };
+
+export interface InventoryConflict {
+  seq: number;
+  kind: 'inventory-put' | 'inventory-delete';
+  itemId: string;
+  localItem: InventoryItem | null;
+  serverItem: InventoryItem | null;
+  error: string;
+}
+
+export interface InventoryCacheSnapshot {
+  items: InventoryItem[];
+  syncedAt: number | null;
+  fromCache: boolean;
+  pending: number;
+  conflicts: InventoryConflict[];
+}
 
 export interface InventoryClient {
   list(signal?: AbortSignal): Promise<InventoryItem[]>;
   save(item: InventoryItem, baseVersion: number): Promise<SaveItemResult>;
   remove(id: string, baseVersion: number): Promise<DeleteItemResult>;
+  readCache?(): Promise<InventoryCacheSnapshot>;
+  resolveConflict?(seq: number, choice: 'server' | 'local'): Promise<boolean>;
+  subscribe?(fn: () => void): () => void;
   reset?(): void;
 }
 
@@ -47,14 +67,18 @@ export function createApiInventoryClient(options?: {
 
   return {
     async list(signal) {
-      const { ok, body } = await requestJson(
+      const { status, ok, body } = await requestJson(
         fetcher,
         '/api/inventory',
         { cache: 'no-store', signal },
         TEXT.loadError,
         timeoutMs,
       );
-      if (!ok) throw Error(String(body.error ?? TEXT.loadError));
+      if (!ok) {
+        const err = Error(String(body.error ?? TEXT.loadError)) as Error & { status?: number };
+        err.status = status;
+        throw err;
+      }
       if (!Array.isArray(body.items)) throw Error(`${TEXT.loadError} ${TEXT.invalidResponse}`);
       const items: InventoryItem[] = [];
       for (const raw of body.items) {
@@ -85,7 +109,7 @@ export function createApiInventoryClient(options?: {
             error: String(body.error ?? TEXT.conflict),
           };
         }
-        if (!ok) return { ok: false, conflict: false, error: String(body.error ?? TEXT.saveError) };
+        if (!ok) return { ok: false, conflict: false, error: String(body.error ?? TEXT.saveError), status };
         const { version, updatedAt } = body;
         if (
           typeof version !== 'number' ||
@@ -122,7 +146,7 @@ export function createApiInventoryClient(options?: {
             error: String(body.error ?? TEXT.conflict),
           };
         }
-        if (!ok) return { ok: false, conflict: false, error: String(body.error ?? TEXT.deleteError) };
+        if (!ok) return { ok: false, conflict: false, error: String(body.error ?? TEXT.deleteError), status };
         return { ok: true };
       } catch (cause) {
         return {

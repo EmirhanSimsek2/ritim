@@ -2,10 +2,17 @@
 // Her erişim `safe()` üzerinden geçer: IDB yoksa/bozuksa/dolmuşsa ekran düşmez, bellek-içi yedeğe geçilir.
 
 export const DB_NAME = 'ritim-local';
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 
-export type StoreName = 'state-cache' | 'notes' | 'scenes' | 'media-blobs' | 'outbox';
-export type OutboxKind = 'note-put' | 'note-delete' | 'media-put' | 'media-delete' | 'transcribe';
+export type StoreName = 'state-cache' | 'notes' | 'scenes' | 'media-blobs' | 'outbox' | 'inventory';
+export type OutboxKind =
+  | 'note-put'
+  | 'note-delete'
+  | 'media-put'
+  | 'media-delete'
+  | 'transcribe'
+  | 'inventory-put'
+  | 'inventory-delete';
 
 interface StoreDef {
   keyPath: string;
@@ -20,8 +27,10 @@ export const STORE_DEFS: Record<StoreName, StoreDef> = {
   scenes: { keyPath: 'id', autoIncrement: false, indexes: [] },
   'media-blobs': { keyPath: 'id', autoIncrement: false, indexes: [] },
   outbox: { keyPath: 'seq', autoIncrement: true, indexes: [] },
+  inventory: { keyPath: 'id', autoIncrement: false, indexes: [{ name: 'by-updated', keyPath: 'updatedAt' }] },
 };
 const STORE_NAMES = Object.keys(STORE_DEFS) as StoreName[];
+const V1_STORES: StoreName[] = ['state-cache', 'notes', 'scenes', 'media-blobs', 'outbox'];
 
 function createStore(db: IDBDatabase, tx: IDBTransaction | null, name: StoreName) {
   const def = STORE_DEFS[name];
@@ -34,7 +43,10 @@ function createStore(db: IDBDatabase, tx: IDBTransaction | null, name: StoreName
 // Sıralı upgrade adımları: UPGRADES[i], (i+1). sürüme geçiş. Yeni şema = yeni adım + DB_VERSION artışı.
 const UPGRADES: ((db: IDBDatabase, tx: IDBTransaction) => void)[] = [
   (db, tx) => {
-    for (const name of STORE_NAMES) createStore(db, tx, name);
+    for (const name of V1_STORES) createStore(db, tx, name);
+  },
+  (db, tx) => {
+    createStore(db, tx, 'inventory');
   },
 ];
 

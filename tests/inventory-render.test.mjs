@@ -59,6 +59,34 @@ test('InventoryView: boş envanterde yönlendirme gösterilir', () => {
   assert.doesNotMatch(html, /inventory-group"/);
 });
 
+test('InventoryView: çevrimdışı önbellek/bekleyen bandı ve 409 çakışma seçenekleri render edilir', () => {
+  const html = renderView({
+    initialFromCache: true,
+    initialPending: 2,
+    initialConflicts: [
+      {
+        seq: 7,
+        kind: 'inventory-put',
+        itemId: items[0].id,
+        localItem: { ...items[0], quantity: 9 },
+        serverItem: { ...items[0], quantity: 4, version: 2 },
+        error: 'Parça başka bir cihazda değişti.',
+      },
+    ],
+  });
+  assert.match(html, /data-testid="inventory-offline-banner"/);
+  assert.match(html, /Çevrimdışı önbellekten gösteriliyor/);
+  assert.match(html, /2 değişiklik senkron bekliyor/);
+  assert.match(html, /data-testid="inventory-conflict-panel"/);
+  assert.match(html, /Arduino Uno R3 başka bir cihazda değişti/);
+  assert.match(html, /Bu cihazda: 9 adet/);
+  assert.match(html, /Sunucuda: 4 adet/);
+  assert.match(html, /data-conflict-server="7"/);
+  assert.match(html, /data-conflict-local="7"/);
+  assert.match(html, /Sunucudakini al/);
+  assert.match(html, /Benimkini uygula/);
+});
+
 test('InventoryItemForm: yeni parça formu özel kategori seçeneğini sunar; düzenlemede onaylı silme düğmesi vardır', () => {
   const base = {
     categories: categoryChoices(items),

@@ -1,14 +1,21 @@
-// §7.3 — Outbox senkronizasyon motoru: notlar ve medya çevrimdışı yazılır, buradan sırayla gönderilir.
+// §7.3 — Outbox senkronizasyon motoru: notlar, medya ve envanter çevrimdışı yazılır, buradan sırayla gönderilir.
 // Tetikleyiciler: açılış, `online` olayı, 30 sn aralık. Hata durumunda üstel geri çekilme; 409'da çakışma kullanıcıya bırakılır
 // (veri silinmez); 401'de oturum yenilenene kadar kuyruk bekler. `PUT /api/state` bu motorun kapsamı dışındadır.
 import { localDelete, localGet, localPut } from './local-db.ts';
+import { createApiInventoryClient, type InventoryClient } from './inventory-api.ts';
+import { inventoryItemSchema, type InventoryItem } from './inventory.ts';
 import { deleteMedia, uploadMedia } from './media.ts';
 import { createApiNotesClient, requestJson, type NotesClient, type NotesFetcher } from './notes-api.ts';
 import { noteSchema, type Note } from './notes.ts';
 import {
   cancelQueuedMedia,
+  enqueueInventoryDelete,
+  enqueueInventoryPut,
   enqueueNotePut,
+  getInventorySyncedAt,
   listOutbox,
+  mergeServerInventory,
+  putLocalInventoryItem,
   putLocalNote,
   removeOutboxEntry,
   saveOutboxEntry,
@@ -21,6 +28,7 @@ const TEXT = {
   copySuffix: ' (kopya)',
   blobMissing: 'Yerel dosya bulunamadı.',
   pullError: 'Notlar çekilemedi.',
+  inventoryPullError: 'Envanter çekilemedi.',
   invalidResponse: 'Sunucudan geçerli bir yanıt alınamadı.',
 };
 
@@ -98,6 +106,35 @@ export async function pullNotes(fetcher: NotesFetcher, options: { timeoutMs?: nu
   return { ok: true, pulled };
 }
 
+/** Sunucudaki tam envanter listesini çeker ve yerel önbellekle (dirty/kuyruk korunarak) birleştirir. */
+export async function pullInventory(
+  fetcher: NotesFetcher,
+  options: { timeoutMs?: number; signal?: AbortSignal; now?: () => number } = {},
+): Promise<PullResult> {
+  try {
+    const { ok, status, body } = await requestJson(
+      fetcher,
+      '/api/inventory',
+      { cache: 'no-store', signal: options.signal },
+      TEXT.inventoryPullError,
+      options.timeoutMs ?? 15_000,
+    );
+    if (!ok) return { ok: false, status, error: String(body.error ?? TEXT.inventoryPullError) };
+    if (!Array.isArray(body.items)) {
+      return { ok: false, error: `${TEXT.inventoryPullError} ${TEXT.invalidResponse}` };
+    }
+    const items: InventoryItem[] = [];
+    for (const raw of body.items) {
+      const parsed = inventoryItemSchema.safeParse(raw);
+      if (parsed.success) items.push(parsed.data);
+    }
+    await mergeServerInventory(items, (options.now ?? Date.now)());
+    return { ok: true, pulled: items.length };
+  } catch (cause) {
+    return { ok: false, error: cause instanceof Error ? cause.message : TEXT.inventoryPullError };
+  }
+}
+
 // ---- Motor ----
 export interface SyncStatus {
   pending: number;
@@ -112,7 +149,7 @@ export interface FlushResult {
   stoppedBy: 'retry' | 'auth' | 'offline' | null;
 }
 
-export type ConflictChoice = 'server' | 'copy';
+export type ConflictChoice = 'server' | 'copy' | 'local';
 
 export interface SyncOptions {
   fetch?: NotesFetcher;
@@ -122,6 +159,7 @@ export interface SyncOptions {
   maxDelayMs?: number;
   isOnline?: () => boolean;
   newId?: () => string;
+  syncInventory?: boolean;
   setInterval?: (fn: () => void, ms: number) => unknown;
   clearInterval?: (handle: unknown) => void;
 }
@@ -142,6 +180,16 @@ function sameContent(a: Note, b: Note): boolean {
   return canon({ ...a, version: 0, updatedAt: 0 }) === canon({ ...b, version: 0, updatedAt: 0 });
 }
 
+function sameInventoryContent(a: InventoryItem, b: InventoryItem): boolean {
+  return canon({ ...a, version: 0, updatedAt: 0 }) === canon({ ...b, version: 0, updatedAt: 0 });
+}
+
+function entityKey(entry: OutboxEntry): string | null {
+  if (entry.noteId) return `note:${entry.noteId}`;
+  if (entry.inventoryId) return `inv:${entry.inventoryId}`;
+  return null;
+}
+
 function transient(status: number | undefined): boolean {
   return status === undefined || status >= 500 || status === 408 || status === 429;
 }
@@ -149,12 +197,14 @@ function transient(status: number | undefined): boolean {
 export function createSyncEngine(options: SyncOptions = {}) {
   const fetcher: NotesFetcher = options.fetch ?? ((input, init) => fetch(input, init));
   const client: NotesClient = createApiNotesClient({ fetch: fetcher });
+  const invClient: InventoryClient = createApiInventoryClient({ fetch: fetcher });
   const now = options.now ?? (() => Date.now());
   const intervalMs = options.intervalMs ?? SYNC_INTERVAL_MS;
   const base = options.baseDelayMs ?? BACKOFF_BASE_MS;
   const max = options.maxDelayMs ?? BACKOFF_MAX_MS;
   const online = options.isOnline ?? (() => typeof navigator === 'undefined' || navigator.onLine !== false);
   const newId = options.newId ?? (() => crypto.randomUUID());
+  const syncInventory = options.syncInventory === true;
   const setTimer = options.setInterval ?? ((fn, ms) => setInterval(fn, ms));
   const clearTimer = options.clearInterval ?? ((h) => clearInterval(h as ReturnType<typeof setInterval>));
 
@@ -181,10 +231,17 @@ export function createSyncEngine(options: SyncOptions = {}) {
     for (const fn of listeners) fn(s);
   }
 
-  async function park(entry: OutboxEntry, state: 'conflict' | 'failed', error: string, serverNote?: Note | null) {
+  async function park(
+    entry: OutboxEntry,
+    state: 'conflict' | 'failed',
+    error: string,
+    serverNote?: Note | null,
+    serverItem?: InventoryItem | null,
+  ) {
     entry.status = state;
     entry.error = error;
     if (serverNote !== undefined) entry.serverNote = serverNote;
+    if (serverItem !== undefined) entry.serverItem = serverItem;
     await saveOutboxEntry(entry);
   }
 
@@ -194,6 +251,30 @@ export function createSyncEngine(options: SyncOptions = {}) {
     for (let i = from + 1; i < entries.length; i++) {
       const e = entries[i];
       if (e.noteId !== noteId || (e.kind !== 'note-put' && e.kind !== 'note-delete') || e.status !== 'pending') continue;
+      later = true;
+      e.payload = { ...e.payload, baseVersion: version };
+      await saveOutboxEntry(e);
+    }
+    return later;
+  }
+
+  /** Önceki envanter işlemi başarılı olunca aynı parçaya ait sonraki işlemlerin `baseVersion` değerini yeni sürüme çeker. */
+  async function rebaseInventory(
+    entries: OutboxEntry[],
+    from: number,
+    itemId: string,
+    version: number,
+  ): Promise<boolean> {
+    let later = false;
+    for (let i = from + 1; i < entries.length; i++) {
+      const e = entries[i];
+      if (
+        e.inventoryId !== itemId ||
+        (e.kind !== 'inventory-put' && e.kind !== 'inventory-delete') ||
+        e.status !== 'pending'
+      ) {
+        continue;
+      }
       later = true;
       e.payload = { ...e.payload, baseVersion: version };
       await saveOutboxEntry(e);
@@ -284,10 +365,54 @@ export function createSyncEngine(options: SyncOptions = {}) {
     return 'failed';
   }
 
+  async function sendInventoryPut(entries: OutboxEntry[], i: number): Promise<Outcome> {
+    const entry = entries[i];
+    const item = entry.payload.item as InventoryItem;
+    const baseVersion = Number(entry.payload.baseVersion);
+    const res = await invClient.save(item, baseVersion);
+    if (res.ok) {
+      const later = await rebaseInventory(entries, i, item.id, res.item.version);
+      if (!later) await putLocalInventoryItem(res.item, false);
+      return 'done';
+    }
+    if (res.conflict) {
+      const sv = res.serverItem;
+      if (entry.attempts > 0 && sv && sv.version === baseVersion + 1 && sameInventoryContent(sv, item)) {
+        const later = await rebaseInventory(entries, i, item.id, sv.version);
+        if (!later) await putLocalInventoryItem(sv, false);
+        return 'done';
+      }
+      await park(entry, 'conflict', res.error, undefined, sv);
+      return 'conflict';
+    }
+    if (res.status === 401) return 'auth';
+    if (transient(res.status)) return 'retry';
+    await park(entry, 'failed', res.error);
+    return 'failed';
+  }
+
+  async function sendInventoryDelete(entry: OutboxEntry): Promise<Outcome> {
+    const id = String(entry.payload.id);
+    const res = await invClient.remove(id, Number(entry.payload.baseVersion));
+    if (res.ok || (!res.conflict && res.status === 404)) {
+      await localDelete('inventory', id);
+      return 'done';
+    }
+    if (res.conflict) {
+      await park(entry, 'conflict', res.error, undefined, res.serverItem);
+      return 'conflict';
+    }
+    if (res.status === 401) return 'auth';
+    if (transient(res.status)) return 'retry';
+    await park(entry, 'failed', res.error);
+    return 'failed';
+  }
+
   async function run(force: boolean): Promise<FlushResult> {
     const entries = await listOutbox();
     const blocked = new Set<string>();
     let sent = 0;
+    let handledInventory = false;
     let stoppedBy: FlushResult['stoppedBy'] = null;
 
     if (paused) stoppedBy = 'auth';
@@ -295,9 +420,10 @@ export function createSyncEngine(options: SyncOptions = {}) {
 
     for (let i = 0; i < entries.length && !stoppedBy; i++) {
       const entry = entries[i];
-      if (entry.noteId && blocked.has(entry.noteId)) continue;
+      const key = entityKey(entry);
+      if (key && blocked.has(key)) continue;
       if (entry.status !== 'pending') {
-        if (entry.noteId) blocked.add(entry.noteId); // Aynı notun sonraki işlemleri sırayı bozmasın diye bekler.
+        if (key) blocked.add(key); // Aynı notun/parçanın sonraki işlemleri sırayı bozmasın diye bekler.
         continue;
       }
       // Sıra korunur: geri çekilme süresi dolmamış başa takılan iş, arkasındakileri de bekletir.
@@ -311,7 +437,13 @@ export function createSyncEngine(options: SyncOptions = {}) {
         else if (entry.kind === 'note-delete') outcome = await sendNoteDelete(entry);
         else if (entry.kind === 'media-put') outcome = await sendMediaPut(entry);
         else if (entry.kind === 'media-delete') outcome = await sendMediaDelete(entry);
-        else continue; // `transcribe` gibi henüz işleyicisi olmayan türler kuyrukta bekler.
+        else if (entry.kind === 'inventory-put') {
+          handledInventory = true;
+          outcome = await sendInventoryPut(entries, i);
+        } else if (entry.kind === 'inventory-delete') {
+          handledInventory = true;
+          outcome = await sendInventoryDelete(entry);
+        } else continue; // `transcribe` gibi henüz işleyicisi olmayan türler kuyrukta bekler.
       } catch {
         outcome = 'retry';
       }
@@ -327,8 +459,8 @@ export function createSyncEngine(options: SyncOptions = {}) {
       } else if (outcome === 'auth') {
         paused = true;
         stoppedBy = 'auth';
-      } else if (entry.noteId) {
-        blocked.add(entry.noteId); // conflict | failed
+      } else if (key) {
+        blocked.add(key); // conflict | failed
       }
     }
 
@@ -337,6 +469,15 @@ export function createSyncEngine(options: SyncOptions = {}) {
       const pull = await pullNotes(fetcher);
       if (!pull.ok) {
         if (pull.status === 401) {
+          paused = true;
+          stoppedBy = 'auth';
+        } else stoppedBy = 'retry';
+      }
+    }
+    if (!stoppedBy && (syncInventory || handledInventory || (await getInventorySyncedAt()) !== null)) {
+      const invPull = await pullInventory(fetcher, { now });
+      if (!invPull.ok) {
+        if (invPull.status === 401) {
           paused = true;
           stoppedBy = 'auth';
         } else stoppedBy = 'retry';
@@ -392,40 +533,94 @@ export function createSyncEngine(options: SyncOptions = {}) {
       timer = null;
     },
     /**
-     * §4.4 çakışma akışı: 'server' = sunucudakini al (yerel değişiklik bırakılır),
-     * 'copy' = yerel sürümü yeni bir not olarak sakla (veri kaybı yok). Başarıda `true`.
+     * §4.4 / §9.2 çakışma akışı:
+     * - Notlar: 'server' = sunucudakini al, 'copy' = yerel sürümü yeni not olarak sakla.
+     * - Envanter: 'server' = sunucudakini al, 'local' = yerel değişikliği güncel sürüm üstüne uygula,
+     *   'copy' = yerel parçayı yeni kayıt olarak sakla. Başarıda `true`.
      */
     async resolveConflict(seq: number, choice: ConflictChoice): Promise<boolean> {
       const entries = await listOutbox();
       const entry = entries.find((e) => e.seq === seq);
-      if (!entry || entry.status !== 'conflict' || !entry.noteId) return false;
-      const noteId = entry.noteId;
-      const puts = entries.filter((e) => e.noteId === noteId && e.kind === 'note-put');
-      const lastPut = puts[puts.length - 1];
-      let copyId: string | null = null;
-      if (choice === 'copy' && lastPut) {
-        const local = lastPut.payload.note as Note;
-        copyId = newId();
-        const copy: Note = { ...local, id: copyId, version: 1, title: `${local.title}${TEXT.copySuffix}`.slice(0, 200) };
-        await enqueueNotePut(copy, 0, lastPut.payload.scene);
-      }
-      for (const e of entries) {
-        if (e.noteId !== noteId || e.seq === undefined) continue;
-        if (e.kind === 'media-put' && copyId) {
-          // Kopya, yerel sürümün eklerini taşır: bekleyen yüklemeler yeni nota yönlendirilir.
-          const blob = await localGet<MediaBlobRecord>('media-blobs', String(e.mediaId));
-          if (blob) await localPut('media-blobs', { ...blob, noteId: copyId } as unknown as Record<string, unknown>);
-          await saveOutboxEntry({ ...e, noteId: copyId, status: 'pending', attempts: 0, nextAt: 0 });
-        } else if (e.kind === 'media-put') {
-          await cancelQueuedMedia(String(e.mediaId));
-        } else {
-          await removeOutboxEntry(e.seq);
+      if (!entry || entry.status !== 'conflict') return false;
+      if (entry.noteId) {
+        if (choice === 'local') return false;
+        const noteId = entry.noteId;
+        const puts = entries.filter((e) => e.noteId === noteId && e.kind === 'note-put');
+        const lastPut = puts[puts.length - 1];
+        let copyId: string | null = null;
+        if (choice === 'copy' && lastPut) {
+          const local = lastPut.payload.note as Note;
+          copyId = newId();
+          const copy: Note = { ...local, id: copyId, version: 1, title: `${local.title}${TEXT.copySuffix}`.slice(0, 200) };
+          await enqueueNotePut(copy, 0, lastPut.payload.scene);
         }
+        for (const e of entries) {
+          if (e.noteId !== noteId || e.seq === undefined) continue;
+          if (e.kind === 'media-put' && copyId) {
+            // Kopya, yerel sürümün eklerini taşır: bekleyen yüklemeler yeni nota yönlendirilir.
+            const blob = await localGet<MediaBlobRecord>('media-blobs', String(e.mediaId));
+            if (blob) await localPut('media-blobs', { ...blob, noteId: copyId } as unknown as Record<string, unknown>);
+            await saveOutboxEntry({ ...e, noteId: copyId, status: 'pending', attempts: 0, nextAt: 0 });
+          } else if (e.kind === 'media-put') {
+            await cancelQueuedMedia(String(e.mediaId));
+          } else {
+            await removeOutboxEntry(e.seq);
+          }
+        }
+        if (entry.serverNote) await putLocalNote(entry.serverNote, false);
+        else await localDelete('notes', noteId);
+        await notify();
+        return true;
       }
-      if (entry.serverNote) await putLocalNote(entry.serverNote, false);
-      else await localDelete('notes', noteId);
-      await notify();
-      return true;
+      if (entry.inventoryId) {
+        const itemId = entry.inventoryId;
+        const mine = entries.filter((e) => e.inventoryId === itemId);
+        const puts = mine.filter((e) => e.kind === 'inventory-put');
+        const lastPut = puts[puts.length - 1];
+        const lastEntry = mine[mine.length - 1];
+        for (const e of mine) {
+          if (e.seq !== undefined) await removeOutboxEntry(e.seq);
+        }
+        if (choice === 'server') {
+          if (entry.serverItem) await putLocalInventoryItem(entry.serverItem, false);
+          else await localDelete('inventory', itemId);
+        } else if (choice === 'copy') {
+          if (lastPut) {
+            const local = lastPut.payload.item as InventoryItem;
+            const copyId = newId();
+            const copy: InventoryItem = {
+              ...local,
+              id: copyId,
+              version: 1,
+              updatedAt: now(),
+              name: `${local.name}${TEXT.copySuffix}`.slice(0, 120),
+            };
+            await enqueueInventoryPut(copy, 0, now());
+          }
+          if (entry.serverItem) await putLocalInventoryItem(entry.serverItem, false);
+          else await localDelete('inventory', itemId);
+        } else if (choice === 'local') {
+          if (lastEntry?.kind === 'inventory-delete') {
+            if (entry.serverItem) await enqueueInventoryDelete(itemId, entry.serverItem.version, now());
+            else await localDelete('inventory', itemId);
+          } else if (lastPut) {
+            const local = lastPut.payload.item as InventoryItem;
+            const nextBase = entry.serverItem ? entry.serverItem.version : 0;
+            await enqueueInventoryPut(
+              { ...local, version: Math.max(1, nextBase), updatedAt: now() },
+              nextBase,
+              now(),
+            );
+          } else if (entry.serverItem) {
+            await putLocalInventoryItem(entry.serverItem, false);
+          } else {
+            await localDelete('inventory', itemId);
+          }
+        }
+        await notify();
+        return true;
+      }
+      return false;
     },
   };
 }
@@ -435,5 +630,5 @@ export type SyncEngine = ReturnType<typeof createSyncEngine>;
 let shared: SyncEngine | null = null;
 /** Uygulama genelinde tek motor (Tracker oturum açıkken `start()` eder). */
 export function getSyncEngine(): SyncEngine {
-  return (shared ??= createSyncEngine());
+  return (shared ??= createSyncEngine({ syncInventory: true }));
 }
