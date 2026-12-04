@@ -12,9 +12,9 @@ import GoalsForm from './components/GoalsForm';
 import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
 import SettingsView from './components/SettingsView';
 import ErrorBoundary from './components/ErrorBoundary';
+import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import CommandPalette from './components/CommandPalette';
-import NotesView from './notes/NotesView';
 import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
 import {
   closeCaptureOverlay,
@@ -35,10 +35,7 @@ import { recordPlanSession, startPlanTimer } from './lib/plan-actions';
 import PlanWeekResults from './components/PlanResults';
 import LearningsCard, { WeekLearningsCard } from './components/LearningsCard';
 import { updateLearnings, type LearningAction } from './lib/learnings';
-import {
-  updateProjectSpaces,
-  type ProjectSpaceAction,
-} from './lib/project-spaces';
+import type { ProjectSpaceAction } from './lib/project-spaces';
 import type { TimeBlock } from './lib/timeline';
 
 import Habits, { HabitWeekOverview } from './Habits';
@@ -47,6 +44,8 @@ import { fetchJson } from './lib/api';
 import { collectBackupNotes } from './lib/export-backup';
 
 import {
+  Suspense,
+  lazy,
   useCallback,
   useEffect,
   useMemo,
@@ -135,6 +134,10 @@ const NAV_ITEMS = [
   { id: 'settings', label: 'Hesap ve ayarlar', icon: Settings },
 ];
 type StateResponse = { data: TrackerState; revision: number; error?: string };
+
+// §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
+const NotesView = lazy(() => import('./notes/NotesView'));
+const NOTES_LOADING_LABEL = 'Notlar & Fikirler yükleniyor…';
 
 const numberOrNull = (s: string) => (s === '' ? null : Number(s));
 
@@ -598,6 +601,8 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
   async function changeProjectSpace(action: ProjectSpaceAction) {
     if (busy.current) return false;
     try {
+      const { updateProjectSpaces } = await import('./lib/project-spaces');
+      if (busy.current) return false;
       const current = latest.current.data!;
       const next = updateProjectSpaces(current, action);
       const message =
@@ -2017,18 +2022,20 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
           )}
           {tab === 'notes' && (
             <ErrorBoundary scope="notes">
-              <NotesView
-                demo={demo}
-                client={notesClient}
-                projectSpaces={state.projectSpaces}
-                savingSpaces={saving}
-                resetKey={demoResetKey}
-                refreshKey={notesRefreshKey}
-                focusNote={focusNote}
-                onProjectSpaceAction={changeProjectSpace}
-                onEditingChange={setHabitEditing}
-                onNotice={setToast}
-              />
+              <Suspense fallback={<TabLoading label={NOTES_LOADING_LABEL} />}>
+                <NotesView
+                  demo={demo}
+                  client={notesClient}
+                  projectSpaces={state.projectSpaces}
+                  savingSpaces={saving}
+                  resetKey={demoResetKey}
+                  refreshKey={notesRefreshKey}
+                  focusNote={focusNote}
+                  onProjectSpaceAction={changeProjectSpace}
+                  onEditingChange={setHabitEditing}
+                  onNotice={setToast}
+                />
+              </Suspense>
             </ErrorBoundary>
           )}
           {tab === 'settings' && (

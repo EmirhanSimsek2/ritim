@@ -53,6 +53,7 @@ import IdeaBoard from './IdeaBoard';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
 import ProjectSpaceManager from './ProjectSpaceManager';
+import '../notes.css';
 
 // §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
 const NoteEditor = lazy(() => import('./NoteEditor'));

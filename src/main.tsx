@@ -10,7 +10,6 @@ import './dark.css';
 import './palettes.css';
 import './records.css';
 import './workspace.css';
-import './notes.css';
 import './quick-capture.css';
 import './error-boundary.css';
 import './print.css';
