@@ -10,6 +10,7 @@ import './dark.css';
 import './palettes.css';
 import './records.css';
 import './workspace.css';
+import './notes.css';
 import './error-boundary.css';
 export default function App() {
   const [status, setStatus] = useState<'loading' | 'in' | 'out'>('loading');

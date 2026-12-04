@@ -10,5 +10,7 @@
   color: var(--ink);
 }
 .error-boundary-note { color: var(--green); font-weight: 600; }
+.error-boundary-scoped { min-height: 280px; }
+.error-boundary-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
 .error-boundary details { max-width: min(640px, 90vw); text-align: left; }
 .error-boundary pre { overflow: auto; white-space: pre-wrap; font-size: 12px; }
