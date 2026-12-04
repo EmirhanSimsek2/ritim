@@ -11,6 +11,7 @@ import './palettes.css';
 import './records.css';
 import './workspace.css';
 import './quick-capture.css';
+import './voice.css';
 import './error-boundary.css';
 import './print.css';
 export default function App() {

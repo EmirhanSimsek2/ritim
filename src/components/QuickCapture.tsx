@@ -13,6 +13,7 @@ import {
   type QuickCaptureMode,
 } from '../lib/quick-capture';
 import { useDialogTrap } from './useDialogTrap';
+import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
 
 const TEXT = {
   fabLabel: 'Hızlı Not',
@@ -39,8 +40,6 @@ const TEXT = {
   cancel: 'İptal',
   save: 'Kaydet',
   saving: 'Kaydediliyor…',
-  placeholderVoice:
-    'Sesli not kaydı Faz 3’te bağlanacak. Şimdilik düşünceni hızlı metin notu olarak Gelen Kutusu’na ekleyebilirsin.',
   placeholderDrawing:
     'Hızlı çizim aracı Faz 3’te bağlanacak. Şimdilik fikrini hızlı metin notu olarak Gelen Kutusu’na ekleyebilirsin.',
   switchToText: 'Metin notuna geç',
@@ -56,6 +55,11 @@ type Props = {
   onOpenMode: (mode: QuickCaptureMode) => void;
   onClose: () => void;
   onSaveTextNote: (note: Note) => Promise<QuickSaveResult>;
+  onAttachAudio: (
+    note: Note,
+    media: Note['media'][number],
+    blob: Blob,
+  ) => Promise<VoiceSaveResult>;
 };
 
 export default function QuickCapture({
@@ -64,6 +68,7 @@ export default function QuickCapture({
   onOpenMode,
   onClose,
   onSaveTextNote,
+  onAttachAudio,
 }: Props) {
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [draft, setDraft] = useState('');
@@ -202,13 +207,12 @@ export default function QuickCapture({
             <button
               type="button"
               role="menuitem"
-              className="quick-fab-item is-soon"
+              className="quick-fab-item"
               data-quick-mode="voice"
               onClick={() => openMode('voice')}
             >
               <Mic size={16} aria-hidden="true" />
               <span>{TEXT.optionVoice}</span>
-              <span className="quick-soon-badge">{TEXT.soonBadge}</span>
             </button>
             <button
               type="button"
@@ -330,13 +334,17 @@ export default function QuickCapture({
                   </div>
                 </div>
               </form>
+            ) : mode === 'voice' ? (
+              <VoiceCapture
+                createNote={onSaveTextNote}
+                attachAudio={onAttachAudio}
+                onBusyChange={setSaving}
+                onDone={onClose}
+                onCancel={onClose}
+              />
             ) : (
               <div className="quick-placeholder">
-                <p role="status">
-                  {mode === 'voice'
-                    ? TEXT.placeholderVoice
-                    : TEXT.placeholderDrawing}
-                </p>
+                <p role="status">{TEXT.placeholderDrawing}</p>
                 <div className="quick-dialog-actions">
                   <button
                     type="button"

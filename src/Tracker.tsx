@@ -16,6 +16,7 @@ import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import CommandPalette from './components/CommandPalette';
 import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
+import { attachMediaToNote, uploadMedia } from './lib/voice';
 import {
   closeCaptureOverlay,
   hasQuickCaptureParam,
@@ -575,6 +576,35 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
         : 'Hızlı not gelen kutusuna eklendi',
     );
     return { ok: true as const, note: result.note };
+  }
+  async function attachQuickAudio(
+    note: Note,
+    media: Note['media'][number],
+    blob: Blob,
+  ) {
+    // Önizlemede (demo) ağ yok: yükleme atlanır, yalnızca bellek-içi nota eklenir.
+    if (!demo) {
+      const uploaded = await uploadMedia({
+        id: media.id,
+        noteId: note.id,
+        kind: 'audio',
+        name: media.name,
+        mime: media.mime,
+        blob,
+      });
+      if (!uploaded.ok) return { ok: false as const, error: uploaded.error };
+    }
+    const next = attachMediaToNote(note, media);
+    if (!next) return { ok: false as const, error: 'Ses notuna eklenemedi.' };
+    const result = await notesClient.save(next, note.version);
+    if (!result.ok) return { ok: false as const, error: result.error };
+    setNotesRefreshKey((n) => n + 1);
+    setPaletteNotes((prev) => [
+      result.note,
+      ...prev.filter((item) => item.id !== result.note.id),
+    ]);
+    setToast(demo ? 'Önizleme · Sesli not eklendi' : 'Sesli not gelen kutusuna eklendi');
+    return { ok: true as const };
   }
   function openNoteFromPalette(note: Note) {
     setQuickOverlay(null);
@@ -2109,6 +2139,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
         }}
         onClose={() => setQuickOverlay(closeCaptureOverlay)}
         onSaveTextNote={saveQuickTextNote}
+        onAttachAudio={attachQuickAudio}
       />
       <CommandPalette
         open={quickOverlay?.type === 'palette'}

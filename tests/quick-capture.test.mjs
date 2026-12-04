@@ -36,10 +36,19 @@ function loadComponent(relPath, mocks = {}) {
 const useDialogTrapMod = loadComponent('../src/components/useDialogTrap.ts', {
   '../lib/quick-capture': quickLib,
 });
+const voiceLib = await import('../src/lib/voice.ts');
+const audioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', {
+  '../lib/voice': voiceLib,
+});
+const voiceCaptureMod = loadComponent('../src/components/VoiceCapture.tsx', {
+  '../lib/voice': voiceLib,
+  './AudioPlayer': audioPlayerMod,
+});
 const { default: QuickCapture } = loadComponent('../src/components/QuickCapture.tsx', {
   '../lib/notes': notesLib,
   '../lib/quick-capture': quickLib,
   './useDialogTrap': useDialogTrapMod,
+  './VoiceCapture': voiceCaptureMod,
 });
 const { default: CommandPalette } = loadComponent('../src/components/CommandPalette.tsx', {
   '../lib/notes': notesLib,
@@ -228,8 +237,10 @@ test('QuickCapture sabit "+ Hızlı Not" düğmesini, menüyü ve erişilebilir 
     }),
   );
   assert.match(voiceDialog, /data-mode="voice"/);
-  assert.match(voiceDialog, /Faz 3/);
-  assert.match(voiceDialog, /Metin notuna geç/);
+  assert.match(voiceDialog, /Sesli not/);
+  assert.match(voiceDialog, /aria-label="Kaydı başlat"/);
+  assert.match(voiceDialog, /00:00 \/ 15:00/);
+  assert.doesNotMatch(voiceDialog, /Faz 3/);
 });
 
 test('CommandPalette sekmeleri, hızlı işlemleri, not aramasını ve XSS kaçışını render eder', () => {
