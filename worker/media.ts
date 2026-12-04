@@ -178,12 +178,53 @@ async function remove(id: string, env: MediaEnv, bucket: R2Bucket) {
 const TRANSCRIBE_ROUTE = /^\/api\/media\/([^/]*)\/transcribe$/;
 const WHISPER = '@cf/openai/whisper-large-v3-turbo';
 const LLAMA = '@cf/meta/llama-3.1-8b-instruct';
+// Workers 128 MB bellek sınırında base64 (%33 büyüme) + JSON kopyası OOM yaratmasın diye güvenli tavan.
+const WORKERS_AI_MAX_AUDIO_BYTES = 15 * MB;
+const B64_CHUNK = 24_576; // 3'ün katı: ara parçalarda '=' dolgusu oluşmaz.
 
-function toBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000)
-    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
+function encodeAlignedBase64(bytes: Uint8Array): string {
+  let out = '';
+  for (let i = 0; i < bytes.length; i += B64_CHUNK) {
+    out += btoa(String.fromCharCode(...bytes.subarray(i, i + B64_CHUNK)));
+  }
+  return out;
+}
+
+// Akıştan parça parça base64 üretir: ham dosyanın tamamını veya ara binary string'i bellekte tutmaz.
+async function readBase64(object: R2ObjectBody, maxBytes: number): Promise<string | null> {
+  const reader = object.body.getReader();
+  const parts: string[] = [];
+  let total = 0;
+  let carry = new Uint8Array(0);
+  try {
+    for (;;) {
+      const step = await reader.read();
+      if (step.done) break;
+      const chunk = step.value;
+      if (!chunk || chunk.byteLength === 0) continue;
+      total += chunk.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return null;
+      }
+      let buf: Uint8Array;
+      if (carry.length > 0) {
+        buf = new Uint8Array(carry.length + chunk.byteLength);
+        buf.set(carry, 0);
+        buf.set(chunk, carry.length);
+      } else {
+        buf = chunk;
+      }
+      const rem = buf.length % 3;
+      const aligned = buf.length - rem;
+      if (aligned > 0) parts.push(encodeAlignedBase64(buf.subarray(0, aligned)));
+      carry = rem > 0 ? buf.slice(aligned) : new Uint8Array(0);
+    }
+    if (carry.length > 0) parts.push(btoa(String.fromCharCode(...carry)));
+    return parts.join('');
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 const isQuotaError = (error: unknown) =>
@@ -206,17 +247,29 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
     .first<Row>();
   if (!row) return json(404, 'not_found', 'Medya bulunamadı.');
   if (row.kind !== 'audio') return json(415, 'unsupported_type', 'Yalnızca ses kayıtları yazıya dökülebilir.');
-  if (row.bytes > LIMITS.audio) return json(413, 'too_large', 'Ses dosyası çok büyük.');
+  if (row.bytes > WORKERS_AI_MAX_AUDIO_BYTES)
+    return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
   const object = await bucket.get(id);
   if (!object) return json(404, 'not_found', 'Medya bulunamadı.');
-  const audio = new Uint8Array(await object.arrayBuffer());
-  if (audio.byteLength > LIMITS.audio) return json(413, 'too_large', 'Ses dosyası çok büyük.');
+  if (object.size > WORKERS_AI_MAX_AUDIO_BYTES) {
+    await object.body.cancel();
+    return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+  }
+  const audioBase64 = await readBase64(object, WORKERS_AI_MAX_AUDIO_BYTES);
+  if (audioBase64 === null)
+    return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
   const lang = new URL(request.url).searchParams.get('lang') === 'en' ? 'en' : 'tr';
+  let transcript = '';
   try {
-    const stt = (await env.AI.run(WHISPER, { audio: toBase64(audio) })) as { text?: string };
-    const transcript = (stt.text ?? '').trim().slice(0, 50000);
-    let summary: string[] = [];
-    if (transcript) {
+    const stt = (await env.AI.run(WHISPER, { audio: audioBase64 })) as { text?: string };
+    transcript = (stt.text ?? '').trim().slice(0, 50000);
+  } catch (error) {
+    if (isQuotaError(error)) return json(429, 'ai_quota', 'Workers AI günlük kotası doldu.');
+    return json(502, 'ai_failed', 'Yazıya dökme başarısız oldu.');
+  }
+  let summary: string[] = [];
+  if (transcript) {
+    try {
       const instruction =
         lang === 'en'
           ? 'Summarize the transcript in 2-3 short bullet points in English. Output only the bullets, one per line.'
@@ -228,15 +281,14 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
         ],
       })) as { response?: string };
       summary = parseSummary(out.response ?? '');
+    } catch {
+      // Özet çağrısı başarısız olsa da başarılı Whisper transkripti korunur.
     }
-    return Response.json(
-      { ok: true, transcript, summary },
-      { headers: { 'Cache-Control': 'no-store, private' } },
-    );
-  } catch (error) {
-    if (isQuotaError(error)) return json(429, 'ai_quota', 'Workers AI günlük kotası doldu.');
-    return json(502, 'ai_failed', 'Yazıya dökme başarısız oldu.');
   }
+  return Response.json(
+    { ok: true, transcript, summary },
+    { headers: { 'Cache-Control': 'no-store, private' } },
+  );
 }
 
 export async function mediaRequest(

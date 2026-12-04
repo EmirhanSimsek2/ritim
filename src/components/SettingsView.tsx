@@ -85,7 +85,7 @@ export default function SettingsView({
           Örnek verilerle ön izleme <ArrowUpRight size={16} />
         </a>
       </section>
-      <TranscribeSettings />
+      <TranscribeSettings demo={demo} />
       <section className="card">
         <div className="card-heading">
           <div>

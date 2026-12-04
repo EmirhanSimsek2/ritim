@@ -12,6 +12,8 @@ const TEXT = {
   title: 'AI yazıya dökme',
   intro:
     'İstersen kendi Gemini veya Groq anahtarınla ses notlarını yazıya dök. Anahtar yalnızca bu cihazda saklanır; sunucuya ve yedeğe gitmez.',
+  demoDisabled:
+    'AI yazıya dökme anahtarı önizlemede kapalıdır. Kişisel hesabında Ayarlar bölümünden ekleyebilirsin.',
   provider: 'Sağlayıcı',
   key: 'API anahtarı',
   save: 'Kaydet',
@@ -23,13 +25,18 @@ const TEXT = {
   none: 'Kayıtlı anahtar yok.',
 };
 
-export default function TranscribeSettings() {
-  const [config, setConfig] = useState(() => loadTranscribeConfig());
+type Props = {
+  demo?: boolean;
+};
+
+export default function TranscribeSettings({ demo = false }: Props) {
+  const [config, setConfig] = useState(() => (demo ? null : loadTranscribeConfig()));
   const [provider, setProvider] = useState<TranscribeProvider>(config?.provider ?? 'gemini');
   const [key, setKey] = useState('');
   const [message, setMessage] = useState('');
 
   function save() {
+    if (demo) return;
     const ok = saveTranscribeConfig({ provider, key });
     setMessage(ok ? TEXT.saved : TEXT.failed);
     if (ok) {
@@ -39,6 +46,7 @@ export default function TranscribeSettings() {
   }
 
   function remove() {
+    if (demo) return;
     clearTranscribeConfig();
     setConfig(null);
     setKey('');
@@ -56,6 +64,7 @@ export default function TranscribeSettings() {
       <label className="field">
         {TEXT.provider}
         <select
+          disabled={demo}
           value={provider}
           onChange={(event) => isProvider(event.target.value) && setProvider(event.target.value)}
         >
@@ -67,6 +76,7 @@ export default function TranscribeSettings() {
         {TEXT.key}
         <input
           type="password"
+          disabled={demo}
           autoComplete="off"
           spellCheck={false}
           value={key}
@@ -74,14 +84,19 @@ export default function TranscribeSettings() {
         />
       </label>
       <p className="helper" role="status" aria-live="polite">
-        {message || (config ? TEXT.active : TEXT.none)}
+        {demo ? TEXT.demoDisabled : message || (config ? TEXT.active : TEXT.none)}
       </p>
-      <button className="button secondary" disabled={!key.trim()} onClick={save}>
+      <button
+        type="button"
+        className="button secondary"
+        disabled={demo || !key.trim()}
+        onClick={save}
+      >
         <KeyRound size={16} />
         {TEXT.save}
       </button>{' '}
-      {config && (
-        <button className="text-button" onClick={remove}>
+      {!demo && config && (
+        <button type="button" className="text-button" onClick={remove}>
           <Trash2 size={16} />
           {TEXT.remove}
         </button>

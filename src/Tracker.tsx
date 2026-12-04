@@ -2064,6 +2064,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
                   onProjectSpaceAction={changeProjectSpace}
                   onEditingChange={setHabitEditing}
                   onNotice={setToast}
+                  onOpenSettings={() => navigate('settings')}
                 />
               </Suspense>
             </ErrorBoundary>

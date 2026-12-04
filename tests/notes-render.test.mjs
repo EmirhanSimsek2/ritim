@@ -12,6 +12,8 @@ import * as notesApi from '../src/lib/notes-api.ts';
 import * as noteExport from '../src/lib/note-export.ts';
 import * as noteTemplates from '../src/lib/note-templates.ts';
 import * as projectSpacesLib from '../src/lib/project-spaces.ts';
+import * as transcribeLib from '../src/lib/transcribe.ts';
+import * as voiceLib from '../src/lib/voice.ts';
 import * as noteDetail from '../src/notes/detail.ts';
 import * as notesFilter from '../src/notes/filter.ts';
 import * as ideaBoardLib from '../src/notes/board.ts';
@@ -42,6 +44,13 @@ function loadComponent(relPath, mocks = {}) {
 
 const EmptyMod = loadComponent('../src/components/Empty.tsx');
 const ErrorBoundaryMod = loadComponent('../src/components/ErrorBoundary.tsx');
+const AudioPlayerMod = loadComponent('../src/components/AudioPlayer.tsx', {
+  '../lib/voice': voiceLib,
+});
+const NoteAudioSectionMod = loadComponent('../src/notes/NoteAudioSection.tsx', {
+  '../components/AudioPlayer': AudioPlayerMod,
+  '../lib/transcribe': transcribeLib,
+});
 const NoteDetailMetaMod = loadComponent('../src/notes/NoteDetailMeta.tsx', {
   '../lib/model': model,
   '../lib/notes': notesModel,
@@ -68,6 +77,7 @@ const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', {
   './filter': notesFilter,
   './board': ideaBoardLib,
   './IdeaBoard': IdeaBoardMod,
+  './NoteAudioSection': NoteAudioSectionMod,
   './NoteDetailMeta': NoteDetailMetaMod,
   './NoteDocView': NoteDocViewMod,
   './ProjectSpaceManager': ProjectSpaceManagerMod,
@@ -216,4 +226,45 @@ test('ProjectSpaceManager aktif ve arşivlenmiş proje alanlarını yönetim but
   assert.match(html, /Arşivlenmiş proje alanları \(1\)/);
   assert.match(html, /Eski Proje/);
   assert.match(html, /Arşivden çıkar/);
+});
+
+test('NotesView sesli notta AudioPlayer ve Yazıya dök akışını bağlar; demo modunda ağ çağrısı yapmaz', () => {
+  const voiceNote = {
+    ...notesApi.createEmptyNote({ id: 'voice-note-1', now: 1_700_000_000_000 }),
+    title: 'Sesli not 04.12.2026 10:15',
+    media: [
+      {
+        id: 'audio-note-0001',
+        kind: 'audio',
+        mime: 'audio/webm;codecs=opus',
+        bytes: 4096,
+        name: 'ses-20261204-1015.webm',
+        createdAt: 1_700_000_000_000,
+        transcript: 'Regülatör ölçümünü yarın tekrarla.',
+        summary: ['5V regülatör testi planlandı'],
+      },
+    ],
+  };
+
+  const liveHtml = renderView({
+    demo: false,
+    initialSection: 'inbox',
+    initialNotes: [voiceNote],
+  });
+  assert.match(liveHtml, /data-testid="note-audio-section"/);
+  assert.match(liveHtml, /<audio[^>]*src="\/api\/media\/audio-note-0001"/);
+  assert.match(liveHtml, /data-transcribe-media="audio-note-0001"/);
+  assert.match(liveHtml, /Yeniden yazıya dök/);
+  assert.match(liveHtml, /5V regülatör testi planlandı/);
+  assert.match(liveHtml, /Regülatör ölçümünü yarın tekrarla\./);
+
+  const demoHtml = renderView({
+    demo: true,
+    initialSection: 'inbox',
+    initialNotes: [voiceNote],
+  });
+  assert.match(demoHtml, /data-testid="note-audio-section"/);
+  assert.doesNotMatch(demoHtml, /<audio\b/);
+  assert.match(demoHtml, /data-transcribe-media="audio-note-0001"[^>]*disabled/);
+  assert.match(demoHtml, /önizlemede kapalıdır/);
 });

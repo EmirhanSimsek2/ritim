@@ -29,6 +29,7 @@ import {
   type NoteTemplateId,
 } from '../lib/note-templates';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
+import type { TranscribeResult } from '../lib/transcribe';
 import {
   createApiNotesClient,
   createEmptyNote,
@@ -50,6 +51,7 @@ import {
 } from './filter';
 import type { NoteStage } from './board';
 import IdeaBoard from './IdeaBoard';
+import NoteAudioSection from './NoteAudioSection';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
 import ProjectSpaceManager from './ProjectSpaceManager';
@@ -145,6 +147,7 @@ const TEXT = {
   toastUnarchived: 'Not arşivden çıkarıldı',
   toastDeleted: 'Not silindi',
   toastStageMoved: (stage: string) => `Aşama "${stage}" olarak güncellendi`,
+  toastTranscribed: 'Ses kaydı yazıya döküldü',
   loadError: 'Notlar yüklenemedi.',
 };
 
@@ -161,6 +164,7 @@ type Props = {
   onProjectSpaceAction?: (action: ProjectSpaceAction) => Promise<boolean>;
   onEditingChange?: (editing: boolean) => void;
   onNotice?: (message: string) => void;
+  onOpenSettings?: () => void;
 };
 
 function formatNoteDate(ms: number): string {
@@ -193,6 +197,7 @@ export default function NotesView({
   onProjectSpaceAction,
   onEditingChange,
   onNotice,
+  onOpenSettings,
 }: Props) {
   const client = useMemo(
     () => providedClient ?? (demo ? createMemoryNotesClient() : createApiNotesClient()),
@@ -208,7 +213,10 @@ export default function NotesView({
     () => initialNotes?.[0]?.id ?? null,
   );
   const [editorEpoch, setEditorEpoch] = useState(0);
+  const [workersAiAvailable, setWorkersAiAvailable] = useState(true);
   const lastResetKey = useRef(resetKey);
+  const notesRef = useRef(notes);
+  notesRef.current = notes;
   const editorRef = useRef<NoteEditorHandle | null>(null);
   const busy = creating || savingNote;
 
@@ -426,6 +434,50 @@ export default function NotesView({
           bom: next.bom,
         },
         TEXT.toastTemplateApplied(templateMeta?.label ?? TEXT.newNote),
+      );
+    } finally {
+      editorHandle?.resume();
+      setSavingNote(false);
+    }
+  }
+
+  async function handleSaveTranscript(
+    noteId: string,
+    mediaId: string,
+    result: TranscribeResult,
+  ): Promise<boolean> {
+    const latest = notesRef.current.find((item) => item.id === noteId);
+    if (!latest) return false;
+    setSavingNote(true);
+    setError('');
+    const editorHandle =
+      editorRef.current?.noteId === latest.id ? editorRef.current : null;
+    editorHandle?.pause();
+    try {
+      let currentTarget = latest;
+      if (editorHandle) {
+        const flushed = await editorHandle.flush();
+        if (!flushed.ok) {
+          if (!flushed.conflict && flushed.error) setError(flushed.error);
+          return false;
+        }
+        if (flushed.note.version >= currentTarget.version) {
+          currentTarget = flushed.note;
+        }
+      }
+      const nextMedia = currentTarget.media.map((item) =>
+        item.id === mediaId
+          ? {
+              ...item,
+              transcript: result.transcript,
+              summary: result.summary,
+            }
+          : item,
+      );
+      return await saveNotePatch(
+        currentTarget,
+        { media: nextMedia },
+        TEXT.toastTranscribed,
       );
     } finally {
       editorHandle?.resume();
@@ -730,6 +782,17 @@ export default function NotesView({
                   </button>
                 ))}
               </div>
+              <NoteAudioSection
+                note={selectedNote}
+                demo={demo}
+                busy={busy}
+                workersAiAvailable={workersAiAvailable}
+                onWorkersAiUnavailable={() => setWorkersAiAvailable(false)}
+                onSaveTranscript={(mediaId, result) =>
+                  handleSaveTranscript(selectedNote.id, mediaId, result)
+                }
+                onOpenSettings={onOpenSettings}
+              />
               <ErrorBoundary scope="note-editor" key={`${selectedNote.id}:${editorEpoch}`}>
                 <Suspense
                   fallback={

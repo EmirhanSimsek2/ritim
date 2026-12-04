@@ -79,10 +79,12 @@ test('Yazıya dök: AI binding yoksa 501 ai_unavailable', async () => {
   assert.equal((await res.json()).code, 'ai_unavailable');
 });
 
-test('Yazıya dök: başarılı akış — Whisper + Llama, en çok 3 madde', async () => {
+test('Yazıya dök: başarılı akış — Whisper + Llama, akışla base64 doğru kodlanır ve en çok 3 madde döner', async () => {
   const ai = fakeAI();
   const t = await setup({ ai });
-  assert.equal((await t.upload(AUDIO, 'audio/webm', webm())).status, 200);
+  const payload = webm(70_001);
+  for (let i = 4; i < payload.length; i++) payload[i] = (i * 31) % 256;
+  assert.equal((await t.upload(AUDIO, 'audio/webm', payload)).status, 200);
   const res = await t.raw(`/api/media/${AUDIO}/transcribe?lang=tr`, { cookie: t.cookie });
   assert.equal(res.status, 200);
   const data = await res.json();
@@ -91,8 +93,23 @@ test('Yazıya dök: başarılı akış — Whisper + Llama, en çok 3 madde', as
   assert.equal(ai.calls.length, 2);
   assert.equal(ai.calls[0].model, '@cf/openai/whisper-large-v3-turbo');
   assert.equal(typeof ai.calls[0].input.audio, 'string');
+  assert.deepEqual(new Uint8Array(Buffer.from(ai.calls[0].input.audio, 'base64')), payload);
   assert.equal(ai.calls[1].model, '@cf/meta/llama-3.1-8b-instruct');
   assert.match(ai.calls[1].input.messages[0].content, /Türkçe/);
+});
+
+test('Yazıya dök: Llama özet hatası başarılı Whisper transkriptini düşürmez', async () => {
+  const ai = fakeAI({
+    '@cf/meta/llama-3.1-8b-instruct': () => {
+      throw new Error('llama transient failure');
+    },
+  });
+  const t = await setup({ ai });
+  await t.upload(AUDIO, 'audio/webm', webm());
+  const res = await t.raw(`/api/media/${AUDIO}/transcribe?lang=tr`, { cookie: t.cookie });
+  assert.equal(res.status, 200);
+  const data = await res.json();
+  assert.deepEqual(data, { ok: true, transcript: 'Merhaba dünya', summary: [] });
 });
 
 test('Yazıya dök: lang=en İngilizce özet isteği gönderir', async () => {
@@ -149,11 +166,11 @@ test('Yazıya dök: olmayan medya 404, ses olmayan 415, geçersiz kimlik 400', a
   assert.equal(ai.calls.length, 0);
 });
 
-test('Yazıya dök: 25 MB üstü kayıt 413 (AI çağrılmaz)', async () => {
+test('Yazıya dök: 15 MB üstü kayıt Workers AI için 413 (AI çağrılmaz)', async () => {
   const ai = fakeAI();
   const t = await setup({ ai });
   await t.upload(AUDIO, 'audio/webm', webm());
-  await t.env.DB.prepare('UPDATE media SET bytes=? WHERE id=?').bind(26 * 1024 * 1024, AUDIO).run();
+  await t.env.DB.prepare('UPDATE media SET bytes=? WHERE id=?').bind(16 * 1024 * 1024, AUDIO).run();
   const res = await t.raw(`/api/media/${AUDIO}/transcribe`, { cookie: t.cookie });
   assert.equal(res.status, 413);
   assert.equal(ai.calls.length, 0);
