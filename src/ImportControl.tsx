@@ -63,9 +63,10 @@ export default function ImportControl({ revision, onImported }: {
       const incoming = parsed.data;
       const backupNotes = parseBackupNotes(raw !== null && typeof raw === 'object' && 'notes' in raw ? raw.notes : undefined);
       const backupInventory = parseBackupInventory(raw !== null && typeof raw === 'object' && 'inventory' in raw ? raw.inventory : undefined);
-      const prepared = prepareImport(incoming, revision, backupNotes, backupInventory);
+      const hasInventoryField = raw !== null && typeof raw === 'object' && 'inventory' in raw && raw.inventory !== undefined;
+      const prepared = prepareImport(incoming, revision, backupNotes, backupInventory, hasInventoryField);
       const blockCount = Object.values(incoming.days).reduce((sum, day) => sum + day.blocks.length, 0);
-      if (!confirm(`${prepared.begin.entries} oturum, ${prepared.begin.days} günlük, ${blockCount} zaman bloğu, ${incoming.habits.length} alışkanlık ve ${prepared.begin.habitDays} gün alışkanlık kaydı${prepared.begin.notes ? ` ve ${prepared.begin.notes} not` : ''}${prepared.begin.inventory ? ` ve ${prepared.begin.inventory} envanter parçası` : ''} geri yüklenecek. Mevcut kayıtların ve alışkanlık planlarının tamamının yerini bu yedek alacak. Önce kendi yedeğini indirdiğinden emin ol. Devam edilsin mi?`)) return;
+      if (!confirm(`${prepared.begin.entries} oturum, ${prepared.begin.days} günlük, ${blockCount} zaman bloğu, ${incoming.habits.length} alışkanlık ve ${prepared.begin.habitDays} gün alışkanlık kaydı${prepared.begin.notes ? ` ve ${prepared.begin.notes} not` : ''}${prepared.begin.inventory ? ` ve ${prepared.begin.inventory} envanter parçası` : prepared.begin.inventoryPresent ? ' (envanter boş: mevcut envanter temizlenecek)' : ''} geri yüklenecek. Mevcut kayıtların ve alışkanlık planlarının tamamının yerini bu yedek alacak. Önce kendi yedeğini indirdiğinden emin ol. Devam edilsin mi?`)) return;
       setBusy(true);
       setMessage('Yedek hazırlanıyor…');
       const started = await post('/api/import/begin', prepared.begin);

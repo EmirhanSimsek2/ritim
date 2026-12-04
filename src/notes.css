@@ -927,19 +927,14 @@
   color: var(--ink);
 }
 
-.notes-inline-form,
-.notes-bom-form-row,
-.notes-link-form-row {
+.notes-inline-form {
   display: flex;
   align-items: center;
   gap: 6px;
   min-width: 0;
 }
 
-.notes-inline-form input,
-.notes-bom-form input,
-.notes-link-form input,
-.notes-link-form select {
+.notes-inline-form input {
   flex: 1 1 0;
   min-width: 0;
   min-height: 38px;
@@ -951,9 +946,7 @@
   font-size: 13px;
 }
 
-.notes-inline-form input::placeholder,
-.notes-bom-form input::placeholder,
-.notes-link-form input::placeholder {
+.notes-inline-form input::placeholder {
   color: var(--muted);
 }
 

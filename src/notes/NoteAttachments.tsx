@@ -40,6 +40,8 @@ type Props = {
   onAttachMedia?: (item: NoteMediaItem) => Promise<boolean>;
   onRemoveMedia?: (item: NoteMediaItem) => Promise<boolean>;
   controlRef?: { current: NoteAttachmentsHandle | null };
+  // disabledReason değişince üst bileşeni bilgilendirir (menü maddesi yeniden çizilsin).
+  onDisabledReasonChange?: (reason: string | null) => void;
 };
 
 export type NoteAttachmentsHandle = {
@@ -55,6 +57,7 @@ export default function NoteAttachments({
   onAttachMedia,
   onRemoveMedia,
   controlRef,
+  onDisabledReasonChange,
 }: Props) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -202,10 +205,11 @@ export default function NoteAttachments({
         : null,
     };
     controlRef.current = handle;
+    onDisabledReasonChange?.(handle.disabledReason);
     return () => {
       if (controlRef.current === handle) controlRef.current = null;
     };
-  }, [controlRef, addDisabled, demo, limitReached]);
+  }, [controlRef, addDisabled, demo, limitReached, onDisabledReasonChange]);
 
   return (
     <div className="note-attachments" data-testid="note-attachments">

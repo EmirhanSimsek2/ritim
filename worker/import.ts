@@ -14,6 +14,8 @@ const beginSchema = z.object({
   notes: z.number().int().min(0).max(5000).default(0),
   // Envanteri olmayan eski yedekler `inventory` göndermez → 0 ve canlı envantere dokunulmaz.
   inventory: z.number().int().min(0).max(MAX_INVENTORY_ITEMS).default(0),
+  // Yedekte `inventory` alanı varsa (boş dahil) true: canlı envanter 0 parçada da temizlenir.
+  inventoryPresent: z.boolean().default(false),
 });
 const noteRecordSchema = z.object({
   note: noteSchema,
@@ -67,8 +69,8 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     const data = parsed.data, id = crypto.randomUUID();
     await db.batch([
       db.prepare('DELETE FROM import_jobs WHERE created_at<?').bind(Date.now() - 86400000),
-      db.prepare('INSERT INTO import_jobs(id,base_revision,config,entries_count,days_count,habit_days_count,notes_count,inventory_count,created_at) VALUES(?,?,?,?,?,?,?,?,?)')
-        .bind(id, data.revision, JSON.stringify(data.config), data.entries, data.days, data.habitDays, data.notes, data.inventory, Date.now()),
+      db.prepare('INSERT INTO import_jobs(id,base_revision,config,entries_count,days_count,habit_days_count,notes_count,inventory_count,inventory_present,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
+        .bind(id, data.revision, JSON.stringify(data.config), data.entries, data.days, data.habitDays, data.notes, data.inventory, data.inventoryPresent || data.inventory > 0 ? 1 : 0, Date.now()),
     ]);
     return { status: 200, id };
   }
@@ -76,10 +78,10 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   if (!match) return { status: 404, error: 'İçe aktarma işlemi bulunamadı.' };
   const [, id, action] = match;
   const job = await db.prepare(
-    'SELECT base_revision,entries_count,days_count,habit_days_count,notes_count,inventory_count FROM import_jobs WHERE id=? AND created_at>?',
+    'SELECT base_revision,entries_count,days_count,habit_days_count,notes_count,inventory_count,inventory_present FROM import_jobs WHERE id=? AND created_at>?',
   ).bind(id, Date.now() - 86400000).first<{
     base_revision: number; entries_count: number; days_count: number; habit_days_count: number; notes_count: number;
-    inventory_count: number;
+    inventory_count: number; inventory_present: number;
   }>();
   if (!job) return { status: 404, error: 'İçe aktarma süresi dolmuş. Yeniden dosya seç.' };
   if (action === 'entries') {
@@ -140,8 +142,9 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     // updated_at onay anıdır: `GET /api/notes?since` ile eşitlenen diğer cihazlar geri yüklenen notları görür.
     db.prepare("DELETE FROM notes WHERE ?>0 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.notes_count,id),
     db.prepare("INSERT INTO notes(id,version,updated_at,archived,payload,scene) SELECT id,json_extract(payload,'$.version'),?,json_extract(payload,'$.archived'),payload,scene FROM import_notes WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(Date.now(),id,id),
-    // Envanter de aynı atomik batch içinde; envantersiz (eski) yedekte inventory_count=0 olduğundan canlı envantere dokunulmaz.
-    db.prepare("DELETE FROM inventory WHERE ?>0 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.inventory_count,id),
+    // Envanter de aynı atomik batch içinde. Yedekte `inventory` alanı varsa (boş dahil) canlı envanter silinir;
+    // alan yoksa (eski yedek) inventory_present=0 olduğundan canlı envantere dokunulmaz.
+    db.prepare("DELETE FROM inventory WHERE ?=1 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.inventory_present || job.inventory_count > 0 ? 1 : 0,id),
     db.prepare("INSERT INTO inventory(id,version,updated_at,payload) SELECT id,json_extract(payload,'$.version'),json_extract(payload,'$.updatedAt'),payload FROM import_inventory WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id,id),
     db.prepare('DELETE FROM import_jobs WHERE id=?').bind(id),
   ]);

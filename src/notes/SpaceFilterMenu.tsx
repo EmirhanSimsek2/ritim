@@ -49,6 +49,13 @@ export default function SpaceFilterMenu({
 
   useEffect(() => {
     if (!open) return;
+    // Açılışta odak menüye taşınır: seçili öğe, yoksa ilk öğe (ok tuşu gezinmesi çalışsın).
+    const target =
+      menuRef.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]:not([disabled])') ??
+      menuRef.current?.querySelector<HTMLButtonElement>(
+        '[role="menuitemradio"]:not([disabled]), [role="menuitem"]:not([disabled])',
+      );
+    target?.focus();
     const onPointerDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) {
         setOpen(false);
@@ -114,6 +121,12 @@ export default function SpaceFilterMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
       >
         {activeSpace && (
           <i className="notes-space-dot" style={{ background: activeSpace.color }} />

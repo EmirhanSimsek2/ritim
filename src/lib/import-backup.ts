@@ -47,6 +47,8 @@ export function prepareImport(
   revision: number,
   notes: BackupNote[] = [],
   inventory: InventoryItem[] = [],
+  // Yedekte `inventory` alanı var mı? Varsa boş olsa bile canlı envanter temizlenir; yoksa (eski yedek) dokunulmaz.
+  inventoryPresent: boolean = inventory.length > 0,
 ) {
   if (new Set(incoming.entries.map((entry) => entry.id)).size !== incoming.entries.length)
     throw Error('Yedekte tekrar eden oturum kimlikleri var.');
@@ -75,6 +77,7 @@ export function prepareImport(
     habitDays: habitRecords.length,
     notes: noteRecords.length,
     inventory: inventory.length,
+    inventoryPresent: inventoryPresent || inventory.length > 0,
   };
   if (bytesOf(begin) > CHUNK_BYTES)
     throw Error('Yedeğin ayarları tek aktarım sınırını aşıyor. Mevcut kayıtların değiştirilmedi.');
