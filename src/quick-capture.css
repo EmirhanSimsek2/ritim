@@ -1,0 +1,434 @@
+/* Hızlı yakalama ve komut paleti (§4.3) — yalnızca palet değişkenleri kullanılır. */
+
+.quick-fab-wrap {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.quick-fab-button {
+  min-height: 46px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--green);
+  color: var(--accent-ink, var(--paper));
+  border: 1px solid color-mix(in srgb, var(--accent-ink, var(--paper)) 14%, transparent);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 22%, transparent);
+}
+
+.quick-fab-button:hover {
+  background: var(--accent-hover, var(--green));
+}
+
+.quick-fab-menu {
+  display: grid;
+  gap: 4px;
+  min-width: 210px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.quick-fab-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  transition: background 0.14s, color 0.14s;
+}
+
+.quick-fab-item > svg {
+  color: var(--green);
+}
+
+.quick-fab-item.is-soon {
+  color: var(--muted);
+}
+
+.quick-fab-item.is-soon > svg {
+  color: var(--muted);
+}
+
+.quick-fab-item:hover,
+.quick-fab-item:focus-visible {
+  background: var(--light);
+  color: var(--green);
+}
+
+.quick-fab-item > :last-child:not(span) {
+  margin-left: auto;
+}
+
+.quick-fab-item .quick-soon-badge,
+.quick-fab-item .quick-kbd {
+  margin-left: auto;
+}
+
+.quick-kbd {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--field-bg, var(--bg));
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.quick-soon-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--light);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.quick-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: min(12vh, 96px) 18px 24px;
+  background: color-mix(in srgb, var(--ink) 42%, transparent);
+  backdrop-filter: blur(5px);
+  overflow-y: auto;
+}
+
+.quick-dialog {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 48px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  padding: 22px 24px;
+  box-shadow: 0 22px 64px color-mix(in srgb, var(--ink) 26%, transparent);
+  overflow-y: auto;
+}
+
+.quick-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.quick-dialog-header h2 {
+  font-size: 20px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.quick-note-form {
+  display: grid;
+  gap: 12px;
+}
+
+.quick-note-field {
+  display: block;
+}
+
+.quick-note-field textarea {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-line, var(--line));
+  background: var(--field-bg, var(--bg));
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.quick-note-field textarea::placeholder {
+  color: var(--muted);
+}
+
+.quick-tags-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quick-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line, var(--line));
+  background: var(--light);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.quick-error {
+  margin-bottom: 0;
+}
+
+.quick-dialog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 4px;
+}
+
+.quick-hint {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.quick-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.quick-placeholder {
+  display: grid;
+  gap: 16px;
+}
+
+.quick-placeholder p {
+  padding: 14px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--light);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+/* Komut paleti */
+.command-palette {
+  width: min(600px, 100%);
+  padding: 0;
+  overflow: hidden;
+}
+
+.command-search-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px 12px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.command-search-row input {
+  flex: 1;
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  outline: none;
+}
+
+.command-search-row input::placeholder {
+  color: var(--muted);
+}
+
+.command-results {
+  max-height: min(56dvh, 420px);
+  overflow-y: auto;
+  padding: 10px 10px 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.command-group {
+  display: grid;
+  gap: 3px;
+}
+
+.command-group-label {
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.command-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: var(--ink);
+  text-align: left;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.command-item:hover,
+.command-item.active {
+  background: var(--light);
+  border-color: var(--accent-line, var(--line));
+}
+
+.command-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--field-bg, var(--bg));
+  border: 1px solid var(--line);
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.command-item-body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
+.command-item-title {
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-item-detail {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-item-pin {
+  display: inline-flex;
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.command-status,
+.command-empty {
+  padding: 18px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.command-error {
+  color: var(--ink);
+  background: var(--light);
+  border: 1px solid var(--accent-line, var(--line));
+  border-radius: 10px;
+  text-align: left;
+  padding: 10px 12px;
+}
+
+.command-footer {
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--field-bg, var(--bg));
+}
+
+/* Toast bildirimleri sabit "+ Hızlı Not" düğmesinin üstünde kalır. */
+.record-notices {
+  bottom: 84px;
+}
+
+footer {
+  padding-bottom: 72px;
+}
+
+@media (max-width: 720px) {
+  /* Alt gezinme yüksekliği calc(72px + env(safe-area-inset-bottom)) — çakışmaz. */
+  .quick-fab-wrap {
+    right: 16px;
+    bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  .quick-fab-button {
+    padding: 10px 15px;
+    font-size: 12px;
+  }
+
+  .quick-backdrop {
+    padding: 16px 12px 24px;
+  }
+
+  .quick-dialog {
+    padding: 18px 16px;
+    border-radius: 16px;
+  }
+
+  .command-palette {
+    padding: 0;
+  }
+
+  .quick-note-field textarea,
+  .command-search-row input {
+    font-size: 16px;
+  }
+
+  .record-notices {
+    bottom: calc(144px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (forced-colors: active) {
+  .quick-fab-button,
+  .quick-fab-menu,
+  .quick-dialog {
+    border: 1px solid ButtonText;
+  }
+}
+
+@media print {
+  .quick-fab-wrap,
+  .quick-backdrop {
+    display: none;
+  }
+}

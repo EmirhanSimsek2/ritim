@@ -12,7 +12,18 @@ import GoalsForm from './components/GoalsForm';
 import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
 import SettingsView from './components/SettingsView';
 import ErrorBoundary from './components/ErrorBoundary';
+import QuickCapture from './components/QuickCapture';
+import CommandPalette from './components/CommandPalette';
 import NotesView from './notes/NotesView';
+import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
+import {
+  hasQuickCaptureParam,
+  matchGlobalShortcut,
+  parseQuickCaptureParam,
+  stripQuickCaptureParam,
+  type QuickCaptureMode,
+} from './lib/quick-capture';
+import type { Note } from './lib/notes';
 import { sortExams } from './lib/exams';
 import { clearReadingDay } from './lib/reading';
 import { version as appVersion } from '../package.json';
@@ -36,6 +47,7 @@ import { collectBackupNotes } from './lib/export-backup';
 import {
   useCallback,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -105,6 +117,10 @@ type Modal =
   | { type: 'activities' }
   | { type: 'navigation' }
   | null;
+type QuickOverlay =
+  | { type: 'capture'; mode: QuickCaptureMode }
+  | { type: 'palette' }
+  | null;
 const NAV_ITEMS = [
   { id: 'today', label: 'Günüm', icon: LayoutDashboard },
   { id: 'planner', label: 'Gün planı', icon: CalendarRange },
@@ -151,6 +167,31 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     [timerSubject, setTimerSubject] = useState('de'),
     [timerMode, setTimerMode] = useState<'free' | 'pomo'>('free');
   const [habitEditing, setHabitEditing] = useState(false);
+  const notesClient = useMemo(
+    () => (demo ? createMemoryNotesClient() : createApiNotesClient()),
+    [demo],
+  );
+  const [quickOverlay, setQuickOverlay] = useState<QuickOverlay>(() => {
+    const mode = parseQuickCaptureParam(location.search);
+    return mode ? { type: 'capture', mode } : null;
+  });
+  const [notesRefreshKey, setNotesRefreshKey] = useState(0);
+  const [focusNote, setFocusNote] = useState<{
+    id: string;
+    archived: boolean;
+    nonce: number;
+  } | null>(null);
+  const [paletteNotes, setPaletteNotes] = useState<Note[]>([]);
+  const [paletteLoading, setPaletteLoading] = useState(false);
+  const [paletteError, setPaletteError] = useState('');
+  useEffect(() => {
+    if (!hasQuickCaptureParam(location.search)) return;
+    history.replaceState(
+      null,
+      '',
+      stripQuickCaptureParam(location.pathname, location.search, location.hash),
+    );
+  }, []);
   useEffect(() => {
     history.replaceState(
       null,
@@ -166,7 +207,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     stateSeq = useRef(0),
     latest = useRef({ data, revision });
   latest.current = { data, revision };
-  editing.current = !!modal || habitEditing;
+  editing.current = !!modal || habitEditing || !!quickOverlay;
   const closeModal = useCallback(() => {
     setModal(null);
     setError('');
@@ -270,6 +311,49 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     const t = setTimeout(() => setToast(''), 4000);
     return () => clearTimeout(t);
   }, [toast]);
+  useEffect(() => {
+    if (quickOverlay?.type !== 'palette') return;
+    const controller = new AbortController();
+    setPaletteLoading(true);
+    setPaletteError('');
+    notesClient
+      .list(controller.signal)
+      .then((loaded) => {
+        if (!controller.signal.aborted) setPaletteNotes(loaded);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setPaletteError(
+            cause instanceof Error ? cause.message : 'Notlar yüklenemedi.',
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setPaletteLoading(false);
+      });
+    return () => controller.abort();
+  }, [quickOverlay, notesClient]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const shortcut = matchGlobalShortcut(event);
+      if (!shortcut || busy.current) return;
+      if (shortcut === 'command-palette') {
+        event.preventDefault();
+        setModal(null);
+        setQuickOverlay((current) =>
+          current?.type === 'palette' ? null : { type: 'palette' },
+        );
+        return;
+      }
+      if (shortcut === 'quick-note') {
+        if (modal) return;
+        event.preventDefault();
+        setQuickOverlay({ type: 'capture', mode: 'note' });
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [modal]);
   useEffect(() => {
     if (!modal) return;
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -469,7 +553,34 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
   );
   const weekGoals = goalsForWeek(state, week);
   function openEntry(entry?: Entry, fromTimer = false, timerId?: string) {
+    setQuickOverlay(null);
     setModal({ type: 'entry', entry, fromTimer, timerId });
+  }
+  async function saveQuickTextNote(note: Note) {
+    const result = await notesClient.save(note, 0);
+    if (!result.ok) {
+      return { ok: false as const, error: result.error };
+    }
+    setNotesRefreshKey((n) => n + 1);
+    setPaletteNotes((prev) => [
+      result.note,
+      ...prev.filter((item) => item.id !== result.note.id),
+    ]);
+    setToast(
+      demo
+        ? 'Önizleme · Hızlı not gelen kutusuna eklendi'
+        : 'Hızlı not gelen kutusuna eklendi',
+    );
+    return { ok: true as const, note: result.note };
+  }
+  function openNoteFromPalette(note: Note) {
+    setQuickOverlay(null);
+    setFocusNote((prev) => ({
+      id: note.id,
+      archived: note.archived,
+      nonce: (prev?.nonce ?? 0) + 1,
+    }));
+    navigate('notes');
   }
   async function changeLearning(action: LearningAction) {
     if (busy.current || isFutureDay) return false;
@@ -1112,6 +1223,9 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
                   setRevision(0);
                   latest.current = { data: next, revision: 0 };
                   setDeletedEntries([]);
+                  notesClient.reset?.();
+                  setPaletteNotes([]);
+                  setFocusNote(null);
                   setDemoResetKey((n) => n + 1);
                   setToast('');
                   setError('');
@@ -1905,9 +2019,12 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
             <ErrorBoundary scope="notes">
               <NotesView
                 demo={demo}
+                client={notesClient}
                 projectSpaces={state.projectSpaces}
                 savingSpaces={saving}
                 resetKey={demoResetKey}
+                refreshKey={notesRefreshKey}
+                focusNote={focusNote}
                 onProjectSpaceAction={changeProjectSpace}
                 onEditingChange={setHabitEditing}
                 onNotice={setToast}
@@ -1977,6 +2094,29 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
           )}
         </div>
       )}
+      <QuickCapture
+        mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}
+        onOpenMode={(mode) => {
+          setModal(null);
+          setQuickOverlay({ type: 'capture', mode });
+        }}
+        onClose={() => setQuickOverlay(null)}
+        onSaveTextNote={saveQuickTextNote}
+      />
+      <CommandPalette
+        open={quickOverlay?.type === 'palette'}
+        navItems={NAV_ITEMS}
+        notes={paletteNotes}
+        loadingNotes={paletteLoading}
+        notesError={paletteError}
+        onClose={() => setQuickOverlay(null)}
+        onNavigate={(nextTab) => {
+          setQuickOverlay(null);
+          navigate(nextTab);
+        }}
+        onQuickCapture={(mode) => setQuickOverlay({ type: 'capture', mode })}
+        onSelectNote={openNoteFromPalette}
+      />
       {modal && (
         <div
           className="modal-backdrop"

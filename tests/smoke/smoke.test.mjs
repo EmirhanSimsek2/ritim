@@ -31,10 +31,13 @@ async function mountPreview(url, caseId, readySelector) {
     sessionStorage: win.sessionStorage,
     history: win.history,
     HTMLElement: win.HTMLElement,
+    HTMLInputElement: win.HTMLInputElement,
+    HTMLTextAreaElement: win.HTMLTextAreaElement,
     Element: win.Element,
     Node: win.Node,
     Event: win.Event,
     CustomEvent: win.CustomEvent,
+    KeyboardEvent: win.KeyboardEvent,
     FormData: win.FormData,
     MutationObserver: win.MutationObserver,
     getComputedStyle: win.getComputedStyle.bind(win),
@@ -69,6 +72,7 @@ async function mountPreview(url, caseId, readySelector) {
     }
     await new Promise((r) => setTimeout(r, 100)); // effect'ler otursun
     return {
+      win,
       root,
       errors,
       fetchCalls,
@@ -168,6 +172,127 @@ test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount 
     );
 
     assert.deepEqual(session.fetchCalls, [], 'önizleme notlarında ağ çağrısı yapılmamalı');
+    assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
+  } finally {
+    await session.cleanup();
+  }
+});
+
+test('Hızlı yakalama: + Hızlı Not düğmesi, Alt+N koruması, Ctrl+K komut paleti ve Esc', async () => {
+  const session = await mountPreview('http://localhost/onizleme', 'quick-shortcuts', '.nav-item');
+  try {
+    const { win, root } = session;
+    const fabBtn = root.querySelector('button[aria-label="+ Hızlı Not"]');
+    assert.ok(fabBtn, 'sabit "+ Hızlı Not" düğmesi görünmüyor');
+
+    // Menü: Metin · Ses · Çizim
+    fabBtn.click();
+    await new Promise((r) => setTimeout(r, 40));
+    const menuItems = [...root.querySelectorAll('#quick-capture-menu [role="menuitem"]')].map(
+      (el) => el.getAttribute('data-quick-mode'),
+    );
+    assert.deepEqual(menuItems, ['note', 'voice', 'drawing']);
+
+    // Esc menüyü kapatır
+    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 40));
+    assert.equal(root.querySelector('#quick-capture-menu'), null, 'Esc menüyü kapatmadı');
+
+    // Alt+N metin alanı dışında hızlı not diyaloğunu açar
+    win.document.dispatchEvent(
+      new win.KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true }),
+    );
+    await new Promise((r) => setTimeout(r, 60));
+    assert.ok(
+      root.querySelector('[data-testid="quick-capture-dialog"][data-mode="note"]'),
+      'Alt+N hızlı not diyaloğunu açmadı',
+    );
+
+    // Esc diyaloğu kapatır
+    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(
+      root.querySelector('[data-testid="quick-capture-dialog"]'),
+      null,
+      'Esc hızlı not diyaloğunu kapatmadı',
+    );
+
+    // Input içinde Alt+N tetiklenmez; Ctrl+K metin alanında bile komut paletini açar
+    const dateInput = root.querySelector('input[type="date"]');
+    assert.ok(dateInput, 'tarih girişi bulunamadı');
+    dateInput.focus();
+    dateInput.dispatchEvent(
+      new win.KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true }),
+    );
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(
+      root.querySelector('[data-testid="quick-capture-dialog"]'),
+      null,
+      'metin alanında Alt+N tetiklenmemeli',
+    );
+
+    dateInput.dispatchEvent(
+      new win.KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }),
+    );
+    await new Promise((r) => setTimeout(r, 80));
+    const palette = root.querySelector('[data-testid="command-palette"]');
+    assert.ok(palette, 'Ctrl+K komut paletini açmadı');
+    assert.match(palette.textContent ?? '', /ESP32 Sera Sulama Prototipi/);
+
+    // Komut paletinden nota tıklayınca Notlar & Fikirler sekmesine gider
+    const noteCmd = palette.querySelector('[data-command-id="note-demo-note-sera-esp32"]');
+    assert.ok(noteCmd, 'komut paletinde demo notu listelenmedi');
+    noteCmd.click();
+    await new Promise((r) => setTimeout(r, 120));
+    assert.equal(root.querySelector('[data-testid="command-palette"]'), null);
+    assert.ok(root.querySelector('[data-testid="notes-view"]'), 'Notlar sekmesine geçilmedi');
+
+    assert.deepEqual(session.fetchCalls, [], 'hızlı yakalamada önizlemede ağ çağrısı olmamalı');
+    assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
+  } finally {
+    await session.cleanup();
+  }
+});
+
+test('/onizleme?hizli=not hızlı yakalamayı açar, URL parametresini siler ve Gelen Kutusu’na kaydeder', async () => {
+  const session = await mountPreview(
+    'http://localhost/onizleme?hizli=not',
+    'quick-param',
+    '[data-testid="quick-capture-dialog"]',
+  );
+  try {
+    const { win, root } = session;
+    const dialog = root.querySelector('[data-testid="quick-capture-dialog"][data-mode="note"]');
+    assert.ok(dialog, '?hizli=not hızlı not diyaloğunu açmadı');
+    assert.equal(win.location.search, '', '?hizli= parametresi history.replaceState ile silinmeli');
+
+    const textarea = dialog.querySelector('textarea');
+    assert.ok(textarea, 'hızlı not metin alanı bulunamadı');
+    const setter = Object.getOwnPropertyDescriptor(win.HTMLTextAreaElement.prototype, 'value').set;
+    setter.call(textarea, 'Hızlı osiloskop probu kontrolü #ölçüm');
+    textarea.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 50));
+
+    assert.match(dialog.textContent ?? '', /#ölçüm/, '#etiket önizlemesi görünmedi');
+
+    textarea.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(
+      root.querySelector('[data-testid="quick-capture-dialog"]'),
+      null,
+      'Enter kaydettikten sonra diyalog kapanmadı',
+    );
+
+    // Notlar & Fikirler sekmesinde yeni not Gelen Kutusu'nda görünmeli
+    root.querySelector('.nav-item[aria-label="Notlar & Fikirler"]').click();
+    await new Promise((r) => setTimeout(r, 120));
+    assert.match(
+      root.textContent ?? '',
+      /Hızlı osiloskop probu kontrolü/,
+      'hızlı not Gelen Kutusu’nda görünmedi',
+    );
+
+    assert.deepEqual(session.fetchCalls, [], 'önizlemede ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
   } finally {
     await session.cleanup();

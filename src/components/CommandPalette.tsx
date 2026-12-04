@@ -1,0 +1,356 @@
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import {
+  ArrowRight,
+  FileText,
+  FlaskConical,
+  Lightbulb,
+  Mic,
+  PenTool,
+  Pin,
+  Search,
+  X,
+} from 'lucide-react';
+import type { Note, NoteKind } from '../lib/notes';
+import {
+  matchesCommandText,
+  searchPaletteNotes,
+  type QuickCaptureMode,
+} from '../lib/quick-capture';
+import { useDialogTrap } from './useDialogTrap';
+
+const TEXT = {
+  title: 'Komut paleti',
+  searchLabel: 'Sekme, işlem veya not ara',
+  searchPlaceholder: 'Sekme, not veya hızlı işlem ara…',
+  close: 'Komut paletini kapat',
+  groupActions: 'Hızlı işlemler',
+  groupTabs: 'Sekmeler',
+  groupNotes: 'Notlar',
+  actionNewNote: 'Yeni hızlı metin notu',
+  actionNewVoice: 'Yeni sesli not',
+  actionNewDrawing: 'Yeni çizim',
+  soonBadge: 'Yakında',
+  archivedBadge: 'Arşiv',
+  untitled: 'Başlıksız not',
+  loadingNotes: 'Notlar yükleniyor…',
+  emptyResults: 'Eşleşen sekme, işlem veya not bulunamadı.',
+  footerHint: '↑↓ gezin · Enter aç · Esc kapat · Ctrl+K',
+};
+
+export type CommandNavItem = {
+  id: string;
+  label: string;
+};
+
+type PaletteGroup = 'actions' | 'tabs' | 'notes';
+
+type PaletteEntry = {
+  id: string;
+  group: PaletteGroup;
+  label: string;
+  detail?: string;
+  badge?: string;
+  shortcut?: string;
+  pinned?: boolean;
+  icon: 'note' | 'voice' | 'drawing' | 'tab' | NoteKind;
+  run: () => void;
+};
+
+type Props = {
+  open: boolean;
+  navItems: readonly CommandNavItem[];
+  notes: readonly Note[];
+  loadingNotes?: boolean;
+  notesError?: string;
+  initialQuery?: string;
+  onClose: () => void;
+  onNavigate: (tabId: string) => void;
+  onQuickCapture: (mode: QuickCaptureMode) => void;
+  onSelectNote: (note: Note) => void;
+};
+
+function EntryIcon({ icon }: { icon: PaletteEntry['icon'] }) {
+  if (icon === 'voice') return <Mic size={16} aria-hidden="true" />;
+  if (icon === 'drawing') return <PenTool size={16} aria-hidden="true" />;
+  if (icon === 'tab') return <ArrowRight size={15} aria-hidden="true" />;
+  if (icon === 'idea') return <Lightbulb size={16} aria-hidden="true" />;
+  if (icon === 'lab') return <FlaskConical size={16} aria-hidden="true" />;
+  return <FileText size={16} aria-hidden="true" />;
+}
+
+export default function CommandPalette({
+  open,
+  navItems,
+  notes,
+  loadingNotes = false,
+  notesError = '',
+  initialQuery = '',
+  onClose,
+  onNavigate,
+  onQuickCapture,
+  onSelectNote,
+}: Props) {
+  const [query, setQuery] = useState(initialQuery);
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const dialogRef = useRef<HTMLElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery(initialQuery);
+      setActiveIndex(0);
+    }
+  }, [open, initialQuery]);
+
+  useDialogTrap({
+    active: open,
+    dialogRef,
+    initialFocusRef: inputRef,
+    onClose,
+  });
+
+  const entries = useMemo<PaletteEntry[]>(() => {
+    const list: PaletteEntry[] = [];
+
+    const actions: Array<{
+      id: string;
+      label: string;
+      keywords: string[];
+      mode: QuickCaptureMode;
+      icon: 'note' | 'voice' | 'drawing';
+      shortcut?: string;
+      badge?: string;
+    }> = [
+      {
+        id: 'action-quick-note',
+        label: TEXT.actionNewNote,
+        keywords: ['yeni', 'not', 'metin', 'hızlı', 'gelen kutusu'],
+        mode: 'note',
+        icon: 'note',
+        shortcut: 'Alt+N',
+      },
+      {
+        id: 'action-quick-voice',
+        label: TEXT.actionNewVoice,
+        keywords: ['yeni', 'ses', 'sesli', 'mikrofon', 'kayıt'],
+        mode: 'voice',
+        icon: 'voice',
+        badge: TEXT.soonBadge,
+      },
+      {
+        id: 'action-quick-drawing',
+        label: TEXT.actionNewDrawing,
+        keywords: ['yeni', 'çizim', 'şema', 'diyagram'],
+        mode: 'drawing',
+        icon: 'drawing',
+        badge: TEXT.soonBadge,
+      },
+    ];
+
+    for (const action of actions) {
+      if (matchesCommandText(action.label, action.keywords, query)) {
+        list.push({
+          id: action.id,
+          group: 'actions',
+          label: action.label,
+          icon: action.icon,
+          shortcut: action.shortcut,
+          badge: action.badge,
+          run: () => onQuickCapture(action.mode),
+        });
+      }
+    }
+
+    for (const item of navItems) {
+      if (matchesCommandText(item.label, [item.id, 'sekme', 'git'], query)) {
+        list.push({
+          id: `tab-${item.id}`,
+          group: 'tabs',
+          label: item.label,
+          icon: 'tab',
+          run: () => onNavigate(item.id),
+        });
+      }
+    }
+
+    const matchedNotes = searchPaletteNotes(notes, query, 8);
+    for (const note of matchedNotes) {
+      const tagPreview = note.tags
+        .slice(0, 3)
+        .map((tag) => `#${tag}`)
+        .join(' ');
+      const excerpt = note.text.trim().slice(0, 72);
+      list.push({
+        id: `note-${note.id}`,
+        group: 'notes',
+        label: note.title.trim() || TEXT.untitled,
+        detail: tagPreview || excerpt || undefined,
+        badge: note.archived ? TEXT.archivedBadge : undefined,
+        pinned: note.pinned,
+        icon: note.kind,
+        run: () => onSelectNote(note),
+      });
+    }
+
+    return list;
+  }, [navItems, notes, onNavigate, onQuickCapture, onSelectNote, query]);
+
+  const safeActiveIndex =
+    entries.length === 0 ? -1 : Math.min(activeIndex, entries.length - 1);
+
+  if (!open) return null;
+
+  function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (entries.length === 0) return;
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setActiveIndex((current) => (current + 1) % entries.length);
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setActiveIndex((current) => (current - 1 + entries.length) % entries.length);
+      return;
+    }
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      const target = entries[safeActiveIndex] ?? entries[0];
+      target?.run();
+    }
+  }
+
+  const groups: { id: PaletteGroup; label: string }[] = [
+    { id: 'actions', label: TEXT.groupActions },
+    { id: 'tabs', label: TEXT.groupTabs },
+    { id: 'notes', label: TEXT.groupNotes },
+  ];
+
+  return (
+    <div
+      className="quick-backdrop"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+    >
+      <section
+        ref={dialogRef}
+        className="quick-dialog command-palette"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="command-palette-title"
+        data-testid="command-palette"
+      >
+        <h2 id="command-palette-title" className="sr-only">
+          {TEXT.title}
+        </h2>
+        <div className="command-search-row">
+          <Search size={17} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            type="search"
+            value={query}
+            placeholder={TEXT.searchPlaceholder}
+            aria-label={TEXT.searchLabel}
+            aria-controls="command-palette-list"
+            autoComplete="off"
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setActiveIndex(0);
+            }}
+            onKeyDown={handleInputKeyDown}
+          />
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={TEXT.close}
+            onClick={onClose}
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+
+        <div id="command-palette-list" className="command-results">
+          {notesError && (
+            <p className="command-status command-error" role="alert">
+              {notesError}
+            </p>
+          )}
+          {entries.length === 0 ? (
+            <p className="command-empty">
+              {loadingNotes ? TEXT.loadingNotes : TEXT.emptyResults}
+            </p>
+          ) : (
+            groups.map((group) => {
+              const items = entries
+                .map((entry, index) => ({ entry, index }))
+                .filter(({ entry }) => entry.group === group.id);
+              if (items.length === 0) {
+                if (group.id === 'notes' && loadingNotes) {
+                  return (
+                    <div key={group.id} className="command-group">
+                      <span className="command-group-label">{group.label}</span>
+                      <p className="command-status" role="status">
+                        {TEXT.loadingNotes}
+                      </p>
+                    </div>
+                  );
+                }
+                return null;
+              }
+              return (
+                <div key={group.id} className="command-group">
+                  <span className="command-group-label">{group.label}</span>
+                  {items.map(({ entry, index }) => {
+                    const active = index === safeActiveIndex;
+                    return (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`command-item ${active ? 'active' : ''}`}
+                        data-command-id={entry.id}
+                        onMouseEnter={() => setActiveIndex(index)}
+                        onClick={entry.run}
+                      >
+                        <span className="command-item-icon">
+                          <EntryIcon icon={entry.icon} />
+                        </span>
+                        <span className="command-item-body">
+                          <span className="command-item-title">{entry.label}</span>
+                          {entry.detail && (
+                            <small className="command-item-detail">{entry.detail}</small>
+                          )}
+                        </span>
+                        {entry.pinned && (
+                          <span className="command-item-pin" aria-hidden="true">
+                            <Pin size={13} />
+                          </span>
+                        )}
+                        {entry.badge && (
+                          <span className="quick-soon-badge">{entry.badge}</span>
+                        )}
+                        {entry.shortcut && (
+                          <kbd className="quick-kbd">{entry.shortcut}</kbd>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="command-footer">
+          <small className="quick-hint">{TEXT.footerHint}</small>
+        </div>
+      </section>
+    </div>
+  );
+}

@@ -124,6 +124,8 @@ type Props = {
   projectSpaces: readonly ProjectSpace[];
   savingSpaces?: boolean;
   resetKey?: number;
+  refreshKey?: number;
+  focusNote?: { id: string; archived: boolean; nonce: number } | null;
   client?: NotesClient;
   initialNotes?: readonly Note[];
   initialSection?: NotesSection;
@@ -154,6 +156,8 @@ export default function NotesView({
   projectSpaces,
   savingSpaces = false,
   resetKey = 0,
+  refreshKey = 0,
+  focusNote = null,
   client: providedClient,
   initialNotes,
   initialSection = 'inbox',
@@ -206,7 +210,13 @@ export default function NotesView({
     }
     loadNotes(controller.signal);
     return () => controller.abort();
-  }, [client, initialNotes, initialSection, loadNotes, resetKey]);
+  }, [client, initialNotes, initialSection, loadNotes, resetKey, refreshKey]);
+
+  useEffect(() => {
+    if (!focusNote) return;
+    setSelectedId(focusNote.id);
+    setFilter(defaultNotesFilter(focusNote.archived ? 'archive' : 'all'));
+  }, [focusNote]);
 
   const sectionCounts = useMemo(() => countBySection(notes), [notes]);
   const spaceCounts = useMemo(() => countBySpace(notes), [notes]);
