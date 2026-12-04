@@ -1,27 +1,31 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PenTool } from 'lucide-react';
 import type { Note } from '../lib/notes';
 import type { NotesClient } from '../lib/notes-api';
+import CollapsibleSection from './CollapsibleSection';
 import DrawingEditorHost from './DrawingEditorHost';
 import { drawingPreviewSrc, isSceneObject, type DrawingScene } from './drawing';
 
 const TEXT = {
   heading: 'Çizim',
-  add: 'Çizim ekle',
   edit: 'Çizimi düzenle',
   opening: 'Açılıyor…',
   alt: 'Not çizimi önizlemesi',
   sceneError: 'Çizim sahnesi yüklenemedi.',
 };
 
+export type DrawingPanelHandle = { open: () => void };
+
 type Props = {
   note: Note;
   client: NotesClient;
   busy: boolean;
   onSaveDrawing: (note: Note, scene: DrawingScene, svg: string) => Promise<string | null>;
+  // §9.1: "+ Ekle ▾" menüsündeki "Çizim" maddesi editörü buradan açar.
+  controlRef?: { current: DrawingPanelHandle | null };
 };
 
-export default function DrawingPanel({ note, client, busy, onSaveDrawing }: Props) {
+export default function DrawingPanel({ note, client, busy, onSaveDrawing, controlRef }: Props) {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -48,21 +52,34 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing }: Prop
     setOpen(true);
   }
 
+  // openEditor her render'da yenilenir; kol en güncel kapanımı çağırır.
+  const openEditorRef = useRef(openEditor);
+  openEditorRef.current = openEditor;
+  useEffect(() => {
+    if (!controlRef) return;
+    const handle: DrawingPanelHandle = { open: () => void openEditorRef.current() };
+    controlRef.current = handle;
+    return () => {
+      if (controlRef.current === handle) controlRef.current = null;
+    };
+  }, [controlRef]);
+
   return (
-    <section className="note-drawing" aria-label={TEXT.heading} data-testid="note-drawing">
-      <div className="note-drawing-heading">
-        <h3>{TEXT.heading}</h3>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={busy || loading}
-          onClick={() => void openEditor()}
-        >
-          <PenTool size={15} aria-hidden="true" />
-          {loading ? TEXT.opening : note.drawing ? TEXT.edit : TEXT.add}
-        </button>
-      </div>
-      {preview && <img className="note-drawing-preview" src={preview} alt={TEXT.alt} />}
+    <div className="note-drawing" data-testid="note-drawing">
+      {preview && (
+        <CollapsibleSection title={TEXT.heading}>
+          <img className="note-drawing-preview" src={preview} alt={TEXT.alt} />
+          <button
+            type="button"
+            className="text-button note-drawing-edit"
+            disabled={busy || loading}
+            onClick={() => void openEditor()}
+          >
+            <PenTool size={14} aria-hidden="true" />
+            {loading ? TEXT.opening : TEXT.edit}
+          </button>
+        </CollapsibleSection>
+      )}
       {error && (
         <div className="error-banner" role="alert">
           {error}
@@ -75,6 +92,6 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing }: Prop
           onClose={() => setOpen(false)}
         />
       )}
-    </section>
+    </div>
   );
 }

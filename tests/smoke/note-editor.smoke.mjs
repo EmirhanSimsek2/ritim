@@ -64,39 +64,34 @@ test('/onizleme?bolum=notlar tembel TipTap editörünü ağ çağrısız mount e
       'çakışma uyarısı kendiliğinden görünmemeli',
     );
 
-    // §4.5 + §4.4: şablon uygulamasında pause/resume eski belgeyi yeni şablonun üstüne yazmamalı.
-    const templateBtn = session.root.querySelector('button[data-template-apply="project-idea"]');
-    assert.ok(templateBtn, 'Proje Fikri şablon düğmesi bulunamadı');
-    templateBtn.click();
+    // §9.1: şablon çubuğu, tür/aşama seçicileri, BOM ve bağlantı düzenleyicisi arayüzde yok;
+    // tek meta satırı + "⋯" ve "+ Ekle" menüleri var.
+    const root = session.root;
+    assert.equal(root.querySelector('[data-template-apply]'), null, 'şablon düğmeleri kalkmalı');
+    assert.equal(root.querySelector('.notes-template-bar'), null, 'şablon çubuğu kalkmalı');
+    assert.equal(root.querySelector('select[aria-label="Tür"]'), null, 'tür seçici kalkmalı');
+    assert.equal(root.querySelector('select[aria-label="Aşama"]'), null, 'aşama seçici kalkmalı');
+    assert.equal(root.querySelector('.notes-bom-form, .notes-link-form'), null, 'BOM/bağlantı formu kalkmalı');
+    const meta = root.querySelector('[data-testid="note-detail-meta"]');
+    assert.ok(meta?.querySelector('select[aria-label="Alan"]'), 'meta satırında alan seçici yok');
+    assert.ok(meta?.querySelector('select[aria-label="Öncelik"]'), 'meta satırında öncelik seçici yok');
+    assert.ok(meta?.querySelector('input[aria-label="Yeni etiket"]'), 'meta satırında "etiket ekle" yok');
+    assert.ok(root.querySelector('[data-testid="note-more-menu"] [aria-haspopup="menu"]'), '"⋯" menüsü yok');
+    assert.ok(root.querySelector('[data-testid="note-add-menu"] [aria-haspopup="menu"]'), '"+ Ekle" menüsü yok');
 
-    const deadline = Date.now() + 3000;
-    while (
-      Date.now() < deadline &&
-      !(editor.querySelector('.ProseMirror')?.textContent ?? '').includes('Datasheet/GitHub linkleri')
-    ) {
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    assert.ok(
-      (editor.querySelector('.ProseMirror')?.textContent ?? '').includes('Datasheet/GitHub linkleri'),
-      'şablon uygulandıktan sonra yeni içerik editöre yüklenmedi',
-    );
+    // Boş notta/içeriksiz bölümler görünmez; demo notunda ek, çizim ve ses yok.
+    assert.equal(root.querySelector('details.note-section'), null, 'içeriksiz bölüm görünmemeli');
 
-    // 800 ms otomatik kayıt debounce süresini aş: pause/resume onUpdate tetikleseydi eski belge geri yazılırdı.
     await new Promise((r) => setTimeout(r, 950));
-    const afterText = editor.querySelector('.ProseMirror')?.textContent ?? '';
-    assert.ok(
-      afterText.includes('Datasheet/GitHub linkleri') && afterText.includes('Riskler'),
-      'debounce sonrası eski belge şablon içeriğinin üstüne yazıldı',
-    );
     assert.notEqual(
       statusEl?.getAttribute('data-status'),
       'dirty',
-      'şablon sonrası editör gereksiz yere dirty kalmamalı',
+      'hiçbir düzenleme yokken editör dirty olmamalı',
     );
     assert.equal(
       editor.querySelector('button[data-editor-action="bold"]')?.disabled,
       false,
-      'şablon tamamlandığında araç çubuğu kilidi açılmalı',
+      'araç çubuğu kilidi açık olmalı',
     );
 
     assert.deepEqual(session.fetchCalls, [], 'önizleme editöründe ağ çağrısı yapılmamalı');

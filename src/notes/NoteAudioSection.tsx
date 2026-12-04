@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { FileText, LoaderCircle, Mic, Settings } from 'lucide-react';
+import { FileText, LoaderCircle, Settings } from 'lucide-react';
 import AudioPlayer from '../components/AudioPlayer';
+import CollapsibleSection from './CollapsibleSection';
 import type { Note } from '../lib/notes';
 import {
   TRANSCRIBE_SETTINGS_HINT,
@@ -11,7 +12,6 @@ import {
 } from '../lib/transcribe';
 
 const TEXT = {
-  sectionLabel: 'Ses kayıtları',
   heading: 'Ses kayıtları',
   defaultName: 'Ses kaydı',
   transcribe: 'Yazıya dök',
@@ -122,19 +122,11 @@ export default function NoteAudioSection({
   }
 
   return (
-    <section
-      className="notes-audio-section"
-      aria-label={TEXT.sectionLabel}
-      data-testid="note-audio-section"
+    <CollapsibleSection
+      title={TEXT.heading}
+      count={audioItems.length}
+      testId="note-audio-section"
     >
-      <div className="notes-audio-heading">
-        <h3>
-          <Mic size={14} aria-hidden="true" />
-          {TEXT.heading}
-        </h3>
-        <span className="notes-count">{audioItems.length}</span>
-      </div>
-
       <ul className="notes-audio-list">
         {audioItems.map((item) => {
           const isRunning = activeId === item.id;
@@ -226,6 +218,6 @@ export default function NoteAudioSection({
           );
         })}
       </ul>
-    </section>
+    </CollapsibleSection>
   );
 }

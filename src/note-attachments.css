@@ -1,12 +1,5 @@
 /* Fotoğraf ve PDF ekleri (§5.2) — yalnızca palet değişkenleri kullanılır. */
-.notes-detail-side {
-  min-width: 0;
-  display: grid;
-  gap: 14px;
-}
-
 @media print {
-  .note-attachments-controls,
   .note-attachment-actions .danger {
     display: none !important;
   }
@@ -24,10 +17,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--line);
-  background: var(--paper);
   color: var(--ink);
   min-width: 0;
 }
@@ -120,16 +109,6 @@
   font-size: 12px;
 }
 
-.note-attachments-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.note-attachments-controls > .button {
-  flex: 1 1 auto;
-}
-
 .note-attachment-status {
   margin: 0;
   font-size: 12px;
@@ -219,11 +198,6 @@
 }
 
 @media (max-width: 720px) {
-  .note-attachments-controls > .button {
-    min-height: 44px;
-    font-size: 13px;
-  }
-
   .note-lightbox-backdrop {
     padding: 10px;
   }

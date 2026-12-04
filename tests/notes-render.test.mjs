@@ -56,10 +56,17 @@ test('NotesView Tümü, Gelen Kutusu ve Arşiv görünümlerini, açılır filtr
   assert.doesNotMatch(inboxHtml, /notes-tag-bar/);
   assert.match(inboxHtml, /Güç kaynağı dalgalanma ölçümü/);
   assert.match(inboxHtml, /data-testid="note-detail-meta"/);
-  assert.match(inboxHtml, /data-template-apply="project-idea"/);
-  assert.match(inboxHtml, /data-template-apply="course-lab"/);
-  assert.match(inboxHtml, /\.md indir/);
-  assert.match(inboxHtml, /Yazdır/);
+  // §9.1: şablon çubuğu, tür/aşama seçicileri, BOM ve Bağlantılar düzenleyicisi arayüzden kalktı.
+  assert.doesNotMatch(inboxHtml, /data-template-apply=/);
+  assert.doesNotMatch(inboxHtml, /Şablon ekle/);
+  assert.doesNotMatch(inboxHtml, /aria-label="Tür"/);
+  assert.doesNotMatch(inboxHtml, /aria-label="Aşama"/);
+  assert.doesNotMatch(inboxHtml, /Malzeme listesi|Bağlantılar/);
+  assert.doesNotMatch(inboxHtml, /note-kind-badge/);
+  // .md indir / Yazdır / Sabitle / Arşivle / Sil yalnızca "⋯" menüsünde (kapalıyken işaretlemede yok).
+  assert.match(inboxHtml, /aria-label="Not işlemleri"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(inboxHtml, /\.md indir/);
+  assert.match(inboxHtml, /aria-label="Nota ekle"[^>]*aria-haspopup="menu"/);
   assert.match(inboxHtml, /data-testid="notes-back-btn"/);
 
   const allHtml = renderView({
@@ -74,7 +81,8 @@ test('NotesView Tümü, Gelen Kutusu ve Arşiv görünümlerini, açılır filtr
     ],
   });
   assert.match(allHtml, /ESP32 Sera Sulama Prototipi/);
-  assert.match(allHtml, /rel="noopener noreferrer"/);
+  // §9.1: Bağlantılar düzenleyicisi arayüzden kalktı; ayrıntıda harici bağlantı çıkmaz.
+  assert.doesNotMatch(allHtml, /target="_blank"/);
   assert.match(allHtml, /&lt;script&gt;/);
   assert.doesNotMatch(allHtml, /<script>/);
 
@@ -89,7 +97,8 @@ test('NotesView Tümü, Gelen Kutusu ve Arşiv görünümlerini, açılır filtr
   }
 });
 
-test('NoteDetailMeta alan, aşama, öncelik, etiket, BOM ve https link denetimlerini render eder', () => {
+test('NoteDetailMeta tek satırda alan, öncelik, etiket çipleri ve "etiket ekle" render eder; tür/aşama/BOM/bağlantı yok', () => {
+  // Eski veri (aşamalı fikir, BOM ve bağlantılı) bozulmaz ama arayüzde görünmez.
   const idea = notes.find((n) => n.id === 'demo-note-sera-esp32');
   const ideaHtml = renderToStaticMarkup(
     createElement(NoteDetailMeta, {
@@ -102,15 +111,18 @@ test('NoteDetailMeta alan, aşama, öncelik, etiket, BOM ve https link denetimle
   assert.match(ideaHtml, /aria-label="Alan"/);
   assert.match(ideaHtml, /Signals and Systems \(EE 204\)/);
   assert.match(ideaHtml, /Akıllı Sera \(SERA\)/);
-  assert.match(ideaHtml, /aria-label="Aşama"/);
   assert.match(ideaHtml, /aria-label="Öncelik"/);
   assert.match(ideaHtml, /#esp32/);
-  assert.match(ideaHtml, /type="checkbox"/);
-  assert.match(ideaHtml, /ESP32-WROOM-32 geliştirme kartı/);
-  assert.match(ideaHtml, /rel="noopener noreferrer"/);
-  assert.match(ideaHtml, /ESP32-WROOM-32 Datasheet/);
+  assert.match(ideaHtml, /placeholder="etiket ekle"/);
+  assert.doesNotMatch(ideaHtml, /aria-label="Tür"/);
+  assert.doesNotMatch(ideaHtml, /aria-label="Aşama"/);
+  assert.doesNotMatch(ideaHtml, /type="checkbox"/);
+  assert.doesNotMatch(ideaHtml, /ESP32-WROOM-32 geliştirme kartı/);
+  assert.doesNotMatch(ideaHtml, /ESP32-WROOM-32 Datasheet/);
+  assert.doesNotMatch(ideaHtml, /Malzeme listesi|Bağlantılar/);
+  assert.ok(idea.bom.length > 0 && idea.links.length > 0, 'veri modeli korunur');
 
-  // Normal notta aşama alanı gösterilmez; https olmayan bağlantı link olarak render edilmez.
+  // Arşivlenmiş proje alanı seçici içinde etiketlenir.
   const regular = {
     ...notes.find((n) => n.id === 'demo-note-inbox'),
     space: { type: 'project', id: 'archived-1' },
@@ -130,7 +142,6 @@ test('NoteDetailMeta alan, aşama, öncelik, etiket, BOM ve https link denetimle
       onChange: async () => true,
     }),
   );
-  assert.doesNotMatch(regularHtml, /aria-label="Aşama"/);
   assert.doesNotMatch(regularHtml, /href="javascript:/);
   assert.match(regularHtml, /Eski Proje \(ESKI\) · Arşiv/);
 });

@@ -188,14 +188,16 @@ const image = { id: MEDIA_ID, kind: 'image', mime: 'image/webp', bytes: 2048, na
 const pdf = { id: 'fedcba98-7654-3210-fedc-ba0987654321', kind: 'pdf', mime: 'application/pdf', bytes: 3 * 1024 * 1024, name: 'veri-sayfasi.pdf', createdAt: 2 };
 const audio = { id: 'audio-clip-0001', kind: 'audio', mime: 'audio/webm', bytes: 10, name: 'ses.webm', createdAt: 3 };
 
-test('NoteAttachments boş durumda yönergeyi, kamera ve dosya girdilerini gösterir', () => {
+test('NoteAttachments boş durumda bölüm, yönerge ve düğme göstermez; yalnızca gizli dosya girdisi kalır (§9.1)', () => {
   const html = renderToStaticMarkup(createElement(NoteAttachments, {
     note: noteWith([]), onAttachMedia: async () => true, onRemoveMedia: async () => true,
   }));
-  assert.match(html, /Henüz fotoğraf veya PDF eklenmedi/);
-  assert.match(html, /capture="environment"/);
+  assert.doesNotMatch(html, /Henüz fotoğraf veya PDF eklenmedi/);
+  assert.doesNotMatch(html, /<details/);
+  assert.doesNotMatch(html, /<button/);
+  assert.doesNotMatch(html, /capture="environment"/);
+  assert.match(html, /data-testid="attachment-file-input"/);
   assert.match(html, /accept="image\/\*,application\/pdf"/);
-  assert.match(html, /Fotoğraf çek/);
 });
 
 test('NoteAttachments küçük resim, PDF “Aç” bağlantısı ve silme düğmesi gösterir; sesleri listelemez', () => {
@@ -208,21 +210,23 @@ test('NoteAttachments küçük resim, PDF “Aç” bağlantısı ve silme düğ
   assert.match(html, /veri-sayfasi\.pdf/);
   assert.match(html, /3,0 MB/); // tr-TR biçimi: ondalık virgül
   assert.match(html, /veri-sayfasi\.pdf ekini sil/);
+  assert.match(html, /<details class="note-section" open/);
+  assert.match(html, /<span class="note-section-title">Ekler<\/span>/);
   assert.doesNotMatch(html, /ses\.webm/);
 });
 
-test('NoteAttachments önizlemede ve limit dolunca ekleme düğmelerini kapatır, ağ adresi üretmez', () => {
+test('NoteAttachments önizlemede ve limit dolunca dosya girdisini kapatır, ağ adresi üretmez', () => {
   const demo = renderToStaticMarkup(createElement(NoteAttachments, {
     note: noteWith([image]), demo: true, onAttachMedia: async () => true, onRemoveMedia: async () => true,
   }));
-  assert.match(demo, /önizlemede kapalı/);
   assert.doesNotMatch(demo, /\/api\/media\//);
-  assert.match(demo, /data-attachment-action="pick"[^>]*disabled/);
+  assert.match(demo, /data-testid="attachment-file-input"[^>]*disabled/);
 
   const full = Array.from({ length: media.MAX_MEDIA_PER_NOTE }, (_, i) => ({ ...audio, id: `audio-clip-${String(i).padStart(4, '0')}` }));
   const limit = renderToStaticMarkup(createElement(NoteAttachments, {
     note: noteWith(full), onAttachMedia: async () => true, onRemoveMedia: async () => true,
   }));
-  assert.match(limit, /en fazla 50 ek/);
-  assert.match(limit, /data-attachment-action="camera"[^>]*disabled/);
+  assert.match(limit, /data-testid="attachment-file-input"[^>]*disabled/);
+  // Ekler yalnızca ses olduğundan görsel/PDF bölümü görünmez.
+  assert.doesNotMatch(limit, /<details/);
 });
