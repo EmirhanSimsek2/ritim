@@ -95,6 +95,15 @@ test('/onizleme?bolum=notlar sade Notlar listesini, açılır filtreleri ve dar 
     await new Promise((r) => setTimeout(r, 60));
     assert.equal(session.root.querySelector('[data-testid="project-spaces-dialog"]'), null);
 
+    // Alan filtresi hâlâ ders notunu gösterirken kartı açmak ayrıntıda aynı başlığı gösterir.
+    session.root.querySelector('.note-card-main').click();
+    await new Promise((r) => setTimeout(r, 80));
+    assert.equal(
+      session.root.querySelector('[data-testid="note-title-input"]')?.value,
+      'Lab 4: FFT ve Pencereleme Etkileri',
+      'listeden açılan not ayrıntıda görünmüyor',
+    );
+
     // Gelen Kutusu segmentine geçince yalnızca gelen kutusu notu görünür.
     session.root.querySelector('[data-section="inbox"]').click();
     await new Promise((r) => setTimeout(r, 60));
