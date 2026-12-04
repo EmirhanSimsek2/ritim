@@ -1,0 +1,177 @@
+import { z } from 'zod';
+import { COURSES } from './model.ts';
+
+const MAX_DOC_BYTES = 400_000;
+const MAX_SVG_CHARS = 300_000;
+const MAX_TEXT = 200_000;
+const MAX_TAGS = 30;
+const MAX_TAG_LENGTH = 40;
+
+export const NOTE_KINDS = ['note', 'idea', 'lab'] as const;
+export const NOTE_STAGES = ['idea', 'research', 'design', 'prototype', 'done'] as const;
+export const NOTE_PRIORITIES = ['low', 'medium', 'high'] as const;
+
+const id = z.string().min(1).max(100);
+const timestamp = z.number().finite().nonnegative();
+
+// TipTap JSON is opaque to the server; only its serialized size is bounded.
+const docSchema = z.unknown().refine((value) => {
+  try {
+    const json = JSON.stringify(value);
+    return json !== undefined && new TextEncoder().encode(json).length <= MAX_DOC_BYTES;
+  } catch {
+    return false;
+  }
+}, 'Not içeriği çok büyük.');
+
+const tagSchema = z
+  .string()
+  .min(1)
+  .max(MAX_TAG_LENGTH)
+  .refine((tag) => !tag.includes('#') && tag === tag.toLocaleLowerCase('tr'), 'Etiket küçük harf olmalı ve # içermemeli.');
+
+const httpsUrl = z
+  .string()
+  .max(500)
+  .refine((value) => {
+    try {
+      return new URL(value).protocol === 'https:';
+    } catch {
+      return false;
+    }
+  }, 'Yalnızca https bağlantıları desteklenir.');
+
+export const noteSpaceSchema = z.union([
+  z.object({
+    type: z.literal('course'),
+    id: z.string().refine((value) => COURSES.some((course) => course.id === value), 'Bilinmeyen ders.'),
+  }),
+  z.object({ type: z.literal('project'), id: id }),
+]);
+
+export const bomItemSchema = z.object({
+  id,
+  part: z.string().min(1).max(120),
+  qty: z.number().int().min(1).max(100000),
+  done: z.boolean(),
+  note: z.string().max(200),
+});
+
+export const noteLinkSchema = z.object({
+  id,
+  label: z.string().max(120),
+  url: httpsUrl,
+  kind: z.enum(['datasheet', 'github', 'other']),
+});
+
+export const noteMediaSchema = z.object({
+  id,
+  kind: z.enum(['audio', 'image', 'pdf']),
+  mime: z.string().min(1).max(100),
+  bytes: z.number().int().nonnegative(),
+  name: z.string().max(120),
+  createdAt: timestamp,
+  transcript: z.string().max(50000).optional(),
+  summary: z.array(z.string().max(300)).max(5).optional(),
+});
+
+export const noteDrawingSchema = z.object({
+  updatedAt: timestamp,
+  svg: z
+    .string()
+    .max(MAX_SVG_CHARS)
+    .refine((svg) => /^\s*<svg[\s>]/i.test(svg) && /<\/svg>\s*$/i.test(svg), 'Çizim yalnızca <svg> kökü içermeli.'),
+});
+
+export const noteSchema = z
+  .object({
+    id,
+    version: z.number().int().min(1),
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    kind: z.enum(NOTE_KINDS),
+    title: z.string().max(200),
+    doc: docSchema,
+    text: z.string().max(MAX_TEXT),
+    space: noteSpaceSchema.nullable(),
+    inbox: z.boolean(),
+    tags: z
+      .array(tagSchema)
+      .max(MAX_TAGS)
+      .refine((tags) => new Set(tags).size === tags.length, 'Etiketler tekrar edemez.'),
+    stage: z.enum(NOTE_STAGES).nullable(),
+    priority: z.enum(NOTE_PRIORITIES).nullable(),
+    pinned: z.boolean(),
+    archived: z.boolean(),
+    bom: z.array(bomItemSchema).max(200),
+    links: z.array(noteLinkSchema).max(50),
+    media: z.array(noteMediaSchema).max(50),
+    drawing: noteDrawingSchema.nullable(),
+  })
+  .refine((note) => note.kind === 'idea' || note.stage === null, {
+    message: 'Aşama yalnızca fikir notlarında olabilir.',
+    path: ['stage'],
+  });
+
+export type Note = z.infer<typeof noteSchema>;
+export type NoteKind = (typeof NOTE_KINDS)[number];
+
+// "#etiket" — letters (incl. Turkish), digits, "_" and "-". Must not follow a word
+// character, so "a#b", "&#39;" and URL fragments ("/page#top") are ignored.
+const TAG_RE = /(?<![\p{L}\p{N}_&/#-])#([\p{L}\p{N}_-]+)/gu;
+
+export function parseInlineTags(text: string): string[] {
+  // Drop fenced and inline code first so things like `#include` are not tags.
+  const withoutCode = text
+    .replace(/```[\s\S]*?(?:```|$)/g, ' ')
+    .replace(/`[^`\n]*`/g, ' ');
+  const tags: string[] = [];
+  for (const match of withoutCode.matchAll(TAG_RE)) {
+    const tag = match[1].toLocaleLowerCase('tr').slice(0, MAX_TAG_LENGTH);
+    if (!tags.includes(tag)) tags.push(tag);
+    if (tags.length === MAX_TAGS) break;
+  }
+  return tags;
+}
+
+const INLINE_TYPES = new Set(['text', 'hardBreak', 'mention', 'emoji']);
+const MAX_DEPTH = 100;
+
+type DocNode = {
+  type?: unknown;
+  text?: unknown;
+  content?: unknown;
+  marks?: unknown;
+};
+
+function hasCodeMark(node: DocNode) {
+  return (
+    Array.isArray(node.marks) &&
+    node.marks.some((mark) => (mark as { type?: unknown } | null)?.type === 'code')
+  );
+}
+
+function nodeText(value: unknown, skipCode: boolean, depth: number): string {
+  if (!value || typeof value !== 'object' || depth > MAX_DEPTH) return '';
+  const node = value as DocNode;
+  if (node.type === 'text') {
+    if (typeof node.text !== 'string') return '';
+    return skipCode && hasCodeMark(node) ? '' : node.text;
+  }
+  if (node.type === 'hardBreak') return '\n';
+  if (skipCode && node.type === 'codeBlock') return '';
+  if (!Array.isArray(node.content)) return '';
+  const children = node.content as unknown[];
+  const inline = children.every((child) => {
+    const type = child && typeof child === 'object' ? (child as DocNode).type : undefined;
+    return typeof type === 'string' && INLINE_TYPES.has(type);
+  });
+  const parts = children.map((child) => nodeText(child, skipCode, depth + 1));
+  // Inline runs concatenate; block children are separated by newlines (empty blocks dropped).
+  return inline ? parts.join('') : parts.filter((part) => part !== '').join('\n');
+}
+
+// Pure: TipTap JSON → plain text for search/summaries. `skipCode` leaves out code blocks/marks.
+export function noteText(doc: unknown, options: { skipCode?: boolean } = {}): string {
+  return nodeText(doc, options.skipCode === true, 0).trim().slice(0, MAX_TEXT);
+}
