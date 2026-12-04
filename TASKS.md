@@ -36,7 +36,7 @@
 - [x] [agy] §4.2: Notlar & Fikirler sekmesi iskeleti — `NAV_ITEMS` girişi, `?bolum=notlar`, Gelen Kutusu/Tümü/Alanlar/Arşiv görünümleri, `src/lib/notes-api.ts` (gerçek API + önizleme için bellek-içi uyarlayıcı), §1.3 arama kutusu; smoke testine sekmeyi ekle <!-- agy/gemini-4-neon-high -->
 - [!] [agy] §4.4: TipTap editörünü `React.lazy` ile ekle (başlıklar, listeler, görev listesi, satır içi kod, lowlight ESM kod blokları C/C++/Python/Arduino/MATLAB/Bash), 800 ms debounce kaydetme ve 409 çakışma seçeneklerini uygula <!-- hata#1: hata: ### Başarısız Kontrol: Smoke / Çalışma Zamanı Testi (varsa) -->
 - [x] [agy] §4.2: Not ayrıntı paneli — alan seçimi (ders + proje alanı), etiketler, aşama, öncelik, BOM kontrol listesi, https linkler; Notlar sekmesinde proje alanı oluştur/düzenle/arşivle <!-- agy/gemini-4-neon-high -->
-- [ ] [agy] §4.2: Fikir Panosu — aşama sütunları (Fikir→Araştırma→Tasarım→Prototip→Tamamlandı), sürükle-bırak ve klavyeyle aşama değiştirme, öncelik/etiket filtresi
+- [x] [agy] §4.2: Fikir Panosu — aşama sütunları (Fikir→Araştırma→Tasarım→Prototip→Tamamlandı), sürükle-bırak ve klavyeyle aşama değiştirme, öncelik/etiket filtresi <!-- agy/gemini-4-neon-high -->
 - [ ] [agy] §4.3: Her sekmede sabit "+ Hızlı Not" düğmesi (metin; ses/çizim Faz 3'te bağlanacak), `Alt+N`, `Ctrl+K` komut paleti, `?hizli=` parametresi; odak tuzağı ve `Esc` ile erişilebilirlik
 - [ ] [agy] §4.5 + §4.6: Proje Fikri / Ders-Lab Notu şablonları, `noteToMarkdown` (.md indirme) ve `@media print` yazdırma stili; `tests/note-export.test.mjs` yaz
 - [ ] [DURAK] Aşama onayı: Faz 2 — Notlar arayüzü 6 palet × açık/koyu temada elle kontrol, smoke + test + build kanıtı

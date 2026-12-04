@@ -172,7 +172,7 @@ test('filterNotes görünümleri, alanları, sıralamayı ve §1.3 Türkçe aram
   };
   const notes = [...base, archivedNote];
 
-  assert.deepEqual(countBySection(notes), { inbox: 1, all: 4, spaces: 2, archive: 1 });
+  assert.deepEqual(countBySection(notes), { inbox: 1, all: 4, spaces: 2, board: 2, archive: 1 });
   assert.deepEqual(countBySpace(notes), {
     [`project:${DEMO_PROJECT_SPACE_ID}`]: 1,
     'course:ss': 1,
@@ -230,6 +230,26 @@ test('filterNotes görünümleri, alanları, sıralamayı ve §1.3 Türkçe aram
     filteredLab.map((n) => n.id),
     ['demo-note-ss-lab'],
   );
+
+  // Fikir Panosu yalnızca arşivlenmemiş fikir notlarını ve fikir etiketlerini filtreler.
+  const boardAll = filterNotes(notes, { ...defaultNotesFilter('board'), kind: 'lab' });
+  assert.deepEqual(
+    boardAll.map((n) => n.id),
+    ['demo-note-sera-esp32', 'demo-note-stm32-scope'],
+  );
+  const boardHigh = filterNotes(notes, {
+    ...defaultNotesFilter('board'),
+    priority: 'high',
+    tag: 'esp32',
+  });
+  assert.deepEqual(
+    boardHigh.map((n) => n.id),
+    ['demo-note-sera-esp32'],
+  );
+  const boardTags = collectTags(notes, 'board');
+  assert.ok(boardTags.includes('esp32'));
+  assert.ok(boardTags.includes('stm32'));
+  assert.equal(boardTags.includes('matlab'), false);
 
   // Alan çözümleyici ders ve proje alanlarını renkleriyle döndürür.
   const proj = resolveSpace({ type: 'project', id: DEMO_PROJECT_SPACE_ID }, demoProjectSpaces());

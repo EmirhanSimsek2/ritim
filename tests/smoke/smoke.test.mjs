@@ -122,7 +122,7 @@ test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount 
       null,
       'ErrorBoundary yedek ekranı göründü',
     );
-    for (const section of ['inbox', 'all', 'spaces', 'archive']) {
+    for (const section of ['inbox', 'all', 'spaces', 'board', 'archive']) {
       assert.ok(
         session.root.querySelector(`[data-section="${section}"]`),
         `görünüm düğmesi eksik: ${section}`,
@@ -141,6 +141,32 @@ test('/onizleme?bolum=notlar Notlar & Fikirler sekmesini ağ çağrısız mount 
       /Güç kaynağı dalgalanma ölçümü/,
       'önizleme gelen kutusu notu yüklenmedi',
     );
+
+    // Fikir Panosu görünümüne geç ve klavye/butonla aşama değiştirmeyi doğrula.
+    session.root.querySelector('[data-section="board"]').click();
+    await new Promise((r) => setTimeout(r, 80));
+    assert.ok(
+      session.root.querySelector('[data-testid="idea-board"]'),
+      'Fikir Panosu görünümü açılmadı',
+    );
+    const columns = [...session.root.querySelectorAll('.idea-board-column')].map((el) =>
+      el.getAttribute('data-stage'),
+    );
+    assert.deepEqual(columns, ['idea', 'research', 'design', 'prototype', 'done']);
+
+    const advanceBtn = session.root.querySelector(
+      'button[aria-label="STM32 Cep Osiloskopu fikrini Tasarım aşamasına ilerlet"]',
+    );
+    assert.ok(advanceBtn, 'STM32 fikri için aşama ilerletme düğmesi bulunamadı');
+    advanceBtn.click();
+    await new Promise((r) => setTimeout(r, 100));
+    assert.ok(
+      session.root.querySelector(
+        '.idea-board-column[data-stage="design"] [data-note-id="demo-note-stm32-scope"]',
+      ),
+      'STM32 fikri Tasarım sütununa taşınmadı',
+    );
+
     assert.deepEqual(session.fetchCalls, [], 'önizleme notlarında ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
   } finally {
