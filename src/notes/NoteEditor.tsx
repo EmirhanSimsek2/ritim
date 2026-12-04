@@ -23,6 +23,7 @@ import {
   createNoteSaver,
   type NoteDraft,
   type NoteEditorHandle,
+  type NoteSaver,
   type SaverState,
 } from './note-saver.ts';
 import '../note-editor.css';
@@ -70,6 +71,10 @@ const LANGUAGES: ReadonlyArray<{ id: string; label: string }> = [
 type Props = {
   note: Note;
   client: Pick<NotesClient, 'save'>;
+  // §9.1: Üst bileşen başlık + editörü aynı kaydediciyle paylaşıyorsa buradan geçirir.
+  saver?: NoteSaver;
+  saverState?: SaverState;
+  paused?: boolean;
   onSaved: (note: Note) => void;
   // Çakışma: sunucudaki notu al (null → sunucuda not artık yok).
   onTakeServer: (serverNote: Note | null) => Promise<boolean>;
@@ -81,19 +86,25 @@ type Props = {
 export default function NoteEditor({
   note,
   client,
+  saver: externalSaver,
+  saverState: externalSaverState,
+  paused: externalPaused,
   onSaved,
   onTakeServer,
   onKeepCopy,
   handleRef,
 }: Props) {
-  const [saverState, setSaverState] = useState<SaverState>({
+  const [internalSaverState, setInternalSaverState] = useState<SaverState>({
     status: 'idle',
     error: '',
     serverNote: null,
   });
   const [resolving, setResolving] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const pausedRef = useRef(false);
+  const [internalPaused, setInternalPaused] = useState(false);
+  const paused = externalPaused ?? internalPaused;
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const lastSyncedVersionRef = useRef(note.version);
 
   // Callback'ler her render'da değişebilir; kaydedici en güncel olanı çağırır.
   const [handlers] = useState(() => ({ onSaved }));
@@ -101,16 +112,23 @@ export default function NoteEditor({
 
   const saver = useMemo(
     () =>
+      externalSaver ??
       createNoteSaver({
         client,
         base: note,
         onSaved: (saved) => handlers.onSaved(saved),
-        onState: setSaverState,
+        onState: setInternalSaverState,
       }),
     // Kaydedici not başına bir kez kurulur; sonraki prop değişimleri syncBase ile işlenir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [client, note.id],
+    [externalSaver, client, note.id],
   );
+  const saverRef = useRef(saver);
+  saverRef.current = saver;
+
+  const saverState = externalSaver
+    ? (externalSaverState ?? externalSaver.getState())
+    : internalSaverState;
 
   const editor = useEditor({
     extensions: [
@@ -131,7 +149,7 @@ export default function NoteEditor({
     onUpdate: ({ editor: instance }) => {
       if (pausedRef.current) return;
       const json = instance.getJSON();
-      saver.edit(json, noteText(json));
+      saverRef.current.edit(json, noteText(json));
     },
   });
 
@@ -153,8 +171,9 @@ export default function NoteEditor({
     }),
   });
 
-  // Sayfa gizlenince / kapanırken bekleyen düzenlemeyi anında gönder; sökülürken de.
+  // Sayfa gizlenince / kapanırken bekleyen düzenlemeyi anında gönder; dış kaydedici varsa yaşam döngüsü üst bileşendedir.
   useEffect(() => {
+    if (externalSaver) return;
     saver.setSilent(false);
     const flushNow = () => {
       void saver.flush();
@@ -170,12 +189,12 @@ export default function NoteEditor({
       saver.setSilent(true);
       flushNow();
     };
-  }, [saver]);
+  }, [saver, externalSaver]);
 
   const conflict = saverState.status === 'conflict';
   const locked = conflict || paused;
 
-  // Üst bileşenin şablon ekleme (flush) ve not silme (pause/resume/discard) eşgüdümü için kol.
+  // Üst bileşenin şablon ekleme (flush), odak ve not silme (pause/resume/discard) eşgüdümü için kol.
   useEffect(() => {
     if (!handleRef) return;
     const handle: NoteEditorHandle = {
@@ -185,16 +204,19 @@ export default function NoteEditor({
       pause: () => {
         pausedRef.current = true;
         saver.pause();
-        setPaused(true);
+        setInternalPaused(true);
         editor?.setEditable(false, false);
       },
       resume: () => {
         pausedRef.current = false;
         saver.resume();
-        setPaused(false);
+        setInternalPaused(false);
         editor?.setEditable(saver.getState().status !== 'conflict', false);
       },
       discard: () => saver.discard(),
+      focus: () => {
+        editor?.commands.focus();
+      },
     };
     handleRef.current = handle;
     return () => {
@@ -205,11 +227,21 @@ export default function NoteEditor({
   // Üst bileşen notu başka yolla güncellediyse (sabitle, şablon, yenile) taban sürümü ve içeriği eşle.
   useEffect(() => {
     if (!editor) return;
-    const canReload = saver.syncBase(note);
+    const versionAdvanced = note.version > lastSyncedVersionRef.current;
+    let canReload: boolean;
+    if (externalSaver) {
+      saver.syncBase(note);
+      canReload = versionAdvanced && !saver.hasPending() && saver.getState().status !== 'conflict';
+    } else {
+      canReload = saver.syncBase(note);
+    }
+    if (note.version > lastSyncedVersionRef.current) {
+      lastSyncedVersionRef.current = note.version;
+    }
     if (canReload && JSON.stringify(editor.getJSON()) !== JSON.stringify(note.doc)) {
       editor.commands.setContent(note.doc as JSONContent, { emitUpdate: false });
     }
-  }, [editor, note, saver]);
+  }, [editor, note, saver, externalSaver]);
 
   useEffect(() => {
     editor?.setEditable(!locked, false);
@@ -230,7 +262,7 @@ export default function NoteEditor({
     setResolving(true);
     try {
       const json = editor.getJSON();
-      const draft = saver.getDraft() ?? { doc: json, text: noteText(json) };
+      const draft = saver.getDraft() ?? { title: note.title, doc: json, text: noteText(json) };
       const ok = await onKeepCopy(draft, saverState.serverNote);
       if (ok) saver.resolveConflict();
     } finally {

@@ -122,9 +122,15 @@
   th,
   .muted,
   .notes-detail-title,
+  .notes-detail-title-input,
   .notes-detail-body,
   .notes-tag-pill-label {
     color: black !important;
+  }
+
+  .notes-detail-title-input {
+    border: 0 !important;
+    background: transparent !important;
   }
 
   h1,

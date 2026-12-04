@@ -206,3 +206,97 @@ test('pause silme sırasında debounce zamanlayıcısını durdurur; resume baş
   assert.equal(calls, 1);
   assert.equal(saved.at(-1).text, 'korunan');
 });
+
+test('§9.1 başlık ve gövde düzenlemesi aynı debounce penceresinde tek PUT ile birleşir', async () => {
+  const { client, saver, saved } = await setup({ delayMs: 35, retryMs: 35 });
+  let calls = 0;
+  const original = client.save.bind(client);
+  client.save = (...args) => {
+    calls += 1;
+    return original(...args);
+  };
+
+  saver.editTitle('ESP32 Güç Ölçümü');
+  saver.edit(docOf('INA219 kalibrasyon notu'), 'INA219 kalibrasyon notu');
+  await sleep(10);
+  assert.equal(calls, 0, 'debounce dolmadan istek atılmamalı');
+  await sleep(90);
+
+  assert.equal(calls, 1, 'başlık ve gövde tek PUT isteğinde birleşmeli (ayrı PUT yarışı yok)');
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].title, 'ESP32 Güç Ölçümü');
+  assert.equal(saved[0].text, 'INA219 kalibrasyon notu');
+  assert.equal(saved[0].version, 2);
+});
+
+test('§9.1 editTitle satır sonlarını boşluğa çevirir, 200 karakterle sınırlar ve değişmeyen başlıkta PUT atmaz', async () => {
+  const { client, saver, saved } = await setup({ delayMs: 25, retryMs: 25 });
+  let calls = 0;
+  const original = client.save.bind(client);
+  client.save = (...args) => {
+    calls += 1;
+    return original(...args);
+  };
+
+  saver.editTitle('');
+  await sleep(60);
+  assert.equal(calls, 0, 'başlık değişmediyse istek gönderilmemeli');
+
+  const raw = `Birinci\nİkinci\r\n${'a'.repeat(250)}`;
+  saver.editTitle(raw);
+  await saver.flush();
+  assert.equal(calls, 1);
+  assert.equal(saved[0].title.includes('\n'), false);
+  assert.equal(saved[0].title.includes('\r'), false);
+  assert.ok(saved[0].title.startsWith('Birinci İkinci '));
+  assert.equal(saved[0].title.length, 200);
+});
+
+test('§9.1 başlık uçuşta iken gövde düzenlenirse sürüm kilidi sıralı ilerler ve 409 oluşmaz', async () => {
+  const { client, saver, saved } = await setup({ delayMs: 25, retryMs: 25 });
+  const original = client.save.bind(client);
+  let releaseFirst;
+  let calls = 0;
+  client.save = (note, baseVersion, scene) => {
+    calls += 1;
+    if (calls === 1) {
+      return new Promise((resolve) => {
+        releaseFirst = () => resolve(original(note, baseVersion, scene));
+      });
+    }
+    return original(note, baseVersion, scene);
+  };
+
+  saver.editTitle('İlk başlık');
+  const firstFlush = saver.flush();
+  // İlk istek henüz sunucudan dönmeden gövde düzenlenir.
+  saver.edit(docOf('Uçuşta gövde'), 'Uçuşta gövde');
+  releaseFirst();
+  const result = await firstFlush;
+
+  assert.equal(result.ok, true);
+  assert.equal(calls, 2, 'ikinci değişiklik yeni taban sürümle sıralı yazılmalı');
+  assert.equal(saver.getState().status, 'saved');
+  assert.equal(saved.at(-1).version, 3);
+  assert.equal(saved.at(-1).title, 'İlk başlık');
+  assert.equal(saved.at(-1).text, 'Uçuşta gövde');
+});
+
+test('§9.1 409 çakışmasında yerel başlık ve gövde taslağı birlikte korunur', async () => {
+  const { client, saver, base } = await setup({ delayMs: 25, retryMs: 25 });
+  const other = await client.save({ ...base, title: 'Sunucu başlığı' }, base.version);
+  assert.ok(other.ok);
+
+  saver.editTitle('Yerel başlık');
+  saver.edit(docOf('Yerel gövde'), 'Yerel gövde');
+  const result = await saver.flush();
+
+  assert.equal(result.ok, false);
+  assert.equal(result.conflict, true);
+  assert.equal(result.serverNote.title, 'Sunucu başlığı');
+  assert.deepEqual(saver.getDraft(), {
+    title: 'Yerel başlık',
+    doc: docOf('Yerel gövde'),
+    text: 'Yerel gövde',
+  });
+});
