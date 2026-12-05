@@ -5,6 +5,7 @@ import Tracker from './Tracker';
 import ErrorBoundary from './components/ErrorBoundary';
 import SwUpdateBanner from './components/SwUpdateBanner';
 import ThemeControl from './theme';
+import { LocaleProvider } from './i18n/index.ts';
 import { fetchJson } from './lib/api';
 import {
   QUICK_CAPTURE_LABELS,
@@ -157,8 +158,10 @@ export default function App() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      {location.pathname.replace(/\/$/, '') === '/onizleme' ? <Tracker demo /> : <App />}
-      <SwUpdateBanner isProd={import.meta.env.PROD} />
+      <LocaleProvider>
+        {location.pathname.replace(/\/$/, '') === '/onizleme' ? <Tracker demo /> : <App />}
+        <SwUpdateBanner isProd={import.meta.env.PROD} />
+      </LocaleProvider>
     </ErrorBoundary>
   </StrictMode>,
 );

@@ -86,7 +86,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 
 ## Faz 5 — Tüm Ritim genelinde TR/EN ve son doğrulama
 
-- [ ] [claude] §6.1: Kütüphanesiz i18n altyapısı (`src/i18n/`), `en` için derleme zamanı anahtar eşitliği, boyamadan önce dil uygulama, Ayarlar'da Türkçe ↔ English geçişi, `formatDate`'e locale parametresi (varsayılan `tr-TR`)
+- [x] [claude] §6.1: Kütüphanesiz i18n altyapısı (`src/i18n/`), `en` için derleme zamanı anahtar eşitliği, boyamadan önce dil uygulama, Ayarlar'da Türkçe ↔ English geçişi, `formatDate`'e locale parametresi (varsayılan `tr-TR`) <!-- claude/sonnet -->
 - [ ] [agy] §6.2: Giriş ekranı, ErrorBoundary, Tracker kabuğu/gezinme ve Günüm ekranı metinlerini i18n anahtarlarına taşı
 - [ ] [agy] §6.2: Gün planı (`Timeline.tsx` ve plan modalları) metinlerini i18n anahtarlarına taşı
 - [ ] [agy] §6.2: Odaklan, Alışkanlıklar ve Haftalık bakış metinlerini i18n anahtarlarına taşı
