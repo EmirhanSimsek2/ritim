@@ -9,6 +9,8 @@ import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
 import { inventoryRequest } from './inventory.ts';
+import { devicesRequest, quickNoteRequest } from './devices.ts';
+import { digest } from './crypto.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
 
 export interface Env {
@@ -29,14 +31,6 @@ const reply = (data: unknown, status = 200, extra: HeadersInit = {}) =>
       ...extra,
     },
   });
-const digest = async (s: string) =>
-  Array.from(
-    new Uint8Array(
-      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)),
-    ),
-  )
-    .map((v) => v.toString(16).padStart(2, '0'))
-    .join('');
 function equal(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -147,6 +141,11 @@ export default {
           'Set-Cookie': cookieHeader(request, '', 0),
         });
       }
+      // §10: Masaüstü yardımcısı oturum çerezi değil, yalnızca not ekleyebilen cihaz anahtarıyla gelir.
+      if (path === '/api/quick-notes' && request.method === 'POST') {
+        const { status, ...data } = await quickNoteRequest(request, env);
+        return reply(data, status);
+      }
       if (!(await signedIn(request, env)))
         return reply(
           {
@@ -168,6 +167,13 @@ export default {
       }
       if (path === '/api/notes' || path.startsWith('/api/notes/')) {
         const result = await notesRequest(request, path, env);
+        if (result) {
+          const { status, ...data } = result;
+          return reply(data, status);
+        }
+      }
+      if (path === '/api/devices' || path.startsWith('/api/devices/')) {
+        const result = await devicesRequest(request, path, env);
         if (result) {
           const { status, ...data } = result;
           return reply(data, status);

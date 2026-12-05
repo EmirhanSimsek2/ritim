@@ -1,5 +1,4 @@
-import { createEmptyNote } from './notes-api.ts';
-import { noteSchema, noteText, parseInlineTags, type Note } from './notes.ts';
+import type { Note } from './notes.ts';
 import { foldTr, matchesQuery } from './search.ts';
 
 export type QuickCaptureMode = 'note' | 'voice' | 'drawing';
@@ -17,7 +16,6 @@ export type ShortcutEventLike = {
 };
 
 const QUICK_PARAM_NAME = 'hizli';
-const MAX_QUICK_TITLE_LENGTH = 120;
 export const PENDING_QUICK_CAPTURE_KEY = 'ritim-pending-quick-capture';
 
 export const QUICK_CAPTURE_LABELS: Record<QuickCaptureMode, string> = {
@@ -199,46 +197,8 @@ export function closeCaptureOverlay<T extends { type: string } | null>(current: 
   return current?.type === 'capture' ? null : current;
 }
 
-// §4.3: Tek alanlı metin yakalama → TipTap JSON + düz metin + #etiket + inbox=true.
-export function buildQuickTextNote(
-  rawText: string,
-  options: { id?: string; now?: number } = {},
-): Note | null {
-  const trimmed = rawText.trim();
-  if (!trimmed) return null;
-
-  const lines = trimmed.split(/\r?\n/);
-  const content = lines.map((line) =>
-    line.length > 0
-      ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
-      : { type: 'paragraph' },
-  );
-  const doc = { type: 'doc', content };
-  const text = noteText(doc);
-  const tags = parseInlineTags(trimmed);
-  const firstLine = lines.find((line) => line.trim().length > 0)?.trim() ?? '';
-  const title = firstLine.slice(0, MAX_QUICK_TITLE_LENGTH);
-
-  const base = createEmptyNote({
-    id: options.id,
-    kind: 'note',
-    space: null,
-    inbox: true,
-    now: options.now,
-  });
-
-  const candidate: Note = {
-    ...base,
-    title,
-    doc,
-    text,
-    tags,
-    inbox: true,
-  };
-
-  const parsed = noteSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : null;
-}
+// §10: Kurucu Worker'daki POST /api/quick-notes ile paylaşıldığı için notes.ts'te durur.
+export { buildQuickTextNote } from './notes.ts';
 
 export function matchesCommandText(
   label: string,

@@ -45,6 +45,8 @@ giriş → not oluştur → ses yükle → çevrimdışı → tekrar çevrimiçi
 npx wrangler d1 migrations apply ritim-db --remote
 ```
 Bekleyenler `0003_notes.sql`, `0004_inventory.sql`, `0005_inventory_import_flag.sql` ve `0006_usage_counters.sql`.
+**Faz 6 (Masaüstü Hızlı Not):** `0003`–`0006` 2026-12-05'te uygulandı; bu yayında bekleyen yalnızca `0007_device_tokens.sql`
+(yalnızca yeni `device_tokens` tablosu; mevcut veriye dokunmaz, geri almada kalması zararsızdır). Migration'ı yayından **önce** uygula.
 Wrangler onay ister: `y`. Dördü de yalnızca yeni tablo/index ve varsayılan değerli sütun ekler; mevcut kayıtlar değişmez. Eski Worker sürümü
 yeni tabloları görmezden geldiği için migration'ları geri almak gerekmez.
 
@@ -80,6 +82,9 @@ npm run deploy
 3. **Envanter**: bir parça ekle, − / + ile adedi değiştir, sayfayı yenile; değer kalmalı.
 4. Telefonda: tarayıcı menüsünden "Ana ekrana ekle". Simgeye basılı tutunca Hızlı not / Sesli not / Çizim çıkmalı.
 5. Uçak modu: uygulama açılmalı, üstte "Çevrimdışı — son senkron" bandı görünmeli; uçak modunu kapatınca not senkronlanmalı.
+6. Faz 6: **Hesap ve ayarlar → Masaüstü Hızlı Not** kartı açılmalı. Bağlantı kodu oluştur, `ritim-quick-note.exe`'ye yapıştır
+   (README "Desktop Quick Note"), Win+Alt+N ile bir not yaz; Notlar'da Gelen Kutusu'nda görünmeli. Yardımcı eski Worker sürümüne
+   (geri almadan sonra) not gönderemezse notlar `%LOCALAPPDATA%\Ritim\outbox`'ta bekler, kaybolmaz.
 
 ## Geri alma
 

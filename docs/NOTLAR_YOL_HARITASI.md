@@ -305,3 +305,30 @@ Kullanıcı geri bildirimi: Notlar sekmesi "çok karmaşık, neyin ne olduğu an
   adet ve **− / +** düğmeleri (hızlı dokunuşlar birleştirilip son değer gönderilir, art arda 409 üretmez). "Parça ekle" ve satıra
   dokununca aynı form (ad, kategori seçimi veya özel kategori, değer/özellik, adet); silme onaylı. Boş durumda kısa yönlendirme.
   Komut paletinde "Envanter'e git" ve "Parça ekle". `/onizleme` için ~10 örnek parça.
+
+## §10 Masaüstü Hızlı Not (Windows yardımcısı; kullanıcı kararı 2026-12-05)
+- **Amaç:** Uygulama kapalıyken de sistem geneli kısayolla (varsayılan **Win+Alt+N**, değiştirilebilir) küçük bir not penceresi;
+  yalnızca klavye (Enter kaydet, Shift+Enter yeni satır, Esc vazgeç). Kaydedilen not Gelen Kutusu'nda Hızlı Not olarak görünür.
+- **Faz A — sunucu + ayarlar:**
+  - `migrations/0007_device_tokens.sql`: `device_tokens(id, token_hash UNIQUE, name, created_at, last_used_at)`; anahtarın kendisi
+    saklanmaz, yalnızca SHA-256 özeti. En çok 10 cihaz.
+  - `worker/devices.ts`: oturumla `GET/POST /api/devices`, `DELETE /api/devices/:id` (anahtar yalnızca oluşturulurken bir kez döner).
+  - `POST /api/quick-notes` `{ id, text, capturedAt }` + `Authorization: Bearer <anahtar>`: not uygulamadaki Hızlı Not ile aynı
+    kurucudan (`buildQuickTextNote`, `src/lib/notes.ts`) geçer. Anahtar **yalnızca not ekler**; veri okuyamaz/düzenleyemez.
+    Aynı `id` yeniden gelirse kopya üretilmez (200 + `duplicate`), var olan not ezilmez. `capturedAt` → `createdAt`
+    (gelecekteyse şimdiye çekilir); `updatedAt` sunucu saatidir (uygulamanın `since` imleci geç gelen çevrimdışı notu da çeker).
+    Metin ≤ 20 000 karakter; günlük 500 not sınırı (`usage_counters`, `qn:<gün>`), sınırda yeniden gönderim yine 200.
+    Köken (Origin) kontrolü değişmedi: yardımcı `Origin: <sunucu kökeni>` başlığını gönderir.
+  - Hesap ve ayarlar → "Masaüstü Hızlı Not" kartı (`React.lazy`): bağlantı kodu oluştur/kopyala, bağlı cihazlar, satır içi onaylı kaldırma.
+    Bağlantı kodu `ritim1|<origin>|<anahtar>|<palet>|<tema>` (`src/lib/desktop-devices.ts`); önizlemede kapalı, çevrimdışıyken devre dışı.
+- **Faz B — yardımcı program (`desktop/quick-note/`):** tek dosyalık C/Win32 (gcc/MSYS2), WinHTTP, `RegisterHotKey`, tepsi simgesi,
+  `HKCU\…\Run` ile Windows açılışında başlama, adlandırılmış mutex ile tek kopya. Renkler `src/palettes.css`'ten üretilen başlık
+  dosyasından; tema "sistem"de Windows açık/koyu ayarına uyar. Not, pencere kapanmadan `%LOCALAPPDATA%\Ritim\outbox\<id>.json`'a
+  atomik yazılır; 2xx gelene kadar katlanarak (5 sn → 5 dk) ve uykudan uyanınca yeniden denenir, asla sessizce silinmez.
+  Anahtar DPAPI ile şifreli saklanır. `npm run build:desktop` ayrı betiktir (CI'da gcc yok, `build`'e girmez).
+  - Uygulanan ayrıntılar: ilk açılışta pencere "Ritim'e bağlan" kipindedir (kod yapıştır + Enter; kod sunucuda doğrulanır,
+    çevrimdışıysa yine kaydedilir). Ayarlar `config.ini`'de (`[ritim]` origin/token/palette/theme/hotkey); kısayol elle
+    değiştirilebilir (Win/Ctrl/Alt/Shift + harf/rakam/F1–F24/Space). 400/413 alan not `failed` klasörüne taşınır (silinmez);
+    401/403'te kuyruk bekler, yeniden eşlemeden sonra gönderilir. Tepsi menüsü: Not yaz, bekleyen sayısı, Şimdi gönder, Tema,
+    Windows ile başlat, Bağlantı kodunu değiştir, Veri klasörünü aç, Çıkış. `RITIM_QN_HOME` veri klasörünü değiştirir (test).
+- **Faz C — belgeler:** README kurulum adımları, ARCHITECTURE bölümü.

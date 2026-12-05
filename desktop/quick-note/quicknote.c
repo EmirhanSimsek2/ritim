@@ -1,0 +1,1485 @@
+/*
+ * Ritim Hızlı Not — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
+ *
+ * Sistem geneli kısayolla (varsayılan Win+Alt+N) küçük bir not penceresi açar; not önce diske
+ * (%LOCALAPPDATA%\Ritim\outbox\<uuid>.json) atomik yazılır, sonra arka plandaki gönderici iş parçacığı
+ * POST /api/quick-notes ile Ritim'e iletir. 2xx gelmeden dosya asla silinmez; 401'de kuyruk bekler,
+ * 400/413'te not "failed" klasörüne taşınır (silinmez).
+ *
+ * Bağımlılık yok: yalnızca Windows'un kendi kitaplıkları (WinHTTP, DPAPI, DWM, Shell, BCrypt, IP Helper).
+ * Derleme: npm run build:desktop  (scripts/build-desktop.mjs; gcc/MSYS2 UCRT64)
+ *
+ * Komut satırı:
+ *   (argümansız)        tepsi + kısayol; bağlı değilse bağlantı penceresini açar
+ *   --background        Windows açılışı için: sessiz başlar
+ *   --pair <kod>        bağlantı kodunu doğrular ve kaydeder (pencere açmaz)
+ *   --send <metin>      notu kuyruğa yazar ve bir kez göndermeyi dener (pencere açmaz)
+ *   --flush             kuyruğu bir kez göndermeyi dener
+ *   --selftest          saf mantık testleri (build sırasında çalışır)
+ * RITIM_QN_HOME ortam değişkeni veri klasörünü değiştirir (testler gerçek kurulumuna dokunmaz).
+ */
+#ifndef UNICODE
+#define UNICODE
+#endif
+#ifndef _UNICODE
+#define _UNICODE
+#endif
+#define WIN32_LEAN_AND_MEAN
+#define WINVER 0x0A00
+#define _WIN32_WINNT 0x0A00
+#include <winsock2.h>
+#include <windows.h>
+#include <shellapi.h>
+#include <winhttp.h>
+#include <dwmapi.h>
+#include <shellscalingapi.h>
+#include <dpapi.h>
+#include <bcrypt.h>
+#include <iphlpapi.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
+#include <wctype.h>
+#include "palette.gen.h"
+
+/* ---------------------------------------------------------------- Metinler (tek yerde) */
+#define APP_NAME            L"Ritim Hızlı Not"
+#define T_EYEBROW_NOTE      L"HIZLI NOT"
+#define T_EYEBROW_PAIR      L"RİTİM'E BAĞLAN"
+#define T_PLACEHOLDER_NOTE  L"Aklındakini yaz… #etiket ekleyebilirsin"
+#define T_PLACEHOLDER_PAIR  L"Bağlantı kodunu buraya yapıştır (ritim1|…)"
+#define T_HINT_NOTE         L"Enter kaydet   ·   Shift+Enter yeni satır   ·   Esc vazgeç"
+#define T_HINT_PAIR         L"Ritim → Hesap ve ayarlar → Masaüstü Hızlı Not → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
+#define T_EMPTY             L"Boş not kaydedilemez."
+#define T_SAVE_FAILED       L"Not diske yazılamadı."
+#define T_PAIR_INVALID      L"Bu bir Ritim bağlantı kodu değil."
+#define T_PAIR_CHECKING     L"Doğrulanıyor…"
+#define T_PAIR_REJECTED     L"Kod geçersiz ya da cihaz kaldırılmış. Ayarlardan yeni kod oluştur."
+#define T_PAIR_OFFLINE      L"Kod kaydedildi; bağlantı gelince doğrulanacak."
+#define T_PAIR_OK           L"Bağlandı. Artık not yazabilirsin."
+#define T_PAIR_SAVE_FAILED  L"Kod kaydedilemedi."
+#define T_STATUS_PENDING    L"%d not bekliyor"
+#define T_STATUS_AUTH       L"Bağlantı yenilenmeli"
+#define T_TIP_READY         L"Ritim Hızlı Not — hazır (%ls)"
+#define T_TIP_PENDING       L"Ritim Hızlı Not — %d not gönderilmeyi bekliyor"
+#define T_TIP_UNPAIRED      L"Ritim Hızlı Not — bağlı değil"
+#define T_TIP_AUTH          L"Ritim Hızlı Not — bağlantı yenilenmeli"
+#define T_MENU_WRITE        L"Not yaz\t%ls"
+#define T_MENU_CONNECT      L"Ritim'e bağlan…"
+#define T_MENU_PENDING      L"%d not gönderilmeyi bekliyor"
+#define T_MENU_SEND         L"Bekleyenleri şimdi gönder"
+#define T_MENU_THEME        L"Tema"
+#define T_THEME_SYSTEM      L"Windows ile aynı"
+#define T_THEME_LIGHT       L"Açık"
+#define T_THEME_DARK        L"Koyu"
+#define T_MENU_AUTOSTART    L"Windows ile başlat"
+#define T_MENU_PAIR         L"Bağlantı kodunu değiştir…"
+#define T_MENU_FOLDER       L"Veri klasörünü aç"
+#define T_MENU_EXIT         L"Çıkış"
+#define T_BALLOON_READY     L"%ls ile her yerden not alabilirsin."
+#define T_BALLOON_HOTKEY    L"%ls başka bir uygulama tarafından kullanılıyor. Veri klasöründeki config.ini dosyasında hotkey değerini değiştirip yardımcıyı yeniden başlat."
+#define T_BALLOON_AUTH      L"Bağlantı geçersiz; notların güvende bekliyor. Tepsi menüsünden yeni bağlantı kodu gir."
+#define T_BALLOON_FAILED    L"Bir not sunucu tarafından reddedildi ve failed klasörüne taşındı."
+
+/* ---------------------------------------------------------------- Sabitler */
+#define WM_APP_TRAY        (WM_APP + 1)
+#define WM_APP_SYNC        (WM_APP + 2)
+#define WM_APP_SHOW        (WM_APP + 3)
+#define WM_APP_PAIRED      (WM_APP + 4)
+#define HOTKEY_ID          1
+#define TRAY_ID            1
+#define MAX_TEXT           20000
+#define MAX_FILE_BYTES     200000
+#define BACKOFF_MIN_MS     5000
+#define BACKOFF_MAX_MS     300000
+#define HTTP_TIMEOUT_MS    15000
+#define QN_DEFAULT_HOTKEY     L"Win+Alt+N"
+#define QN_DEFAULT_PALETTE    L"youtube"
+#define QN_DEFAULT_THEME      L"dark"
+#define RUN_KEY            L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
+#define RUN_VALUE          L"RitimQuickNote"
+#define WINDOW_CLASS       L"RitimQuickNoteWindow"
+
+#define QN_DWMWA_CORNER    33
+#define QN_DWMWA_BORDER    34
+#define QN_DWMWCP_ROUND    2
+
+enum { IDM_WRITE = 100, IDM_SEND, IDM_AUTOSTART, IDM_PAIR, IDM_FOLDER, IDM_EXIT,
+       IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK };
+
+#define RGBHEX(v) RGB(((v) >> 16) & 0xff, ((v) >> 8) & 0xff, (v) & 0xff)
+
+typedef enum { MODE_NOTE, MODE_PAIR } PopupMode;
+typedef enum { FLUSH_DONE, FLUSH_RETRY, FLUSH_AUTH, FLUSH_UNPAIRED } FlushResult;
+typedef enum { PAIR_OK, PAIR_OFFLINE, PAIR_REJECTED } PairResult;
+
+typedef struct {
+  wchar_t origin[256];
+  char token[65];      /* 64 küçük harf hex; boşsa bağlı değil */
+  wchar_t palette[16];
+  wchar_t theme[8];    /* system | light | dark */
+  wchar_t hotkey[64];
+  UINT hotMods, hotVk;
+} Config;
+
+typedef struct {
+  wchar_t origin[256];
+  char token[65];
+  wchar_t palette[16];
+  wchar_t theme[8];
+} Pairing;
+
+/* ---------------------------------------------------------------- Durum */
+static HINSTANCE g_inst;
+static HWND g_wnd, g_edit;
+static WNDPROC g_editProc;
+static HFONT g_font, g_fontSmall, g_fontEyebrow;
+static UINT g_dpi = 96;
+static PopupMode g_mode = MODE_NOTE;
+static RitimColors g_c;
+static HBRUSH g_fieldBrush;
+static wchar_t g_status[256];
+static BOOL g_statusError;
+static BOOL g_verifying;
+static NOTIFYICONDATAW g_nid;
+static HICON g_icon;
+static UINT g_taskbarCreated;
+static BOOL g_hotkeyOk;
+static const wchar_t *g_fontFace = L"Segoe UI";
+
+static wchar_t g_home[MAX_PATH], g_outbox[MAX_PATH], g_failed[MAX_PATH], g_ini[MAX_PATH];
+static Config g_cfg;
+static CRITICAL_SECTION g_cfgLock;
+static HANDLE g_wake;
+static volatile LONG g_pending;
+static volatile LONG g_lastResult = FLUSH_DONE;
+static BOOL g_authNotified;
+
+/* ---------------------------------------------------------------- Küçük yardımcılar */
+static int S(int px) { return MulDiv(px, (int)g_dpi, 96); }
+
+static void out(const wchar_t *fmt, ...) {
+  wchar_t w[2048];
+  va_list ap;
+  va_start(ap, fmt);
+  vswprintf(w, 2048, fmt, ap);
+  va_end(ap);
+  wcscat(w, L"\n");
+  char u[6144];
+  int n = WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof u, NULL, NULL);
+  HANDLE h = GetStdHandle(STD_OUTPUT_HANDLE);
+  DWORD written;
+  if (n > 1 && h && h != INVALID_HANDLE_VALUE) WriteFile(h, u, (DWORD)(n - 1), &written, NULL);
+}
+
+static long long now_ms(void) {
+  FILETIME ft;
+  GetSystemTimeAsFileTime(&ft);
+  ULARGE_INTEGER u;
+  u.LowPart = ft.dwLowDateTime;
+  u.HighPart = ft.dwHighDateTime;
+  return (long long)((u.QuadPart - 116444736000000000ULL) / 10000ULL);
+}
+
+static void trim_inplace(wchar_t *s) {
+  size_t len = wcslen(s), start = 0;
+  while (start < len && iswspace(s[start])) start++;
+  while (len > start && iswspace(s[len - 1])) len--;
+  memmove(s, s + start, (len - start) * sizeof(wchar_t));
+  s[len - start] = 0;
+}
+
+static BOOL starts_with(const wchar_t *s, const wchar_t *prefix) {
+  return wcsncmp(s, prefix, wcslen(prefix)) == 0;
+}
+
+static BOOL is_hex64(const wchar_t *s) {
+  if (wcslen(s) != 64) return FALSE;
+  for (int i = 0; i < 64; i++)
+    if (!((s[i] >= L'0' && s[i] <= L'9') || (s[i] >= L'a' && s[i] <= L'f'))) return FALSE;
+  return TRUE;
+}
+
+static const RitimPalette *find_palette(const wchar_t *id) {
+  for (int i = 0; i < RITIM_PALETTE_COUNT; i++)
+    if (wcscmp(RITIM_PALETTES[i].id, id) == 0) return &RITIM_PALETTES[i];
+  return NULL;
+}
+
+static BOOL valid_theme(const wchar_t *t) {
+  return wcscmp(t, L"system") == 0 || wcscmp(t, L"light") == 0 || wcscmp(t, L"dark") == 0;
+}
+
+/* ---------------------------------------------------------------- Bağlantı kodu (src/lib/desktop-devices.ts ile aynı kurallar) */
+/* `ritim1|<origin>|<anahtar>|<palet>|<tema>`; origin yalnızca şema + sunucu (+ port). */
+static BOOL valid_origin(const wchar_t *origin) {
+  const wchar_t *host;
+  BOOL local = FALSE;
+  if (wcslen(origin) >= 256) return FALSE;
+  if (starts_with(origin, L"https://")) host = origin + 8;
+  else if (starts_with(origin, L"http://")) { host = origin + 7; local = TRUE; }
+  else return FALSE;
+  size_t hostLen = wcscspn(host, L":");
+  if (hostLen == 0) return FALSE;
+  for (size_t i = 0; i < hostLen; i++) {
+    wchar_t c = host[i];
+    if (!((c >= L'a' && c <= L'z') || (c >= L'0' && c <= L'9') || c == L'.' || c == L'-')) return FALSE;
+  }
+  if (local && !((hostLen == 9 && wcsncmp(host, L"localhost", 9) == 0) ||
+                 (hostLen == 9 && wcsncmp(host, L"127.0.0.1", 9) == 0)))
+    return FALSE;
+  const wchar_t *port = host + hostLen;
+  if (*port == L':') {
+    port++;
+    size_t n = wcslen(port);
+    if (n == 0 || n > 5) return FALSE;
+    for (size_t i = 0; i < n; i++) if (port[i] < L'0' || port[i] > L'9') return FALSE;
+  } else if (*port) return FALSE;
+  return TRUE;
+}
+
+static BOOL parse_pairing(const wchar_t *code, Pairing *p) {
+  wchar_t buf[1024];
+  if (wcslen(code) >= 1024) return FALSE;
+  wcscpy(buf, code);
+  trim_inplace(buf);
+  wchar_t *parts[5];
+  int count = 0;
+  wchar_t *cur = buf;
+  for (;;) {
+    if (count == 5) return FALSE;
+    parts[count++] = cur;
+    wchar_t *bar = wcschr(cur, L'|');
+    if (!bar) break;
+    *bar = 0;
+    cur = bar + 1;
+  }
+  if (count != 5 || wcscmp(parts[0], L"ritim1") != 0) return FALSE;
+  if (!valid_origin(parts[1]) || !is_hex64(parts[2])) return FALSE;
+  if (!find_palette(parts[3]) || !valid_theme(parts[4])) return FALSE;
+  memset(p, 0, sizeof *p);
+  wcscpy(p->origin, parts[1]);
+  for (int i = 0; i < 64; i++) p->token[i] = (char)parts[2][i];
+  p->token[64] = 0;
+  wcscpy(p->palette, parts[3]);
+  wcscpy(p->theme, parts[4]);
+  return TRUE;
+}
+
+/* ---------------------------------------------------------------- Kısayol ayrıştırma */
+static BOOL parse_hotkey(const wchar_t *text, UINT *mods, UINT *vk, wchar_t *norm, size_t cap) {
+  wchar_t buf[64], key[16] = L"";
+  if (wcslen(text) >= 64) return FALSE;
+  wcscpy(buf, text);
+  UINT m = 0, v = 0;
+  int keys = 0;
+  wchar_t *ctx = NULL;
+  for (wchar_t *tok = wcstok(buf, L"+", &ctx); tok; tok = wcstok(NULL, L"+", &ctx)) {
+    trim_inplace(tok);
+    if (_wcsicmp(tok, L"win") == 0) m |= MOD_WIN;
+    else if (_wcsicmp(tok, L"alt") == 0) m |= MOD_ALT;
+    else if (_wcsicmp(tok, L"ctrl") == 0 || _wcsicmp(tok, L"control") == 0) m |= MOD_CONTROL;
+    else if (_wcsicmp(tok, L"shift") == 0) m |= MOD_SHIFT;
+    else {
+      keys++;
+      size_t n = wcslen(tok);
+      if (n == 1 && ((tok[0] >= L'a' && tok[0] <= L'z') || (tok[0] >= L'A' && tok[0] <= L'Z') ||
+                     (tok[0] >= L'0' && tok[0] <= L'9'))) {
+        v = (UINT)towupper(tok[0]);
+        key[0] = (wchar_t)v;
+        key[1] = 0;
+      } else if ((tok[0] == L'F' || tok[0] == L'f') && n >= 2 && n <= 3) {
+        int f = _wtoi(tok + 1);
+        if (f < 1 || f > 24) return FALSE;
+        v = VK_F1 + (UINT)(f - 1);
+        swprintf(key, 16, L"F%d", f);
+      } else if (_wcsicmp(tok, L"space") == 0) {
+        v = VK_SPACE;
+        wcscpy(key, L"Space");
+      } else return FALSE;
+    }
+  }
+  if (keys != 1 || m == 0 || v == 0) return FALSE;
+  *mods = m;
+  *vk = v;
+  if (norm) {
+    norm[0] = 0;
+    if (m & MOD_WIN) wcscat(norm, L"Win+");
+    if (m & MOD_CONTROL) wcscat(norm, L"Ctrl+");
+    if (m & MOD_ALT) wcscat(norm, L"Alt+");
+    if (m & MOD_SHIFT) wcscat(norm, L"Shift+");
+    if (wcslen(norm) + wcslen(key) < cap) wcscat(norm, key);
+  }
+  return TRUE;
+}
+
+/* ---------------------------------------------------------------- JSON gövdesi */
+static BOOL make_uuid(wchar_t out37[37]) {
+  unsigned char b[16];
+  if (BCryptGenRandom(NULL, b, sizeof b, BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0) return FALSE;
+  b[6] = (unsigned char)((b[6] & 0x0f) | 0x40); /* sürüm 4 */
+  b[8] = (unsigned char)((b[8] & 0x3f) | 0x80); /* RFC 4122 varyantı */
+  swprintf(out37, 37, L"%02x%02x%02x%02x-%02x%02x-%02x%02x-%02x%02x-%02x%02x%02x%02x%02x%02x",
+           b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8], b[9], b[10], b[11], b[12], b[13], b[14], b[15]);
+  return TRUE;
+}
+
+/* CRLF → LF, ardından UTF-8 + JSON kaçışı. Çağıran free() eder. */
+static char *build_note_json(const wchar_t *id, const wchar_t *text, long long capturedAt, DWORD *outLen) {
+  size_t n = wcslen(text);
+  wchar_t *norm = malloc((n + 1) * sizeof(wchar_t));
+  if (!norm) return NULL;
+  size_t j = 0;
+  for (size_t i = 0; i < n; i++) {
+    if (text[i] == L'\r') {
+      if (i + 1 < n && text[i + 1] == L'\n') continue;
+      norm[j++] = L'\n';
+    } else norm[j++] = text[i];
+  }
+  norm[j] = 0;
+  int u8len = WideCharToMultiByte(CP_UTF8, 0, norm, -1, NULL, 0, NULL, NULL);
+  char *u8 = u8len > 0 ? malloc((size_t)u8len) : NULL;
+  if (!u8) { free(norm); return NULL; }
+  WideCharToMultiByte(CP_UTF8, 0, norm, -1, u8, u8len, NULL, NULL);
+  free(norm);
+  size_t cap = (size_t)u8len * 6 + 160;
+  char *json = malloc(cap);
+  if (!json) { free(u8); return NULL; }
+  char idA[64];
+  WideCharToMultiByte(CP_UTF8, 0, id, -1, idA, sizeof idA, NULL, NULL);
+  size_t k = (size_t)snprintf(json, cap, "{\"id\":\"%s\",\"text\":\"", idA);
+  for (const unsigned char *p = (const unsigned char *)u8; *p; p++) {
+    switch (*p) {
+      case '"': json[k++] = '\\'; json[k++] = '"'; break;
+      case '\\': json[k++] = '\\'; json[k++] = '\\'; break;
+      case '\n': json[k++] = '\\'; json[k++] = 'n'; break;
+      case '\t': json[k++] = '\\'; json[k++] = 't'; break;
+      default:
+        if (*p < 0x20) k += (size_t)snprintf(json + k, cap - k, "\\u%04x", *p);
+        else json[k++] = (char)*p;
+    }
+  }
+  free(u8);
+  k += (size_t)snprintf(json + k, cap - k, "\",\"capturedAt\":%lld}", capturedAt);
+  *outLen = (DWORD)k;
+  return json;
+}
+
+/* ---------------------------------------------------------------- Yollar ve yapılandırma */
+static void hash_hex(const wchar_t *s, wchar_t out9[9]) {
+  unsigned int h = 2166136261u; /* FNV-1a */
+  for (; *s; s++) { h ^= (unsigned int)towlower(*s); h *= 16777619u; }
+  swprintf(out9, 9, L"%08x", h);
+}
+
+static BOOL init_paths(void) {
+  DWORD n = GetEnvironmentVariableW(L"RITIM_QN_HOME", g_home, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH) {
+    wchar_t base[MAX_PATH];
+    n = GetEnvironmentVariableW(L"LOCALAPPDATA", base, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH - 8) return FALSE;
+    swprintf(g_home, MAX_PATH, L"%ls\\Ritim", base);
+  }
+  swprintf(g_outbox, MAX_PATH, L"%ls\\outbox", g_home);
+  swprintf(g_failed, MAX_PATH, L"%ls\\failed", g_home);
+  swprintf(g_ini, MAX_PATH, L"%ls\\config.ini", g_home);
+  CreateDirectoryW(g_home, NULL);
+  CreateDirectoryW(g_outbox, NULL);
+  CreateDirectoryW(g_failed, NULL);
+  return GetFileAttributesW(g_outbox) != INVALID_FILE_ATTRIBUTES;
+}
+
+static const char HEXD[] = "0123456789abcdef";
+
+/* Anahtar Windows kullanıcı hesabına bağlı DPAPI ile şifrelenip hex olarak saklanır. */
+static BOOL token_protect(const char *token, wchar_t *hex, size_t cap) {
+  DATA_BLOB in = { (DWORD)strlen(token), (BYTE *)token }, enc = { 0, NULL };
+  if (!CryptProtectData(&in, L"ritim", NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &enc)) return FALSE;
+  BOOL ok = (size_t)enc.cbData * 2 + 1 <= cap;
+  if (ok) {
+    for (DWORD i = 0; i < enc.cbData; i++) {
+      hex[i * 2] = (wchar_t)HEXD[enc.pbData[i] >> 4];
+      hex[i * 2 + 1] = (wchar_t)HEXD[enc.pbData[i] & 15];
+    }
+    hex[enc.cbData * 2] = 0;
+  }
+  LocalFree(enc.pbData);
+  return ok;
+}
+
+static int hexval(wchar_t c) {
+  if (c >= L'0' && c <= L'9') return c - L'0';
+  if (c >= L'a' && c <= L'f') return c - L'a' + 10;
+  return -1;
+}
+
+static BOOL token_unprotect(const wchar_t *hex, char token[65]) {
+  size_t n = wcslen(hex);
+  if (n == 0 || n % 2 || n > 8000) return FALSE;
+  BYTE *bytes = malloc(n / 2);
+  if (!bytes) return FALSE;
+  for (size_t i = 0; i < n / 2; i++) {
+    int hi = hexval(hex[i * 2]), lo = hexval(hex[i * 2 + 1]);
+    if (hi < 0 || lo < 0) { free(bytes); return FALSE; }
+    bytes[i] = (BYTE)(hi * 16 + lo);
+  }
+  DATA_BLOB in = { (DWORD)(n / 2), bytes }, dec = { 0, NULL };
+  BOOL ok = CryptUnprotectData(&in, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &dec);
+  free(bytes);
+  if (!ok) return FALSE;
+  ok = dec.cbData == 64;
+  if (ok) {
+    memcpy(token, dec.pbData, 64);
+    token[64] = 0;
+    for (int i = 0; i < 64; i++)
+      if (!((token[i] >= '0' && token[i] <= '9') || (token[i] >= 'a' && token[i] <= 'f'))) ok = FALSE;
+  }
+  SecureZeroMemory(dec.pbData, dec.cbData);
+  LocalFree(dec.pbData);
+  if (!ok) token[0] = 0;
+  return ok;
+}
+
+static void config_load(void) {
+  wchar_t buf[8192];
+  Config c;
+  memset(&c, 0, sizeof c);
+  GetPrivateProfileStringW(L"ritim", L"origin", L"", c.origin, 256, g_ini);
+  if (!valid_origin(c.origin)) c.origin[0] = 0;
+  GetPrivateProfileStringW(L"ritim", L"token", L"", buf, 8192, g_ini);
+  if (!c.origin[0] || !token_unprotect(buf, c.token)) c.token[0] = 0;
+  GetPrivateProfileStringW(L"ritim", L"palette", QN_DEFAULT_PALETTE, c.palette, 16, g_ini);
+  if (!find_palette(c.palette)) wcscpy(c.palette, QN_DEFAULT_PALETTE);
+  GetPrivateProfileStringW(L"ritim", L"theme", QN_DEFAULT_THEME, c.theme, 8, g_ini);
+  if (!valid_theme(c.theme)) wcscpy(c.theme, QN_DEFAULT_THEME);
+  GetPrivateProfileStringW(L"ritim", L"hotkey", QN_DEFAULT_HOTKEY, buf, 64, g_ini);
+  if (!parse_hotkey(buf, &c.hotMods, &c.hotVk, c.hotkey, 64))
+    parse_hotkey(QN_DEFAULT_HOTKEY, &c.hotMods, &c.hotVk, c.hotkey, 64);
+  EnterCriticalSection(&g_cfgLock);
+  g_cfg = c;
+  LeaveCriticalSection(&g_cfgLock);
+  SecureZeroMemory(&c, sizeof c);
+}
+
+static BOOL config_save_pairing(const Pairing *p) {
+  wchar_t hex[8192];
+  if (!token_protect(p->token, hex, 8192)) return FALSE;
+  BOOL ok = WritePrivateProfileStringW(L"ritim", L"origin", p->origin, g_ini) &&
+            WritePrivateProfileStringW(L"ritim", L"token", hex, g_ini) &&
+            WritePrivateProfileStringW(L"ritim", L"palette", p->palette, g_ini) &&
+            WritePrivateProfileStringW(L"ritim", L"theme", p->theme, g_ini);
+  wchar_t hk[64];
+  GetPrivateProfileStringW(L"ritim", L"hotkey", L"", hk, 64, g_ini);
+  if (!hk[0]) WritePrivateProfileStringW(L"ritim", L"hotkey", QN_DEFAULT_HOTKEY, g_ini);
+  if (!ok) return FALSE;
+  config_load();
+  return g_cfg.token[0] != 0;
+}
+
+static BOOL is_paired(void) {
+  EnterCriticalSection(&g_cfgLock);
+  BOOL paired = g_cfg.token[0] != 0;
+  LeaveCriticalSection(&g_cfgLock);
+  return paired;
+}
+
+/* ---------------------------------------------------------------- Kuyruk (outbox) */
+static BOOL write_file_atomic(const wchar_t *dir, const wchar_t *name, const char *data, DWORD len) {
+  wchar_t tmp[MAX_PATH], fin[MAX_PATH];
+  swprintf(tmp, MAX_PATH, L"%ls\\%ls.tmp", dir, name);
+  swprintf(fin, MAX_PATH, L"%ls\\%ls.json", dir, name);
+  HANDLE h = CreateFileW(tmp, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE) return FALSE;
+  DWORD written = 0;
+  BOOL ok = WriteFile(h, data, len, &written, NULL) && written == len && FlushFileBuffers(h);
+  CloseHandle(h);
+  if (ok) ok = MoveFileExW(tmp, fin, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
+  if (!ok) DeleteFileW(tmp);
+  return ok;
+}
+
+static BOOL outbox_enqueue(const wchar_t *text) {
+  wchar_t id[37];
+  if (!make_uuid(id)) return FALSE;
+  DWORD len = 0;
+  char *json = build_note_json(id, text, now_ms(), &len);
+  if (!json) return FALSE;
+  BOOL ok = write_file_atomic(g_outbox, id, json, len);
+  free(json);
+  return ok;
+}
+
+static int outbox_count(void) {
+  wchar_t pattern[MAX_PATH];
+  swprintf(pattern, MAX_PATH, L"%ls\\*.json", g_outbox);
+  WIN32_FIND_DATAW fd;
+  HANDLE f = FindFirstFileW(pattern, &fd);
+  if (f == INVALID_HANDLE_VALUE) return 0;
+  int n = 0;
+  do { if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) n++; } while (FindNextFileW(f, &fd));
+  FindClose(f);
+  return n;
+}
+
+/* Yazma sırasında kesilen (yeniden adlandırılamamış) dosyalar kuyruğa geri alınır; bozuksa sunucu 400 verir ve
+   not "failed" klasörüne taşınır. Hiçbir koşulda silinmez. */
+static void outbox_recover(void) {
+  wchar_t pattern[MAX_PATH];
+  swprintf(pattern, MAX_PATH, L"%ls\\*.tmp", g_outbox);
+  WIN32_FIND_DATAW fd;
+  HANDLE f = FindFirstFileW(pattern, &fd);
+  if (f == INVALID_HANDLE_VALUE) return;
+  do {
+    wchar_t from[MAX_PATH], to[MAX_PATH];
+    swprintf(from, MAX_PATH, L"%ls\\%ls", g_outbox, fd.cFileName);
+    swprintf(to, MAX_PATH, L"%ls\\%.*ls.json", g_outbox, (int)(wcslen(fd.cFileName) - 4), fd.cFileName);
+    if (fd.nFileSizeLow > 0) MoveFileExW(from, to, MOVEFILE_WRITE_THROUGH);
+  } while (FindNextFileW(f, &fd));
+  FindClose(f);
+}
+
+/* ---------------------------------------------------------------- HTTP */
+/* HTTP durum kodu; ağ hatasında -1. Origin başlığı sunucunun köken (CSRF) kontrolü için gönderilir. */
+static int http_post_json(const wchar_t *origin, const char *token, const char *body, DWORD len) {
+  wchar_t host[256];
+  URL_COMPONENTS uc;
+  memset(&uc, 0, sizeof uc);
+  uc.dwStructSize = sizeof uc;
+  uc.lpszHostName = host;
+  uc.dwHostNameLength = 256;
+  uc.dwSchemeLength = (DWORD)-1;
+  if (!WinHttpCrackUrl(origin, 0, 0, &uc)) return -1;
+  int status = -1;
+  HINTERNET s = WinHttpOpen(L"RitimQuickNote/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (!s) return -1;
+  WinHttpSetTimeouts(s, HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS);
+  HINTERNET c = WinHttpConnect(s, host, uc.nPort, 0);
+  HINTERNET r = c ? WinHttpOpenRequest(c, L"POST", L"/api/quick-notes", NULL, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                       uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                  : NULL;
+  if (r) {
+    wchar_t headers[600];
+    swprintf(headers, 600, L"Content-Type: application/json\r\nOrigin: %ls\r\nAuthorization: Bearer %hs\r\n",
+             origin, token);
+    if (WinHttpSendRequest(r, headers, (DWORD)-1L, (LPVOID)body, len, len, 0) &&
+        WinHttpReceiveResponse(r, NULL)) {
+      DWORD code = 0, size = sizeof code;
+      if (WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                              WINHTTP_HEADER_NAME_BY_INDEX, &code, &size, WINHTTP_NO_HEADER_INDEX))
+        status = (int)code;
+    }
+    SecureZeroMemory(headers, sizeof headers);
+    WinHttpCloseHandle(r);
+  }
+  if (c) WinHttpCloseHandle(c);
+  WinHttpCloseHandle(s);
+  return status;
+}
+
+static char *read_small_file(const wchar_t *path, DWORD *len) {
+  HANDLE h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+  if (h == INVALID_HANDLE_VALUE) return NULL;
+  DWORD size = GetFileSize(h, NULL);
+  char *buf = NULL;
+  if (size != INVALID_FILE_SIZE && size > 0 && size <= MAX_FILE_BYTES && (buf = malloc(size))) {
+    DWORD got = 0;
+    if (!ReadFile(h, buf, size, &got, NULL) || got != size) { free(buf); buf = NULL; }
+    else *len = size;
+  }
+  CloseHandle(h);
+  return buf;
+}
+
+/* Kuyruğu bir kez dener. 200 → sil; 400/413 → failed\ (asla silinmez); 401/403 → dur (yeni kod gerekir);
+   ağ hatası, 404 (eski sürüm), 429, 5xx → sonra yeniden dene. */
+static FlushResult flush_outbox(int *rejected) {
+  wchar_t origin[256];
+  char token[65];
+  EnterCriticalSection(&g_cfgLock);
+  wcscpy(origin, g_cfg.origin);
+  memcpy(token, g_cfg.token, sizeof token);
+  LeaveCriticalSection(&g_cfgLock);
+  FlushResult result = FLUSH_DONE;
+  if (!token[0]) result = FLUSH_UNPAIRED;
+
+  wchar_t names[64][MAX_PATH];
+  int count = 0;
+  if (result == FLUSH_DONE) {
+    wchar_t pattern[MAX_PATH];
+    swprintf(pattern, MAX_PATH, L"%ls\\*.json", g_outbox);
+    WIN32_FIND_DATAW fd;
+    HANDLE f = FindFirstFileW(pattern, &fd);
+    if (f != INVALID_HANDLE_VALUE) {
+      do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && count < 64) wcscpy(names[count++], fd.cFileName);
+      } while (FindNextFileW(f, &fd));
+      FindClose(f);
+    }
+  }
+  for (int i = 0; i < count && result == FLUSH_DONE; i++) {
+    wchar_t path[MAX_PATH];
+    swprintf(path, MAX_PATH, L"%ls\\%ls", g_outbox, names[i]);
+    DWORD len = 0;
+    char *body = read_small_file(path, &len);
+    if (!body) continue;
+    int status = http_post_json(origin, token, body, len);
+    free(body);
+    if (status >= 200 && status < 300) DeleteFileW(path);
+    else if (status == 400 || status == 413) {
+      wchar_t dest[MAX_PATH];
+      swprintf(dest, MAX_PATH, L"%ls\\%ls", g_failed, names[i]);
+      MoveFileExW(path, dest, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH | MOVEFILE_COPY_ALLOWED);
+      if (rejected) (*rejected)++;
+    } else if (status == 401 || status == 403) result = FLUSH_AUTH;
+    else result = FLUSH_RETRY;
+  }
+  SecureZeroMemory(token, sizeof token);
+  /* 64'ten fazla dosya varsa bir sonraki turda devam edilir. */
+  if (result == FLUSH_DONE && count == 64 && outbox_count() > 0) result = FLUSH_RETRY;
+  InterlockedExchange(&g_pending, outbox_count());
+  InterlockedExchange(&g_lastResult, result);
+  return result;
+}
+
+static DWORD WINAPI sender_main(LPVOID unused) {
+  (void)unused;
+  DWORD backoff = 0;
+  OVERLAPPED ov;
+  memset(&ov, 0, sizeof ov);
+  ov.hEvent = CreateEventW(NULL, FALSE, FALSE, NULL);
+  HANDLE notify = NULL;
+  NotifyAddrChange(&notify, &ov);
+  for (;;) {
+    int rejected = 0;
+    FlushResult r = flush_outbox(&rejected);
+    PostMessageW(g_wnd, WM_APP_SYNC, (WPARAM)g_pending, MAKELPARAM(r, rejected));
+    DWORD wait = INFINITE;
+    if (r == FLUSH_RETRY) {
+      backoff = backoff ? (backoff * 2 > BACKOFF_MAX_MS ? BACKOFF_MAX_MS : backoff * 2) : BACKOFF_MIN_MS;
+      wait = backoff;
+    } else backoff = 0;
+    HANDLE events[2] = { g_wake, ov.hEvent };
+    DWORD w = WaitForMultipleObjects(2, events, FALSE, wait);
+    if (w == WAIT_OBJECT_0 + 1) {
+      /* Ağ adresi değişti (bağlantı geldi): DHCP/DNS otursun diye kısa bekleyip hemen dene. */
+      NotifyAddrChange(&notify, &ov);
+      backoff = 0;
+      Sleep(2000);
+    }
+  }
+  return 0;
+}
+
+static PairResult verify_pairing(const Pairing *p) {
+  /* Boş gövde: sunucu önce anahtarı doğrular (401), sonra gövdeyi (400). Not yazılmaz. */
+  int status = http_post_json(p->origin, p->token, "{}", 2);
+  if (status == 400) return PAIR_OK;
+  if (status == 401 || status == 403) return PAIR_REJECTED;
+  return PAIR_OFFLINE;
+}
+
+/* ---------------------------------------------------------------- Windows ile başlat */
+static void exe_path(wchar_t *path, DWORD cap) { GetModuleFileNameW(NULL, path, cap); }
+
+static BOOL autostart_enabled(void) {
+  HKEY k;
+  if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_READ, &k) != ERROR_SUCCESS) return FALSE;
+  LONG r = RegQueryValueExW(k, RUN_VALUE, NULL, NULL, NULL, NULL);
+  RegCloseKey(k);
+  return r == ERROR_SUCCESS;
+}
+
+static void autostart_set(BOOL on) {
+  HKEY k;
+  if (RegCreateKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &k, NULL) != ERROR_SUCCESS) return;
+  if (on) {
+    wchar_t path[MAX_PATH], cmd[MAX_PATH + 32];
+    exe_path(path, MAX_PATH);
+    swprintf(cmd, MAX_PATH + 32, L"\"%ls\" --background", path);
+    RegSetValueExW(k, RUN_VALUE, 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
+  } else RegDeleteValueW(k, RUN_VALUE);
+  RegCloseKey(k);
+}
+
+/* ---------------------------------------------------------------- Görünüm */
+static BOOL windows_light(const wchar_t *value) {
+  DWORD v = 1, size = sizeof v;
+  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", value,
+               RRF_RT_REG_DWORD, NULL, &v, &size);
+  return v != 0;
+}
+
+static const RitimPalette *current_palette(void) {
+  const RitimPalette *p = find_palette(g_cfg.palette);
+  return p ? p : find_palette(QN_DEFAULT_PALETTE);
+}
+
+static void apply_colors(void) {
+  const RitimPalette *p = current_palette();
+  BOOL dark = wcscmp(g_cfg.theme, L"dark") == 0 ||
+              (wcscmp(g_cfg.theme, L"system") == 0 && !windows_light(L"AppsUseLightTheme"));
+  g_c = dark ? p->dark : p->light;
+  if (g_fieldBrush) DeleteObject(g_fieldBrush);
+  g_fieldBrush = CreateSolidBrush(RGBHEX(g_c.field_bg));
+  if (g_wnd) {
+    COLORREF border = RGBHEX(g_c.line);
+    DwmSetWindowAttribute(g_wnd, QN_DWMWA_BORDER, &border, sizeof border);
+  }
+}
+
+static int CALLBACK font_probe(const LOGFONTW *lf, const TEXTMETRICW *tm, DWORD type, LPARAM found) {
+  (void)lf; (void)tm; (void)type;
+  *(BOOL *)found = TRUE;
+  return 0;
+}
+
+/* Uygulamadaki yazı tipi zinciri: Inter, "Segoe UI". */
+static void pick_font_face(void) {
+  LOGFONTW lf;
+  memset(&lf, 0, sizeof lf);
+  lf.lfCharSet = DEFAULT_CHARSET;
+  wcscpy(lf.lfFaceName, L"Inter");
+  BOOL found = FALSE;
+  HDC dc = GetDC(NULL);
+  EnumFontFamiliesExW(dc, &lf, font_probe, (LPARAM)&found, 0);
+  ReleaseDC(NULL, dc);
+  g_fontFace = found ? L"Inter" : L"Segoe UI";
+}
+
+static HFONT make_font(int px, int weight) {
+  return CreateFontW(-S(px), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                     CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, g_fontFace);
+}
+
+static void create_fonts(void) {
+  if (g_font) DeleteObject(g_font);
+  if (g_fontSmall) DeleteObject(g_fontSmall);
+  if (g_fontEyebrow) DeleteObject(g_fontEyebrow);
+  g_font = make_font(15, FW_NORMAL);
+  g_fontSmall = make_font(12, FW_NORMAL);
+  g_fontEyebrow = make_font(10, FW_SEMIBOLD);
+  if (g_edit) SendMessageW(g_edit, WM_SETFONT, (WPARAM)g_font, TRUE);
+}
+
+/* Tepsi simgesi çalışma anında çizilir (ikili varlık yok): paletin vurgu renginde yuvarlak kare ve "r". */
+static HICON make_tray_icon(void) {
+  int size = GetSystemMetrics(SM_CXSMICON);
+  const RitimPalette *p = current_palette();
+  RitimColors c = windows_light(L"SystemUsesLightTheme") ? p->light : p->dark;
+  HDC screen = GetDC(NULL);
+  HDC dc = CreateCompatibleDC(screen);
+  HBITMAP color = CreateCompatibleBitmap(screen, size, size);
+  HBITMAP mask = CreateBitmap(size, size, 1, 1, NULL);
+  ReleaseDC(NULL, screen);
+
+  HGDIOBJ old = SelectObject(dc, mask);
+  RECT all = { 0, 0, size, size };
+  FillRect(dc, &all, (HBRUSH)GetStockObject(WHITE_BRUSH));
+  SelectObject(dc, GetStockObject(BLACK_BRUSH));
+  SelectObject(dc, GetStockObject(BLACK_PEN));
+  RoundRect(dc, 0, 0, size, size, size / 2, size / 2);
+
+  SelectObject(dc, color);
+  FillRect(dc, &all, (HBRUSH)GetStockObject(BLACK_BRUSH));
+  HBRUSH accent = CreateSolidBrush(RGBHEX(c.green));
+  HPEN pen = CreatePen(PS_SOLID, 1, RGBHEX(c.green));
+  SelectObject(dc, accent);
+  SelectObject(dc, pen);
+  RoundRect(dc, 0, 0, size, size, size / 2, size / 2);
+  HFONT f = CreateFontW(-(size * 13 / 16), 0, 0, 0, FW_NORMAL, TRUE, FALSE, FALSE, DEFAULT_CHARSET,
+                        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
+  SelectObject(dc, f);
+  SetBkMode(dc, TRANSPARENT);
+  SetTextColor(dc, RGBHEX(c.accent_ink));
+  RECT tr = { 0, -size / 16, size, size };
+  DrawTextW(dc, L"r", 1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  SelectObject(dc, old);
+
+  ICONINFO ii;
+  memset(&ii, 0, sizeof ii);
+  ii.fIcon = TRUE;
+  ii.hbmMask = mask;
+  ii.hbmColor = color;
+  HICON icon = CreateIconIndirect(&ii);
+  DeleteObject(f);
+  DeleteObject(accent);
+  DeleteObject(pen);
+  DeleteObject(color);
+  DeleteObject(mask);
+  DeleteDC(dc);
+  return icon;
+}
+
+/* ---------------------------------------------------------------- Tepsi */
+static void tray_tip(void) {
+  if (!g_nid.cbSize) return;
+  int pending = (int)g_pending;
+  if (!is_paired()) swprintf(g_nid.szTip, 128, L"%ls", T_TIP_UNPAIRED);
+  else if (g_lastResult == FLUSH_AUTH) swprintf(g_nid.szTip, 128, L"%ls", T_TIP_AUTH);
+  else if (pending > 0) swprintf(g_nid.szTip, 128, T_TIP_PENDING, pending);
+  else swprintf(g_nid.szTip, 128, T_TIP_READY, g_cfg.hotkey);
+  g_nid.uFlags = NIF_TIP | NIF_SHOWTIP;
+  Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+}
+
+static void tray_balloon(const wchar_t *text) {
+  if (!g_nid.cbSize) return;
+  g_nid.uFlags = NIF_INFO;
+  g_nid.dwInfoFlags = NIIF_INFO | NIIF_NOSOUND;
+  wcsncpy(g_nid.szInfoTitle, APP_NAME, 63);
+  wcsncpy(g_nid.szInfo, text, 255);
+  g_nid.szInfo[255] = 0;
+  Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+}
+
+static void tray_add(void) {
+  if (g_icon) DestroyIcon(g_icon);
+  g_icon = make_tray_icon();
+  memset(&g_nid, 0, sizeof g_nid);
+  g_nid.cbSize = sizeof g_nid;
+  g_nid.hWnd = g_wnd;
+  g_nid.uID = TRAY_ID;
+  g_nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP;
+  g_nid.uCallbackMessage = WM_APP_TRAY;
+  g_nid.hIcon = g_icon;
+  wcscpy(g_nid.szTip, APP_NAME);
+  Shell_NotifyIconW(NIM_ADD, &g_nid);
+  g_nid.uVersion = NOTIFYICON_VERSION_4;
+  Shell_NotifyIconW(NIM_SETVERSION, &g_nid);
+  tray_tip();
+}
+
+static void tray_refresh_icon(void) {
+  if (!g_nid.cbSize) return;
+  HICON next = make_tray_icon();
+  g_nid.hIcon = next;
+  g_nid.uFlags = NIF_ICON;
+  Shell_NotifyIconW(NIM_MODIFY, &g_nid);
+  if (g_icon) DestroyIcon(g_icon);
+  g_icon = next;
+}
+
+/* ---------------------------------------------------------------- Not penceresi */
+static void set_status(const wchar_t *text, BOOL error) {
+  wcsncpy(g_status, text ? text : L"", 255);
+  g_status[255] = 0;
+  g_statusError = error;
+  if (g_wnd) InvalidateRect(g_wnd, NULL, FALSE);
+}
+
+static void layout(void) {
+  RECT rc;
+  GetClientRect(g_wnd, &rc);
+  int pad = S(20);
+  int fieldTop = S(46), fieldBottom = rc.bottom - S(50);
+  MoveWindow(g_edit, pad + S(12), fieldTop + S(10), rc.right - 2 * pad - S(24), fieldBottom - fieldTop - S(20), TRUE);
+}
+
+static void popup_hide(BOOL discard) {
+  if (discard) SetWindowTextW(g_edit, L"");
+  set_status(NULL, FALSE);
+  ShowWindow(g_wnd, SW_HIDE);
+  /* Arka planda bekleme sırasında çalışma kümesini küçült (bir sonraki açılışta sayfalar geri gelir). */
+  SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+}
+
+static void popup_place(void) {
+  POINT pt;
+  GetCursorPos(&pt);
+  HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi;
+  mi.cbSize = sizeof mi;
+  GetMonitorInfoW(mon, &mi);
+  UINT dx = 96, dy = 96;
+  if (GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy) != S_OK) dx = 96;
+  if (dx != g_dpi) { g_dpi = dx; create_fonts(); }
+  int w = S(560), h = S(220);
+  RECT work = mi.rcWork;
+  int x = work.left + (work.right - work.left - w) / 2;
+  int y = work.top + (work.bottom - work.top) * 22 / 100;
+  SetWindowPos(g_wnd, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
+  layout();
+}
+
+static void force_foreground(HWND hwnd) {
+  SetForegroundWindow(hwnd);
+  if (GetForegroundWindow() == hwnd) return;
+  /* Odak kilidi: ön plandaki iş parçacığına geçici olarak bağlanıp yeniden dene. */
+  HWND fg = GetForegroundWindow();
+  DWORD fgThread = fg ? GetWindowThreadProcessId(fg, NULL) : 0, me = GetCurrentThreadId();
+  if (fgThread && fgThread != me && AttachThreadInput(me, fgThread, TRUE)) {
+    BringWindowToTop(hwnd);
+    SetForegroundWindow(hwnd);
+    AttachThreadInput(me, fgThread, FALSE);
+  }
+}
+
+static void popup_show(PopupMode mode) {
+  if (g_mode != mode) {
+    g_mode = mode;
+    SetWindowTextW(g_edit, L"");
+  }
+  if (mode == MODE_NOTE) SendMessageW(g_edit, EM_SETLIMITTEXT, MAX_TEXT, 0);
+  else SendMessageW(g_edit, EM_SETLIMITTEXT, 1000, 0);
+  apply_colors();
+  popup_place();
+  ShowWindow(g_wnd, SW_SHOW);
+  force_foreground(g_wnd);
+  SetFocus(g_edit);
+  SendMessageW(g_edit, EM_SETSEL, (WPARAM)-1, -1);
+  InvalidateRect(g_wnd, NULL, TRUE);
+  InvalidateRect(g_edit, NULL, TRUE);
+}
+
+static wchar_t *edit_text(void) {
+  int len = GetWindowTextLengthW(g_edit);
+  wchar_t *buf = malloc(((size_t)len + 1) * sizeof(wchar_t));
+  if (buf) GetWindowTextW(g_edit, buf, len + 1);
+  return buf;
+}
+
+static void submit_note(void) {
+  wchar_t *text = edit_text();
+  if (!text) return;
+  trim_inplace(text);
+  if (!text[0]) set_status(T_EMPTY, TRUE);
+  else if (!outbox_enqueue(text)) set_status(T_SAVE_FAILED, TRUE);
+  else {
+    InterlockedExchange(&g_pending, outbox_count());
+    tray_tip();
+    popup_hide(TRUE);
+    SetEvent(g_wake);
+  }
+  free(text);
+}
+
+static DWORD WINAPI verify_thread(LPVOID arg) {
+  Pairing *p = arg;
+  PairResult r = verify_pairing(p);
+  PostMessageW(g_wnd, WM_APP_PAIRED, (WPARAM)r, (LPARAM)p);
+  return 0;
+}
+
+static void submit_pair(void) {
+  if (g_verifying) return;
+  wchar_t *text = edit_text();
+  if (!text) return;
+  Pairing *p = calloc(1, sizeof *p);
+  if (p && parse_pairing(text, p)) {
+    g_verifying = TRUE;
+    set_status(T_PAIR_CHECKING, FALSE);
+    HANDLE t = CreateThread(NULL, 0, verify_thread, p, 0, NULL);
+    if (t) CloseHandle(t);
+    else { g_verifying = FALSE; free(p); }
+  } else {
+    free(p);
+    set_status(T_PAIR_INVALID, TRUE);
+  }
+  SecureZeroMemory(text, wcslen(text) * sizeof(wchar_t));
+  free(text);
+}
+
+static void on_paired(PairResult r, Pairing *p) {
+  g_verifying = FALSE;
+  if (r == PAIR_REJECTED) set_status(T_PAIR_REJECTED, TRUE);
+  else if (!config_save_pairing(p)) set_status(T_PAIR_SAVE_FAILED, TRUE);
+  else {
+    wchar_t once[4];
+    GetPrivateProfileStringW(L"ritim", L"autostart_offered", L"", once, 4, g_ini);
+    if (!once[0]) {
+      /* İlk bağlantıda Windows ile başlatmayı aç; kullanıcı tepsiden kapatırsa yeniden açılmaz. */
+      autostart_set(TRUE);
+      WritePrivateProfileStringW(L"ritim", L"autostart_offered", L"1", g_ini);
+    }
+    InterlockedExchange(&g_lastResult, FLUSH_DONE);
+    g_authNotified = FALSE;
+    tray_refresh_icon();
+    tray_tip();
+    SetEvent(g_wake);
+    g_mode = MODE_NOTE;
+    SetWindowTextW(g_edit, L"");
+    popup_show(MODE_NOTE);
+    set_status(r == PAIR_OK ? T_PAIR_OK : T_PAIR_OFFLINE, FALSE);
+  }
+  SecureZeroMemory(p, sizeof *p);
+  free(p);
+}
+
+static void edit_delete_word(HWND e) {
+  DWORD s = 0, en = 0;
+  SendMessageW(e, EM_GETSEL, (WPARAM)&s, (LPARAM)&en);
+  if (s == en) {
+    wchar_t *b = edit_text();
+    if (!b) return;
+    DWORD i = s;
+    while (i > 0 && iswspace(b[i - 1])) i--;
+    while (i > 0 && !iswspace(b[i - 1])) i--;
+    free(b);
+    SendMessageW(e, EM_SETSEL, i, s);
+  }
+  SendMessageW(e, EM_REPLACESEL, TRUE, (LPARAM)L"");
+}
+
+static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+  BOOL shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
+  switch (msg) {
+    case WM_KEYDOWN:
+      if (wp == VK_RETURN && (g_mode == MODE_PAIR || !shift)) {
+        if (g_mode == MODE_NOTE) submit_note(); else submit_pair();
+        return 0;
+      }
+      if (wp == VK_ESCAPE) { popup_hide(TRUE); return 0; }
+      if (ctrl && wp == 'A') { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
+      if (ctrl && wp == VK_BACK) { edit_delete_word(h); return 0; }
+      break;
+    case WM_CHAR:
+      /* Enter/Esc/Ctrl+A/Ctrl+Backspace karakterleri metne girmesin (bip sesi de olmaz). */
+      if ((wp == L'\r' && (g_mode == MODE_PAIR || !shift)) || wp == 27 || wp == 1 || wp == 0x7f) return 0;
+      break;
+    case WM_PAINT: {
+      LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
+      if (GetWindowTextLengthW(h) == 0) {
+        HDC dc = GetDC(h);
+        RECT rc;
+        SendMessageW(h, EM_GETRECT, 0, (LPARAM)&rc);
+        HGDIOBJ old = SelectObject(dc, g_font);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, RGBHEX(g_c.muted));
+        DrawTextW(dc, g_mode == MODE_NOTE ? T_PLACEHOLDER_NOTE : T_PLACEHOLDER_PAIR, -1, &rc,
+                  DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
+        SelectObject(dc, old);
+        ReleaseDC(h, dc);
+      }
+      return r;
+    }
+  }
+  return CallWindowProcW(g_editProc, h, msg, wp, lp);
+}
+
+static void draw_text(HDC dc, const wchar_t *text, RECT *rc, COLORREF color, HFONT font, UINT flags) {
+  SelectObject(dc, font);
+  SetTextColor(dc, color);
+  DrawTextW(dc, text, -1, rc, flags | DT_NOPREFIX);
+}
+
+static void paint(HWND hwnd) {
+  PAINTSTRUCT ps;
+  HDC screen = BeginPaint(hwnd, &ps);
+  RECT rc;
+  GetClientRect(hwnd, &rc);
+  HDC dc = CreateCompatibleDC(screen);
+  HBITMAP bmp = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+  HGDIOBJ oldBmp = SelectObject(dc, bmp);
+  HBRUSH paper = CreateSolidBrush(RGBHEX(g_c.paper));
+  FillRect(dc, &rc, paper);
+  DeleteObject(paper);
+  SetBkMode(dc, TRANSPARENT);
+  int pad = S(20);
+
+  /* Üst satır: vurgu noktası + küçük başlık (uygulamadaki .eyebrow), sağda eşitleme durumu. */
+  HBRUSH accent = CreateSolidBrush(RGBHEX(g_c.green));
+  HGDIOBJ oldBrush = SelectObject(dc, accent);
+  HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
+  int dot = S(6), eyeY = S(18);
+  Ellipse(dc, pad, eyeY + S(4), pad + dot, eyeY + S(4) + dot);
+  SetTextCharacterExtra(dc, S(2));
+  RECT eye = { pad + dot + S(8), eyeY, rc.right / 2, eyeY + S(16) };
+  draw_text(dc, g_mode == MODE_NOTE ? T_EYEBROW_NOTE : T_EYEBROW_PAIR, &eye, RGBHEX(g_c.muted), g_fontEyebrow,
+            DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+  SetTextCharacterExtra(dc, 0);
+
+  wchar_t sync[64] = L"";
+  BOOL syncAlert = FALSE;
+  if (g_mode == MODE_NOTE && is_paired()) {
+    if (g_lastResult == FLUSH_AUTH) { wcscpy(sync, T_STATUS_AUTH); syncAlert = TRUE; }
+    else if (g_pending > 0) swprintf(sync, 64, T_STATUS_PENDING, (int)g_pending);
+  }
+  if (sync[0]) {
+    RECT sr = { rc.right / 2, eyeY, rc.right - pad, eyeY + S(16) };
+    draw_text(dc, sync, &sr, RGBHEX(syncAlert ? g_c.ink : g_c.muted), g_fontSmall,
+              DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+  }
+
+  /* Yazı alanı: uygulamadaki .field input — field-bg zemin, odakta vurgu renginde kenar. */
+  HBRUSH field = CreateSolidBrush(RGBHEX(g_c.field_bg));
+  HPEN ring = CreatePen(PS_SOLID, S(1) > 1 ? S(1) : 1, RGBHEX(g_c.green));
+  SelectObject(dc, field);
+  SelectObject(dc, ring);
+  int fieldTop = S(46), fieldBottom = rc.bottom - S(50);
+  RoundRect(dc, pad, fieldTop, rc.right - pad, fieldBottom, S(16), S(16));
+  SelectObject(dc, oldBrush);
+  SelectObject(dc, oldPen);
+  DeleteObject(field);
+  DeleteObject(ring);
+  DeleteObject(accent);
+
+  /* Alt satır: durum/hata varsa o, yoksa klavye ipucu. */
+  RECT foot = { pad, fieldBottom + S(10), rc.right - pad, rc.bottom - S(8) };
+  if (g_status[0]) {
+    if (g_statusError) {
+      RECT bar = { pad, foot.top + S(2), pad + S(3), foot.top + S(16) };
+      HBRUSH b = CreateSolidBrush(RGBHEX(g_c.green));
+      FillRect(dc, &bar, b);
+      DeleteObject(b);
+      foot.left += S(10);
+    }
+    draw_text(dc, g_status, &foot, RGBHEX(g_statusError ? g_c.ink : g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK);
+  } else {
+    draw_text(dc, g_mode == MODE_NOTE ? T_HINT_NOTE : T_HINT_PAIR, &foot, RGBHEX(g_c.muted), g_fontSmall,
+              DT_LEFT | DT_WORDBREAK);
+  }
+
+  BitBlt(screen, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
+  SelectObject(dc, oldBmp);
+  DeleteObject(bmp);
+  DeleteDC(dc);
+  EndPaint(hwnd, &ps);
+}
+
+static void show_menu(HWND hwnd, int x, int y) {
+  HMENU m = CreatePopupMenu(), theme = CreatePopupMenu();
+  wchar_t label[128];
+  BOOL paired = is_paired();
+  if (paired) {
+    swprintf(label, 128, T_MENU_WRITE, g_cfg.hotkey);
+    AppendMenuW(m, MF_STRING, IDM_WRITE, label);
+  } else AppendMenuW(m, MF_STRING, IDM_PAIR, T_MENU_CONNECT);
+  SetMenuDefaultItem(m, paired ? IDM_WRITE : IDM_PAIR, FALSE);
+  if (g_pending > 0) {
+    swprintf(label, 128, T_MENU_PENDING, (int)g_pending);
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, label);
+    AppendMenuW(m, MF_STRING, IDM_SEND, T_MENU_SEND);
+  }
+  AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+  AppendMenuW(theme, MF_STRING, IDM_THEME_SYSTEM, T_THEME_SYSTEM);
+  AppendMenuW(theme, MF_STRING, IDM_THEME_LIGHT, T_THEME_LIGHT);
+  AppendMenuW(theme, MF_STRING, IDM_THEME_DARK, T_THEME_DARK);
+  UINT checked = wcscmp(g_cfg.theme, L"light") == 0 ? IDM_THEME_LIGHT
+               : wcscmp(g_cfg.theme, L"dark") == 0 ? IDM_THEME_DARK : IDM_THEME_SYSTEM;
+  CheckMenuRadioItem(theme, IDM_THEME_SYSTEM, IDM_THEME_DARK, checked, MF_BYCOMMAND);
+  AppendMenuW(m, MF_POPUP, (UINT_PTR)theme, T_MENU_THEME);
+  AppendMenuW(m, MF_STRING | (autostart_enabled() ? MF_CHECKED : 0), IDM_AUTOSTART, T_MENU_AUTOSTART);
+  if (paired) AppendMenuW(m, MF_STRING, IDM_PAIR, T_MENU_PAIR);
+  AppendMenuW(m, MF_STRING, IDM_FOLDER, T_MENU_FOLDER);
+  AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+  AppendMenuW(m, MF_STRING, IDM_EXIT, T_MENU_EXIT);
+  SetForegroundWindow(hwnd);
+  TrackPopupMenuEx(m, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, x, y, hwnd, NULL);
+  PostMessageW(hwnd, WM_NULL, 0, 0);
+  DestroyMenu(m);
+}
+
+static void set_theme(const wchar_t *theme) {
+  EnterCriticalSection(&g_cfgLock);
+  wcscpy(g_cfg.theme, theme);
+  LeaveCriticalSection(&g_cfgLock);
+  WritePrivateProfileStringW(L"ritim", L"theme", theme, g_ini);
+  apply_colors();
+  InvalidateRect(g_wnd, NULL, TRUE);
+  InvalidateRect(g_edit, NULL, TRUE);
+}
+
+static void toggle_popup(void) {
+  if (IsWindowVisible(g_wnd) && GetForegroundWindow() == g_wnd) popup_hide(FALSE);
+  else popup_show(is_paired() ? MODE_NOTE : MODE_PAIR);
+}
+
+static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  if (msg == g_taskbarCreated && g_taskbarCreated) { tray_add(); return 0; }
+  switch (msg) {
+    case WM_CREATE:
+      g_edit = CreateWindowExW(0, L"EDIT", L"", WS_CHILD | WS_VISIBLE | ES_MULTILINE | ES_AUTOVSCROLL, 0, 0, 10, 10,
+                               hwnd, NULL, g_inst, NULL);
+      g_editProc = (WNDPROC)SetWindowLongPtrW(g_edit, GWLP_WNDPROC, (LONG_PTR)edit_proc);
+      SendMessageW(g_edit, EM_SETMARGINS, EC_LEFTMARGIN | EC_RIGHTMARGIN, 0);
+      return 0;
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT:
+      paint(hwnd);
+      return 0;
+    case WM_CTLCOLOREDIT:
+      SetTextColor((HDC)wp, RGBHEX(g_c.ink));
+      SetBkColor((HDC)wp, RGBHEX(g_c.field_bg));
+      return (LRESULT)g_fieldBrush;
+    case WM_COMMAND:
+      if ((HWND)lp == g_edit) {
+        if (HIWORD(wp) == EN_CHANGE) {
+          InvalidateRect(g_edit, NULL, TRUE);
+          if (g_status[0] && g_statusError) set_status(NULL, FALSE);
+        }
+        return 0;
+      }
+      switch (LOWORD(wp)) {
+        case IDM_WRITE: popup_show(MODE_NOTE); break;
+        case IDM_PAIR: popup_show(MODE_PAIR); break;
+        case IDM_SEND: InterlockedExchange(&g_lastResult, FLUSH_DONE); SetEvent(g_wake); break;
+        case IDM_AUTOSTART: autostart_set(!autostart_enabled()); break;
+        case IDM_FOLDER: ShellExecuteW(NULL, L"open", g_home, NULL, NULL, SW_SHOWNORMAL); break;
+        case IDM_THEME_SYSTEM: set_theme(L"system"); break;
+        case IDM_THEME_LIGHT: set_theme(L"light"); break;
+        case IDM_THEME_DARK: set_theme(L"dark"); break;
+        case IDM_EXIT: DestroyWindow(hwnd); break;
+      }
+      return 0;
+    case WM_ACTIVATE:
+      /* Yanlışlıkla başka yere tıklanırsa pencere gizlenir ama taslak korunur. */
+      if (LOWORD(wp) == WA_INACTIVE && IsWindowVisible(hwnd) && !g_verifying) popup_hide(FALSE);
+      return 0;
+    case WM_HOTKEY:
+      if (wp == HOTKEY_ID) toggle_popup();
+      return 0;
+    case WM_APP_SHOW:
+      popup_show(is_paired() ? MODE_NOTE : MODE_PAIR);
+      return 0;
+    case WM_APP_PAIRED:
+      on_paired((PairResult)wp, (Pairing *)lp);
+      return 0;
+    case WM_APP_TRAY:
+      switch (LOWORD(lp)) {
+        case NIN_SELECT:
+        case NIN_KEYSELECT:
+          popup_show(is_paired() ? MODE_NOTE : MODE_PAIR);
+          break;
+        case WM_CONTEXTMENU:
+          show_menu(hwnd, (short)LOWORD(wp), (short)HIWORD(wp));
+          break;
+      }
+      return 0;
+    case WM_APP_SYNC: {
+      FlushResult r = (FlushResult)LOWORD(lp);
+      if (r == FLUSH_AUTH && !g_authNotified) { g_authNotified = TRUE; tray_balloon(T_BALLOON_AUTH); }
+      if (HIWORD(lp) > 0) tray_balloon(T_BALLOON_FAILED);
+      tray_tip();
+      if (IsWindowVisible(hwnd)) InvalidateRect(hwnd, NULL, FALSE);
+      return 0;
+    }
+    case WM_POWERBROADCAST:
+      if (wp == PBT_APMRESUMEAUTOMATIC) SetEvent(g_wake);
+      return TRUE;
+    case WM_DPICHANGED:
+      g_dpi = HIWORD(wp);
+      create_fonts();
+      layout();
+      return 0;
+    case WM_SETTINGCHANGE:
+      if (lp && wcscmp((const wchar_t *)lp, L"ImmersiveColorSet") == 0) {
+        apply_colors();
+        tray_refresh_icon();
+        InvalidateRect(hwnd, NULL, TRUE);
+      }
+      return 0;
+    case WM_DESTROY:
+      if (g_nid.cbSize) Shell_NotifyIconW(NIM_DELETE, &g_nid);
+      if (g_hotkeyOk) UnregisterHotKey(hwnd, HOTKEY_ID);
+      PostQuitMessage(0);
+      return 0;
+  }
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+/* ---------------------------------------------------------------- Komut satırı modları */
+static int cli_pair(const wchar_t *code) {
+  Pairing p;
+  if (!parse_pairing(code, &p)) { out(L"invalid"); return 1; }
+  PairResult r = verify_pairing(&p);
+  if (r == PAIR_REJECTED) { out(L"rejected"); return 3; }
+  if (!config_save_pairing(&p)) { out(L"save-failed"); return 1; }
+  out(r == PAIR_OK ? L"paired" : L"saved-offline");
+  return r == PAIR_OK ? 0 : 2;
+}
+
+static int cli_flush(void) {
+  int rejected = 0;
+  FlushResult r = flush_outbox(&rejected);
+  static const wchar_t *names[] = { L"done", L"retry", L"auth", L"unpaired" };
+  out(L"%ls pending=%d rejected=%d", names[r], (int)g_pending, rejected);
+  return r == FLUSH_DONE && g_pending == 0 ? 0 : 2;
+}
+
+static int cli_send(const wchar_t *text) {
+  wchar_t *copy = _wcsdup(text);
+  if (!copy) return 1;
+  trim_inplace(copy);
+  BOOL ok = copy[0] && wcslen(copy) <= MAX_TEXT && outbox_enqueue(copy);
+  free(copy);
+  if (!ok) { out(L"enqueue-failed"); return 1; }
+  return cli_flush();
+}
+
+/* ---------------------------------------------------------------- Öz-test (saf mantık) */
+static int g_fails;
+#define CHECK(cond) do { if (!(cond)) { g_fails++; out(L"FAIL line %d: %hs", __LINE__, #cond); } } while (0)
+
+static int selftest(void) {
+  const wchar_t *tok = L"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  wchar_t code[512];
+  Pairing p;
+  swprintf(code, 512, L"  ritim1|https://ritim.example.workers.dev|%ls|ocean|system\r\n", tok);
+  CHECK(parse_pairing(code, &p));
+  CHECK(wcscmp(p.origin, L"https://ritim.example.workers.dev") == 0);
+  CHECK(strlen(p.token) == 64 && p.token[0] == 'a');
+  CHECK(wcscmp(p.palette, L"ocean") == 0 && wcscmp(p.theme, L"system") == 0);
+  swprintf(code, 512, L"ritim1|http://127.0.0.1:5174|%ls|forest|dark", tok);
+  CHECK(parse_pairing(code, &p));
+  const wchar_t *bad[] = {
+    L"", L"ritim2|https://a.test|%ls|ocean|dark", L"ritim1|http://a.test|%ls|ocean|dark",
+    L"ritim1|https://a.test/yol|%ls|ocean|dark", L"ritim1|https://A.test|%ls|ocean|dark",
+    L"ritim1|https://a.test|%ls|neon|dark", L"ritim1|https://a.test|%ls|ocean|dim",
+    L"ritim1|https://a.test|%ls|ocean", L"ritim1|https://a.test|%ls|ocean|dark|x",
+    L"ritim1|https://a.test:|%ls|ocean|dark", L"ritim1|https://a.test:123456|%ls|ocean|dark",
+  };
+  for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
+    swprintf(code, 512, bad[i], tok);
+    if (parse_pairing(code, &p)) { g_fails++; out(L"FAIL bad pairing accepted: %ls", code); }
+  }
+  swprintf(code, 512, L"ritim1|https://a.test|%ls|ocean|dark", L"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA");
+  CHECK(!parse_pairing(code, &p));
+
+  DWORD len = 0;
+  char *json = build_note_json(L"id-1", L"a\"b\\c\r\nd\t\x01" L"ü", 1234, &len);
+  CHECK(json && strcmp(json, "{\"id\":\"id-1\",\"text\":\"a\\\"b\\\\c\\nd\\t\\u0001\xc3\xbc\",\"capturedAt\":1234}") == 0);
+  CHECK(json && len == strlen(json));
+  free(json);
+  json = build_note_json(L"x", L"tek\rsatır", 1, &len);
+  CHECK(json && strstr(json, "tek\\nsat") != NULL);
+  free(json);
+
+  wchar_t t[32] = L" \t\r\n merhaba \r\n";
+  trim_inplace(t);
+  CHECK(wcscmp(t, L"merhaba") == 0);
+  wchar_t e[8] = L" \r\n\t ";
+  trim_inplace(e);
+  CHECK(e[0] == 0);
+
+  wchar_t id[37];
+  CHECK(make_uuid(id));
+  CHECK(wcslen(id) == 36 && id[8] == L'-' && id[13] == L'-' && id[14] == L'4' && id[18] == L'-' && id[23] == L'-');
+  CHECK(wcschr(L"89ab", id[19]) != NULL);
+  wchar_t id2[37];
+  make_uuid(id2);
+  CHECK(wcscmp(id, id2) != 0);
+
+  UINT mods = 0, vk = 0;
+  wchar_t norm[64];
+  CHECK(parse_hotkey(L"Win+Alt+N", &mods, &vk, norm, 64) && mods == (MOD_WIN | MOD_ALT) && vk == 'N');
+  CHECK(wcscmp(norm, L"Win+Alt+N") == 0);
+  CHECK(parse_hotkey(L"shift + ctrl + f9", &mods, &vk, norm, 64) && mods == (MOD_SHIFT | MOD_CONTROL) && vk == VK_F9);
+  CHECK(wcscmp(norm, L"Ctrl+Shift+F9") == 0);
+  CHECK(!parse_hotkey(L"Alt", &mods, &vk, norm, 64));
+  CHECK(!parse_hotkey(L"N", &mods, &vk, norm, 64));
+  CHECK(!parse_hotkey(L"Win+Alt+Ö", &mods, &vk, norm, 64));
+  CHECK(!parse_hotkey(L"Win+A+B", &mods, &vk, norm, 64));
+  CHECK(!parse_hotkey(L"Win+F25", &mods, &vk, norm, 64));
+
+  CHECK(find_palette(L"youtube") && find_palette(L"forest") && !find_palette(L"neon"));
+  CHECK(RITIM_PALETTE_COUNT == 6);
+
+  char back[65];
+  wchar_t hex[8192];
+  CHECK(token_protect("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", hex, 8192));
+  CHECK(token_unprotect(hex, back) && strcmp(back, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
+  CHECK(wcsstr(hex, L"0123456789abcdef") == NULL);
+  CHECK(!token_unprotect(L"zz", back));
+
+  out(g_fails ? L"selftest: %d hata" : L"selftest: tamam", g_fails);
+  return g_fails ? 1 : 0;
+}
+
+/* ---------------------------------------------------------------- Giriş noktası */
+int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
+  (void)prev; (void)cmdLine; (void)show;
+  g_inst = inst;
+  InitializeCriticalSection(&g_cfgLock);
+  int argc = 0;
+  wchar_t **argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+  BOOL background = FALSE;
+  for (int i = 1; argv && i < argc; i++) {
+    if (wcscmp(argv[i], L"--selftest") == 0) return selftest();
+    if (wcscmp(argv[i], L"--background") == 0) background = TRUE;
+  }
+  if (!init_paths()) { out(L"veri klasörü oluşturulamadı"); return 1; }
+  config_load();
+  for (int i = 1; argv && i < argc; i++) {
+    if (wcscmp(argv[i], L"--pair") == 0 && i + 1 < argc) return cli_pair(argv[i + 1]);
+    if (wcscmp(argv[i], L"--send") == 0 && i + 1 < argc) { outbox_recover(); return cli_send(argv[i + 1]); }
+    if (wcscmp(argv[i], L"--flush") == 0) { outbox_recover(); return cli_flush(); }
+  }
+
+  /* Tek kopya: aynı veri klasörü için ikinci başlatma var olan pencereyi açar. */
+  wchar_t hash[9], mutexName[64], title[96];
+  hash_hex(g_home, hash);
+  swprintf(mutexName, 64, L"Local\\RitimQuickNote-%ls", hash);
+  swprintf(title, 96, L"%ls %ls", APP_NAME, hash);
+  HANDLE mutex = CreateMutexW(NULL, TRUE, mutexName);
+  if (GetLastError() == ERROR_ALREADY_EXISTS) {
+    HWND other = FindWindowW(WINDOW_CLASS, title);
+    if (other && !background) {
+      DWORD pid = 0;
+      GetWindowThreadProcessId(other, &pid);
+      AllowSetForegroundWindow(pid);
+      PostMessageW(other, WM_APP_SHOW, 0, 0);
+    }
+    return 0;
+  }
+
+  HMODULE user32 = GetModuleHandleW(L"user32.dll");
+  typedef BOOL(WINAPI * SetCtx)(DPI_AWARENESS_CONTEXT);
+  SetCtx setCtx = (SetCtx)(void *)GetProcAddress(user32, "SetProcessDpiAwarenessContext");
+  if (setCtx) setCtx(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
+  pick_font_face();
+  g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+  WNDCLASSEXW wc;
+  memset(&wc, 0, sizeof wc);
+  wc.cbSize = sizeof wc;
+  wc.style = CS_DROPSHADOW;
+  wc.lpfnWndProc = wnd_proc;
+  wc.hInstance = inst;
+  wc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+  wc.lpszClassName = WINDOW_CLASS;
+  RegisterClassExW(&wc);
+  g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, WINDOW_CLASS, title, WS_POPUP | WS_CLIPCHILDREN, 0, 0,
+                          560, 220, NULL, NULL, inst, NULL);
+  if (!g_wnd) return 1;
+  int corner = QN_DWMWCP_ROUND;
+  DwmSetWindowAttribute(g_wnd, QN_DWMWA_CORNER, &corner, sizeof corner);
+  g_dpi = GetDpiForWindow(g_wnd);
+  create_fonts();
+  apply_colors();
+
+  g_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+  outbox_recover();
+  g_pending = outbox_count();
+  tray_add();
+  g_hotkeyOk = RegisterHotKey(g_wnd, HOTKEY_ID, g_cfg.hotMods | MOD_NOREPEAT, g_cfg.hotVk);
+  wchar_t msgText[400];
+  if (!g_hotkeyOk) {
+    swprintf(msgText, 400, T_BALLOON_HOTKEY, g_cfg.hotkey);
+    tray_balloon(msgText);
+  }
+  /* Program taşındıysa Windows açılış kaydı yeni yola güncellenir. */
+  if (autostart_enabled()) autostart_set(TRUE);
+  HANDLE sender = CreateThread(NULL, 0, sender_main, NULL, 0, NULL);
+  if (sender) CloseHandle(sender);
+
+  if (!is_paired()) popup_show(MODE_PAIR);
+  else if (!background && g_hotkeyOk) {
+    swprintf(msgText, 400, T_BALLOON_READY, g_cfg.hotkey);
+    tray_balloon(msgText);
+  }
+  if (background) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+
+  MSG msg;
+  while (GetMessageW(&msg, NULL, 0, 0) > 0) {
+    TranslateMessage(&msg);
+    DispatchMessageW(&msg);
+  }
+  if (mutex) CloseHandle(mutex);
+  LocalFree(argv);
+  return 0;
+}

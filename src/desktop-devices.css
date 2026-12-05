@@ -1,0 +1,84 @@
+/* §10: Hesap ve ayarlar → Masaüstü Hızlı Not kartı. Renkler yalnızca palet değişkenleriyle. */
+.desktop-devices .card-heading > svg {
+  color: var(--green);
+}
+
+.desktop-create {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.desktop-create .field {
+  flex: 1 1 200px;
+  margin-bottom: 0;
+}
+
+.desktop-code .field input {
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+}
+
+.desktop-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.desktop-error {
+  color: var(--ink);
+  border-left: 3px solid var(--green);
+  padding-left: 10px;
+}
+
+.desktop-devices h3 {
+  color: var(--ink);
+  margin: 20px 0 6px;
+}
+
+.desktop-device-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.desktop-device-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.desktop-device-list li:last-child {
+  border-bottom: 0;
+}
+
+.desktop-device-list strong {
+  display: block;
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.desktop-device-list small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+.desktop-confirm {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.desktop-danger {
+  font-weight: 650;
+  text-decoration: underline;
+}

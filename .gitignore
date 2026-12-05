@@ -22,3 +22,6 @@ __pycache__/
 .pytest_cache/
 
 .agent/review_history/
+
+# §10 masaüstü yardımcısı derleme çıktısı
+desktop/quick-note/build/

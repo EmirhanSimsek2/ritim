@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react';
 import {
   Pencil,
   Download,
@@ -15,6 +16,9 @@ import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
 import { formatSyncTime } from '../lib/state-cache';
 import TranscribeSettings from './TranscribeSettings';
+
+// §10: Nadiren açılan masaüstü bağlantı kartı ilk açılış paketine girmez.
+const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings'));
 
 type Props = {
   state: TrackerState;
@@ -107,6 +111,9 @@ export default function SettingsView({
         </a>
       </section>
       <TranscribeSettings demo={demo} />
+      <Suspense fallback={null}>
+        <DesktopQuickNoteSettings demo={demo} readOnly={readOnly} />
+      </Suspense>
       <section className="card">
         <div className="card-heading">
           <div>
