@@ -51,6 +51,7 @@
 #define T_PLACEHOLDER_NOTE  L"Aklındakini yaz… #etiket ekleyebilirsin"
 #define T_PLACEHOLDER_PAIR  L"Bağlantı kodunu buraya yapıştır (ritim1|…)"
 #define T_HINT_NOTE         L"Enter kaydet   ·   Shift+Enter yeni satır   ·   Esc vazgeç"
+#define T_HINT_KEPT         L"Taslak duruyor: devam etmek için pencereye tıkla ya da %ls kısayolunu kullan"
 #define T_HINT_PAIR         L"Ritim → Hesap ve ayarlar → Masaüstü Hızlı Not → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
 #define T_EMPTY             L"Boş not kaydedilemez."
 #define T_SAVE_FAILED       L"Not diske yazılamadı."
@@ -143,6 +144,8 @@ static HBRUSH g_fieldBrush;
 static wchar_t g_status[256];
 static BOOL g_statusError;
 static BOOL g_verifying;
+/* Yazı varken odak kaybedilince pencere gizlenmez; sönük görünür ve yerinde bekler. */
+static BOOL g_inactive;
 static NOTIFYICONDATAW g_nid;
 static HICON g_icon;
 static UINT g_taskbarCreated;
@@ -881,6 +884,7 @@ static void layout(void) {
 
 static void popup_hide(BOOL discard) {
   if (discard) SetWindowTextW(g_edit, L"");
+  g_inactive = FALSE;
   set_status(NULL, FALSE);
   ShowWindow(g_wnd, SW_HIDE);
   /* Arka planda bekleme sırasında çalışma kümesini küçült (bir sonraki açılışta sayfalar geri gelir). */
@@ -926,6 +930,7 @@ static void popup_show(PopupMode mode) {
   if (mode == MODE_NOTE) SendMessageW(g_edit, EM_SETLIMITTEXT, MAX_TEXT, 0);
   else SendMessageW(g_edit, EM_SETLIMITTEXT, 1000, 0);
   apply_colors();
+  g_inactive = FALSE;
   popup_place();
   ShowWindow(g_wnd, SW_SHOW);
   force_foreground(g_wnd);
@@ -1106,7 +1111,7 @@ static void paint(HWND hwnd) {
 
   /* Yazı alanı: uygulamadaki .field input — field-bg zemin, odakta vurgu renginde kenar. */
   HBRUSH field = CreateSolidBrush(RGBHEX(g_c.field_bg));
-  HPEN ring = CreatePen(PS_SOLID, S(1) > 1 ? S(1) : 1, RGBHEX(g_c.green));
+  HPEN ring = CreatePen(PS_SOLID, S(1) > 1 ? S(1) : 1, RGBHEX(g_inactive ? g_c.line : g_c.green));
   SelectObject(dc, field);
   SelectObject(dc, ring);
   int fieldTop = S(46), fieldBottom = rc.bottom - S(50);
@@ -1128,6 +1133,10 @@ static void paint(HWND hwnd) {
       foot.left += S(10);
     }
     draw_text(dc, g_status, &foot, RGBHEX(g_statusError ? g_c.ink : g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK);
+  } else if (g_inactive) {
+    wchar_t kept[200];
+    swprintf(kept, 200, T_HINT_KEPT, g_cfg.hotkey);
+    draw_text(dc, kept, &foot, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK);
   } else {
     draw_text(dc, g_mode == MODE_NOTE ? T_HINT_NOTE : T_HINT_PAIR, &foot, RGBHEX(g_c.muted), g_fontSmall,
               DT_LEFT | DT_WORDBREAK);
@@ -1227,8 +1236,17 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       return 0;
     case WM_ACTIVATE:
-      /* Yanlışlıkla başka yere tıklanırsa pencere gizlenir ama taslak korunur. */
-      if (LOWORD(wp) == WA_INACTIVE && IsWindowVisible(hwnd) && !g_verifying) popup_hide(FALSE);
+      if (LOWORD(wp) == WA_INACTIVE) {
+        if (!IsWindowVisible(hwnd) || g_verifying) return 0;
+        /* Boş pencere başka yere tıklanınca gizlenir. Yazı varsa (odağı çalan bildirim, yanlış tıklama,
+           Alt+Tab) pencere açık kalır ve sönükleşir; tıklayınca ya da kısayolla kaldığı yerden sürer. */
+        if (GetWindowTextLengthW(g_edit) == 0) popup_hide(FALSE);
+        else { g_inactive = TRUE; InvalidateRect(hwnd, NULL, FALSE); }
+      } else if (IsWindowVisible(hwnd)) {
+        g_inactive = FALSE;
+        SetFocus(g_edit);
+        InvalidateRect(hwnd, NULL, FALSE);
+      }
       return 0;
     case WM_HOTKEY:
       if (wp == HOTKEY_ID) toggle_popup();
