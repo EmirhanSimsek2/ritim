@@ -1,0 +1,58 @@
+// Ücretsiz kota koruması: Cloudflare R2 ve Workers AI'da "şu tutarı geçince dur" diye bir harcama sınırı yok.
+// Bu yüzden ücretli olabilecek her çağrıdan ÖNCE sayaçtan pay ayrılır; sınır doluysa Cloudflare'e hiç gidilmez.
+// Sınırlar ücretsiz kotanın güvenli payla altındadır (R2: 10 GB, A sınıfı 1M/ay, B sınıfı 10M/ay; AI: 10 000 neuron/gün).
+// R2 silme işlemleri ücretsizdir ve hiçbir zaman engellenmez (kullanıcı her zaman yer açabilmeli).
+
+export const USAGE_BUDGET = {
+  storageBytes: 8 * 1024 * 1024 * 1024, // 10 GB'ın %80'i
+  r2ClassAPerMonth: 500_000, // PutObject (yükleme); ücretsiz 1M/ay'ın yarısı
+  r2ClassBPerMonth: 5_000_000, // GetObject (görüntüleme, yazıya dökme okuması); ücretsiz 10M/ay'ın yarısı
+  aiNeuronsPerDay: 8_000, // ücretsiz 10 000/gün'ün %80'i
+} as const;
+
+// Whisper large-v3-turbo ≈ 47 neuron/dakika (Cloudflare fiyat tablosu). Süre bilinmediği için kötümser tahmin:
+// ses en düşük 16 kbit/s (2 000 bayt/s) kabul edilir → gerçek tüketimden fazla sayılır, asla eksik değil.
+// Özet (Llama 3.1 8B, ≤12 000 karakter girdi) için sabit pay.
+const WHISPER_NEURONS_PER_MINUTE = 47;
+const ASSUMED_MIN_BYTES_PER_SECOND = 2_000;
+const SUMMARY_NEURONS = 300;
+
+export function estimateTranscribeNeurons(audioBytes: number): number {
+  const minutes = Math.max(1, Math.ceil(audioBytes / ASSUMED_MIN_BYTES_PER_SECOND / 60));
+  return minutes * WHISPER_NEURONS_PER_MINUTE + SUMMARY_NEURONS;
+}
+
+const monthKey = (now: number) => new Date(now).toISOString().slice(0, 7);
+const dayKey = (now: number) => new Date(now).toISOString().slice(0, 10);
+
+/** Sayaçtan `amount` kadar pay ayırır; toplam `limit`i aşacaksa hiçbir şey yazmaz ve false döner (tek atomik SQL). */
+export async function reserveUsage(db: D1Database, key: string, amount: number, limit: number): Promise<boolean> {
+  if (amount > limit) return false;
+  const row = await db
+    .prepare(
+      'INSERT INTO usage_counters(key,amount) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET amount=amount+?2 WHERE amount+?2<=?3 RETURNING amount',
+    )
+    .bind(key, amount, limit)
+    .first<{ amount: number }>();
+  return row !== null;
+}
+
+/** Başarısız olan (Cloudflare'e ulaşmayan) çağrının payını geri verir. */
+export async function releaseUsage(db: D1Database, key: string, amount: number): Promise<void> {
+  await db.prepare('UPDATE usage_counters SET amount=MAX(amount-?2,0) WHERE key=?1').bind(key, amount).run();
+}
+
+export const r2ClassAKey = (now = Date.now()) => `r2a:${monthKey(now)}`;
+export const r2ClassBKey = (now = Date.now()) => `r2b:${monthKey(now)}`;
+export const aiKey = (now = Date.now()) => `ai:${dayKey(now)}`;
+
+export const reserveR2ClassA = (db: D1Database, now = Date.now()) =>
+  reserveUsage(db, r2ClassAKey(now), 1, USAGE_BUDGET.r2ClassAPerMonth);
+export const reserveR2ClassB = (db: D1Database, now = Date.now()) =>
+  reserveUsage(db, r2ClassBKey(now), 1, USAGE_BUDGET.r2ClassBPerMonth);
+
+/** Yeni dosya eklenince toplam depolama 8 GB'ı aşar mı? (media tablosundaki kayıtlı boyutların toplamı) */
+export async function storageAllows(db: D1Database, extraBytes: number): Promise<boolean> {
+  const row = await db.prepare('SELECT COALESCE(SUM(bytes),0) AS total FROM media').first<{ total: number }>();
+  return Number(row?.total ?? 0) + extraBytes <= USAGE_BUDGET.storageBytes;
+}

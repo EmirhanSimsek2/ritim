@@ -1,4 +1,15 @@
 // Medya uçları (§2.3). Notlardan farklı olarak ikili akış döndürdüğü için doğrudan Response üretir.
+import {
+  aiKey,
+  estimateTranscribeNeurons,
+  releaseUsage,
+  reserveR2ClassA,
+  reserveR2ClassB,
+  reserveUsage,
+  r2ClassAKey,
+  storageAllows,
+  USAGE_BUDGET,
+} from './usage-budget.ts';
 export interface MediaEnv {
   DB: D1Database;
   MEDIA?: R2Bucket;
@@ -18,6 +29,11 @@ const MIME_KIND: Record<string, Kind> = {
   'image/png': 'image',
   'image/webp': 'image',
   'application/pdf': 'pdf',
+};
+const BUDGET_TEXT = {
+  storage: 'Ücretsiz depolama sınırına (8 GB) ulaşıldı. Yeni dosya eklemek için eski ekleri sil.',
+  r2Month: 'Bu ayın ücretsiz dosya işlemi sınırına ulaşıldı; ay başında sıfırlanır.',
+  aiDay: 'Bugünün ücretsiz yazıya dökme sınırına ulaşıldı; yarın yeniden dene.',
 };
 const ROUTE = /^\/api\/media\/([^/]*)$/;
 const ID = /^[a-z0-9-]{8,64}$/;
@@ -103,9 +119,18 @@ async function put(request: Request, id: string, url: URL, env: MediaEnv, bucket
       return Response.json({ ok: true, id, bytes: existing.bytes }, { headers: { 'Cache-Control': 'no-store, private' } });
     return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
   }
-  await bucket.put(id, buf, {
-    httpMetadata: { contentType: mime, contentDisposition: disposition(url.searchParams.get('name')) },
-  });
+  // Ücretsiz kota koruması (usage-budget.ts): sınır doluysa R2'ye hiç gidilmez.
+  if (!(await storageAllows(env.DB, buf.byteLength)))
+    return json(507, 'storage_budget', BUDGET_TEXT.storage);
+  if (!(await reserveR2ClassA(env.DB))) return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+  try {
+    await bucket.put(id, buf, {
+      httpMetadata: { contentType: mime, contentDisposition: disposition(url.searchParams.get('name')) },
+    });
+  } catch (error) {
+    await releaseUsage(env.DB, r2ClassAKey(), 1);
+    throw error;
+  }
   try {
     await env.DB.prepare('INSERT INTO media(id,note_id,kind,mime,bytes,created_at) VALUES(?,?,?,?,?,?)')
       .bind(id, noteId, kind, mime, buf.byteLength, Date.now())
@@ -144,6 +169,7 @@ async function get(request: Request, id: string, env: MediaEnv, bucket: R2Bucket
   const range = parseRange(request.headers.get('range'), row.bytes);
   if (range === 'invalid')
     return json(416, 'invalid_range', 'Geçersiz aralık.', { 'Content-Range': `bytes */${row.bytes}` });
+  if (!(await reserveR2ClassB(env.DB))) return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
   const object = await bucket.get(
     id,
     range ? { range: { offset: range.start, length: range.end - range.start + 1 } } : undefined,
@@ -249,6 +275,14 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
   if (row.kind !== 'audio') return json(415, 'unsupported_type', 'Yalnızca ses kayıtları yazıya dökülebilir.');
   if (row.bytes > WORKERS_AI_MAX_AUDIO_BYTES)
     return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+  // Ücretsiz kota koruması: önce günlük AI payı (kötümser tahmin), sonra R2 okuması.
+  const neurons = estimateTranscribeNeurons(row.bytes);
+  if (!(await reserveUsage(env.DB, aiKey(), neurons, USAGE_BUDGET.aiNeuronsPerDay)))
+    return json(429, 'ai_budget', BUDGET_TEXT.aiDay);
+  if (!(await reserveR2ClassB(env.DB))) {
+    await releaseUsage(env.DB, aiKey(), neurons);
+    return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+  }
   const object = await bucket.get(id);
   if (!object) return json(404, 'not_found', 'Medya bulunamadı.');
   if (object.size > WORKERS_AI_MAX_AUDIO_BYTES) {

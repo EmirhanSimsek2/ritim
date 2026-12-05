@@ -34,9 +34,27 @@ asla çalıştırmaz (canlıda gerçek kişisel veri var). Faz 5 (TR/EN dil dest
 ```
 npx wrangler d1 migrations apply ritim-db --remote
 ```
-Bekleyenler `0003_notes.sql`, `0004_inventory.sql` ve `0005_inventory_import_flag.sql`. Wrangler onay ister: `y`.
-Üçü de yalnızca yeni tablo/index ve varsayılan değerli sütun ekler; mevcut kayıtlar değişmez. Eski Worker sürümü
+Bekleyenler `0003_notes.sql`, `0004_inventory.sql`, `0005_inventory_import_flag.sql` ve `0006_usage_counters.sql`.
+Wrangler onay ister: `y`. Dördü de yalnızca yeni tablo/index ve varsayılan değerli sütun ekler; mevcut kayıtlar değişmez. Eski Worker sürümü
 yeni tabloları görmezden geldiği için migration'ları geri almak gerekmez.
+
+## Ücretsiz kota koruması (para harcamamak için)
+
+Cloudflare R2 ve Workers AI'da "şu tutarı geçince dur" diye bir harcama sınırı yok. Bu yüzden sınır uygulamanın
+içinde (`worker/usage-budget.ts`): ücretli olabilecek her çağrıdan önce sayaçtan pay ayrılır, sınır doluysa
+Cloudflare'e hiç gidilmez ve kullanıcı Türkçe bir mesaj görür.
+
+| Kaynak | Cloudflare ücretsiz kotası | Ritim sınırı | Sınır dolunca |
+|---|---|---|---|
+| R2 depolama | 10 GB | 8 GB (media tablosundaki toplam) | Yeni yükleme reddedilir (507); silme serbest |
+| R2 A sınıfı (yükleme) | 1 milyon/ay | 500 000/ay | Ay sonuna kadar yükleme reddedilir (429) |
+| R2 B sınıfı (görüntüleme) | 10 milyon/ay | 5 milyon/ay | Ay sonuna kadar görüntüleme reddedilir (429) |
+| Workers AI (yazıya dökme) | 10 000 neuron/gün | 8 000 neuron/gün (kötümser tahminle) | Ertesi güne kadar reddedilir (429) |
+
+R2 silme işlemleri ücretsizdir ve hiç engellenmez. Ek güvenlik için (isteğe bağlı) panelde e-posta uyarısı kur:
+dash.cloudflare.com → **Notifications** → **Add** → "Usage Based Billing" türü. Uyarı yalnızca haber verir, durdurmaz;
+durdurma işini yukarıdaki sınırlar yapar. Workers planının **Free** olduğunu da kontrol et (Workers & Pages → Plans):
+Free planda Workers, D1 ve AI sınır aşınca ücret yazmaz, yalnızca hata döner.
 
 ## 4. Yayın
 
