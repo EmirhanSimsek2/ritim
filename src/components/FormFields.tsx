@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { useT } from '../i18n/index.ts';
 
 export function Field({
   label,
@@ -27,13 +28,14 @@ export function Score({
   label: string;
   value: number | null;
 }) {
+  const t = useT();
   return (
     <Field label={label}>
       <select name={name} defaultValue={value ?? ''}>
-        <option value="">Henüz kaydetmedim</option>
-        {[1, 2, 3, 4, 5].map((n) => (
+        <option value="">{t('score.unset')}</option>
+        {([1, 2, 3, 4, 5] as const).map((n) => (
           <option key={n} value={n}>
-            {n} · {['Çok düşük', 'Düşük', 'Orta', 'İyi', 'Çok iyi'][n - 1]}
+            {n} · {t(`score.${n}`)}
           </option>
         ))}
       </select>

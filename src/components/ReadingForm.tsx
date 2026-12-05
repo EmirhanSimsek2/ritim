@@ -1,5 +1,6 @@
 import { Trash2 } from 'lucide-react';
 import type { Day } from '../lib/model';
+import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 
 export default function ReadingForm({
@@ -13,6 +14,7 @@ export default function ReadingForm({
   submit: (form: HTMLFormElement) => void;
   clearReading: (form: HTMLFormElement) => void;
 }) {
+  const t = useT();
   return (
     <form
       onSubmit={(e) => {
@@ -21,15 +23,15 @@ export default function ReadingForm({
       }}
     >
       <div className="form-grid">
-        <Field label="Kitap / kitaplar">
+        <Field label={t('readingForm.book')}>
           <input
             name="book"
             defaultValue={day.book}
             maxLength={300}
-            placeholder="İstersen kitabın adını yaz"
+            placeholder={t('readingForm.bookPlaceholder')}
           />
         </Field>
-        <Field label="Bugün okuduğun toplam sayfa">
+        <Field label={t('readingForm.pages')}>
           <input
             name="pages"
             type="number"
@@ -37,7 +39,7 @@ export default function ReadingForm({
             max="10000"
             step="1"
             defaultValue={day.pages ?? ''}
-            placeholder="Örn. 18"
+            placeholder={t('readingForm.pagesPlaceholder')}
           />
         </Field>
       </div>
@@ -48,13 +50,11 @@ export default function ReadingForm({
         onClick={(e) => clearReading(e.currentTarget.form!)}
       >
         <Trash2 size={15} />
-        Bu günün okuma kaydını sil
+        {t('readingForm.delete')}
       </button>
-      <p className="helper">
-        Sayfa toplamını ve kitap adını temizler. Diğer günlük bilgileri korunur.
-      </p>
+      <p className="helper">{t('readingForm.deleteHelp')}</p>
       <button className="button primary full" disabled={saving}>
-        Okuma kaydını kaydet
+        {t('readingForm.save')}
       </button>
     </form>
   );
