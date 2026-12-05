@@ -414,6 +414,10 @@ function parseErrorBody(parsed: unknown): { error: string | null; code?: string 
   return { error, code };
 }
 
+// 5xx olsa da yeniden denemesi anlamsız (kalıcı) durumlar: depolama yok veya ücretsiz kota sınırı doldu
+// (worker/usage-budget.ts). Bunlar senkron sırasında sonsuz yeniden denemeye dönüşmemeli.
+const NON_RETRYABLE_CODES = new Set(['media_unavailable', 'storage_budget', 'r2_budget', 'ai_budget']);
+
 function statusFallback(status: number, fallback: string, code?: string): string {
   if (status === 401) return TEXT.sessionExpired;
   if (status === 503 && code === 'media_unavailable') return TEXT.mediaUnavailable;
@@ -563,7 +567,7 @@ async function uploadMediaNow(input: UploadMediaInput): Promise<UploadMediaResul
 
   if (!response.ok) {
     const { error, code } = parseErrorBody(parsed);
-    const retryable = response.status >= 500 && code !== 'media_unavailable';
+    const retryable = response.status >= 500 && !NON_RETRYABLE_CODES.has(code ?? '');
     return {
       ok: false,
       error: error ?? statusFallback(response.status, TEXT.uploadError, code),
@@ -642,7 +646,7 @@ export async function deleteMedia(
     parsed = null;
   }
   const { error, code } = parseErrorBody(parsed);
-  const retryable = response.status >= 500 && code !== 'media_unavailable';
+  const retryable = response.status >= 500 && !NON_RETRYABLE_CODES.has(code ?? '');
   return {
     ok: false,
     error: error ?? statusFallback(response.status, TEXT.deleteError, code),
