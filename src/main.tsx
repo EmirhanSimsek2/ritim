@@ -5,7 +5,7 @@ import Tracker from './Tracker';
 import ErrorBoundary from './components/ErrorBoundary';
 import SwUpdateBanner from './components/SwUpdateBanner';
 import ThemeControl from './theme';
-import { LocaleProvider } from './i18n/index.ts';
+import { LocaleProvider, useT } from './i18n/index.ts';
 import { fetchJson } from './lib/api';
 import {
   QUICK_CAPTURE_LABELS,
@@ -24,12 +24,8 @@ import './error-boundary.css';
 import './sw-update.css';
 import './print.css';
 
-const LOGIN_TEXT = {
-  shortcutPrefix: 'Giriş yaptıktan sonra ',
-  shortcutSuffix: ' açılacak.',
-};
-
 export default function App() {
+  const t = useT();
   const [status, setStatus] = useState<'loading' | 'in' | 'out'>('loading');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
   // §7.4: Giriş yapılmamışsa ?hizli= parametresi giriş ekranı boyunca korunur, giriş sonrası açılır.
@@ -46,13 +42,13 @@ export default function App() {
         return;
       }
       setStatus('out');
-      setError('Çevrimdışısın. İlk giriş için internet bağlantısı gerekiyor.');
+      setError(t('login.offlineFirst'));
       return;
     }
     let httpStatus: number | undefined;
     try {
       const { response, data } = await fetchJson<Record<string, unknown>>(
-        '/api/session', { cache: 'no-store' }, 'Bağlantı kurulamadı.',
+        '/api/session', { cache: 'no-store' }, t('login.connectFail'),
       );
       httpStatus = response.status;
       if (response.status === 401) {
@@ -77,7 +73,7 @@ export default function App() {
         return;
       }
       setStatus('out');
-      setError(cause instanceof Error ? cause.message : 'Bağlantı kurulamadı.');
+      setError(cause instanceof Error ? cause.message : t('login.connectFail'));
     }
   }
   useEffect(() => {
@@ -97,11 +93,11 @@ export default function App() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ key }),
-      }, 'Giriş yapılamadı.');
+      }, t('login.failed'));
       if (!response.ok) throw Error(data.error);
       setStatus('in');
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Giriş yapılamadı.');
+      setError(cause instanceof Error ? cause.message : t('login.failed'));
     } finally { setBusy(false); }
   }
 
@@ -114,16 +110,16 @@ export default function App() {
     );
   }
   if (status === 'loading') return (
-    <main className="load-screen"><span className="brand-mark">r.</span><p>Özel alanın açılıyor…</p></main>
+    <main className="load-screen"><span className="brand-mark">r.</span><p>{t('login.loading')}</p></main>
   );
   return (
     <main className="login-page">
       <div className="login-theme"><ThemeControl /></div>
       <section className="login-card">
         <span className="brand-mark">r.</span>
-        <span className="eyebrow">KENDİ TEMPOYLA İLERLE</span>
-        <h1>Ritim’e hoş geldin.</h1>
-        <p>Zamanın, öğrenmen ve kendin için ayırdığın küçük anlar.</p>
+        <span className="eyebrow">{t('login.eyebrow')}</span>
+        <h1>{t('login.title')}</h1>
+        <p>{t('login.lead')}</p>
         {pendingQuick && (
           <div
             className="login-shortcut-note"
@@ -131,26 +127,26 @@ export default function App() {
             data-testid="login-shortcut-notice"
             data-mode={pendingQuick}
           >
-            {LOGIN_TEXT.shortcutPrefix}
+            {t('login.shortcutPrefix')}
             <strong>{QUICK_CAPTURE_LABELS[pendingQuick]}</strong>
-            {LOGIN_TEXT.shortcutSuffix}
+            {t('login.shortcutSuffix')}
           </div>
         )}
         <form onSubmit={(event) => { event.preventDefault(); login(event.currentTarget); }}>
           <label className="field">
-            <span><KeyRound size={14} /> Kişisel giriş anahtarın</span>
-            <input name="key" type="password" autoComplete="current-password" required minLength={32} maxLength={200} placeholder="Giriş anahtarını yapıştır" autoCapitalize="none" spellCheck={false} />
+            <span><KeyRound size={14} /> {t('login.keyLabel')}</span>
+            <input name="key" type="password" autoComplete="current-password" required minLength={32} maxLength={200} placeholder={t('login.keyPlaceholder')} autoCapitalize="none" spellCheck={false} />
           </label>
           {error && <div className="error-banner" role="alert">{error}</div>}
           <button className="button primary full" disabled={busy}>
-            <LogIn size={17} />{busy ? 'Kontrol ediliyor…' : 'Özel alanıma gir'}
+            <LogIn size={17} />{busy ? t('login.submitting') : t('login.submit')}
           </button>
         </form>
         <div className="login-note">
           <KeyRound size={17} />
-          <p>Anahtarın bu cihazda oturum açar. Oturumun 30 gün sürer; anahtarını parola yöneticinde saklayabilirsin.</p>
+          <p>{t('login.note')}</p>
         </div>
-        <small>AI aboneliği gerekmez · Verilerin kişisel hesabında</small>
+        <small>{t('login.footer')}</small>
       </section>
     </main>
   );

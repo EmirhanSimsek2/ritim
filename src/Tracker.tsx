@@ -51,6 +51,7 @@ import { sortExams } from './lib/exams';
 import { clearReadingDay } from './lib/reading';
 import { version as appVersion } from '../package.json';
 import { demoState } from './lib/demo';
+import { INTL_LOCALES, useLocale, useT, type MessageKey } from './i18n/index.ts';
 import Timeline from './Timeline';
 import { recordPlanSession, startPlanTimer } from './lib/plan-actions';
 import PlanWeekResults from './components/PlanResults';
@@ -145,18 +146,39 @@ type QuickOverlay =
   | { type: 'capture'; mode: QuickCaptureMode }
   | { type: 'palette' }
   | null;
-const NAV_ITEMS = [
-  { id: 'today', label: 'Günüm', icon: LayoutDashboard },
-  { id: 'planner', label: 'Gün planı', icon: CalendarRange },
-  { id: 'focus', label: 'Odaklan', icon: Timer },
-  { id: 'habits', label: 'Alışkanlıklar', icon: Sprout },
-  { id: 'review', label: 'Haftalık bakış', icon: ChartNoAxesCombined },
-  { id: 'courses', label: 'Dersler & takvim', icon: BookOpen },
-  { id: 'goals', label: 'Hedeflerim', icon: Target },
-  { id: 'notes', label: 'Notlar & Fikirler', icon: NotebookPen },
-  { id: 'inventory', label: 'Envanter', icon: Boxes },
-  { id: 'settings', label: 'Hesap ve ayarlar', icon: Settings },
+// `label` Türkçe kaynak metindir; görünen etiket `key` ile seçili dile çevrilir (bkz. NAV_ITEMS bileşende).
+const NAV_DEFS: { id: string; label: string; key: MessageKey; icon: typeof LayoutDashboard }[] = [
+  { id: 'today', label: 'Günüm', key: 'nav.today', icon: LayoutDashboard },
+  { id: 'planner', label: 'Gün planı', key: 'nav.planner', icon: CalendarRange },
+  { id: 'focus', label: 'Odaklan', key: 'nav.focus', icon: Timer },
+  { id: 'habits', label: 'Alışkanlıklar', key: 'nav.habits', icon: Sprout },
+  { id: 'review', label: 'Haftalık bakış', key: 'nav.review', icon: ChartNoAxesCombined },
+  { id: 'courses', label: 'Dersler & takvim', key: 'nav.courses', icon: BookOpen },
+  { id: 'goals', label: 'Hedeflerim', key: 'nav.goals', icon: Target },
+  { id: 'notes', label: 'Notlar & Fikirler', key: 'nav.notes', icon: NotebookPen },
+  { id: 'inventory', label: 'Envanter', key: 'nav.inventory', icon: Boxes },
+  { id: 'settings', label: 'Hesap ve ayarlar', key: 'nav.settings', icon: Settings },
 ];
+const HEAD_KEYS: Record<string, MessageKey> = {
+  planner: 'head.planner',
+  focus: 'head.focus',
+  habits: 'head.habits',
+  review: 'head.review',
+  courses: 'head.courses',
+  goals: 'head.goals',
+  notes: 'head.notes',
+  settings: 'head.settings',
+};
+const SUB_KEYS: Record<string, MessageKey> = {
+  planner: 'sub.planner',
+  focus: 'sub.focus',
+  habits: 'sub.habits',
+  review: 'sub.review',
+  courses: 'sub.courses',
+  goals: 'sub.goals',
+  notes: 'sub.notes',
+  settings: 'sub.settings',
+};
 type StateResponse = { data: TrackerState; revision: number; error?: string };
 
 // §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
@@ -179,6 +201,13 @@ export default function Tracker({
   initialQuickCapture?: QuickCaptureMode | null;
   onQuickCaptureConsumed?: () => void;
 }) {
+  const t = useT();
+  const { locale } = useLocale();
+  const intl = INTL_LOCALES[locale];
+  // `load` kararlı kalmalı (dil değişince yeniden yükleme tetiklenmesin); güncel t ref'ten okunur.
+  const tRef = useRef(t);
+  tRef.current = t;
+  const NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon }));
   const [data, setData] = useState<TrackerState | null>(null),
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true),
@@ -337,14 +366,14 @@ export default function Tracker({
             setSyncError('');
             return true;
           }
-          setSyncError('Çevrimdışı');
-          setError('Çevrimdışısın ve bu cihazda kayıtlı önbellek bulunmuyor.');
+          setSyncError(tRef.current('sync.offline'));
+          setError(tRef.current('shell.offlineNoCache'));
           return false;
         }
         const { response: r, data: p } = await fetchJson<StateResponse>(
           '/api/state',
           { cache: 'no-store', signal: controller.signal },
-          'Kayıtlar yüklenemedi.',
+          tRef.current('shell.recordsLoadFail'),
           15000,
         );
         httpStatus = r.status;
@@ -354,7 +383,7 @@ export default function Tracker({
         }
         if (!r.ok) throw Error(p.error);
         if (!p.data || !Number.isSafeInteger(p.revision))
-          throw Error('Kayıtlar yüklenemedi. Sunucudan geçerli bir yanıt alınamadı.');
+          throw Error(tRef.current('shell.invalidResponse'));
         if (
           seq !== stateSeq.current ||
           (!force && (busy.current || (silent && editing.current)))
@@ -373,7 +402,7 @@ export default function Tracker({
         return true;
       } catch (e) {
         const message =
-          e instanceof Error ? e.message : 'Kayıtlar yüklenemedi.';
+          e instanceof Error ? e.message : tRef.current('shell.recordsLoadFail');
         if (seq === stateSeq.current) {
           const offlineOrTransient =
             !isBrowserOnline() ||
@@ -455,8 +484,8 @@ export default function Tracker({
   }, [demo, load, cancelInFlightLoad]);
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(''), 4000);
-    return () => clearTimeout(t);
+    const timeoutId = setTimeout(() => setToast(''), 4000);
+    return () => clearTimeout(timeoutId);
   }, [toast]);
   useEffect(() => {
     if (quickOverlay?.type !== 'palette') return;
@@ -537,14 +566,14 @@ export default function Tracker({
       previousFocus?.focus();
     };
   }, [modal, closeModal]);
-  async function save(next: TrackerState, message = 'Kaydedildi') {
+  async function save(next: TrackerState, message = t('save.default')) {
     if (demo) {
       const nextRevision = latest.current.revision + 1;
       setData(next);
       setRevision(nextRevision);
       latest.current = { data: next, revision: nextRevision };
       setError('');
-      setToast('Önizleme · ' + message);
+      setToast(t('demo.prefix', { message }));
       return true;
     }
     if (busy.current) return false;
@@ -667,17 +696,17 @@ export default function Tracker({
       <main className="load-screen">
         <span className="brand-mark">r.</span>
         <h1>Ritim</h1>
-        <p>Kayıtların yükleniyor…</p>
+        <p>{t('shell.loadingRecords')}</p>
         {error && (
           <>
             <p role="alert">{error}</p>
-            <button onClick={() => load(false, false, true)}>Yeniden dene</button>
+            <button onClick={() => load(false, false, true)}>{t('shell.retry')}</button>
             <button
               onClick={() =>
                 window.dispatchEvent(new Event('ritim-session-expired'))
               }
             >
-              Giriş yap
+              {t('shell.signIn')}
             </button>
           </>
         )}
@@ -686,9 +715,9 @@ export default function Tracker({
   if (!data)
     return (
       <main className="load-screen">
-        <h1>Bağlantı kurulamadı</h1>
+        <h1>{t('shell.connectFail')}</h1>
         <p role="alert">{error}</p>
-        <button onClick={() => load(false, false, true)}>Yeniden dene</button>
+        <button onClick={() => load(false, false, true)}>{t('shell.retry')}</button>
       </main>
     );
   const state = data;
@@ -699,14 +728,14 @@ export default function Tracker({
     report = summarise(state, week, weekEnd),
     previous = summarise(state, shiftDate(week, -7), shiftDate(week, -1));
   const syncLabel = demo
-    ? 'Önizleme'
+    ? t('sync.demo')
     : isOffline
-      ? 'Çevrimdışı'
+      ? t('sync.offline')
       : saving
-        ? 'Kaydediliyor…'
+        ? t('sync.saving')
         : syncError
-          ? 'Eşitleme hatası'
-          : 'Kayıtlar güncel';
+          ? t('sync.error')
+          : t('sync.ok');
   const timer = state.timer,
     elapsedMs = elapsed(timer, now),
     timerReady = !!timer && timer.mode === 'pomo' && elapsedMs >= 1500000;
@@ -1218,14 +1247,14 @@ export default function Tracker({
             </span>
             <div className="entry-description">
               <strong>{subjectName(e)}</strong>
-              <span>{e.topic || e.method || 'Faaliyet kaydı'}</span>
+              <span>{e.topic || e.method || t('today.activityEntry')}</span>
               {e.result && <small>{e.result}</small>}
               <div className="tags">
-                {e.focus !== null && <span>Odak {e.focus}/5</span>}
+                {e.focus !== null && <span>{t('today.focusTag', { value: e.focus })}</span>}
                 {e.learning && <span>{LEARNING[e.learning]}</span>}
                 {e.attempted !== null && e.correct !== null && (
                   <span>
-                    {e.correct}/{e.attempted} yardımsız
+                    {t('today.unaided', { correct: e.correct, attempted: e.attempted })}
                   </span>
                 )}
               </div>
@@ -1234,7 +1263,7 @@ export default function Tracker({
               className="entry-time"
               style={{ maxWidth: 90, whiteSpace: 'normal', textAlign: 'right' }}
             >
-              {e.seconds === null ? 'Süre belirtilmedi' : duration(e.seconds)}
+              {e.seconds === null ? t('today.noDuration') : duration(e.seconds)}
             </strong>
             <div className="entry-actions">
               <button
@@ -1243,7 +1272,7 @@ export default function Tracker({
                 onClick={() => openEntry(e)}
               >
                 <Pencil size={15} aria-hidden="true" />
-                Düzenle
+                {t('today.edit')}
               </button>
               <button
                 className="entry-action danger"
@@ -1251,16 +1280,14 @@ export default function Tracker({
                 onClick={() => removeEntry(e)}
               >
                 <Trash2 size={15} aria-hidden="true" />
-                Sil
+                {t('today.delete')}
               </button>
             </div>
           </div>
         ))}
       </div>
     ) : (
-      <Empty>
-        Bu gün için henüz kayıt yok. Kayıt ekle ile başlayabilirsin.
-      </Empty>
+      <Empty>{t('today.empty')}</Empty>
     );
   }
   function examCard(e: Exam) {
@@ -1271,7 +1298,7 @@ export default function Tracker({
             <>
               <strong>{new Date(e.start + 'T12:00Z').getUTCDate()}</strong>
               <small>
-                {new Date(e.start + 'T12:00Z').toLocaleDateString('tr-TR', {
+                {new Date(e.start + 'T12:00Z').toLocaleDateString(intl, {
                   month: 'short',
                 })}
               </small>
@@ -1285,13 +1312,17 @@ export default function Tracker({
           <p>{e.label}</p>
           <small>
             {e.start
-              ? `${formatDate(e.start)}${e.end && e.end !== e.start ? ' – ' + formatDate(e.end) + ' · Gün kesinleşmedi' : ''}`
-              : 'Gün kesinleşmedi'}
+              ? e.end && e.end !== e.start
+                ? t('today.examRange', {
+                    range: `${formatDate(e.start, false, intl)} – ${formatDate(e.end, false, intl)}`,
+                  })
+                : formatDate(e.start, false, intl)
+              : t('today.examUndecided')}
           </small>
         </div>
         <button
           className="icon-button"
-          aria-label="Sınavı düzenle"
+          aria-label={t('today.examEdit')}
           disabled={saving || isOffline}
           onClick={() => setModal({ type: 'exam', exam: e })}
         >
@@ -1322,12 +1353,19 @@ export default function Tracker({
                 {s.studySeconds + s.activitySeconds
                   ? duration(s.studySeconds + s.activitySeconds)
                   : s.untimedActivities
-                    ? 'Süresiz kayıt'
+                    ? t('today.untimedRecord')
                     : '—'}
               </small>
               <div
                 className="bar-track"
-                title={`${formatDate(d)}: Ders ${duration(s.studySeconds)}, diğer ${duration(s.activitySeconds)}${s.untimedActivities ? ` · ${s.untimedActivities} süresiz faaliyet` : ''}`}
+                title={t('today.barTitle', {
+                  date: formatDate(d, false, intl),
+                  study: duration(s.studySeconds),
+                  other: duration(s.activitySeconds),
+                  untimed: s.untimedActivities
+                    ? t('today.barUntimed', { count: s.untimedActivities })
+                    : '',
+                })}
               >
                 <div className="bar-stack">
                   <i
@@ -1346,7 +1384,7 @@ export default function Tracker({
                   navigate('today');
                 }}
               >
-                {new Date(d + 'T12:00Z').toLocaleDateString('tr-TR', {
+                {new Date(d + 'T12:00Z').toLocaleDateString(intl, {
                   weekday: 'short',
                 })}
                 <span>{new Date(d + 'T12:00Z').getUTCDate()}</span>
@@ -1363,15 +1401,15 @@ export default function Tracker({
         <a
           className="brand"
           href={demo ? '/onizleme' : '/'}
-          aria-label="Ritim ana sayfa"
+          aria-label={t('shell.homeAria')}
         >
           <span className="brand-mark">r.</span>
           <span>
-            ritim<small>kendine zaman ayır.</small>
+            ritim<small>{t('shell.tagline')}</small>
           </span>
         </a>
-        <span className="nav-label">KİŞİSEL ALANIN</span>
-        <nav aria-label="Ana menü">
+        <span className="nav-label">{t('shell.navLabel')}</span>
+        <nav aria-label={t('nav.mainMenu')}>
           {NAV_ITEMS.map((n) => (
             <button
               key={n.id}
@@ -1388,18 +1426,18 @@ export default function Tracker({
           ))}
           <button
             className="nav-item mobile-more"
-            aria-label="Diğer bölümler"
+            aria-label={t('nav.moreSections')}
             onClick={() => setModal({ type: 'navigation' })}
           >
             <Menu size={19} />
-            <span>Diğer</span>
+            <span>{t('nav.more')}</span>
           </button>
         </nav>
       </aside>
       <main className="main">
         <header className="topbar">
           <span>
-            Kişisel takip{' '}
+            {t('shell.topbar')}{' '}
             <span className="crumb">
               / {NAV_ITEMS.find((n) => n.id === tab)?.label}
             </span>
@@ -1408,7 +1446,7 @@ export default function Tracker({
             <button
               className={`sync-status ${!isOffline && syncError ? 'sync-failed' : ''}`}
               onClick={() => navigate('settings')}
-              aria-label={`${syncLabel} · Hesap ve ayarlar`}
+              aria-label={t('sync.ariaSuffix', { label: syncLabel })}
             >
               <span role="status" aria-live="polite">
                 {saving ? (
@@ -1427,7 +1465,7 @@ export default function Tracker({
               <button
                 className="icon-button"
                 disabled={saving}
-                aria-label="Kayıtları yenile"
+                aria-label={t('shell.refresh')}
                 onClick={() => load(true, false, true)}
               >
                 <RefreshCw size={16} />
@@ -1439,11 +1477,8 @@ export default function Tracker({
           {demo && (
             <section className="demo-banner" role="status">
               <div>
-                <strong>Önizleme · örnek veriler</strong>
-                <p>
-                  Buradaki işlemler gerçek hesabını okumaz veya değiştirmez.
-                  Sayfayı yenilemek örneği başa alır.
-                </p>
+                <strong>{t('demo.title')}</strong>
+                <p>{t('demo.body')}</p>
               </div>
               <button
                 type="button"
@@ -1468,10 +1503,10 @@ export default function Tracker({
                   setError('');
                 }}
               >
-                Demoyu başa al
+                {t('demo.reset')}
               </button>
               <a className="text-button" href="/">
-                Gerçek Ritim’e dön
+                {t('demo.back')}
               </a>
             </section>
           )}
@@ -1488,7 +1523,7 @@ export default function Tracker({
               <button
                 className="icon-button"
                 onClick={() => setError('')}
-                aria-label="Uyarıyı kapat"
+                aria-label={t('shell.dismissAlert')}
               >
                 <X size={17} />
               </button>
@@ -1497,50 +1532,12 @@ export default function Tracker({
           <div className="page-heading">
             <div>
               <h1>
-                {
-                  (
-                    {
-                      today:
-                        date === today()
-                          ? 'Bugün nasıl gidiyor?'
-                          : 'Gününe bir bakış',
-                      planner: 'Gün planı',
-                      focus: 'Şimdi, odaklanma zamanı.',
-                      habits: 'Alışkanlıklarına yer aç.',
-                      review: 'Haftana bir bakış.',
-                      courses: 'Derslerin, bir arada.',
-                      goals: 'Hedeflerim',
-                      notes: 'Notlar & Fikirler',
-                      settings: 'Hesap ve ayarlar',
-                    } as Record<string, string>
-                  )[tab]
-                }
+                {tab === 'today'
+                  ? t(date === today() ? 'head.today.now' : 'head.today.other')
+                  : HEAD_KEYS[tab] && t(HEAD_KEYS[tab])}
               </h1>
               {tab !== 'today' && tab !== 'planner' && (
-                <p>
-                  {
-                    (
-                      {
-                        planner:
-                          'Konumlarını ve faaliyetlerini çizelgeye ekle, planlanan ve gerçekleşen zamanları gör.',
-                        focus:
-                          'Serbest sayaç veya 25 dakikalık Pomodoro ile çalışma süreni kaydet.',
-                        habits:
-                          'Kazanmak, azaltmak veya değiştirmek istediğin davranışları kaydet.',
-                        review:
-                          'Bu haftanın süreleri, öğrenme notları ve günlük kayıtları.',
-                        courses:
-                          'Derslere göre çalışma sürelerin ve sınav takvimin.',
-                        goals:
-                          'Haftalık ders süresi ve günlük okuma, uyku hedeflerin.',
-                        notes:
-                          'Ders notların, proje fikirlerin ve hızlı yakaladığın düşünceler.',
-                        settings:
-                          'Görünüm, faaliyet kategorileri ve veri işlemleri.',
-                      } as Record<string, string>
-                    )[tab]
-                  }
-                </p>
+                <p>{SUB_KEYS[tab] && t(SUB_KEYS[tab])}</p>
               )}
             </div>
           </div>
@@ -1576,7 +1573,7 @@ export default function Tracker({
                   <div className="date-nav">
                     <button
                       className="icon-button"
-                      aria-label="Önceki gün"
+                      aria-label={t('today.prevDay')}
                       onClick={() => changeDate(shiftDate(date, -1))}
                     >
                       <ChevronLeft size={18} />
@@ -1584,7 +1581,7 @@ export default function Tracker({
                     <label>
                       <CalendarDays size={16} />
                       <input
-                        aria-label="Görüntülenen gün"
+                        aria-label={t('today.shownDay')}
                         type="date"
                         value={date}
                         max={today()}
@@ -1593,7 +1590,7 @@ export default function Tracker({
                     </label>
                     <button
                       className="icon-button"
-                      aria-label="Sonraki gün"
+                      aria-label={t('today.nextDay')}
                       disabled={date >= today()}
                       onClick={() => changeDate(shiftDate(date, 1))}
                     >
@@ -1604,7 +1601,7 @@ export default function Tracker({
                         className="text-button"
                         onClick={() => changeDate(today())}
                       >
-                        Bugün
+                        {t('today.todayBtn')}
                       </button>
                     )}
                   </div>
@@ -1614,26 +1611,25 @@ export default function Tracker({
                     onClick={() => openEntry()}
                   >
                     <Plus size={17} />
-                    Kayıt ekle
+                    {t('today.addEntry')}
                   </button>
                 </div>
                 {isFutureDay && (
-                  <p className="helper">
-                    Gelecek günler için yalnızca Gün planı ve Hedeflerim
-                    kullanılabilir.
-                  </p>
+                  <p className="helper">{t('today.futureHelp')}</p>
                 )}
                 <div className="card-heading">
                   <div>
-                    <h2>Günün kayıtları</h2>
-                    <p>{formatDate(date, true)}</p>
+                    <h2>{t('today.entriesTitle')}</h2>
+                    <p>{formatDate(date, true, intl)}</p>
                   </div>
-                  <span className="pill">{daily.entries.length} kayıt</span>
+                  <span className="pill">
+                    {t('today.entryCount', { count: daily.entries.length })}
+                  </span>
                 </div>
                 {entryList(daily.entries)}
                 {day.notes && (
                   <div className="daily-note">
-                    <strong>Gün notun</strong>
+                    <strong>{t('today.dayNote')}</strong>
                     <p>{day.notes}</p>
                   </div>
                 )}
@@ -1642,49 +1638,52 @@ export default function Tracker({
               <section className="stats-grid">
                 <Stat
                   icon={<BookOpen size={19} />}
-                  label="Ders çalışma"
+                  label={t('today.statStudy')}
                   value={duration(daily.studySeconds)}
-                  note={`${daily.study.length} kayıtlı oturum`}
+                  note={t('today.statStudyNote', { count: daily.study.length })}
                   color="green"
                 />
                 <Stat
                   icon={<Clock3 size={19} />}
-                  label="Ders dışı zaman"
+                  label={t('today.statOther')}
                   value={
                     daily.activityCount > 0 &&
                     daily.activityCount === daily.untimedActivities
-                      ? 'Süre bilinmiyor'
+                      ? t('today.durationUnknown')
                       : duration(daily.activitySeconds)
                   }
                   note={
                     daily.untimedActivities
-                      ? `${daily.activityCount} faaliyet · ${daily.untimedActivities} süresiz kayıt`
-                      : 'Kaydettiğin faaliyetler'
+                      ? t('today.otherNoteUntimed', {
+                          count: daily.activityCount,
+                          untimed: daily.untimedActivities,
+                        })
+                      : t('today.otherNote')
                   }
                   color="purple"
                 />
                 <Stat
                   icon={<Moon size={19} />}
-                  label="Uyku"
+                  label={t('today.statSleep')}
                   value={
                     getSleepHours(day, date) === null
                       ? '—'
-                      : `${decimal(getSleepHours(day, date)!)} sa`
+                      : t('today.sleepHours', { hours: decimal(getSleepHours(day, date)!) })
                   }
                   note={
                     day.bedtime && day.wake && day.sleepDate
-                      ? `${formatDate(day.sleepDate)} ${day.bedtime} → ${formatDate(date)} ${day.wake}`
+                      ? `${formatDate(day.sleepDate, false, intl)} ${day.bedtime} → ${formatDate(date, false, intl)} ${day.wake}`
                       : day.bedtime || day.wake
-                        ? 'Eksik uyku kaydı · tamamlayabilirsin'
-                        : 'Kalktığın güne kaydedilir'
+                        ? t('today.sleepIncomplete')
+                        : t('today.sleepDefault')
                   }
                   color="blue"
                 />
                 <Stat
                   icon={<BookOpenText size={19} />}
-                  label="Kitap okuma"
-                  value={day.pages === null ? '—' : `${day.pages} sayfa`}
-                  note={day.book || 'Günlük sayfa toplamı'}
+                  label={t('today.statReading')}
+                  value={day.pages === null ? '—' : t('today.pages', { count: day.pages })}
+                  note={day.book || t('today.pagesNote')}
                   color="peach"
                 />
               </section>
@@ -1694,11 +1693,11 @@ export default function Tracker({
               >
                 <CalendarRange size={21} />
                 <div>
-                  <strong>Gün planı</strong>
+                  <strong>{t('today.plannerLink')}</strong>
                   <span>
                     {day.blocks?.length
-                      ? `${day.blocks.length} plan kaydı · gündemi aç`
-                      : 'Önceliklerini ve gün içindeki işlerini planla.'}
+                      ? t('today.plannerBlocks', { count: day.blocks.length })
+                      : t('today.plannerHint')}
                   </span>
                 </div>
                 <ArrowRight size={17} />
@@ -1707,52 +1706,52 @@ export default function Tracker({
                 <section className="card chart-card">
                   <div className="card-heading">
                     <div>
-                      <h2>Haftanın ritmi</h2>
+                      <h2>{t('today.weekTitle')}</h2>
                       <p>
-                        {formatDate(week)} – {formatDate(weekEnd)}
+                        {formatDate(week, false, intl)} – {formatDate(weekEnd, false, intl)}
                       </p>
                     </div>
                     <button
                       className="text-button"
                       onClick={() => navigate('review')}
                     >
-                      Detaylar <ArrowUpRight size={15} />
+                      {t('today.details')} <ArrowUpRight size={15} />
                     </button>
                   </div>
                   {weekChart()}
                   <div className="chart-legend">
                     <span>
                       <i className="green-dot" />
-                      Ders çalışma
+                      {t('today.legendStudy')}
                     </span>
                     <span>
                       <i className="purple-dot" />
-                      Diğer faaliyetler
+                      {t('today.legendOther')}
                     </span>
                     <small>
                       {report.untimedActivities
-                        ? `${report.untimedActivities} süresiz faaliyet süre toplamına dahil değil`
-                        : 'Yalnızca kaydettiğin süreler'}
+                        ? t('today.untimedExcluded', { count: report.untimedActivities })
+                        : t('today.onlyRecorded')}
                     </small>
                   </div>
                 </section>
                 <section className="card checkin-card">
                   <div className="card-heading">
                     <div>
-                      <h2>Enerji ve ruh hâli</h2>
-                      <p>Sabah ve akşam puanların · 1–5</p>
+                      <h2>{t('today.moodTitle')}</h2>
+                      <p>{t('today.moodHelp')}</p>
                     </div>
                     <Smile size={21} />
                   </div>
                   <div className="checkin-row">
                     <Sun size={20} />
                     <div>
-                      <strong>Sabah</strong>
+                      <strong>{t('today.morning')}</strong>
                       <small>
-                        Enerji{' '}
-                        {day.amEnergy === null ? '—' : day.amEnergy + '/5'}{' '}
-                        <span>·</span> Ruh hâli{' '}
-                        {day.amMood === null ? '—' : day.amMood + '/5'}
+                        {t('today.energyMood', {
+                          energy: day.amEnergy === null ? '—' : day.amEnergy + '/5',
+                          mood: day.amMood === null ? '—' : day.amMood + '/5',
+                        })}
                       </small>
                     </div>
                     <span
@@ -1772,12 +1771,12 @@ export default function Tracker({
                   <div className="checkin-row">
                     <Moon size={20} />
                     <div>
-                      <strong>Akşam</strong>
+                      <strong>{t('today.evening')}</strong>
                       <small>
-                        Enerji{' '}
-                        {day.pmEnergy === null ? '—' : day.pmEnergy + '/5'}{' '}
-                        <span>·</span> Ruh hâli{' '}
-                        {day.pmMood === null ? '—' : day.pmMood + '/5'}
+                        {t('today.energyMood', {
+                          energy: day.pmEnergy === null ? '—' : day.pmEnergy + '/5',
+                          mood: day.pmMood === null ? '—' : day.pmMood + '/5',
+                        })}
                       </small>
                     </div>
                     <span
@@ -1800,39 +1799,39 @@ export default function Tracker({
                     onClick={() => setModal({ type: 'day' })}
                   >
                     <Plus size={16} />
-                    Günlüğümü doldur
+                    {t('today.fillDiary')}
                   </button>
                 </section>
               </div>
               <section className="card">
                 <div className="card-heading">
                   <div>
-                    <h2>Ufukta neler var?</h2>
-                    <p>Yaklaşan sınav ve teslimler</p>
+                    <h2>{t('today.horizonTitle')}</h2>
+                    <p>{t('today.horizonHelp')}</p>
                   </div>
                   <CalendarDays size={20} />
                 </div>
                 {upcoming.slice(0, 3).map(examCard)}
-                {!upcoming.length && <Empty>Yaklaşan sınav kaydı yok.</Empty>}
+                {!upcoming.length && <Empty>{t('today.noExams')}</Empty>}
                 <button
                   className="text-button card-link"
                   onClick={() => navigate('courses')}
                 >
-                  Takvimi aç <ArrowRight size={16} />
+                  {t('today.openCalendar')} <ArrowRight size={16} />
                 </button>
               </section>
               <section className="card reading-card">
                 <div className="card-heading">
                   <div>
-                    <h2>Kitap okuma</h2>
-                    <p>{formatDate(date, true)}</p>
+                    <h2>{t('today.statReading')}</h2>
+                    <p>{formatDate(date, true, intl)}</p>
                   </div>
                   <BookOpenText size={21} />
                 </div>
                 <p className="reading-total">
                   {day.pages === null
-                    ? 'Henüz sayfa kaydetmedin'
-                    : `${day.pages} sayfa`}
+                    ? t('today.readingNone')
+                    : t('today.pages', { count: day.pages })}
                 </p>
                 {day.book && <p className="reading-book">{day.book}</p>}
                 <button
@@ -1846,8 +1845,8 @@ export default function Tracker({
                     <Plus size={16} />
                   )}
                   {day.pages !== null || day.book
-                    ? 'Okuma kaydını düzenle'
-                    : 'Okuma kaydı ekle'}
+                    ? t('today.readingEdit')
+                    : t('today.readingAdd')}
                 </button>
               </section>
               {!!state.habits.length && (
@@ -1857,10 +1856,8 @@ export default function Tracker({
                 >
                   <Sprout size={21} />
                   <div>
-                    <strong>Alışkanlıklarına küçük bir alan aç.</strong>
-                    <span>
-                      Günün planını ve kazanma / bırakma kayıtlarını gör.
-                    </span>
+                    <strong>{t('today.habitsLink')}</strong>
+                    <span>{t('today.habitsLinkHelp')}</span>
                   </div>
                   <ArrowRight size={17} />
                 </button>
@@ -1874,13 +1871,13 @@ export default function Tracker({
                     <Play size={19} />
                   </span>
                   <div>
-                    <strong>Devam eden oturum</strong>
+                    <strong>{t('today.activeSession')}</strong>
                     <span>
                       {subjectName(timer)} · {duration(elapsedMs / 1000)}
                     </span>
                   </div>
                   <span>
-                    Sayaca dön <ArrowRight size={17} />
+                    {t('today.backToTimer')} <ArrowRight size={17} />
                   </span>
                 </button>
               )}
@@ -2316,20 +2313,20 @@ export default function Tracker({
           )}
           <footer>
             Ritim <span className="app-version">v{appVersion}</span>{' '}
-            <span>·</span> Kendi temponda, her gün biraz daha farkında.{' '}
-            <span className="footer-zone">Saat dilimi: İstanbul</span>
+            <span>·</span> {t('shell.footerTagline')}{' '}
+            <span className="footer-zone">{t('shell.timezone')}</span>
           </footer>
         </div>
       </main>
       {!modal && !habitEditing && (
-        <div className="record-notices" aria-label="Kayıt bildirimleri">
+        <div className="record-notices" aria-label={t('notice.region')}>
           {deletedEntries.map((item) => (
             <div className="record-notice" key={item.entry.id} role="status">
               <Check size={17} aria-hidden="true" />
               <div>
-                <strong>Kayıt silindi</strong>
+                <strong>{t('notice.deleted')}</strong>
                 <small>
-                  {formatDate(item.entry.date)} · {subjectName(item.entry)}
+                  {formatDate(item.entry.date, false, intl)} ·{subjectName(item.entry)}
                   {item.entry.topic ? ' · ' + item.entry.topic : ''}
                 </small>
               </div>
@@ -2338,12 +2335,12 @@ export default function Tracker({
                 disabled={saving || isOffline}
                 onClick={() => undoEntry(item)}
               >
-                Geri al
+                {t('notice.undo')}
               </button>
               <button
                 type="button"
                 className="notice-close"
-                aria-label="Silme bildirimini kapat"
+                aria-label={t('notice.closeDeleted')}
                 disabled={saving}
                 onClick={() =>
                   setDeletedEntries((items) =>
@@ -2420,7 +2417,7 @@ export default function Tracker({
                           : modal.type === 'reading'
                             ? `${formatDate(date)} · Kitap okuma`
                             : modal.type === 'navigation'
-                              ? 'Diğer bölümler'
+                              ? t('nav.moreSections')
                               : 'Faaliyet kategorileri'}
                 </h2>
               </div>
@@ -2439,7 +2436,7 @@ export default function Tracker({
               </div>
             )}
             {modal.type === 'navigation' && (
-              <nav className="section-menu" aria-label="Diğer bölümler">
+              <nav className="section-menu" aria-label={t('nav.moreSections')}>
                 {NAV_ITEMS.filter((n) => SECONDARY_TABS.includes(n.id)).map((n) => (
                   <button
                     className="button secondary"
