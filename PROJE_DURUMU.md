@@ -41,7 +41,8 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] Faz 6 (§10 Faz C belgeler): README "Desktop Quick Note (Windows)", `docs/ARCHITECTURE.md` §8, `docs/CANLIYA_CIKIS.md` (bekleyen `0007`, yayın sonrası kontrol 6).
 
 ## Sıradaki Hedef
-- Faz 6 [DURAK]: kullanıcı `docs/CANLIYA_CIKIS.md` §1–§5 ile yedek alıp `0007_device_tokens.sql`'i uygular ve yayınlar; README "Desktop Quick Note" ile yardımcıyı derleyip eşler. Onay ölçütü: Windows açılışında hazır, uçak modunda yazılan not bağlantı gelince Gelen Kutusu'nda.
+- Faz 6 yayında (2026-12-06, kullanıcı izniyle ajan yaptı): SQL yedeği → `0007` uzak D1'e uygulandı → Version `d4e6fade-f46c-49e2-8f8d-f08567e09d61` (geri dönüş `1f374289`). Canlı kontrol: `/api/quick-notes` anahtarsız/sahte anahtar 401, yabancı köken 403, ayarlar kartı parçası 200. Yardımcı `%LOCALAPPDATA%ProgramsRitim` içine kuruldu ve bağlantı kodunu bekliyor.
+- Faz 6 [DURAK]: kullanıcı Ayarlar → Masaüstü Hızlı Not'tan kodu oluşturup yardımcıya yapıştırır. Onay ölçütü: Windows açılışında hazır, uçak modunda yazılan not bağlantı gelince Gelen Kutusu'nda.
 - Canlıya çıkmadan önce kullanıcı `0007_device_tokens.sql` migrasyonunu kendisi uygular (uzak komutları ajan çalıştırmaz).
 
 ## Açık Sorular / Riskler
