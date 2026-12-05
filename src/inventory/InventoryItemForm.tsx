@@ -2,29 +2,8 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { useDialogTrap } from '../components/useDialogTrap';
 import { MAX_QUANTITY, type InventoryItem } from '../lib/inventory';
-
-const TEXT = {
-  addTitle: 'Parça ekle',
-  editTitle: 'Parçayı düzenle',
-  name: 'Parça adı',
-  namePlaceholder: 'ör. Arduino Uno R3',
-  category: 'Kategori',
-  customOption: 'Özel kategori…',
-  customLabel: 'Özel kategori adı',
-  customPlaceholder: 'ör. Step motor',
-  spec: 'Değer / özellik',
-  specPlaceholder: 'ör. 10 kΩ ¼W, 5 mm kırmızı, IRLZ44N',
-  quantity: 'Adet',
-  save: 'Kaydet',
-  saving: 'Kaydediliyor…',
-  cancel: 'Vazgeç',
-  close: 'Pencereyi kapat',
-  delete: 'Sil',
-  deleteAsk: (name: string) => `“${name}” envanterden silinsin mi? Bu işlem geri alınamaz.`,
-  deleteConfirm: 'Evet, sil',
-  deleting: 'Siliniyor…',
-  invalidQuantity: 'Adet 0 ile 1 000 000 arasında tam sayı olmalı.',
-};
+import { useT } from '../i18n/index.ts';
+import { categoryLabel } from './logic';
 
 const CUSTOM = '__custom__';
 
@@ -51,6 +30,7 @@ export default function InventoryItemForm({
   onDelete,
   onClose,
 }: Props) {
+  const t = useT();
   const initialCategory = item?.category ?? defaultCategory;
   const [name, setName] = useState(item?.name ?? '');
   const [choice, setChoice] = useState(
@@ -71,7 +51,7 @@ export default function InventoryItemForm({
     if (busy) return;
     const amount = Number(quantity);
     if (quantity.trim() === '' || !Number.isInteger(amount) || amount < 0 || amount > MAX_QUANTITY) {
-      setLocalError(TEXT.invalidQuantity);
+      setLocalError(t('invForm.invalidQuantity'));
       return;
     }
     setLocalError('');
@@ -101,12 +81,12 @@ export default function InventoryItemForm({
         data-testid="inventory-form"
       >
         <header>
-          <h2 id="inventory-form-title">{item ? TEXT.editTitle : TEXT.addTitle}</h2>
+          <h2 id="inventory-form-title">{item ? t('invForm.editTitle') : t('invForm.addTitle')}</h2>
           <button
             type="button"
             className="icon-button"
             disabled={busy}
-            aria-label={TEXT.close}
+            aria-label={t('invForm.close')}
             onClick={onClose}
           >
             <X size={18} aria-hidden="true" />
@@ -114,20 +94,20 @@ export default function InventoryItemForm({
         </header>
         <form className="inventory-form" onSubmit={submit} noValidate>
           <label className="field">
-            <span>{TEXT.name}</span>
+            <span>{t('invForm.name')}</span>
             <input
               ref={nameRef}
               name="name"
               value={name}
               maxLength={120}
-              placeholder={TEXT.namePlaceholder}
+              placeholder={t('invForm.namePlaceholder')}
               autoComplete="off"
               required
               onChange={(event) => setName(event.target.value)}
             />
           </label>
           <label className="field">
-            <span>{TEXT.category}</span>
+            <span>{t('invForm.category')}</span>
             <select
               name="category"
               value={choice}
@@ -135,38 +115,38 @@ export default function InventoryItemForm({
             >
               {categories.map((category) => (
                 <option key={category} value={category}>
-                  {category}
+                  {categoryLabel(category, t)}
                 </option>
               ))}
-              <option value={CUSTOM}>{TEXT.customOption}</option>
+              <option value={CUSTOM}>{t('invForm.customOption')}</option>
             </select>
           </label>
           {choice === CUSTOM && (
             <label className="field">
-              <span>{TEXT.customLabel}</span>
+              <span>{t('invForm.customLabel')}</span>
               <input
                 name="customCategory"
                 value={custom}
                 maxLength={40}
-                placeholder={TEXT.customPlaceholder}
+                placeholder={t('invForm.customPlaceholder')}
                 autoComplete="off"
                 onChange={(event) => setCustom(event.target.value)}
               />
             </label>
           )}
           <label className="field">
-            <span>{TEXT.spec}</span>
+            <span>{t('invForm.spec')}</span>
             <input
               name="spec"
               value={spec}
               maxLength={200}
-              placeholder={TEXT.specPlaceholder}
+              placeholder={t('invForm.specPlaceholder')}
               autoComplete="off"
               onChange={(event) => setSpec(event.target.value)}
             />
           </label>
           <label className="field">
-            <span>{TEXT.quantity}</span>
+            <span>{t('invForm.quantity')}</span>
             <input
               name="quantity"
               type="number"
@@ -187,7 +167,7 @@ export default function InventoryItemForm({
 
           {confirmingDelete && item ? (
             <div className="inventory-delete-confirm" role="alertdialog" data-testid="inventory-delete-confirm">
-              <p>{TEXT.deleteAsk(item.name)}</p>
+              <p>{t('invForm.deleteAsk', { name: item.name })}</p>
               <div className="inventory-form-actions">
                 <button
                   type="button"
@@ -196,7 +176,7 @@ export default function InventoryItemForm({
                   disabled={busy}
                   onClick={onDelete}
                 >
-                  {busy ? TEXT.deleting : TEXT.deleteConfirm}
+                  {busy ? t('invForm.deleting') : t('invForm.deleteConfirm')}
                 </button>
                 <button
                   type="button"
@@ -204,17 +184,17 @@ export default function InventoryItemForm({
                   disabled={busy}
                   onClick={() => setConfirmingDelete(false)}
                 >
-                  {TEXT.cancel}
+                  {t('invForm.cancel')}
                 </button>
               </div>
             </div>
           ) : (
             <div className="inventory-form-actions">
               <button type="submit" className="button primary" disabled={busy}>
-                {busy ? TEXT.saving : TEXT.save}
+                {busy ? t('invForm.saving') : t('invForm.save')}
               </button>
               <button type="button" className="button secondary" disabled={busy} onClick={onClose}>
-                {TEXT.cancel}
+                {t('invForm.cancel')}
               </button>
               {item && (
                 <button
@@ -225,7 +205,7 @@ export default function InventoryItemForm({
                   onClick={() => setConfirmingDelete(true)}
                 >
                   <Trash2 size={15} aria-hidden="true" />
-                  {TEXT.delete}
+                  {t('invForm.delete')}
                 </button>
               )}
             </div>
