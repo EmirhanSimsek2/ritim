@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import en from '../src/i18n/en.ts';
 import { fetchJson } from '../src/lib/api.ts';
 
 async function response(body, status, action) {
@@ -71,5 +72,58 @@ test('Askıda kalan fetch veya gövde akışı süre sınırıyla iptal edilip T
     await assert.rejects(pending, /Kayıtlar yüklenemedi\. Bağlantını kontrol edip yeniden dene/);
   } finally {
     globalThis.fetch = previous;
+  }
+});
+test('en dilinde ağ, zaman aşımı, geçersiz JSON ve kodsuz HTTP durum hataları İngilizce üretilir', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousStorage = globalThis.localStorage;
+  globalThis.localStorage = { getItem: () => 'en' };
+  try {
+    globalThis.fetch = async () => { throw TypeError('Failed to fetch'); };
+    await assert.rejects(
+      fetchJson('/api/state', {}, 'Could not sign in.'),
+      (err) => err instanceof Error && err.message === `Could not sign in. ${en['api.network']}`,
+    );
+
+    globalThis.fetch = (_path, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+    });
+    await assert.rejects(
+      fetchJson('/api/state', {}, 'Could not load records.', 20),
+      (err) => err instanceof Error && err.message === `Could not load records. ${en['api.timeout']}`,
+    );
+
+    const external = new AbortController();
+    const pending = fetchJson('/api/state', { signal: external.signal }, 'Could not load records.', 5000);
+    external.abort();
+    await assert.rejects(
+      pending,
+      (err) => err instanceof Error && err.message === `Could not load records. ${en['api.network']}`,
+    );
+
+    globalThis.fetch = async () => new Response('<html>oops</html>', { status: 200 });
+    await assert.rejects(
+      fetchJson('/api/state', {}, 'Could not load records.'),
+      (err) => err instanceof Error && err.message === `Could not load records. ${en['api.invalidResponse']}`,
+    );
+
+    const expected = [
+      [401, en['api.http401']],
+      [409, en['api.http409']],
+      [413, `Failed. ${en['api.http413']}`],
+      [429, en['api.http429']],
+      [502, `Failed. ${en['api.http5xx']}`],
+      [400, 'Failed.'],
+    ];
+    for (const [status, message] of expected) {
+      globalThis.fetch = async () => new Response('<html>proxy error</html>', { status });
+      const result = await fetchJson('/api/state', {}, 'Failed.');
+      assert.equal(result.data.error, message);
+      assert.doesNotMatch(result.data.error, /[çğıöşüİ]/i);
+    }
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
   }
 });

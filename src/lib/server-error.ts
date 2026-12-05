@@ -6,7 +6,7 @@ import type { Locale, MessageKey } from '../i18n/index.ts';
 const KEY_PREFIX = 'err.';
 
 export function errorKeyFor(code: unknown): MessageKey | null {
-  if (typeof code !== 'string' || !/^[a-z_]+$/.test(code) || code === 'generic') return null;
+  if (typeof code !== 'string' || !/^[a-z0-9_]+$/.test(code) || code === 'generic') return null;
   const key = (KEY_PREFIX + code) as MessageKey;
   const text = translate('en', key);
   // `translate` bulunamayan anahtarda anahtarın kendisini döndürür.
