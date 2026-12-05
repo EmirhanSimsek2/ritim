@@ -93,7 +93,7 @@ test('Yükleme: başarılı yükleme A sınıfı sayacını artırır; görünt�
   assert.equal(await t.counter(r2ClassBKey()), 1);
 });
 
-test('Depolama sınırı: 8 GB dolacaksa 507 storage_budget, R2\'ye yazılmaz', async () => {
+test('Depolama sınırı: 9 GB dolacaksa 507 storage_budget, R2\'ye yazılmaz', async () => {
   const t = await setup();
   await t.env.DB.prepare('INSERT INTO media(id,note_id,kind,mime,bytes,created_at) VALUES(?,?,?,?,?,?)')
     .bind('mevcut-buyuk-01', NOTE, 'image', 'image/png', USAGE_BUDGET.storageBytes - 10, 1).run();
@@ -154,7 +154,7 @@ test('Yazıya dökme payı kötümser tahminle ayrılır ve ücretsiz günlük k
 test('İstemci: 507 storage_budget kalıcıdır (senkron sırası sonsuz yeniden denemez), sunucu mesajı gösterilir', async () => {
   const { uploadMedia } = await import('../src/lib/media.ts');
   const fetch = async () => Response.json(
-    { error: 'Ücretsiz depolama sınırına (8 GB) ulaşıldı. Yeni dosya eklemek için eski ekleri sil.', code: 'storage_budget' },
+    { error: 'Ücretsiz depolama sınırına (9 GB) ulaşıldı. Yeni dosya eklemek için eski ekleri sil.', code: 'storage_budget' },
     { status: 507 },
   );
   const res = await uploadMedia(
@@ -163,7 +163,7 @@ test('İstemci: 507 storage_budget kalıcıdır (senkron sırası sonsuz yeniden
   assert.equal(res.ok, false);
   assert.equal(res.retryable, false);
   assert.equal(res.code, 'storage_budget');
-  assert.match(res.error, /8 GB/);
+  assert.match(res.error, /9 GB/);
 });
 
 test('Yazıya dökme: R2 nesnesi kayıpsa (AI çağrılmadan) AI payı iade edilir', async () => {
