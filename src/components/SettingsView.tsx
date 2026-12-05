@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
+import LanguageControl from './LanguageControl';
+import { useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
 import { EXPORT_MEDIA_WARNING } from '../lib/export-backup';
 import { formatSyncTime } from '../lib/state-cache';
@@ -44,6 +46,7 @@ export default function SettingsView({
   onEditActivities,
   reload,
 }: Props) {
+  const t = useT();
   const syncTime = formatSyncTime(lastSyncedAt);
   return (
     <div className="settings-grid">
@@ -55,6 +58,15 @@ export default function SettingsView({
           </div>
         </div>
         <ThemeControl />
+      </section>
+      <section className="card">
+        <div className="card-heading">
+          <div>
+            <h2>{t('language.title')}</h2>
+            <p>{t('language.help')}</p>
+          </div>
+        </div>
+        <LanguageControl />
       </section>
       <section className="card">
         <div className="card-heading">

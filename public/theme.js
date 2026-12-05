@@ -1,6 +1,7 @@
 (function () {
   var theme = 'dark',
-    palette = 'youtube';
+    palette = 'youtube',
+    locale = 'tr';
   try {
     var t = localStorage.getItem('ritim-theme'),
       p = localStorage.getItem('ritim-palette');
@@ -11,6 +12,8 @@
       ) !== -1
     )
       palette = p;
+    var l = localStorage.getItem('ritim-locale');
+    if (['tr', 'en'].indexOf(l) !== -1) locale = l;
   } catch (e) {}
   var root = document.documentElement;
   root.dataset.theme =
@@ -20,6 +23,7 @@
         : 'light'
       : theme;
   root.dataset.palette = palette;
+  root.lang = locale;
   function syncChrome() {
     var color = getComputedStyle(root).getPropertyValue('--bg').trim(),
       meta = document.querySelector('meta[name="theme-color"]');

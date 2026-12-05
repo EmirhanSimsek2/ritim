@@ -314,8 +314,8 @@ export function weekStart(date: string) {
   const d = new Date(date + 'T12:00:00Z');
   return shiftDate(date, -((d.getUTCDay() + 6) % 7));
 }
-export function formatDate(date: string, long = false) {
-  return new Date(date + 'T12:00:00Z').toLocaleDateString('tr-TR', {
+export function formatDate(date: string, long = false, locale = 'tr-TR') {
+  return new Date(date + 'T12:00:00Z').toLocaleDateString(locale, {
     timeZone: 'Europe/Istanbul',
     day: 'numeric',
     month: long ? 'long' : 'short',
