@@ -1,4 +1,4 @@
-import { BookOpen, ArrowRight, Play, Pause, Square, Clock3 } from 'lucide-react';
+import { ArrowRight, Play, Pause, Square, Clock3 } from 'lucide-react';
 import { COURSES } from '../lib/model';
 import type { TrackerState } from '../lib/model';
 import { METHODS, METHOD_KEYS } from '../lib/study';
@@ -182,23 +182,9 @@ export default function FocusView({
         )}
       </section>
       <aside className="focus-aside">
-        <section className="card">
-          <span className="little-label">{t('focus.ideaLabel')}</span>
-          <h2>
-            {t('focus.ideaTitle1')}
-            <br />
-            {t('focus.ideaTitle2')}
-          </h2>
-          <p>{t('focus.ideaText')}</p>
-          <div className="tip">
-            <BookOpen size={19} />
-            <p>{t('focus.tipText')}</p>
-          </div>
-        </section>
         <button className="card manual-card" disabled={locked} onClick={onManualEntry}>
           <Clock3 size={23} />
           <strong>{t('focus.manualTitle')}</strong>
-          <p>{t('focus.manualText')}</p>
           <span>
             {t('focus.manualButton')} <ArrowRight size={16} />
           </span>

@@ -67,7 +67,6 @@ export default function SettingsView({
         <div className="card-heading">
           <div>
             <h2>{t('settings.appearance')}</h2>
-            <p>{t('settings.appearanceHelp')}</p>
           </div>
         </div>
         <ThemeControl />
@@ -76,7 +75,6 @@ export default function SettingsView({
         <div className="card-heading">
           <div>
             <h2>{t('language.title')}</h2>
-            <p>{t('language.help')}</p>
           </div>
         </div>
         <LanguageControl />
@@ -85,7 +83,6 @@ export default function SettingsView({
         <div className="card-heading">
           <div>
             <h2>{t('settings.activities')}</h2>
-            <p>{t('settings.activitiesHelp')}</p>
           </div>
         </div>
         <button className="button secondary" disabled={readOnly || saving} onClick={onEditActivities}>
@@ -97,7 +94,6 @@ export default function SettingsView({
         <div className="card-heading">
           <div>
             <h2>{t('settings.data')}</h2>
-            <p>{t('settings.dataHelp')}</p>
           </div>
         </div>
         <button className="button secondary" disabled={readOnly && !demo} onClick={exportData}>
