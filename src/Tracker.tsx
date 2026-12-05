@@ -1912,10 +1912,10 @@ export default function Tracker({
               onManualEntry={() => openEntry()}
               onCancel={async () => {
                 if (isOffline) return;
-                if (confirm('Bu sayacı kaydetmeden iptal etmek istiyor musun?'))
+                if (confirm(t('focus.confirmCancel')))
                   await save(
                     { ...latest.current.data!, timer: null },
-                    'Sayaç iptal edildi',
+                    t('focus.msgCancelled'),
                   );
               }}
             />
@@ -1926,17 +1926,18 @@ export default function Tracker({
                 <div className="date-nav">
                   <button
                     className="icon-button"
-                    aria-label="Önceki hafta"
+                    aria-label={t('review.prevWeek')}
                     onClick={() => setWeek(shiftDate(week, -7))}
                   >
                     <ChevronLeft size={18} />
                   </button>
                   <strong>
-                    {formatDate(week)} – {formatDate(weekEnd)}
+                    {formatDate(week, false, intl)} –{' '}
+                    {formatDate(weekEnd, false, intl)}
                   </strong>
                   <button
                     className="icon-button"
-                    aria-label="Sonraki hafta"
+                    aria-label={t('review.nextWeek')}
                     onClick={() => setWeek(shiftDate(week, 7))}
                   >
                     <ChevronRight size={18} />
@@ -1945,47 +1946,53 @@ export default function Tracker({
                     className="text-button"
                     onClick={() => setWeek(weekStart(today()))}
                   >
-                    Bu hafta
+                    {t('review.thisWeek')}
                   </button>
                 </div>
               </div>
               <WeekLearningsCard state={state} week={week} />
               <section className="stats-grid">
                 <Stat
-                  label="Ders çalışma"
+                  label={t('review.statStudy')}
                   value={duration(report.studySeconds)}
                   note={
                     previous.study.length
-                      ? `Önceki hafta: ${duration(previous.studySeconds)}`
-                      : 'Önceki hafta karşılaştırılacak kayıt yok'
+                      ? t('review.prevNote', {
+                          value: duration(previous.studySeconds),
+                        })
+                      : t('review.prevNone')
                   }
                   icon={<BookOpen size={19} />}
                   color="green"
                 />
                 <Stat
-                  label="Ortalama odak"
+                  label={t('review.statFocus')}
                   value={
                     report.focus === null ? '—' : `${decimal(report.focus)} / 5`
                   }
-                  note={`${report.focusCount} değerlendirilmiş oturum · özbildirim`}
+                  note={t('review.focusNote', { count: report.focusCount })}
                   icon={<Target size={19} />}
                   color="purple"
                 />
                 <Stat
-                  label="Yardımsız çözülen"
+                  label={t('review.statUnaided')}
                   value={
                     report.attempted
                       ? `${Math.round((report.correct / report.attempted) * 100)}%`
                       : '—'
                   }
-                  note={`${report.correct}/${report.attempted} soru · ${report.questionSessions} oturum`}
+                  note={t('review.unaidedNote', {
+                    correct: report.correct,
+                    attempted: report.attempted,
+                    sessions: report.questionSessions,
+                  })}
                   icon={<Check size={19} />}
                   color="blue"
                 />
                 <Stat
-                  label="Okunan sayfa"
+                  label={t('review.statPages')}
                   value={String(report.pages)}
-                  note={`${report.pageDays} gün okuma kaydı`}
+                  note={t('review.pagesNote', { count: report.pageDays })}
                   icon={<BookOpenText size={19} />}
                   color="peach"
                 />
@@ -1993,28 +2000,33 @@ export default function Tracker({
               <section className="card">
                 <div className="card-heading">
                   <div>
-                    <h2>Zamanının dağılımı</h2>
+                    <h2>{t('review.distTitle')}</h2>
                     <p>
-                      Yalnızca süresi bilinen kayıtlar
+                      {t('review.distSub')}
                       {report.untimedActivities
-                        ? ` · ayrıca ${report.untimedActivities} süresiz faaliyet`
+                        ? t('review.distUntimed', {
+                            count: report.untimedActivities,
+                          })
                         : ''}
                     </p>
                   </div>
                   <span className="pill">
-                    Toplam{' '}
-                    {duration(report.studySeconds + report.activitySeconds)}
+                    {t('review.total', {
+                      value: duration(
+                        report.studySeconds + report.activitySeconds,
+                      ),
+                    })}
                   </span>
                 </div>
                 {weekChart()}
                 <div className="chart-legend">
                   <span>
                     <i className="green-dot" />
-                    Ders çalışma
+                    {t('review.statStudy')}
                   </span>
                   <span>
                     <i className="purple-dot" />
-                    Diğer faaliyetler
+                    {t('review.legendOther')}
                   </span>
                 </div>
               </section>
@@ -2029,21 +2041,18 @@ export default function Tracker({
               <section className="card report-table-card">
                 <div className="card-heading">
                   <div>
-                    <h2>Çalışman sana ne kattı?</h2>
-                    <p>
-                      Odak puanı ve öğrenme sonucu birbirinden ayrı
-                      değerlendirilir.
-                    </p>
+                    <h2>{t('review.gainTitle')}</h2>
+                    <p>{t('review.gainSub')}</p>
                   </div>
                 </div>
                 <div className="table-scroll">
                   <table>
                     <thead>
                       <tr>
-                        <th>Ders</th>
-                        <th>Süre / hedef</th>
-                        <th>Odak</th>
-                        <th>Öğrenme notu</th>
+                        <th>{t('review.colCourse')}</th>
+                        <th>{t('review.colTimeGoal')}</th>
+                        <th>{t('review.colFocus')}</th>
+                        <th>{t('review.colLearning')}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2066,14 +2075,23 @@ export default function Tracker({
                                 style={{ background: c.color }}
                               />
                               {c.name}
-                              <small>{es.length} oturum</small>
+                              <small>
+                                {t('review.sessions', { count: es.length })}
+                              </small>
                             </td>
                             <td>
                               {duration(seconds)}
                               <small>
                                 {go === undefined
-                                  ? 'Hedef yok'
-                                  : `${decimal(go)} sa hedef · %${Math.round(go > 0 ? (seconds / (go * 3600)) * 100 : 0)}`}
+                                  ? t('review.noGoal')
+                                  : t('review.goalPct', {
+                                      hours: decimal(go),
+                                      pct: Math.round(
+                                        go > 0
+                                          ? (seconds / (go * 3600)) * 100
+                                          : 0,
+                                      ),
+                                    })}
                               </small>
                               {go !== undefined && go > 0 && (
                                 <progress max={go * 3600} value={seconds} />
@@ -2083,32 +2101,33 @@ export default function Tracker({
                               {scores.length
                                 ? `${decimal(scores.reduce((a, e) => a + e.focus!, 0) / scores.length)}/5`
                                 : '—'}
-                              <small>{scores.length} değerlendirme</small>
+                              <small>
+                                {t('review.ratings', { count: scores.length })}
+                              </small>
                             </td>
                             <td>
                               {ls.length ? (
                                 <>
-                                  {
-                                    ls.filter(
+                                  {t('review.independent', {
+                                    count: ls.filter(
                                       (e) => e.learning === 'independent',
-                                    ).length
-                                  }{' '}
-                                  yardımsız{' '}
+                                    ).length,
+                                  })}{' '}
                                   <small>
-                                    {
-                                      ls.filter((e) => e.learning === 'partial')
-                                        .length
-                                    }{' '}
-                                    kısmen ·{' '}
-                                    {
-                                      ls.filter((e) => e.learning === 'stuck')
-                                        .length
-                                    }{' '}
-                                    takıldım
+                                    {t('review.partialStuck', {
+                                      partial: ls.filter(
+                                        (e) => e.learning === 'partial',
+                                      ).length,
+                                      stuck: ls.filter(
+                                        (e) => e.learning === 'stuck',
+                                      ).length,
+                                    })}
                                   </small>
                                 </>
                               ) : (
-                                <span className="muted">Henüz not yok</span>
+                                <span className="muted">
+                                  {t('review.noNotes')}
+                                </span>
                               )}
                             </td>
                           </tr>
@@ -2122,8 +2141,8 @@ export default function Tracker({
                 <section className="card">
                   <div className="card-heading">
                     <div>
-                      <h2>Ders dışındaki hayat</h2>
-                      <p>Kaydettiğin faaliyetler</p>
+                      <h2>{t('review.lifeTitle')}</h2>
+                      <p>{t('review.lifeSub')}</p>
                     </div>
                   </div>
                   {Array.from(
@@ -2144,13 +2163,13 @@ export default function Tracker({
                           <span>{a}</span>
                           <strong>
                             {unknown === es.length
-                              ? 'Süre belirtilmedi'
+                              ? t('today.noDuration')
                               : duration(secs)}
                           </strong>
                         </div>
                         {unknown > 0 && (
                           <p className="helper">
-                            {unknown} süresiz kayıt · süre toplamına dahil değil
+                            {t('review.untimedRecords', { count: unknown })}
                           </p>
                         )}
                         {secs > 0 && (
@@ -2163,28 +2182,27 @@ export default function Tracker({
                     );
                   })}
                   {!report.activityCount && (
-                    <Empty>Bu hafta ders dışı faaliyet kaydı yok.</Empty>
+                    <Empty>{t('review.noActivity')}</Empty>
                   )}
                 </section>
                 <section className="card">
                   <div className="card-heading">
                     <div>
-                      <h2>Enerjin & günlük yaşamın</h2>
-                      <p>
-                        Uyku kalkış gününe aittir. Tamamlanmamış kayıtlar
-                        ortalamaya katılmaz.
-                      </p>
+                      <h2>{t('review.wellTitle')}</h2>
+                      <p>{t('review.wellSub')}</p>
                     </div>
                   </div>
                   <div className="wellbeing-line">
                     <Moon size={18} />
-                    <span>Ortalama uyku</span>
+                    <span>{t('review.avgSleep')}</span>
                     <strong>
                       {report.sleep === null
                         ? '—'
-                        : `${decimal(report.sleep)} sa`}
+                        : t('review.hoursShort', {
+                            value: decimal(report.sleep),
+                          })}
                     </strong>
-                    <small>{report.sleepDays} gün</small>
+                    <small>{t('review.days', { count: report.sleepDays })}</small>
                   </div>
                   {(['amEnergy', 'amMood', 'pmEnergy', 'pmMood'] as const).map(
                     (k, i) => {
@@ -2198,14 +2216,16 @@ export default function Tracker({
                         <div className="wellbeing-line" key={k}>
                           {i < 2 ? <Sun size={18} /> : <Moon size={18} />}
                           <span>
-                            {
-                              [
-                                'Sabah enerji',
-                                'Sabah ruh hâli',
-                                'Akşam enerji',
-                                'Akşam ruh hâli',
-                              ][i]
-                            }
+                            {t(
+                              (
+                                [
+                                  'review.amEnergy',
+                                  'review.amMood',
+                                  'review.pmEnergy',
+                                  'review.pmMood',
+                                ] as const
+                              )[i],
+                            )}
                           </span>
                           <strong>
                             {vs.length
@@ -2214,7 +2234,7 @@ export default function Tracker({
                                 ) + '/5'
                               : '—'}
                           </strong>
-                          <small>{vs.length} gün</small>
+                          <small>{t('review.days', { count: vs.length })}</small>
                         </div>
                       );
                     },
@@ -2225,17 +2245,13 @@ export default function Tracker({
               <section className="reflection">
                 <CircleHelp size={24} />
                 <div>
-                  <h2>Gelecek hafta neyi farklı deneyebilirsin?</h2>
+                  <h2>{t('review.nextTitle')}</h2>
                   <p>
                     {report.study.some((e) => e.learning === 'stuck')
-                      ? 'Takıldığını işaretlediğin oturumlar var. Notlarını gözden geçir; aynı konuda daha küçük bir soru veya yardımsız bir deneme ile neyin eksik kaldığını gör.'
-                      : 'Bir oturumun sonunda notlarına bakmadan küçük bir uygulama dene ve sonucunu kaydet. Böylece ayırdığın sürenin sana ne kattığını daha iyi görebilirsin.'}
+                      ? t('review.nextStuck')
+                      : t('review.nextDefault')}
                   </p>
-                  <small>
-                    Bu ekran kayıtlarını özetler; öğrenme ve ruh hâli puanları
-                    özbildirimdir. Eksik kayıtlar tüm haftayı temsil
-                    etmeyebilir.
-                  </small>
+                  <small>{t('review.footnote')}</small>
                 </div>
               </section>
             </>

@@ -3,6 +3,7 @@ import { COURSES } from '../lib/model';
 import type { TrackerState } from '../lib/model';
 import { METHODS } from '../lib/study';
 import { subjectName } from '../lib/display';
+import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 
 type Props = {
@@ -44,6 +45,7 @@ export default function FocusView({
   onManualEntry,
   onCancel,
 }: Props) {
+  const t = useT();
   const locked = saving || readOnly;
   return (
     <div className="focus-layout">
@@ -52,11 +54,11 @@ export default function FocusView({
           <span className="tiny-dot" />
           {timer
             ? timerReady
-              ? 'Pomodoro tamamlandı'
+              ? t('focus.badgeReady')
               : timer.runningSince === null
-                ? 'Duraklatıldı'
-                : 'Oturum devam ediyor'
-            : 'SANA AİT BİR ZAMAN'}
+                ? t('focus.badgePaused')
+                : t('focus.badgeRunning')
+            : t('focus.badgeIdle')}
         </div>
         <div className="timer-display" aria-live="off">
           {String(
@@ -78,7 +80,7 @@ export default function FocusView({
         <p className="timer-caption">
           {timer
             ? `${subjectName(timer)}${timer.topic ? ' · ' + timer.topic : ''}`
-            : 'Hazır olduğunda başlayalım.'}
+            : t('focus.captionIdle')}
         </p>
         {timer ? (
           <>
@@ -89,20 +91,18 @@ export default function FocusView({
                 onClick={toggleTimer}
               >
                 {timer.runningSince === null ? <Play size={17} /> : <Pause size={17} />}{' '}
-                {timer.runningSince === null ? 'Devam et' : 'Duraklat'}
+                {timer.runningSince === null ? t('focus.resume') : t('focus.pause')}
               </button>
               <button className="button primary" disabled={locked} onClick={finishTimer}>
                 <Square size={15} />
-                Bitir & kaydet
+                {t('focus.finish')}
               </button>
             </div>
             <p className="helper">
-              {timerReady
-                ? '25 dakikalık odak süresi tamamlandı. Kaydet, ardından kendine bir mola ver.'
-                : 'Sekmeyi veya ekranı kapatsan da sayaç geçen zamanı hesaplar.'}
+              {timerReady ? t('focus.helperReady') : t('focus.helperRunning')}
             </p>
             <button className="text-button danger" disabled={locked} onClick={onCancel}>
-              Sayacı iptal et
+              {t('focus.cancel')}
             </button>
           </>
         ) : (
@@ -119,18 +119,18 @@ export default function FocusView({
                 className={timerMode === 'free' ? 'selected' : ''}
                 onClick={() => setTimerMode('free')}
               >
-                Serbest sayaç
+                {t('focus.modeFree')}
               </button>
               <button
                 type="button"
                 className={timerMode === 'pomo' ? 'selected' : ''}
                 onClick={() => setTimerMode('pomo')}
               >
-                Pomodoro · 25 dk
+                {t('focus.modePomo')}
               </button>
             </div>
             <div className="form-grid">
-              <Field label="Ne için zaman ayırıyorsun?">
+              <Field label={t('focus.whatFor')}>
                 <select
                   value={timerKind}
                   onChange={(e) => {
@@ -139,11 +139,11 @@ export default function FocusView({
                     setTimerSubject(k === 'study' ? 'de' : state.activities[0]);
                   }}
                 >
-                  <option value="study">Ders çalışma</option>
-                  <option value="activity">Ders dışı faaliyet</option>
+                  <option value="study">{t('focus.kindStudy')}</option>
+                  <option value="activity">{t('focus.kindActivity')}</option>
                 </select>
               </Field>
-              <Field label={timerKind === 'study' ? 'Ders' : 'Faaliyet'}>
+              <Field label={timerKind === 'study' ? t('focus.course') : t('focus.activity')}>
                 <select value={timerSubject} onChange={(e) => setTimerSubject(e.target.value)}>
                   {timerKind === 'study'
                     ? COURSES.map((c) => (
@@ -155,15 +155,15 @@ export default function FocusView({
                 </select>
               </Field>
             </div>
-            <Field label="Bu oturumda ne yapmak istiyorsun?">
+            <Field label={t('focus.topicLabel')}>
               <input
                 name="topic"
                 maxLength={500}
-                placeholder="Örn. 5 integral sorusunu yardımsız çözmek"
+                placeholder={t('focus.topicPlaceholder')}
               />
             </Field>
             {timerKind === 'study' && (
-              <Field label="Nasıl çalışacaksın?">
+              <Field label={t('focus.methodLabel')}>
                 <select name="method">
                   {METHODS.map((m) => (
                     <option key={m}>{m}</option>
@@ -173,37 +173,32 @@ export default function FocusView({
             )}
             <button className="button primary start-button" disabled={locked}>
               <Play size={18} fill="currentColor" />
-              Odaklanmaya başla
+              {t('focus.start')}
             </button>
-            <p className="helper">Pomodoro 25 dakikada durur; molalar çalışma süresine eklenmez.</p>
+            <p className="helper">{t('focus.pomoHelper')}</p>
           </form>
         )}
       </section>
       <aside className="focus-aside">
         <section className="card">
-          <span className="little-label">KÜÇÜK BİR FİKİR</span>
+          <span className="little-label">{t('focus.ideaLabel')}</span>
           <h2>
-            Oturumun sonunda
+            {t('focus.ideaTitle1')}
             <br />
-            neyi yapabiliyor olacaksın?
+            {t('focus.ideaTitle2')}
           </h2>
-          <p>
-            “Bir saat çalışacağım” yanına küçük bir sonuç ekle: bir problemi çözmek, bir kavramı
-            kendi sözlerinle açıklamak veya bir programı çalıştırmak.
-          </p>
+          <p>{t('focus.ideaText')}</p>
           <div className="tip">
             <BookOpen size={19} />
-            <p>
-              Bitirirken yalnızca süreyi kaydedebilirsin. Öğrenme notları her zaman isteğe bağlı.
-            </p>
+            <p>{t('focus.tipText')}</p>
           </div>
         </section>
         <button className="card manual-card" disabled={locked} onClick={onManualEntry}>
           <Clock3 size={23} />
-          <strong>Zaten çalıştın mı?</strong>
-          <p>Süreyi sonradan ekleyebilirsin.</p>
+          <strong>{t('focus.manualTitle')}</strong>
+          <p>{t('focus.manualText')}</p>
           <span>
-            Elle kayıt ekle <ArrowRight size={16} />
+            {t('focus.manualButton')} <ArrowRight size={16} />
           </span>
         </button>
       </aside>
