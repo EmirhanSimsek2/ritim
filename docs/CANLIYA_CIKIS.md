@@ -46,7 +46,7 @@ Cloudflare'e hiç gidilmez ve kullanıcı Türkçe bir mesaj görür.
 
 | Kaynak | Cloudflare ücretsiz kotası | Ritim sınırı | Sınır dolunca |
 |---|---|---|---|
-| R2 depolama | 10 GB | 8 GB (media tablosundaki toplam) | Yeni yükleme reddedilir (507); silme serbest |
+| R2 depolama | 10 GB | 9 GB (media tablosundaki toplam) | Yeni yükleme reddedilir (507); silme serbest |
 | R2 A sınıfı (yükleme) | 1 milyon/ay | 500 000/ay | Ay sonuna kadar yükleme reddedilir (429) |
 | R2 B sınıfı (görüntüleme) | 10 milyon/ay | 5 milyon/ay | Ay sonuna kadar görüntüleme reddedilir (429) |
 | Workers AI (yazıya dökme) | 10 000 neuron/gün | 8 000 neuron/gün (kötümser tahminle) | Ertesi güne kadar reddedilir (429) |

@@ -4,7 +4,7 @@
 // R2 silme işlemleri ücretsizdir ve hiçbir zaman engellenmez (kullanıcı her zaman yer açabilmeli).
 
 export const USAGE_BUDGET = {
-  storageBytes: 8 * 1024 * 1024 * 1024, // 10 GB'ın %80'i
+  storageBytes: 9 * 1024 * 1024 * 1024, // 10 GB'ın %90'ı (kullanıcı kararı); 1 GB pay sayılmayan yetim nesneler için
   r2ClassAPerMonth: 500_000, // PutObject (yükleme); ücretsiz 1M/ay'ın yarısı
   r2ClassBPerMonth: 5_000_000, // GetObject (görüntüleme, yazıya dökme okuması); ücretsiz 10M/ay'ın yarısı
   aiNeuronsPerDay: 8_000, // ücretsiz 10 000/gün'ün %80'i
@@ -51,7 +51,7 @@ export const reserveR2ClassA = (db: D1Database, now = Date.now()) =>
 export const reserveR2ClassB = (db: D1Database, now = Date.now()) =>
   reserveUsage(db, r2ClassBKey(now), 1, USAGE_BUDGET.r2ClassBPerMonth);
 
-/** Yeni dosya eklenince toplam depolama 8 GB'ı aşar mı? (media tablosundaki kayıtlı boyutların toplamı) */
+/** Yeni dosya eklenince toplam depolama 9 GB'ı aşar mı? (media tablosundaki kayıtlı boyutların toplamı) */
 export async function storageAllows(db: D1Database, extraBytes: number): Promise<boolean> {
   const row = await db.prepare('SELECT COALESCE(SUM(bytes),0) AS total FROM media').first<{ total: number }>();
   return Number(row?.total ?? 0) + extraBytes <= USAGE_BUDGET.storageBytes;

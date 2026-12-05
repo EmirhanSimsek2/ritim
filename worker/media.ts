@@ -31,7 +31,7 @@ const MIME_KIND: Record<string, Kind> = {
   'application/pdf': 'pdf',
 };
 const BUDGET_TEXT = {
-  storage: 'Ücretsiz depolama sınırına (8 GB) ulaşıldı. Yeni dosya eklemek için eski ekleri sil.',
+  storage: 'Ücretsiz depolama sınırına (9 GB) ulaşıldı. Yeni dosya eklemek için eski ekleri sil.',
   r2Month: 'Bu ayın ücretsiz dosya işlemi sınırına ulaşıldı; ay başında sıfırlanır.',
   aiDay: 'Bugünün ücretsiz yazıya dökme sınırına ulaşıldı; yarın yeniden dene.',
 };
