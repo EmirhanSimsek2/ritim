@@ -62,21 +62,31 @@ function createSwSandbox(swCode, networkHandler) {
 
   class MockResponse {
     constructor(body = '', init = {}) {
-      this._body = String(body);
+      this._body =
+        body && typeof body === 'object' && typeof body._text === 'string'
+          ? body._text
+          : body == null
+            ? ''
+            : String(body);
       this.status = init.status ?? 200;
       this.statusText = init.statusText ?? 'OK';
       this.ok = this.status >= 200 && this.status < 300;
       this.type = init.type ?? 'basic';
+      this.redirected = Boolean(init.redirected);
       this.headers = new Headers(init.headers ?? {});
     }
     async text() {
       return this._body;
+    }
+    async blob() {
+      return { _text: this._body, type: this.headers.get('content-type') ?? '' };
     }
     clone() {
       return new MockResponse(this._body, {
         status: this.status,
         statusText: this.statusText,
         type: this.type,
+        redirected: this.redirected,
         headers: this.headers,
       });
     }
@@ -347,7 +357,7 @@ test('üretilen sw.js: /api/* asla önbelleğe alınmaz, uygulama kabuğu SWR ç
         headers: { 'content-type': 'application/javascript' },
       });
     }
-    if (path === '/index.html') {
+    if (path === '/') {
       return new MockResponse('<html>shell</html>', {
         headers: { 'content-type': 'text/html; charset=utf-8' },
       });
@@ -369,7 +379,7 @@ test('üretilen sw.js: /api/* asla önbelleğe alınmaz, uygulama kabuğu SWR ç
   assert.equal(sandbox.skipWaitingCalls, 0, 'install aşamasında zorla skipWaiting çağrılmamalı');
   const shellCache = sandbox.cacheStore.get(cacheName);
   assert.ok(shellCache, 'önbellek açılmış olmalı');
-  assert.deepEqual(Array.from(shellCache.keys()).sort(), assets);
+  assert.deepEqual(Array.from(shellCache.keys()).sort(), ['/', '/assets/index-1.js', '/icon-192.png']);
 
   // 2. Activate: eski ritim-shell-* önbelleklerini temizler, güncel ve yabancı önbellekleri korur.
   sandbox.cacheStore.set('ritim-shell-000000000000', new Map());
@@ -406,9 +416,10 @@ test('üretilen sw.js: /api/* asla önbelleğe alınmaz, uygulama kabuğu SWR ç
   assert.equal(iconRes.responded, true);
   assert.equal(await iconRes.response.text(), 'ICON');
 
-  // 6. Navigasyon isteği çevrimdışıyken /index.html uygulama kabuğunu döner.
+  // 6. Navigasyon isteği çevrimdışıyken '/' uygulama kabuğunu yönlendirmesiz döner.
   const navRes = await sandbox.dispatchFetch('/?bolum=notlar', { mode: 'navigate' });
   assert.equal(navRes.responded, true);
+  assert.equal(navRes.response.redirected, false);
   assert.equal(await navRes.response.text(), '<html>shell</html>');
 
   // 7. Eski JS chunk'ı için SPA fallback HTML (text/html) önbelleğe yazılmaz.
@@ -421,6 +432,74 @@ test('üretilen sw.js: /api/* asla önbelleğe alınmaz, uygulama kabuğu SWR ç
   assert.equal(sandbox.skipWaitingCalls, 0);
   await sandbox.dispatchLifecycle('message', { data: { type: 'SKIP_WAITING' } });
   assert.equal(sandbox.skipWaitingCalls, 1);
+});
+
+test('üretilen sw.js: Cloudflare Pages yönlendirmesinde kabuk "/" ile alınır ve redirected yanıtlar temizlenir', async () => {
+  const template = readFileSync(TEMPLATE_PATH, 'utf8');
+  const cacheName = 'ritim-shell-fedcba987654';
+  const assets = ['/assets/app-1.js', '/index.html'];
+  const swCode = buildServiceWorkerSource(template, cacheName, assets);
+
+  let shellRedirected = false;
+  let shellBody = '<html>cf-pages-shell</html>';
+
+  const sandbox = createSwSandbox(swCode, (req, MockResponse) => {
+    const path = new URL(req.url).pathname;
+    if (path === '/index.html') {
+      // Cloudflare Pages /index.html -> / 308 yönlendirmesi yapar.
+      return new MockResponse(shellBody, {
+        redirected: true,
+        headers: { 'content-type': 'text/html; charset=utf-8' },
+      });
+    }
+    if (path === '/') {
+      return new MockResponse(shellBody, {
+        redirected: shellRedirected,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          ...(shellRedirected ? { 'content-encoding': 'br', 'content-length': '999' } : {}),
+        },
+      });
+    }
+    if (path === '/assets/app-1.js') {
+      return new MockResponse('console.log("ok")', {
+        headers: { 'content-type': 'application/javascript' },
+      });
+    }
+    if (path === '/assets/redirected.js') {
+      return new MockResponse('console.log("redir")', {
+        redirected: true,
+        headers: { 'content-type': 'application/javascript' },
+      });
+    }
+    return new MockResponse('not found', { status: 404 });
+  });
+
+  // 1. Install aşaması /index.html yerine doğrudan '/' ister ve yönlendirmesiz önbelleğe alır.
+  await sandbox.dispatchLifecycle('install');
+  const requestedPaths = sandbox.fetchCalls.map((req) => new URL(req.url).pathname);
+  assert.ok(!requestedPaths.includes('/index.html'), 'install /index.html isteği atmamalı');
+  assert.ok(requestedPaths.includes('/'), 'install kabuğu "/" üzerinden almalı');
+
+  const shellCache = sandbox.cacheStore.get(cacheName);
+  assert.equal(shellCache.get('/').redirected, false);
+
+  // 2. Önbellek ıskalamasında kabuk redirected:true dönse bile temizlenip (redirected:false) döner ve önbelleğe yazılır.
+  shellCache.delete('/');
+  shellRedirected = true;
+  shellBody = '<html>cleaned-shell</html>';
+  const navMiss = await sandbox.dispatchFetch('/onizleme', { mode: 'navigate' });
+  assert.equal(navMiss.responded, true);
+  assert.equal(navMiss.response.redirected, false, 'navigasyon yanıtı redirected olmamalı');
+  assert.equal(await navMiss.response.text(), '<html>cleaned-shell</html>');
+  assert.equal(navMiss.response.headers.get('content-encoding'), null);
+  assert.equal(navMiss.response.headers.get('content-length'), null);
+  assert.equal(navMiss.response.headers.get('content-type'), 'text/html; charset=utf-8');
+  assert.equal(shellCache.get('/').redirected, false, 'önbellekteki kabuk redirected olmamalı');
+
+  // 3. Yönlendirilmiş statik varlık (kabuk dışı) önbelleğe yazılmaz.
+  await sandbox.dispatchFetch('/assets/redirected.js');
+  assert.ok(!shellCache.has('/assets/redirected.js'), 'redirected statik varlık önbelleklenmemeli');
 });
 
 test('canRegisterServiceWorker: yalnızca üretim derlemesinde ve https veya localhost iken izin verir', () => {

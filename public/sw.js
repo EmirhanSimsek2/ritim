@@ -5,14 +5,23 @@
 const CACHE_PREFIX = 'ritim-shell-';
 const CACHE_NAME = '__RITIM_SW_CACHE__';
 const PRECACHE_ASSETS = /*__RITIM_SW_ASSETS__*/ [];
-const APP_SHELL_URL = '/index.html';
+// Cloudflare Pages /index.html adresini /'e 308 ile yönlendirdiği için kabuk doğrudan '/' ile alınır.
+const APP_SHELL_URL = '/';
+const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 function isApiPath(pathname) {
   return pathname === '/api' || pathname.startsWith('/api/');
 }
 
-function isCacheableStaticResponse(response, cacheKey) {
+function normalizePrecacheUrl(url) {
+  return url === '/index.html' ? APP_SHELL_URL : url;
+}
+
+function isCacheableStaticResponse(response, cacheKey, allowRedirected = false) {
   if (!response || response.status !== 200 || response.type !== 'basic') {
+    return false;
+  }
+  if (response.redirected && !allowRedirected) {
     return false;
   }
   const contentType = (response.headers && response.headers.get('content-type')) || '';
@@ -23,22 +32,56 @@ function isCacheableStaticResponse(response, cacheKey) {
   return true;
 }
 
+async function cleanRedirectedResponse(response) {
+  if (!response || !response.redirected || response.status < 200 || response.status > 599) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  // fetch() gövdeyi çözülmüş (decompressed) döndürdüğü için eski kodlama/uzunluk başlıklarını temizle.
+  headers.delete('content-encoding');
+  headers.delete('content-length');
+  const body = NULL_BODY_STATUSES.has(response.status)
+    ? null
+    : typeof response.blob === 'function'
+      ? await response.blob()
+      : await response.text();
+  return new Response(body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+async function precacheAsset(cache, cacheKey) {
+  const response = await fetch(new Request(cacheKey, { cache: 'reload' }));
+  if (!isCacheableStaticResponse(response, cacheKey, true)) {
+    throw new Error(`HTTP ${response ? response.status : 'network'}`);
+  }
+  const clean = await cleanRedirectedResponse(response);
+  await cache.put(cacheKey, clean);
+}
+
 async function staleWhileRevalidate(cacheKey, networkRequest, event) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(cacheKey);
 
   const networkPromise = fetch(networkRequest)
-    .then((response) => {
-      if (isCacheableStaticResponse(response, cacheKey)) {
-        return cache.put(cacheKey, response.clone()).then(() => response);
+    .then(async (response) => {
+      const isShell = cacheKey === APP_SHELL_URL;
+      const cacheable = isCacheableStaticResponse(response, cacheKey, isShell);
+      const clean = isShell && response && response.redirected
+        ? await cleanRedirectedResponse(response)
+        : response;
+      if (cacheable) {
+        await cache.put(cacheKey, clean.clone()).catch(() => {});
       }
-      return response;
+      return clean;
     })
     .catch(() => undefined);
 
   if (cached) {
     event.waitUntil(networkPromise);
-    return cached;
+    return cached.redirected ? cleanRedirectedResponse(cached) : cached;
   }
 
   const fresh = await networkPromise;
@@ -53,13 +96,10 @@ async function staleWhileRevalidate(cacheKey, networkRequest, event) {
 
 self.addEventListener('install', (event) => {
   // Zorla skipWaiting() yok: açık düzenleme kaybolmasın, kullanıcı bildirimi onaylayınca geçer.
+  const precacheUrls = Array.from(new Set(PRECACHE_ASSETS.map(normalizePrecacheUrl)));
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      Promise.all(
-        PRECACHE_ASSETS.map((url) =>
-          cache.add(new Request(url, { cache: 'reload' })),
-        ),
-      ),
+      Promise.all(precacheUrls.map((url) => precacheAsset(cache, url))),
     ),
   );
 });

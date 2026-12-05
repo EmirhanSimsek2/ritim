@@ -80,6 +80,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [!] [agy] §7.3: Mevcut sekmeler için çevrimdışı salt-okunur önbellek (`state-cache`), "Çevrimdışı — son senkron" bandı, çevrimdışıyken düzenleme kontrollerini devre dışı bırak; `PUT /api/state`/409 akışına dokunma <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
 - [x] [agy] §7.1: Bağımlılıksız Service Worker + build sonunda asset listesini üreten Vite eklentisi, `/api/*` önbelleğe alınmaz, "Yeni sürüm hazır" bildirimi; üretilen listeyi doğrulayan test <!-- agy/gemini-4-neon-high -->
 - [x] [agy] §7.4: `manifest.webmanifest` `shortcuts` (Hızlı not / Sesli not / Çizim) + 96×96 ikonlar, giriş sonrası `?hizli=` parametresinin korunması <!-- agy/gemini-4-neon-high -->
+- [x] [agy] `REVIEW_REPORT.md` içindeki KRİTİK/ÖNEMLİ bulgularını eksiksiz düzelt ve doğrula: (1) [ÖNEMLİ] public/sw.js:182 — Navigasyon kabuğu /index.html'den alınıyor; Cloudflare Pages bunu / adresine yönlendirdiği için yönlendirilmiş (redirected) yanıt önbelleğe yazılıp navigasyona dönülür ve tarayıcıda ağ hatası oluşur. <!-- agy/gemini-4-neon-high -->
 - [ ] [DURAK] Aşama onayı: Faz 4 — uçak modunda not/ses/çizim oluşturup tekrar bağlanınca senkron, mevcut sekmeler çevrimdışı okunuyor
 
 ## Faz 5 — Tüm Ritim genelinde TR/EN ve son doğrulama
