@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useT } from '../i18n/index.ts';
 import { KeyRound, Trash2 } from 'lucide-react';
 import {
   clearTranscribeConfig,
@@ -8,28 +9,34 @@ import {
   type TranscribeProvider,
 } from '../lib/transcribe';
 
-const TEXT = {
-  title: 'AI yazıya dökme',
-  intro:
-    'İstersen kendi Gemini veya Groq anahtarınla ses notlarını yazıya dök. Anahtar yalnızca bu cihazda saklanır; sunucuya ve yedeğe gitmez.',
-  demoDisabled:
-    'AI yazıya dökme anahtarı önizlemede kapalıdır. Kişisel hesabında Ayarlar bölümünden ekleyebilirsin.',
-  provider: 'Sağlayıcı',
-  key: 'API anahtarı',
-  save: 'Kaydet',
-  remove: 'Anahtarı sil',
-  saved: 'Anahtar bu cihaza kaydedildi.',
-  removed: 'Anahtar silindi.',
-  failed: 'Anahtar kaydedilemedi; tarayıcı depolaması kapalı olabilir.',
-  active: 'Bu cihazda kayıtlı bir anahtar var.',
-  none: 'Kayıtlı anahtar yok.',
-};
+// Metinler i18n anahtarlarından (transcribeSet.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      title: t('transcribeSet.title'),
+      intro: t('transcribeSet.intro'),
+      demoDisabled: t('transcribeSet.demoDisabled'),
+      provider: t('transcribeSet.provider'),
+      key: t('transcribeSet.key'),
+      save: t('transcribeSet.save'),
+      remove: t('transcribeSet.remove'),
+      saved: t('transcribeSet.saved'),
+      removed: t('transcribeSet.removed'),
+      failed: t('transcribeSet.failed'),
+      active: t('transcribeSet.active'),
+      none: t('transcribeSet.none'),
+    }),
+    [t],
+  );
+}
 
 type Props = {
   demo?: boolean;
 };
 
 export default function TranscribeSettings({ demo = false }: Props) {
+  const TEXT = useText();
   const [config, setConfig] = useState(() => (demo ? null : loadTranscribeConfig()));
   const [provider, setProvider] = useState<TranscribeProvider>(config?.provider ?? 'gemini');
   const [key, setKey] = useState('');

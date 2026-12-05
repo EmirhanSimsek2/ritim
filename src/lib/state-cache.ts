@@ -111,18 +111,22 @@ function istanbulDateKey(epochMs: number): string {
 }
 
 /** Son senkron zamanını İstanbul saat diliminde biçimlendirir (aynı gün `HH:MM`, diğer gün `4 Ara 14:35`). */
-export function formatSyncTime(syncedAt: number | null, now = Date.now()): string {
+export function formatSyncTime(
+  syncedAt: number | null,
+  now = Date.now(),
+  locale = 'tr-TR',
+): string {
   if (syncedAt === null || !Number.isFinite(syncedAt) || syncedAt <= 0) return '';
   const date = new Date(syncedAt);
   if (istanbulDateKey(syncedAt) === istanbulDateKey(now)) {
-    return new Intl.DateTimeFormat('tr-TR', {
+    return new Intl.DateTimeFormat(locale, {
       timeZone: TIME_ZONE,
       hour: '2-digit',
       minute: '2-digit',
       hour12: false,
     }).format(date);
   }
-  return new Intl.DateTimeFormat('tr-TR', {
+  return new Intl.DateTimeFormat(locale, {
     timeZone: TIME_ZONE,
     day: 'numeric',
     month: 'short',

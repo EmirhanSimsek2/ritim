@@ -5,16 +5,11 @@ import '@excalidraw/excalidraw/index.css';
 import { Check, X } from 'lucide-react';
 import { useDialogTrap } from '../components/useDialogTrap';
 import { buildScene, checkDrawingSave, isSceneObject, type DrawingScene } from './drawing';
+import { useLocale, useT } from '../i18n/index.ts';
 import '../drawing.css';
 
-const TEXT = {
-  title: 'Çizim',
-  close: 'Kapat',
-  save: 'Kaydet',
-  saving: 'Kaydediliyor…',
-  discardConfirm: 'Kaydedilmemiş değişiklikler silinsin mi?',
-  saveError: 'Çizim kaydedilemedi.',
-};
+// Excalidraw arayüz dili, uygulamanın seçili diline uyar.
+const EXCALIDRAW_LANG = { tr: 'tr-TR', en: 'en' } as const;
 
 type Props = {
   initialScene: DrawingScene | null;
@@ -34,6 +29,16 @@ function sceneSignature(
 }
 
 export default function DrawingEditor({ initialScene, onSave, onClose }: Props) {
+  const t = useT();
+  const { locale } = useLocale();
+  const TEXT = {
+    title: t('drawing.heading'),
+    close: t('drawing.close'),
+    save: t('drawing.save'),
+    saving: t('drawing.saving'),
+    discardConfirm: t('drawing.discardConfirm'),
+    saveError: t('drawing.saveError'),
+  };
   const dialogRef = useRef<HTMLElement | null>(null);
   const latest = useRef<{ elements: ExportArgs['elements']; background: string; files: ExportArgs['files'] } | null>(null);
   const dirty = useRef(false);
@@ -136,7 +141,7 @@ export default function DrawingEditor({ initialScene, onSave, onClose }: Props) 
         )}
         <div className="drawing-canvas">
           <Excalidraw
-            langCode="tr-TR"
+            langCode={EXCALIDRAW_LANG[locale]}
             initialData={initialData}
             onChange={(elements, appState, files) => {
               // Yalnızca içerik (öğe sürümleri, arka plan, dosyalar) değişince kirli say;

@@ -26,34 +26,41 @@ import {
   type NoteSaver,
   type SaverState,
 } from './note-saver.ts';
+import { useT } from '../i18n/index.ts';
 import '../note-editor.css';
 
-const TEXT = {
-  editorLabel: 'Not içeriği',
-  toolbarLabel: 'Biçimlendirme araç çubuğu',
-  h1: 'Başlık 1',
-  h2: 'Başlık 2',
-  h3: 'Başlık 3',
-  bold: 'Kalın',
-  italic: 'İtalik',
-  bulletList: 'Madde listesi',
-  orderedList: 'Numaralı liste',
-  taskList: 'Görev listesi',
-  inlineCode: 'Satır içi kod',
-  codeBlock: 'Kod bloğu',
-  codeLanguage: 'Kod bloğu dili',
-  autoLanguage: 'Otomatik',
-  statusDirty: 'Kaydedilmemiş değişiklikler…',
-  statusSaving: 'Kaydediliyor…',
-  statusSaved: 'Kaydedildi',
-  statusError: (message: string) => `${message} Yeniden denenecek.`,
-  conflictTitle: 'Bu not başka cihazda değişti',
-  conflictBody:
-    'Yazdıkların bu ekranda güvende; hiçbir şey silinmedi. Nasıl devam etmek istediğini seç.',
-  takeServer: 'Sunucudakini al',
-  keepCopy: 'Benimkini kopya olarak sakla',
-  resolving: 'İşleniyor…',
-};
+// Metinler i18n anahtarlarından (noteEd.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      editorLabel: t('noteEd.editorLabel'),
+      toolbarLabel: t('noteEd.toolbarLabel'),
+      h1: t('noteEd.h1'),
+      h2: t('noteEd.h2'),
+      h3: t('noteEd.h3'),
+      bold: t('noteEd.bold'),
+      italic: t('noteEd.italic'),
+      bulletList: t('noteEd.bulletList'),
+      orderedList: t('noteEd.orderedList'),
+      taskList: t('noteEd.taskList'),
+      inlineCode: t('noteEd.inlineCode'),
+      codeBlock: t('noteEd.codeBlock'),
+      codeLanguage: t('noteEd.codeLanguage'),
+      autoLanguage: t('noteEd.autoLanguage'),
+      statusDirty: t('noteEd.statusDirty'),
+      statusSaving: t('noteEd.statusSaving'),
+      statusSaved: t('noteEd.statusSaved'),
+      statusError: (message: string) => t('noteEd.statusError', { message }),
+      conflictTitle: t('noteEd.conflictTitle'),
+      conflictBody: t('noteEd.conflictBody'),
+      takeServer: t('noteEd.takeServer'),
+      keepCopy: t('noteEd.keepCopy'),
+      resolving: t('noteEd.resolving'),
+    }),
+    [t],
+  );
+}
 
 // §4.4: yalnızca ESM yolları. `common` içinde c/cpp/python/arduino/bash var; MATLAB ayrıca kaydedilir.
 const lowlight = createLowlight(common);
@@ -94,6 +101,7 @@ export default function NoteEditor({
   onKeepCopy,
   handleRef,
 }: Props) {
+  const TEXT = useText();
   const [internalSaverState, setInternalSaverState] = useState<SaverState>({
     status: 'idle',
     error: '',

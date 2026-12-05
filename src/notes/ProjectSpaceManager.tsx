@@ -1,4 +1,5 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useT, type MessageKey } from '../i18n/index.ts';
 import { Archive, ArchiveRestore, Check, Pencil, Plus, X } from 'lucide-react';
 import type { ProjectSpace } from '../lib/model';
 import {
@@ -7,29 +8,52 @@ import {
   type ProjectSpaceAction,
 } from '../lib/project-spaces';
 
-const TEXT = {
-  heading: 'Proje alanları',
-  newSpace: 'Yeni proje alanı',
-  noProjects: 'Henüz proje alanı yok.',
-  editButton: (name: string) => `${name} alanını düzenle`,
-  createTitle: 'Yeni proje alanı',
-  editTitle: 'Alanı düzenle',
-  closeForm: 'Formu kapat',
-  nameLabel: 'Alan adı',
-  namePlaceholder: 'Örn. Akıllı Sera',
-  codeLabel: 'Kısa kod',
-  codePlaceholder: 'Örn. SERA',
-  colorLabel: 'Renk seçimi',
-  createSubmit: 'Alanı oluştur',
-  saveSubmit: 'Değişiklikleri kaydet',
-  cancel: 'İptal',
-  archive: 'Arşivle',
-  unarchive: 'Arşivden çıkar',
-  archiveHint: 'Arşivlenen alan yeni seçimlerde gizlenir; bu alandaki notlar korunur.',
-  archivedSummary: (count: number) => `Arşivlenmiş proje alanları (${count})`,
-  nameRequired: 'Proje alanı adını yaz (1–60 karakter).',
-  codeRequired: 'Kısa kodu yaz (1–12 karakter).',
+// Varsayılan renk örneklerinin (lib/project-spaces.ts) çevrilmiş adları; hex → anahtar.
+const COLOR_NAME_KEYS: Record<string, MessageKey> = {
+  '#3c8c6c': 'spaces.color.sage',
+  '#389789': 'spaces.color.teal',
+  '#6b9eca': 'spaces.color.sky',
+  '#6c7be4': 'spaces.color.indigo',
+  '#ae77bd': 'spaces.color.lavender',
+  '#c96b7b': 'spaces.color.rose',
+  '#c98056': 'spaces.color.cinnamon',
+  '#ceab45': 'spaces.color.mustard',
 };
+
+// Metinler i18n anahtarlarından (spaces.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      colorName: (hex: string, fallback: string) => {
+        const key = COLOR_NAME_KEYS[hex.toLowerCase()];
+        return key ? t(key) : fallback;
+      },
+      heading: t('spaces.heading'),
+      newSpace: t('spaces.newSpace'),
+      noProjects: t('spaces.noProjects'),
+      editButton: (name: string) => t('spaces.editButton', { name }),
+      createTitle: t('spaces.createTitle'),
+      editTitle: t('spaces.editTitle'),
+      closeForm: t('spaces.closeForm'),
+      nameLabel: t('spaces.nameLabel'),
+      namePlaceholder: t('spaces.namePlaceholder'),
+      codeLabel: t('spaces.codeLabel'),
+      codePlaceholder: t('spaces.codePlaceholder'),
+      colorLabel: t('spaces.colorLabel'),
+      createSubmit: t('spaces.createSubmit'),
+      saveSubmit: t('spaces.saveSubmit'),
+      cancel: t('spaces.cancel'),
+      archive: t('spaces.archive'),
+      unarchive: t('spaces.unarchive'),
+      archiveHint: t('spaces.archiveHint'),
+      archivedSummary: (count: number) => t('spaces.archivedSummary', { count }),
+      nameRequired: t('spaces.nameRequired'),
+      codeRequired: t('spaces.codeRequired'),
+    }),
+    [t],
+  );
+}
 
 type FormMode = { type: 'create' } | { type: 'edit'; space: ProjectSpace } | null;
 
@@ -52,6 +76,7 @@ export default function ProjectSpaceManager({
   onAction,
   onEditingChange,
 }: Props) {
+  const TEXT = useText();
   const [mode, setMode] = useState<FormMode>(null);
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
@@ -244,7 +269,7 @@ export default function ProjectSpaceManager({
                     type="button"
                     className={`notes-color-swatch ${active ? 'selected' : ''}`}
                     style={{ background: swatch.hex }}
-                    aria-label={swatch.label}
+                    aria-label={TEXT.colorName(swatch.hex, swatch.label)}
                     aria-pressed={active}
                     disabled={busy}
                     onClick={() => setColor(swatch.hex)}

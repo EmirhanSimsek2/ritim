@@ -1,9 +1,5 @@
 import { mediaUrl } from '../lib/voice';
-
-const TEXT = {
-  label: 'Ses kaydı oynatıcısı',
-  unsupported: 'Tarayıcın ses oynatmayı desteklemiyor.',
-};
+import { useT } from '../i18n/index.ts';
 
 type Props = {
   // Yüklenmemiş kayıt için yerel blob: URL; yüklendiyse /api/media/:id kullanılır (§5.3).
@@ -12,6 +8,7 @@ type Props = {
 };
 
 export default function AudioPlayer({ blobUrl, mediaId }: Props) {
+  const t = useT();
   const src = blobUrl || (mediaId ? mediaUrl(mediaId) : '');
   if (!src) return null;
   return (
@@ -20,9 +17,9 @@ export default function AudioPlayer({ blobUrl, mediaId }: Props) {
       controls
       preload="metadata"
       src={src}
-      aria-label={TEXT.label}
+      aria-label={t('audio.label')}
     >
-      {TEXT.unsupported}
+      {t('audio.unsupported')}
     </audio>
   );
 }

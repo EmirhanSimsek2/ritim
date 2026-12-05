@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Mic, RotateCcw, Square } from 'lucide-react';
 import type { Note } from '../lib/notes';
 import {
@@ -10,27 +10,35 @@ import {
   pickRecorderMime,
 } from '../lib/voice';
 import AudioPlayer from './AudioPlayer';
+import { useT } from '../i18n/index.ts';
 
-const TEXT = {
-  start: 'Kaydı başlat',
-  starting: 'Mikrofon açılıyor…',
-  stop: 'Kaydı durdur',
-  recording: 'Kayıt sürüyor',
-  limit: 'En fazla 15 dk',
-  idleHint: 'Tek dokunuşla kayda başla; bitince durdur ve kaydet.',
-  unsupported: 'Bu tarayıcı ses kaydını desteklemiyor.',
-  micDenied: 'Mikrofon izni verilmedi. Tarayıcı ayarlarından izin ver.',
-  recordError: 'Kayıt sırasında bir hata oluştu.',
-  tooLarge: 'Kayıt 25 MB sınırını aşıyor. Daha kısa bir kayıt yap.',
-  autoStopped: '15 dk sınırına ulaşıldı; kayıt durduruldu.',
-  save: 'Kaydet',
-  saving: 'Yükleniyor…',
-  retry: 'Yeniden dene',
-  rerecord: 'Yeniden kaydet',
-  cancel: 'İptal',
-  elapsedLabel: 'Geçen süre',
-  retryHint: 'Kayıt bellekte duruyor; bu pencereyi kapatma.',
-};
+// Metinler i18n anahtarlarından (voice.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      start: t('voice.start'),
+      starting: t('voice.starting'),
+      stop: t('voice.stop'),
+      recording: t('voice.recording'),
+      limit: t('voice.limit'),
+      idleHint: t('voice.idleHint'),
+      unsupported: t('voice.unsupported'),
+      micDenied: t('voice.micDenied'),
+      recordError: t('voice.recordError'),
+      tooLarge: t('voice.tooLarge'),
+      autoStopped: t('voice.autoStopped'),
+      save: t('voice.save'),
+      saving: t('voice.saving'),
+      retry: t('voice.retry'),
+      rerecord: t('voice.rerecord'),
+      cancel: t('voice.cancel'),
+      elapsedLabel: t('voice.elapsed'),
+      retryHint: t('voice.retryHint'),
+    }),
+    [t],
+  );
+}
 
 export type VoiceSaveResult = { ok: true } | { ok: false; error: string };
 
@@ -55,6 +63,7 @@ export default function VoiceCapture({
   onDone,
   onCancel,
 }: Props) {
+  const TEXT = useText();
   const [phase, setPhase] = useState<Phase>('idle');
   const [starting, setStarting] = useState(false);
   const [elapsed, setElapsed] = useState(0);

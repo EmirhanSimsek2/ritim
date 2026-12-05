@@ -1,5 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import {
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -62,6 +61,7 @@ import NoteDocView from './NoteDocView';
 import DrawingPanel, { type DrawingPanelHandle } from './DrawingPanel';
 import { drawingPreviewSrc, type DrawingScene } from './drawing';
 import { noteDisplayTitle, notePreview } from './preview';
+import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
@@ -77,89 +77,96 @@ function normalizeSimpleSection(section: NotesSection): SimpleNotesSection {
   return section === 'inbox' || section === 'archive' ? section : 'all';
 }
 
-const TEXT = {
-  editorLoading: 'Editör yükleniyor…',
-  copySuffix: '(kopya)',
-  toastServerTaken: 'Sunucudaki sürüm yüklendi',
-  toastCopyKept: (title: string) => `Değişikliklerin "${title}" olarak kopyalandı`,
-  sectionsLabel: 'Not görünümleri',
-  sections: {
-    all: 'Tümü',
-    inbox: 'Gelen Kutusu',
-    archive: 'Arşiv',
-  } as Record<SimpleNotesSection, string>,
-  newNote: 'Yeni not',
-  creating: 'Oluşturuluyor…',
-  moreActions: 'Not işlemleri',
-  addMenu: 'Ekle',
-  addMenuLabel: 'Nota ekle',
-  addPhotoPdf: 'Fotoğraf / PDF',
-  addDrawing: 'Çizim',
-  addVoice: 'Ses kaydı',
-  voiceTitle: 'Ses kaydı ekle',
-  voiceAttachFailed: 'Ses kaydı nota eklenemedi. Yeniden dene.',
-  voiceLimit: `Bir nota en fazla ${MAX_MEDIA_PER_NOTE} ek yüklenebilir.`,
-  voiceDemoDisabled: 'Ses kaydı ekleme önizlemede kapalı.',
-  exportMarkdown: '.md indir',
-  printNote: 'Yazdır',
-  loading: 'Notların yükleniyor…',
-  retry: 'Yeniden dene',
-  dismissError: 'Uyarıyı kapat',
-  searchLabel: 'Notlarda ara',
-  searchPlaceholder: 'Notlarda ara…',
-  clearSearch: 'Aramayı temizle',
-  priorityLabel: 'Öncelik filtresi',
-  allPriorities: 'Tüm öncelikler',
-  clearFilters: 'Filtreleri temizle',
-  removeTagFilter: (tag: string) => `#${tag} etiket filtresini kaldır`,
-  manageSpacesTitle: 'Alanları düzenle',
-  closeDialog: 'Pencereyi kapat',
-  priorities: {
-    high: 'Yüksek öncelik',
-    medium: 'Orta öncelik',
-    low: 'Düşük öncelik',
-  } as Record<NotePriority, string>,
-  priorityShort: {
-    high: 'Yüksek',
-    medium: 'Orta',
-    low: 'Düşük',
-  } as Record<NotePriority, string>,
-  titleLabel: 'Not başlığı',
-  untitled: 'Başlıksız not',
-  noPreview: 'Henüz içerik eklenmedi.',
-  pinnedBadge: 'Sabit',
-  noteCount: (count: number) => `${count} not`,
-  emptySearch: 'Aramana veya seçili filtrelere uyan not bulunamadı.',
-  emptyInbox: 'Gelen kutun boş. Yeni bir notla hızlıca başlayabilirsin.',
-  emptyAll: 'Henüz not eklemedin. Yeni not düğmesiyle ilk notunu oluştur.',
-  emptyArchive: 'Arşivlenmiş not yok.',
-  selectPrompt: 'İçeriğini görmek için soldan bir not seç veya yeni bir not oluştur.',
-  detailBack: 'Listeye dön',
-  pin: 'Sabitle',
-  unpin: 'Sabitlemeyi kaldır',
-  archive: 'Arşivle',
-  unarchive: 'Arşivden çıkar',
-  deleteNote: 'Sil',
-  deleteConfirm: (title: string) =>
-    `"${title}" notu ve bağlı ekleri kalıcı olarak silinsin mi?`,
-  demoHint: 'Önizleme modunda değişiklikler yalnızca bu oturumda tutulur; ağ çağrısı yapılmaz.',
-  toastCreated: 'Yeni not oluşturuldu',
-  toastVoiceAdded: 'Ses kaydı nota eklendi',
-  toastExported: (filename: string) => `${filename} indirildi`,
-  toastPinned: 'Not sabitlendi',
-  toastUnpinned: 'Sabitleme kaldırıldı',
-  toastArchived: 'Not arşivlendi',
-  toastUnarchived: 'Not arşivden çıkarıldı',
-  toastDeleted: 'Not silindi',
-  toastAttachmentAdded: 'Ek nota eklendi',
-  toastAttachmentRemoved: 'Ek silindi',
-  toastTranscribed: 'Ses kaydı yazıya döküldü',
-  loadError: 'Notlar yüklenemedi.',
-  drawingBusy: 'Başka bir kayıt sürüyor; biraz sonra yeniden dene.',
-  drawingSaveError: 'Çizim kaydedilemedi.',
-  toastDrawingSaved: 'Çizim kaydedildi',
-  drawingThumbAlt: 'Çizim önizlemesi',
-};
+// Metinler i18n anahtarlarından (notes.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      editorLoading: t('notes.editorLoading'),
+      copySuffix: t('notes.copySuffix'),
+      toastServerTaken: t('notes.toastServerTaken'),
+      toastCopyKept: (title: string) => t('notes.toastCopyKept', { title }),
+      sectionsLabel: t('notes.sectionsLabel'),
+      sections: {
+        all: t('notes.sectionAll'),
+        inbox: t('notes.sectionInbox'),
+        archive: t('notes.sectionArchive'),
+      } as Record<SimpleNotesSection, string>,
+      newNote: t('notes.newNote'),
+      creating: t('notes.creating'),
+      moreActions: t('notes.moreActions'),
+      addMenu: t('notes.addMenu'),
+      addMenuLabel: t('notes.addMenuLabel'),
+      addPhotoPdf: t('notes.addPhotoPdf'),
+      addDrawing: t('notes.addDrawing'),
+      addVoice: t('notes.addVoice'),
+      voiceTitle: t('notes.voiceTitle'),
+      voiceAttachFailed: t('notes.voiceAttachFailed'),
+      voiceLimit: t('notes.mediaLimit', { max: MAX_MEDIA_PER_NOTE }),
+      voiceDemoDisabled: t('notes.voiceDemoDisabled'),
+      exportMarkdown: t('notes.exportMarkdown'),
+      printNote: t('notes.print'),
+      loading: t('notes.loading'),
+      retry: t('notes.retry'),
+      dismissError: t('notes.dismissError'),
+      searchLabel: t('notes.searchLabel'),
+      searchPlaceholder: t('notes.searchPlaceholder'),
+      clearSearch: t('notes.clearSearch'),
+      priorityLabel: t('notes.priorityFilter'),
+      allPriorities: t('notes.allPriorities'),
+      clearFilters: t('notes.clearFilters'),
+      removeTagFilter: (tag: string) => t('notes.removeTagFilter', { tag }),
+      manageSpacesTitle: t('notes.manageSpaces'),
+      closeDialog: t('notes.closeDialog'),
+      priorities: {
+        high: t('notes.priorityHigh'),
+        medium: t('notes.priorityMedium'),
+        low: t('notes.priorityLow'),
+      } as Record<NotePriority, string>,
+      priorityShort: {
+        high: t('notes.priorityShortHigh'),
+        medium: t('notes.priorityShortMedium'),
+        low: t('notes.priorityShortLow'),
+      } as Record<NotePriority, string>,
+      titleLabel: t('notes.titleLabel'),
+      untitled: t('notes.untitled'),
+      noPreview: t('notes.noPreview'),
+      pinnedBadge: t('notes.pinnedBadge'),
+      noteCount: (count: number) => t('notes.noteCount', { count }),
+      emptySearch: t('notes.emptySearch'),
+      emptyInbox: t('notes.emptyInbox'),
+      emptyAll: t('notes.emptyAll'),
+      emptyArchive: t('notes.emptyArchive'),
+      selectPrompt: t('notes.selectPrompt'),
+      detailBack: t('notes.detailBack'),
+      pin: t('notes.pin'),
+      unpin: t('notes.unpin'),
+      archive: t('notes.archive'),
+      unarchive: t('notes.unarchive'),
+      deleteNote: t('notes.delete'),
+      deleteConfirm: (title: string) => t('notes.deleteConfirm', { title }),
+      demoHint: t('notes.demoHint'),
+      toastCreated: t('notes.toastCreated'),
+      toastVoiceAdded: t('notes.toastVoiceAdded'),
+      toastExported: (filename: string) => t('notes.toastExported', { filename }),
+      toastPinned: t('notes.toastPinned'),
+      toastUnpinned: t('notes.toastUnpinned'),
+      toastArchived: t('notes.toastArchived'),
+      toastUnarchived: t('notes.toastUnarchived'),
+      toastDeleted: t('notes.toastDeleted'),
+      toastAttachmentAdded: t('notes.toastAttachmentAdded'),
+      toastAttachmentRemoved: t('notes.toastAttachmentRemoved'),
+      toastTranscribed: t('notes.toastTranscribed'),
+      loadError: t('notes.loadError'),
+      drawingBusy: t('notes.drawingBusy'),
+      drawingSaveError: t('notes.drawingSaveError'),
+      toastDrawingSaved: t('notes.toastDrawingSaved'),
+      drawingThumbAlt: t('notes.drawingThumbAlt'),
+      demoToast: (message: string) => t('notes.demoToast', { message }),
+    }),
+    [t],
+  );
+}
 
 type Props = {
   demo?: boolean;
@@ -183,9 +190,9 @@ const IDLE_SAVER_STATE: SaverState = {
   serverNote: null,
 };
 
-function formatNoteDate(ms: number): string {
+function formatNoteDate(ms: number, locale = 'tr-TR'): string {
   try {
-    return new Date(ms).toLocaleDateString('tr-TR', {
+    return new Date(ms).toLocaleDateString(locale, {
       day: 'numeric',
       month: 'short',
     });
@@ -209,6 +216,8 @@ export default function NotesView({
   onNotice,
   onOpenSettings,
 }: Props) {
+  const TEXT = useText();
+  const intl = INTL_LOCALES[useLocale().locale];
   const defaultSection = normalizeSimpleSection(initialSection);
   const client = useMemo(
     () => providedClient ?? (demo ? createMemoryNotesClient() : createApiNotesClient()),
@@ -270,6 +279,9 @@ export default function NotesView({
     };
   }, []);
 
+  // Dil değişince notlar yeniden yüklenmesin: güncel hata metni ref'ten okunur.
+  const loadErrorRef = useRef(TEXT.loadError);
+  loadErrorRef.current = TEXT.loadError;
   const loadNotes = useCallback(
     async (signal?: AbortSignal) => {
       setLoading(true);
@@ -280,7 +292,7 @@ export default function NotesView({
         setNotes(loaded);
       } catch (cause) {
         if (signal?.aborted) return;
-        setError(cause instanceof Error ? cause.message : TEXT.loadError);
+        setError(cause instanceof Error ? cause.message : loadErrorRef.current);
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
@@ -500,7 +512,7 @@ export default function NotesView({
   }
 
   function notify(message: string) {
-    onNotice?.(demo ? `Önizleme · ${message}` : message);
+    onNotice?.(demo ? TEXT.demoToast(message) : message);
   }
 
   async function handleCreateNote() {
@@ -1328,7 +1340,7 @@ export default function NotesView({
                               </span>
                             )}
                             <time dateTime={new Date(note.updatedAt).toISOString()}>
-                              {formatNoteDate(note.updatedAt)}
+                              {formatNoteDate(note.updatedAt, intl)}
                             </time>
                           </div>
                         </div>

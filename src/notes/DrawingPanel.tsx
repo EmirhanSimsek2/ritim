@@ -5,14 +5,7 @@ import type { NotesClient } from '../lib/notes-api';
 import CollapsibleSection from './CollapsibleSection';
 import DrawingEditorHost from './DrawingEditorHost';
 import { drawingPreviewSrc, isSceneObject, type DrawingScene } from './drawing';
-
-const TEXT = {
-  heading: 'Çizim',
-  edit: 'Çizimi düzenle',
-  opening: 'Açılıyor…',
-  alt: 'Not çizimi önizlemesi',
-  sceneError: 'Çizim sahnesi yüklenemedi.',
-};
+import { useT } from '../i18n/index.ts';
 
 export type DrawingPanelHandle = { open: () => void };
 
@@ -26,6 +19,7 @@ type Props = {
 };
 
 export default function DrawingPanel({ note, client, busy, onSaveDrawing, controlRef }: Props) {
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -42,7 +36,7 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
         const raw = await client.getScene(note.id);
         loaded = isSceneObject(raw) ? raw : null;
       } catch (cause) {
-        setError(cause instanceof Error && cause.message ? cause.message : TEXT.sceneError);
+        setError(cause instanceof Error && cause.message ? cause.message : t('drawing.sceneError'));
         return;
       } finally {
         setLoading(false);
@@ -67,8 +61,8 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
   return (
     <div className="note-drawing" data-testid="note-drawing">
       {preview && (
-        <CollapsibleSection title={TEXT.heading}>
-          <img className="note-drawing-preview" src={preview} alt={TEXT.alt} />
+        <CollapsibleSection title={t('drawing.heading')}>
+          <img className="note-drawing-preview" src={preview} alt={t('drawing.alt')} />
           <button
             type="button"
             className="text-button note-drawing-edit"
@@ -76,7 +70,7 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
             onClick={() => void openEditor()}
           >
             <PenTool size={14} aria-hidden="true" />
-            {loading ? TEXT.opening : TEXT.edit}
+            {loading ? t('drawing.opening') : t('drawing.edit')}
           </button>
         </CollapsibleSection>
       )}

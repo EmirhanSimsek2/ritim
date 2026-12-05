@@ -1,28 +1,36 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, LoaderCircle, Settings } from 'lucide-react';
 import AudioPlayer from '../components/AudioPlayer';
 import CollapsibleSection from './CollapsibleSection';
 import type { Note } from '../lib/notes';
+import { useT } from '../i18n/index.ts';
 import {
-  TRANSCRIBE_SETTINGS_HINT,
   loadTranscribeConfig,
   pickTranscribeSource,
   transcribeMedia,
   type TranscribeResult,
 } from '../lib/transcribe';
 
-const TEXT = {
-  heading: 'Ses kayıtları',
-  defaultName: 'Ses kaydı',
-  transcribe: 'Yazıya dök',
-  retranscribe: 'Yeniden yazıya dök',
-  transcribing: 'Yazıya dökülüyor…',
-  demoDisabled: 'Ses oynatma ve yazıya dökme önizlemede kapalıdır.',
-  summaryHeading: 'Özet',
-  transcriptHeading: 'Transkript',
-  emptyTranscript: 'Kayıtta konuşma algılanamadı.',
-  openSettings: 'Ayarlar\'ı aç',
-};
+// Metinler i18n anahtarlarından (noteAudio.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      heading: t('noteAudio.heading'),
+      defaultName: t('noteAudio.defaultName'),
+      transcribe: t('noteAudio.transcribe'),
+      retranscribe: t('noteAudio.retranscribe'),
+      transcribing: t('noteAudio.transcribing'),
+      demoDisabled: t('noteAudio.demoDisabled'),
+      summaryHeading: t('noteAudio.summaryHeading'),
+      transcriptHeading: t('noteAudio.transcriptHeading'),
+      emptyTranscript: t('noteAudio.emptyTranscript'),
+      openSettings: t('noteAudio.openSettings'),
+      settingsHint: t('noteAudio.settingsHint'),
+    }),
+    [t],
+  );
+}
 
 type ItemFeedback = {
   message: string;
@@ -55,6 +63,7 @@ export default function NoteAudioSection({
   onSaveTranscript,
   onOpenSettings,
 }: Props) {
+  const TEXT = useText();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, ItemFeedback>>({});
   const mountedRef = useRef(true);
@@ -187,7 +196,7 @@ export default function NoteAudioSection({
 
               {showUnavailableHint && (
                 <div className="notes-audio-feedback" role="status">
-                  <span>{TRANSCRIBE_SETTINGS_HINT}</span>
+                  <span>{TEXT.settingsHint}</span>
                   {onOpenSettings && (
                     <button type="button" className="text-button" onClick={onOpenSettings}>
                       <Settings size={14} aria-hidden="true" />
