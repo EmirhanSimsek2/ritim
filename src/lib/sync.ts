@@ -143,6 +143,15 @@ export interface SyncStatus {
   paused: boolean;
 }
 
+/** Kalıcı hata alan (`failed`) kuyruk işi; Ayarlar'da gösterilir. Yalnızca ek işleri atılabilir. */
+export interface SyncFailure {
+  seq: number;
+  kind: OutboxEntry['kind'];
+  label: string;
+  error: string;
+  discardable: boolean;
+}
+
 export interface FlushResult {
   sent: number;
   remaining: number;
@@ -175,7 +184,11 @@ function canon(v: unknown): string {
   return JSON.stringify(v) ?? 'null';
 }
 
-/** Yanıtı kaybolan (zaman aşımı) ama sunucuda uygulanmış PUT'un yeniden denemesi 409 döner; içerik aynıysa başarı sayılır. */
+/**
+ * Yanıtı kaybolan (zaman aşımı) ama sunucuda uygulanmış PUT'un yeniden denemesi 409 döner; içerik aynıysa başarı sayılır.
+ * Deneme sayısına bakılmaz: doğrudan istek zaman aşımına uğrayıp kuyruğa ilk kez (`attempts === 0`) düşen iş de
+ * sunucuda uygulanmış olabilir. Sunucudaki sürüm tam olarak bizim yazdığımızsa ortada çakışma yoktur.
+ */
 function sameContent(a: Note, b: Note): boolean {
   return canon({ ...a, version: 0, updatedAt: 0 }) === canon({ ...b, version: 0, updatedAt: 0 });
 }
@@ -188,6 +201,11 @@ function entityKey(entry: OutboxEntry): string | null {
   if (entry.noteId) return `note:${entry.noteId}`;
   if (entry.inventoryId) return `inv:${entry.inventoryId}`;
   return null;
+}
+
+/** Ek işleri notun kendisinden bağımsızdır: kalıcı hata alan bir ek, aynı notun sonraki kayıtlarını bekletmez. */
+function isMediaEntry(entry: OutboxEntry): boolean {
+  return entry.kind === 'media-put' || entry.kind === 'media-delete';
 }
 
 function transient(status: number | undefined): boolean {
@@ -294,7 +312,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
     }
     if (res.conflict) {
       const sv = res.serverNote;
-      if (entry.attempts > 0 && sv && sv.version === baseVersion + 1 && sameContent(sv, note)) {
+      if (sv && sv.version === baseVersion + 1 && sameContent(sv, note)) {
         const later = await rebase(entries, i, note.id, sv.version);
         if (!later) await putLocalNote(sv, false);
         return 'done';
@@ -377,7 +395,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
     }
     if (res.conflict) {
       const sv = res.serverItem;
-      if (entry.attempts > 0 && sv && sv.version === baseVersion + 1 && sameInventoryContent(sv, item)) {
+      if (sv && sv.version === baseVersion + 1 && sameInventoryContent(sv, item)) {
         const later = await rebaseInventory(entries, i, item.id, sv.version);
         if (!later) await putLocalInventoryItem(sv, false);
         return 'done';
@@ -423,7 +441,8 @@ export function createSyncEngine(options: SyncOptions = {}) {
       const key = entityKey(entry);
       if (key && blocked.has(key)) continue;
       if (entry.status !== 'pending') {
-        if (key) blocked.add(key); // Aynı notun/parçanın sonraki işlemleri sırayı bozmasın diye bekler.
+        // Aynı notun/parçanın sonraki işlemleri sırayı bozmasın diye bekler; kalıcı hata alan ek hariç.
+        if (key && !(entry.status === 'failed' && isMediaEntry(entry))) blocked.add(key);
         continue;
       }
       // Sıra korunur: geri çekilme süresi dolmamış başa takılan iş, arkasındakileri de bekletir.
@@ -459,8 +478,8 @@ export function createSyncEngine(options: SyncOptions = {}) {
       } else if (outcome === 'auth') {
         paused = true;
         stoppedBy = 'auth';
-      } else if (key) {
-        blocked.add(key); // conflict | failed
+      } else if (key && !(outcome === 'failed' && isMediaEntry(entry))) {
+        blocked.add(key); // conflict | failed (ek hatası notu bekletmez)
       }
     }
 
@@ -511,6 +530,39 @@ export function createSyncEngine(options: SyncOptions = {}) {
       return flush({ force: true });
     },
     isPaused: () => paused,
+    /** Kalıcı hata alan işler (en eski önce). */
+    async failures(): Promise<SyncFailure[]> {
+      const out: SyncFailure[] = [];
+      for (const e of await listOutbox()) {
+        if (e.status !== 'failed' || e.seq === undefined) continue;
+        let label = '';
+        if (e.kind === 'note-put') label = String((e.payload.note as Note | undefined)?.title ?? '');
+        else if (e.kind === 'inventory-put') label = String((e.payload.item as InventoryItem | undefined)?.name ?? '');
+        else if (e.kind === 'media-put' && e.mediaId) {
+          label = (await localGet<MediaBlobRecord>('media-blobs', e.mediaId))?.name ?? '';
+        }
+        out.push({ seq: e.seq, kind: e.kind, label, error: e.error ?? '', discardable: isMediaEntry(e) });
+      }
+      return out;
+    },
+    /** Kalıcı hata alan işleri yeniden kuyruğa koyar ve hemen dener (ör. sunucu sınırı yükseldi, dosya küçültüldü). */
+    async retryFailed(): Promise<FlushResult> {
+      for (const e of await listOutbox()) {
+        if (e.status !== 'failed') continue;
+        await saveOutboxEntry({ ...e, status: 'pending', attempts: 0, nextAt: 0, error: undefined });
+      }
+      return flush({ force: true });
+    },
+    /** Kalıcı hata alan bir eki kuyruktan ve yerel depodan atar. Not/envanter işleri atılamaz (yerel değişiklik kaybolmasın). */
+    async discardFailed(seq: number): Promise<boolean> {
+      const entry = (await listOutbox()).find((e) => e.seq === seq);
+      if (!entry || entry.status !== 'failed' || !isMediaEntry(entry)) return false;
+      if (!(entry.kind === 'media-put' && entry.mediaId && (await cancelQueuedMedia(entry.mediaId)))) {
+        await removeOutboxEntry(seq);
+      }
+      await notify();
+      return true;
+    },
     subscribe(fn: (s: SyncStatus) => void): () => void {
       listeners.add(fn);
       return () => listeners.delete(fn);

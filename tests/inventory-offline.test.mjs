@@ -356,6 +356,34 @@ test('yanıtı kaybolan envanter PUT yeniden denenince 409 aynı içerikte başa
   assert.equal((await outbox.getLocalInventoryItem('inv-lost')).dirty, false);
 });
 
+test('doğrudan kayıt sunucuda uygulanıp yanıtı kaybolursa kuyruğa düşen iş sahte 409 üretmez', async () => {
+  const { server, engine, client } = setup();
+  server.inventory.set('inv-to', mkItem('inv-to', { name: 'Kondansatör', quantity: 3, version: 1 }));
+  await client.list();
+  server.mode = 'lose-response';
+  const saved = await client.save(mkItem('inv-to', { name: 'Kondansatör', quantity: 4, version: 1 }), 1);
+  assert.equal(saved.ok, true);
+  assert.equal(saved.queued, true, 'yanıt gelmediği için kuyruğa alındı');
+  assert.equal(server.inventory.get('inv-to').quantity, 4, 'ama sunucu kaydı uyguladı');
+  const [queued] = await outbox.listOutbox();
+  assert.equal(queued.attempts, 0);
+
+  const res = await engine.flush({ force: true });
+  assert.equal(res.remaining, 0);
+  assert.equal((await outbox.listOutbox()).filter((e) => e.status === 'conflict').length, 0);
+  const local = await outbox.getLocalInventoryItem('inv-to');
+  assert.equal(local.dirty, false);
+  assert.equal(local.item.version, 2);
+});
+
+test('aynı sürümde farklı içerik yine gerçek çakışmadır', async () => {
+  const { server, engine } = setup();
+  server.inventory.set('inv-real', mkItem('inv-real', { quantity: 9, version: 2 }));
+  await outbox.enqueueInventoryPut(mkItem('inv-real', { quantity: 4, version: 1 }), 1);
+  await engine.flush({ force: true });
+  assert.equal((await outbox.listOutbox())[0].status, 'conflict');
+});
+
 test('pullInventory kuyruktaki silme ve dirty kayıtları ezmez; başka cihazda silinen temiz kaydı kaldırır', async () => {
   const { server, net, client } = setup();
   server.inventory.set('inv-keep', mkItem('inv-keep', { quantity: 5, version: 1 }));

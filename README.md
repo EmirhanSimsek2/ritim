@@ -19,13 +19,13 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Goal Periods (`Hedeflerim`)**: Weekly total or daily-schedule study targets per course, daily reading/sleep targets, and immutable historical goal periods (`goalHistory`).
 - **Habit Tracker (`Alışkanlıklar`)**: Build/break habits with cue, environment, minimum step, schedule revisions (`reviseSchedule`), pause ranges, daily status logging, and weekly reviews.
 - **Weekly Overview & Courses (`Haftalık bakış`, `Dersler & takvim`)**: Weekly study breakdown, focus/question accuracy stats, habit matrix, weekly learnings roll-up, course totals, and syllabus exam tracking.
-- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, photo/PDF attachments, Excalidraw drawings, voice recordings (optional AI transcription), Markdown export and print. Quick capture via command palette and PWA shortcuts.
+- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, photo/PDF attachments, Excalidraw drawings, voice recordings (optional AI transcription), Markdown export and print. Quick capture via command palette and PWA shortcuts. **Inbox triage** (*Ayıkla*): go through Inbox notes one by one with the keyboard – `1`–`9` move to a course/project, `K` take out of the Inbox, `A` archive, `S` skip, `D` delete, `Enter` open.
 - **Inventory (`Envanter`)**: Stock of electronic components (name, category, spec, quantity) with per-record conflict detection.
-- **Offline PWA**: Installable app shell, notes/media/inventory writable offline through an IndexedDB outbox that syncs when back online; other tabs are read-only offline.
-- **Desktop Quick Note (Windows)**: A tiny native tray helper (`desktop/quick-note/`, ~60 KB, ~3.5 MB RAM idle) opens a note window from anywhere with **Win+Alt+N**, works keyboard-only, starts with Windows and queues notes on disk while offline. Notes land in the Notes inbox.
+- **Offline PWA**: Installable app shell, notes/media/inventory writable offline through an IndexedDB outbox that syncs when back online; other tabs are read-only offline. Changes the server keeps rejecting are listed under *Hesap ve ayarlar → Senkron* with *Yeniden dene* (retry); an attachment that can never be uploaded can be discarded there so it no longer blocks later note saves.
+- **Desktop Quick Note (Windows)**: A tiny native tray helper (`desktop/quick-note/`, ~70 KB, ~3.5 MB RAM idle) opens a note window from anywhere with **Win+Alt+N** (changeable from the tray menu), works keyboard-only, starts with Windows and queues notes on disk while offline. Notes land in the Notes inbox.
 - **Turkish / English UI**: Switchable language (`src/i18n/`), Turkish by default.
 - **Free-tier guard**: R2 and Workers AI usage is capped inside the Worker (`worker/usage-budget.ts`) so the free quota is never exceeded.
-- **Backup & Appearance**: Full JSON export, chunked transactional backup import, and 6 color palettes with dark/light/system modes.
+- **Backup & Appearance**: Full JSON export with a gentle reminder (*Son yedeğin X gün önce*, after 14 days on the Today screen; snooze 7 days), chunked transactional backup import, and 6 color palettes with dark/light/system modes.
 
 ## Tech Stack & Engineering Highlights
 
@@ -33,7 +33,7 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Backend**: Cloudflare Workers (`worker/index.ts`, `worker/import.ts`) + Cloudflare D1 (`migrations/`).
 - **Optimistic Concurrency**: Diff-based patches (`src/lib/patch.ts`) and atomic `D1.batch()` revision checks (`HTTP 409` conflict protection) prevent stale tabs from overwriting newer data.
 - **Shared Validation**: Identical Zod schemas validate data on the client, API boundaries, and staged backup imports.
-- **Testing**: 107 automated unit and Worker/D1 integration tests using Node's native `--experimental-strip-types --test` runner and an in-memory `node:sqlite` D1 adapter.
+- **Testing**: 400+ automated unit, component and Worker/D1 integration tests (`npm test`), plus one smoke test per UI state that mounts the built app (`npm run test:smoke`), using Node's native `--experimental-strip-types --test` runner and an in-memory `node:sqlite` D1 adapter.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the data model, revision locking, chunked import pipeline, and security model.
 
@@ -108,10 +108,14 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
    ```
    Output: `desktop/quick-note/build/ritim-quick-note.exe` (gitignored). This is separate from `npm run build`.
 
-### Install & pair
+### Install, update & pair
 
-1. Copy the exe to a permanent folder first, e.g. `%LOCALAPPDATA%\Programs\Ritim\` – the Windows start-up entry points at the location it was paired from.
-2. Run it. The first window asks for a pairing code.
+1. Install (or update) with one command – it builds, closes the running helper gracefully (an unsaved draft is kept), copies the exe to `%LOCALAPPDATA%\Programs\Ritim\` and starts the new version in the background:
+   ```bash
+   npm run install:desktop
+   ```
+   Updates always come from a local build of this repository; the helper never downloads executables. Pairing and settings survive updates. The tray menu shows the installed version (`package version+git commit`), also available via `ritim-quick-note.exe --version`.
+2. On first run the window asks for a pairing code. The first window asks for a pairing code.
 3. In Ritim open **Hesap ve ayarlar → Masaüstü Hızlı Not**, name the device, click **Bağlantı kodu oluştur** and copy the code (`ritim1|…`; shown only once, it also carries your palette and theme).
 4. Paste it into the helper window and press **Enter**. The helper turns on *Windows ile başlat* and switches to note mode.
 
@@ -122,18 +126,19 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
 | **Win+Alt+N** | Open / hide the note window |
 | **Enter** | Save (the window hides immediately) |
 | **Shift+Enter** | New line |
-| **Esc** | Discard and close |
+| **Esc** | Close (when there is text: press **Esc** again within 3 s to discard; typing continues the note) |
 
 If the window loses focus while it contains text (a stray click, Alt+Tab, a notification), it stays open and dims instead of disappearing; click it or press the shortcut to continue. An empty window simply hides.
 
-`#tags` work as in the app. The tray icon menu shows pending notes and offers *Bekleyenleri şimdi gönder* (send now), *Tema*, *Windows ile başlat* (start with Windows), *Bağlantı kodunu değiştir* (re-pair), *Veri klasörünü aç* (open data folder) and *Çıkış* (exit).
+`#tags` work as in the app. The tray icon menu shows pending notes and offers *Bekleyenleri şimdi gönder* (send now), *Tema*, *Kısayolu değiştir…* (change shortcut), *Windows ile başlat* (start with Windows), *Bağlantı kodunu değiştir* (re-pair), *Veri klasörünü aç* (open data folder) and *Çıkış* (exit).
 
 ### Data, offline & removal
 
 - Everything lives in `%LOCALAPPDATA%\Ritim\`: `config.ini` (server, palette, theme, `hotkey`; the token is encrypted with Windows DPAPI), `outbox\` (notes waiting to be sent) and `failed\` (notes the server refused as invalid; never deleted silently).
 - A note is written to disk before the window closes and is retried with backoff (5 s → 5 min), on network changes and after sleep until the server confirms it. Re-sending never creates duplicates.
-- To use a different shortcut, edit `hotkey=` in `config.ini` (e.g. `Ctrl+Alt+Space`; modifiers Win/Ctrl/Alt/Shift + A–Z, 0–9, F1–F24 or Space) and restart the helper.
-- Revoke a device under **Masaüstü Hızlı Not** in the app; its queued notes stay on disk and are sent after you pair again. To uninstall: untick *Windows ile başlat*, choose *Çıkış*, then delete the exe and `%LOCALAPPDATA%\Ritim\`.
+- To use a different shortcut choose *Kısayolu değiştir…* in the tray menu, press the new combination (Win/Ctrl/Alt/Shift + A–Z, 0–9, F1–F24 or Space) and **Enter**; a combination already taken by another program is refused. It is stored as `hotkey=` in `config.ini`.
+- A half-written note survives exit, sign-out and updates (`draft.txt`) and is restored in the window next time.
+- Revoke a device under **Masaüstü Hızlı Not** in the app; its queued notes stay on disk and are sent after you pair again. To uninstall: untick *Windows ile başlat*, choose *Çıkış* (or run the exe with `--quit`), then delete the exe and `%LOCALAPPDATA%\Ritim\`.
 - The server needs migration `0007_device_tokens.sql`.
 
 ## Deploying to Cloudflare

@@ -16,6 +16,9 @@ import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
 import { formatSyncTime } from '../lib/state-cache';
 import TranscribeSettings from './TranscribeSettings';
+import SyncFailures from './SyncFailures';
+import { BackupStatusLine } from './BackupReminder';
+import type { SyncEngine } from '../lib/sync.ts';
 
 // §10: Nadiren açılan masaüstü bağlantı kartı ilk açılış paketine girmez.
 const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings'));
@@ -33,6 +36,10 @@ type Props = {
   logout: () => void;
   onEditActivities: () => void;
   reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
+  /** §11.1: Çevrimdışı kuyruk motoru (önizlemede yok). */
+  sync?: Pick<SyncEngine, 'failures' | 'retryFailed' | 'discardFailed' | 'subscribe'>;
+  /** §11.4: Bu cihazdaki son yedek (önizlemede yok). */
+  backup?: { lastAt: number | null; stale: boolean };
 };
 
 export default function SettingsView({
@@ -48,6 +55,8 @@ export default function SettingsView({
   logout,
   onEditActivities,
   reload,
+  sync,
+  backup,
 }: Props) {
   const t = useT();
   const { locale } = useLocale();
@@ -95,6 +104,7 @@ export default function SettingsView({
           <Download size={16} />
           {t('settings.download')}
         </button>
+        {backup && <BackupStatusLine lastAt={backup.lastAt} stale={backup.stale} />}
         <p className="helper">{t('settings.exportMediaWarning')}</p>
         {demo ? (
           <p className="helper">{t('settings.demoImport')}</p>
@@ -143,6 +153,7 @@ export default function SettingsView({
             {syncError} {t('settings.syncRetry')}
           </p>
         )}
+        {!demo && sync && <SyncFailures engine={sync} disabled={readOnly} />}
         {!demo && (
           <button
             className="button secondary"

@@ -12,6 +12,8 @@ import GoalsForm from './components/GoalsForm';
 import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
 import SettingsView from './components/SettingsView';
 import OfflineBanner from './components/OfflineBanner';
+import BackupReminder from './components/BackupReminder';
+import { markBackup, readBackupInfo, shouldRemindBackup, snoozeBackup, type BackupInfo } from './lib/backup-reminder';
 import ErrorBoundary from './components/ErrorBoundary';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
@@ -27,7 +29,7 @@ import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { attachMediaToNote } from './lib/voice';
 import { uploadMedia } from './lib/media';
 import { getSyncEngine } from './lib/sync';
-import { countPendingOutbox, deleteLocalDb } from './lib/local-db';
+import { countPendingOutbox, deleteLocalDb, unsealLocalDb } from './lib/local-db';
 import {
   clearStateCache,
   isBrowserOnline,
@@ -218,6 +220,8 @@ export default function Tracker({
     [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null),
     [checkingConnection, setCheckingConnection] = useState(false);
   const isOffline = !demo && (!browserOnline || fromCache);
+  // §11.4: son yedek bu cihazda tutulur; önizlemede hatırlatıcı yok (örnek veriler).
+  const [backupInfo, setBackupInfo] = useState<BackupInfo | null>(() => (demo ? null : readBackupInfo()));
   const [deletedEntries, setDeletedEntries] = useState<
     { entry: Entry; index: number }[]
   >([]);
@@ -271,6 +275,7 @@ export default function Tracker({
   // §7.3: Oturum açıkken outbox senkronizasyonu (açılış, online olayı, 30 sn). Önizlemede ağ yok.
   useEffect(() => {
     if (demo) return;
+    unsealLocalDb(); // Aynı sekmede çıkış → yeniden giriş: yerel veritabanı yeniden yazılabilir.
     const engine = getSyncEngine();
     engine.start();
     return () => engine.stop();
@@ -682,6 +687,7 @@ export default function Tracker({
     a.href = url;
     a.download = `ritim-yedek-${today()}.json`;
     a.click();
+    if (!demo) setBackupInfo(markBackup());
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   if (loading && !data)
@@ -1521,6 +1527,17 @@ export default function Tracker({
               </button>
             </div>
           )}
+          {tab === 'today' && backupInfo && !isOffline && shouldRemindBackup(backupInfo, now) && (
+            <BackupReminder
+              lastAt={backupInfo.lastAt}
+              now={now}
+              busy={saving}
+              onBackup={() => void exportData()}
+              onSnooze={() =>
+                setBackupInfo((info) => (info ? { ...info, snoozeUntil: snoozeBackup() } : info))
+              }
+            />
+          )}
           <div className="page-heading">
             <div>
               <h1>
@@ -2317,6 +2334,12 @@ export default function Tracker({
               logout={logout}
               onEditActivities={() => setModal({ type: 'activities' })}
               reload={load}
+              sync={demo ? undefined : getSyncEngine()}
+              backup={
+                backupInfo
+                  ? { lastAt: backupInfo.lastAt, stale: shouldRemindBackup({ ...backupInfo, snoozeUntil: 0 }, now) }
+                  : undefined
+              }
             />
           )}
           <footer>

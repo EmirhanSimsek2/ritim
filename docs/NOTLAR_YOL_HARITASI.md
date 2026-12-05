@@ -334,3 +334,34 @@ Kullanıcı geri bildirimi: Notlar sekmesi "çok karmaşık, neyin ne olduğu an
   - Odak kaybı (kullanıcı geri bildirimi 2026-12-06, "yazarken yanlışlıkla kapanıyor"): pencere boşsa gizlenir; yazı varsa açık
     kalır, çerçeve `--line` rengine söner ve altta "Taslak duruyor…" ipucu çıkar. Tıklayınca ya da kısayolla kaldığı yerden sürer.
 - **Faz C — belgeler:** README kurulum adımları, ARCHITECTURE bölümü.
+
+## §11 İyileştirme turu (kullanıcı kararı 2026-12-06: "hepsini sırayla yap")
+- **11.1 Senkron hataları (ertelenen Faz 4 önerileri):**
+  - Kalıcı `failed` olan `media-put`/`media-delete` aynı notun sonraki `note-put` işlerini artık bekletmez (ek bağımsızdır;
+    not kaydı sırası yalnızca not/envanter işleri arasında korunur).
+  - Ayarlar → Senkron kartında gönderilemeyen işler listelenir (`SyncFailures`): tür, ad, sunucu mesajı; "Yeniden dene"
+    (`retryFailed`) hepsini sıfırlayıp hemen gönderir. Yalnızca ekler satır içi onayla atılabilir (`discardFailed`);
+    not/envanter değişikliği arayüzden silinemez.
+  - Not ve envanterde 409 içerik eşitse ilk denemede de kendiliğinden çözülür (`attempts > 0` koşulu kalktı): sunucuya ulaşıp
+    yanıtı kaybolan doğrudan kayıt, kuyruktan aynı `baseVersion` ile gidince sahte çakışma üretmez. Gerçek çakışma yine park olur.
+  - Çıkış yarışı: `deleteLocalDb()` yerel veritabanını mühürler; uçuştaki `localPut/localDelete/localClear` sessizce yok sayılır.
+    Yeni oturumda motor başlamadan `unsealLocalDb()` çağrılır.
+- **11.2 Masaüstü yardımcısı:**
+  - Yazı varken Esc: ilk basış uyarır, 3 sn içinde ikinci Esc siler; başka tuş uyarıyı kaldırır.
+  - Kısayol tepsi menüsünden değiştirilir ("Kısayolu değiştir…"): yakalama kipinde birleşime basılır, Enter kaydeder; başka
+    programın tuttuğu birleşim reddedilir, eski kısayol geri yüklenir. Yarım not kipe girerken saklanıp geri gelir.
+  - Otomatik başlatma: `Run` değeri yalnızca bu exe'yi gösteriyorsa menüde işaretli; açılışta yalnızca kayıtlı exe silinmişse
+    yeniden yazılır; `RITIM_QN_HOME` (test) kipinde kayda hiç dokunulmaz (test kopyası kurulu kopyanın yerini alamaz).
+  - Güncelleme: `npm run install:desktop` (derle → çalışan kopyayı `--quit` ile kapat → `%LOCALAPPDATA%\Programs\Ritim\`'e kopyala →
+    arka planda başlat). Ağdan exe indiren otomatik güncelleme bilinçli olarak yok (imzasız ikili indirme riski). Sürüm
+    `package.json+git kısa özeti` tepsi menüsünde ve `--version`'da. Yarım not `draft.txt`'ye yazılır (çıkış, oturum kapanışı,
+    güncelleme) ve sonraki açılışta geri gelir.
+- **11.3 Gelen Kutusu ayıklama:** Notlar başlığında Gelen Kutusu doluysa "Ayıkla (N)" düğmesi. Pencere notları en eskiden yeniye
+  tek tek gösterir; sıra açılışta sabitlenir. Tuşlar: 1–9 ders/proje alanına taşı, K Gelen Kutusu'ndan çıkar, A arşivle,
+  S/→ atla, Enter notu aç, D sil (D/Enter onay, Esc vazgeç), Esc kapat. Değişiklikler mevcut `handleUpdateNote` /
+  `handleDeleteNote` (sürüm kilidi + kaydedici boşaltma) üzerinden gider. Etiket ekleme bu pencerede yok (etiketler metindeki
+  `#etiket`'ten türer; not açılıp yazılır).
+- **11.4 Yedek hatırlatıcısı:** Son JSON yedeğinin zamanı cihaz başına `localStorage`'da (`ritim-last-backup-at`). Ayarlar →
+  Veriler'de "Son yedek (bu cihaz): X gün önce"; 14 günü geçince (hiç yedek yoksa ilk görülmeden 14 gün sonra) Bugün ekranında
+  nazik band: "Şimdi yedekle" / "Sonra hatırlat" (7 gün). Önizlemede ve çevrimdışıyken gösterilmez.
+- **11.5 Belgeler:** README test sayısı (107 → 400+) ve masaüstü bölümü güncellendi.

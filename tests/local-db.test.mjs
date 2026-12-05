@@ -161,3 +161,23 @@ test('v1 -> v2 upgrade: mevcut notlar korunur ve inventory deposu uyarısız ekl
   assert.equal(db.isLocalDbMemoryMode(), false);
   assert.equal(warnings.length, 0, 'temiz sürüm yükseltmesinde uyarı olmamalı');
 });
+
+test('çıkış: uçuştaki ve geç kalan yazmalar silinen veritabanını önceki kullanıcının verisiyle yeniden oluşturmaz', async () => {
+  await db.localPut('notes', { id: 'n1', title: 'eski', updatedAt: 1, dirty: false });
+  const inflight = db.localPut('state-cache', { key: 'tracker-state', data: { gizli: true }, revision: 3, syncedAt: 9 });
+  await db.deleteLocalDb();
+  await inflight;
+  // Çıkıştan sonra gelen yazmalar (geç yanıt, senkron) sessizce yok sayılır.
+  await db.localPut('notes', { id: 'n2', title: 'geç', updatedAt: 2, dirty: false });
+  await db.localPut('outbox', { kind: 'note-put', payload: {}, status: 'pending' });
+  await db.localDelete('notes', 'n1');
+
+  db.unsealLocalDb();
+  assert.equal(await db.localGet('state-cache', 'tracker-state'), undefined);
+  assert.deepEqual(await db.localGetAll('notes'), []);
+  assert.deepEqual(await db.localGetAll('outbox'), []);
+
+  // Yeni oturumda yazma normal çalışır.
+  await db.localPut('notes', { id: 'n3', title: 'yeni', updatedAt: 3, dirty: false });
+  assert.equal((await db.localGet('notes', 'n3')).title, 'yeni');
+});
