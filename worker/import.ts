@@ -22,8 +22,13 @@ const noteRecordSchema = z.object({
   scene: z.record(z.string(), z.unknown()).nullable(),
 });
 
+type StagedError = {
+  code: 'too_large' | 'import_changed' | 'invalid_backup' | 'sleep_invalid';
+  error: string;
+};
+
 // Recheck jobs staged by an older Worker before replacing any tracking data.
-async function stagedSleepError(db: D1Database, id: string) {
+async function stagedSleepError(db: D1Database, id: string): Promise<StagedError | null> {
   let after = '';
   // Metadata is small; fetch full payloads only up to 1 MB per page. Even a
   // pathological job stops before the Free plan's 50-call invocation limit.
@@ -34,7 +39,8 @@ async function stagedSleepError(db: D1Database, id: string) {
     if (!sizes.results.length) return null;
     let bytes = 0, count = 0, through = after;
     for (const row of sizes.results) {
-      if (row.bytes > 250000) return 'Yedekteki günlük kayıtlarından biri aktarım sınırını aşıyor.';
+      if (row.bytes > 250000)
+        return { code: 'too_large', error: 'Yedekteki günlük kayıtlarından biri aktarım sınırını aşıyor.' };
       if (count && bytes + row.bytes > 1000000) break;
       bytes += row.bytes;
       count++;
@@ -44,22 +50,22 @@ async function stagedSleepError(db: D1Database, id: string) {
       'SELECT day,payload FROM import_days WHERE job=? AND day>? AND day<=? ORDER BY day LIMIT 5000',
     ).bind(id, after, through).all<{ day: string; payload: string }>();
     if (rows.results.length !== count)
-      return 'Aktarım kayıtları doğrulama sırasında değişti. Dosyayı yeniden seç.';
+      return { code: 'import_changed', error: 'Aktarım kayıtları doğrulama sırasında değişti. Dosyayı yeniden seç.' };
     for (const row of rows.results) {
       let raw: unknown;
       try { raw = JSON.parse(row.payload); }
-      catch { return 'Yedekteki günlük kayıtları geçerli değil.'; }
+      catch { return { code: 'invalid_backup', error: 'Yedekteki günlük kayıtları geçerli değil.' }; }
       // Includes learnings validation; old backups default the missing list to [].
       const parsed = daySchema.safeParse(raw);
       if (!dateSchema.safeParse(row.day).success || !parsed.success)
-        return 'Yedekteki günlük kayıtları geçerli değil.';
+        return { code: 'invalid_backup', error: 'Yedekteki günlük kayıtları geçerli değil.' };
       const error = getSleepError(parsed.data, row.day);
-      if (error) return `Yedekte ${row.day} gününün uyku kaydı geçersiz. ${error}`;
+      if (error) return { code: 'sleep_invalid', error: `Yedekte ${row.day} gününün uyku kaydı geçersiz. ${error}` };
     }
     after = through;
     if (count === sizes.results.length && count < 5000) return null;
   }
-  return 'Yedek doğrulama sınırını aşıyor. Mevcut kayıtların değiştirilmedi.';
+  return { code: 'too_large', error: 'Yedek doğrulama sınırını aşıyor. Mevcut kayıtların değiştirilmedi.' };
 }
 
 export async function importRequest(path: string, payload: unknown, db: D1Database) {
@@ -128,8 +134,8 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     ).bind(id, item.id, JSON.stringify(item))));
     return { status: 200, ok: true };
   }
-  const sleepError = await stagedSleepError(db, id);
-  if (sleepError) return { status: 400, code: 'sleep_invalid', error: sleepError };
+  const stagedError = await stagedSleepError(db, id);
+  if (stagedError) return { status: 400, ...stagedError };
   const results = await db.batch([
     db.prepare("UPDATE tracker_meta SET revision=revision+1,config=(SELECT config FROM import_jobs WHERE id=?),last_mutation=? WHERE id='owner' AND revision=? AND (SELECT COUNT(*) FROM import_entries WHERE job=?)=? AND (SELECT COUNT(*) FROM import_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_habit_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_notes WHERE job=?)=? AND (SELECT COUNT(*) FROM import_inventory WHERE job=?)=?").bind(id,id,job.base_revision,id,job.entries_count,id,job.days_count,id,job.habit_days_count,id,job.notes_count,id,job.inventory_count),
     db.prepare("DELETE FROM tracker_entries WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),

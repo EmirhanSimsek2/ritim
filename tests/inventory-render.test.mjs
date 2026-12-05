@@ -307,6 +307,7 @@ test('Envanter: sade bağlama — tembel yükleme, NAV_ITEMS sırası, ?bolum=en
   assert.doesNotMatch(main, /inventory\.css/, 'inventory.css ilk açılış paketine girmemeli');
   const view = readFileSync(new URL('../src/inventory/InventoryView.tsx', import.meta.url), 'utf8');
   assert.match(view, /import\s+['"]\.\.\/inventory\.css['"]/);
+  assert.match(view, /const\s+loadItems\s*=\s*useCallback\([\s\S]*?\[commit,\s*syncFromCache\]/);
 
   const css = readFileSync(new URL('../src/inventory.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'inventory.css içinde sabit hex renk olmamalı');

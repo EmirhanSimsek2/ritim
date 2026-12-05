@@ -50,6 +50,9 @@ export default function InventoryView({
   onNotice,
 }: Props) {
   const t = useT();
+  // `loadItems` kararlı kalmalı (dil değişince yeniden yükleme tetiklenmesin); güncel t ref'ten okunur.
+  const tRef = useRef(t);
+  tRef.current = t;
   const [items, setItems] = useState<InventoryItem[]>(initialItems ?? []);
   const [loading, setLoading] = useState(initialItems === undefined);
   const [error, setError] = useState('');
@@ -167,12 +170,12 @@ export default function InventoryView({
         await syncFromCache(false);
       } catch (cause) {
         if (signal?.aborted) return;
-        setError(cause instanceof Error ? cause.message : t('inv.loadFailed'));
+        setError(cause instanceof Error ? cause.message : tRef.current('inv.loadFailed'));
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [commit, syncFromCache, t],
+    [commit, syncFromCache],
   );
 
   loadItemsRef.current = () => loadItems();
