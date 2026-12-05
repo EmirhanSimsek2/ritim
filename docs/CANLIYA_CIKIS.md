@@ -11,6 +11,16 @@ asla çalıştırmaz (canlıda gerçek kişisel veri var). Faz 5 (TR/EN dil dest
 - Doğrulama (hiçbir şey yüklemez): `npm run build` ve ardından `npx wrangler deploy --dry-run`. Bağlamalar listesinde
   `env.DB`, `env.MEDIA`, `env.AI` ve `env.ASSETS` görünmeli.
 
+## 0.5 Yerel doğrulama (yayından önce)
+
+```
+npm test
+npm run test:smoke
+npm run build
+```
+Üçü de yeşil olmalı. İsteğe bağlı yerel uçtan uca: `npx wrangler d1 migrations apply ritim-db --local`, `npm run dev`;
+giriş → not oluştur → ses yükle → çevrimdışı → tekrar çevrimiçi senkron.
+
 ## 1. Yedek al (yayından önce, mutlaka)
 
 1. Canlı uygulamada **Ayarlar → Verilerimi indir**. JSON dosyasını güvenli bir yere kaydet.

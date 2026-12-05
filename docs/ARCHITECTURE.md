@@ -13,7 +13,7 @@ Cloudflare Worker (worker/index.ts, worker/import.ts)
    │
    │  Atomic D1 batches + shared Zod validation (src/lib/*.ts)
    ▼
-Cloudflare D1 / SQLite (migrations/0001_initial.sql, 0002_habits.sql)
+Cloudflare D1 / SQLite (migrations/0001 … 0006)      Cloudflare R2 (MEDIA)
 ```
 
 - **Frontend (`src/`)**: React 19, TypeScript, Vite, Lucide icons, and custom CSS themes (6 palettes with light/dark/system modes applied pre-paint via `public/theme.js`).
@@ -45,6 +45,24 @@ Restoring large JSON backups (`src/lib/import-backup.ts`, `src/lib/import-chunks
 - Login attempts are rate-limited per IP in 15-minute buckets (`429` after 10 failed attempts).
 - Sessions use `HttpOnly; SameSite=Strict` cookies (with `Secure` on HTTPS), paired with same-origin checks on state-mutating `/api/*` requests and strict CSP headers in `public/_headers`.
 
+### 5. Notes, Inventory & Media (migrations `0003`–`0006`)
+- **Notes** (`worker/notes.ts`, `src/notes/`, `src/lib/notes.ts`): `GET /api/notes?since=`, `GET /api/notes/:id/scene`, `PUT /api/notes/:id` and `DELETE /api/notes/:id`. Each note carries its own `version`; `PUT` updates with `WHERE version = ?` and returns `409` plus the server copy on mismatch (the same optimistic-locking idea as `/api/state`, but per record).
+- **Inventory** (`worker/inventory.ts`, `src/inventory/`): component stock per item with the same per-record `version` locking; `0005` adds an import flag, backups include notes and inventory.
+- **Media** (`worker/media.ts`): photos, PDFs and voice recordings live in R2 (`MEDIA` binding), metadata in D1. Uploads check a MIME allow-list, size limits and magic bytes; `GET` supports `Range` and sends `nosniff`. Without the binding the endpoints answer `503 media_unavailable` and text notes keep working.
+- **Free-tier guard** (`worker/usage-budget.ts`, `0006_usage_counters.sql`): Cloudflare has no spend cap for R2/Workers AI, so every potentially billable call first reserves from a counter (9 GB storage, 500k class-A and 5M class-B ops per month, 8,000 AI neurons per day). A full budget rejects the request (`507`/`429`) without calling Cloudflare; deletes are never blocked.
+- **Optional AI transcription** goes through the `AI` binding and the same budget.
+
+### 6. Offline PWA
+- **Service Worker** (`public/sw.js`, filled with the hashed asset list at build time): stale-while-revalidate for the app shell, `/api/*` is never cached, no forced `skipWaiting` (an "update ready" prompt instead).
+- **IndexedDB** (`src/lib/local-db.ts`, database `ritim-local`): `state-cache`, `notes`, `scenes`, `media-blobs`, `outbox`. All access goes through a defensive `safe()` wrapper that falls back to memory when IndexedDB is unavailable; logout deletes the local database.
+- **Sync** (`src/lib/sync.ts`, `outbox.ts`, `inventory-offline.ts`): notes, media and inventory are writable offline through an ordered outbox with backoff, flushed on `online`, every 30 s and at start-up; `409` opens the conflict flow. The existing tabs (day, planner, habits…) are read-only offline from the cached state, and `PUT /api/state` semantics are unchanged.
+- **Quick capture**: manifest shortcuts `/?hizli=not|ses|cizim` (`public/manifest.webmanifest`).
+
+### 7. Internationalisation (TR/EN)
+Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `satisfies Record<keyof typeof tr, string>` so a missing key fails compilation. The locale lives in `localStorage('ritim-locale')` and `<html lang>`; dates and numbers use `Intl`. Worker errors keep their Turkish `error` text and add a machine-readable `code` (e.g. `revision_conflict`, `session_expired`, `too_large`, `future_date`, `media_unavailable`) that the client translates when the UI is English. A test checks that both key sets match and that `en` has no Turkish characters.
+
 ## Verification Strategy
 
-Unit and integration tests (`npm test`) run directly via Node's native test runner (`--experimental-strip-types --test`) with no external test framework. Worker and import tests use `tests/helpers/sqlite-d1.mjs`, which wraps Node's built-in `node:sqlite` and enforces D1 query-count budgets (`maxQueries`) across the real SQL migrations.
+Unit and integration tests (`npm test`) run directly via Node's native test runner (`--experimental-strip-types --test`) with no external test framework. Worker and import tests use `tests/helpers/sqlite-d1.mjs`, which wraps Node's built-in `node:sqlite` and enforces D1 query-count budgets (`maxQueries`) across the real SQL migrations. Component tests render with `renderToStaticMarkup`, and `npm run test:smoke` mounts the built app (one state per file in `tests/smoke/`) to catch blank-screen regressions that `build` alone cannot. R2 is simulated in tests by an in-memory bucket (`tests/helpers`).
+
+Production commands are never run by agents; the manual, ordered release procedure is in [CANLIYA_CIKIS.md](CANLIYA_CIKIS.md).

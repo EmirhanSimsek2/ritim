@@ -19,6 +19,11 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Goal Periods (`Hedeflerim`)**: Weekly total or daily-schedule study targets per course, daily reading/sleep targets, and immutable historical goal periods (`goalHistory`).
 - **Habit Tracker (`Alışkanlıklar`)**: Build/break habits with cue, environment, minimum step, schedule revisions (`reviseSchedule`), pause ranges, daily status logging, and weekly reviews.
 - **Weekly Overview & Courses (`Haftalık bakış`, `Dersler & takvim`)**: Weekly study breakdown, focus/question accuracy stats, habit matrix, weekly learnings roll-up, course totals, and syllabus exam tracking.
+- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, photo/PDF attachments, Excalidraw drawings, voice recordings (optional AI transcription), Markdown export and print. Quick capture via command palette and PWA shortcuts.
+- **Inventory (`Envanter`)**: Stock of electronic components (name, category, spec, quantity) with per-record conflict detection.
+- **Offline PWA**: Installable app shell, notes/media/inventory writable offline through an IndexedDB outbox that syncs when back online; other tabs are read-only offline.
+- **Turkish / English UI**: Switchable language (`src/i18n/`), Turkish by default.
+- **Free-tier guard**: R2 and Workers AI usage is capped inside the Worker (`worker/usage-budget.ts`) so the free quota is never exceeded.
 - **Backup & Appearance**: Full JSON export, chunked transactional backup import, and 6 color palettes with dark/light/system modes.
 
 ## Tech Stack & Engineering Highlights
@@ -60,10 +65,11 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the data model, 
 ```bash
 npm install
 npm test
+npm run test:smoke
 npm run build
 ```
 
-`npm run build` runs `tsc --noEmit` followed by `vite build`.
+`npm run build` runs `tsc --noEmit`, `vite build` and copies the Excalidraw assets. `npm run test:smoke` mounts the built app to catch blank-screen regressions.
 
 ### 2. Configure local Worker environment
 
@@ -94,10 +100,13 @@ npm run build
    ```bash
    npx wrangler secret put LOGIN_KEY_HASH
    ```
-4. Build and deploy:
+4. Create the R2 bucket for media (`npx wrangler r2 bucket create ritim-media`) and add the `MEDIA` (and optional `AI`) bindings from `wrangler.example.jsonc`.
+5. Build and deploy:
    ```bash
    npm run deploy
    ```
+
+For an existing live instance with real data, follow the ordered, manual checklist in [docs/CANLIYA_CIKIS.md](docs/CANLIYA_CIKIS.md) (backup first, then migrations, then deploy).
 
 ## License
 
