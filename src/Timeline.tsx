@@ -27,7 +27,6 @@ import {
   blankDay,
   COURSES,
   dateSchema,
-  duration,
   formatDate,
   shiftDate,
   today,
@@ -56,6 +55,12 @@ import {
 import { PlanDaySummary } from './components/PlanResults';
 import PlanBacklog from './components/PlanBacklog';
 import DailyStudyGoal from './components/DailyStudyGoal';
+import {
+  INTL_LOCALES,
+  useLocale,
+  useT,
+  type MessageKey,
+} from './i18n/index.ts';
 import './timeline.css';
 
 type Props = {
@@ -83,14 +88,14 @@ type Drag = {
   current: TimeBlock;
 };
 const PX = 0.8;
-const WEEKDAYS = [
-  'Pazar',
-  'Pazartesi',
-  'Salı',
-  'Çarşamba',
-  'Perşembe',
-  'Cuma',
-  'Cumartesi',
+const WEEKDAY_KEYS: MessageKey[] = [
+  'plan.weekday0',
+  'plan.weekday1',
+  'plan.weekday2',
+  'plan.weekday3',
+  'plan.weekday4',
+  'plan.weekday5',
+  'plan.weekday6',
 ];
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -120,6 +125,8 @@ export function BlockDialog({
   onDelete?: () => Promise<void>;
   errorMessage: string;
 }) {
+  const t = useT();
+  const { locale } = useLocale();
   const [error, setError] = useState('');
   const [flexible, setFlexible] = useState(draft.flexible ?? false);
   const [midnight, setMidnight] = useState(draft.end === 1440);
@@ -166,7 +173,7 @@ export function BlockDialog({
   async function submit(form: HTMLFormElement) {
     setError('');
     if (!location && !subject.trim()) {
-      setError(kind === 'study' ? 'Bir ders seç.' : 'Bir faaliyet seç.');
+      setError(t(kind === 'study' ? 'plan.pickCourse' : 'plan.pickActivity'));
       return;
     }
     const values = new FormData(form);
@@ -194,11 +201,11 @@ export function BlockDialog({
       subject: location ? '' : subject,
     });
     if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? 'Saatleri kontrol et.');
+      setError(parsed.error.issues[0]?.message ?? t('plan.checkTimes'));
       return;
     }
     if (date > today() && parsed.data.status !== 'planned') {
-      setError('Gelecek bir gün için Plan seç.');
+      setError(t('plan.futurePlanOnlyDialog'));
       return;
     }
     if (await onSave(parsed.data)) onClose();
@@ -219,18 +226,20 @@ export function BlockDialog({
       >
         <header>
           <div>
-            <span className="little-label">{formatDate(date, true)}</span>
+            <span className="little-label">
+              {formatDate(date, true, INTL_LOCALES[locale])}
+            </span>
             <h2 id="block-dialog-title">
               {draft.id
-                ? 'İşi düzenle'
+                ? t('plan.dialogEdit')
                 : location
-                  ? 'Konum ekle'
-                  : 'Gününe bir iş ekle'}
+                  ? t('plan.dialogAddLocation')
+                  : t('plan.dialogAdd')}
             </h2>
           </div>
           <button
             className="icon-button"
-            aria-label="Pencereyi kapat"
+            aria-label={t('plan.closeDialog')}
             onClick={onClose}
             disabled={saving}
           >
@@ -248,7 +257,9 @@ export function BlockDialog({
               {error || errorMessage}
             </p>
           )}
-          <Field label={location ? 'Konum adı' : 'Ne tamamlamak istiyorsun?'}>
+          <Field
+            label={location ? t('plan.locationName') : t('plan.whatToDo')}
+          >
             <input
               name="title"
               required
@@ -256,14 +267,14 @@ export function BlockDialog({
               defaultValue={draft.title ?? ''}
               placeholder={
                 location
-                  ? 'Örn. Okul, kütüphane'
-                  : 'Örn. Fourier serilerinden 5 soru çöz'
+                  ? t('plan.locationPlaceholder')
+                  : t('plan.titlePlaceholder')
               }
             />
           </Field>
           {!location && (
             <div className="form-grid">
-              <Field label="Tür">
+              <Field label={t('plan.kind')}>
                 <select
                   name="category"
                   value={kind}
@@ -281,11 +292,13 @@ export function BlockDialog({
                     );
                   }}
                 >
-                  <option value="study">Ders çalışma</option>
-                  <option value="activity">Ders dışı faaliyet</option>
+                  <option value="study">{t('plan.kindStudy')}</option>
+                  <option value="activity">{t('plan.kindActivity')}</option>
                 </select>
               </Field>
-              <Field label={kind === 'study' ? 'Ders' : 'Faaliyet'}>
+              <Field
+                label={t(kind === 'study' ? 'plan.course' : 'plan.activity')}
+              >
                 <select
                   name="subject"
                   value={subject}
@@ -293,7 +306,11 @@ export function BlockDialog({
                   onChange={(event) => setSubject(event.target.value)}
                 >
                   <option value="">
-                    {kind === 'study' ? 'Ders seç' : 'Faaliyet seç'}
+                    {t(
+                      kind === 'study'
+                        ? 'plan.selectCourse'
+                        : 'plan.selectActivity',
+                    )}
                   </option>
                   {kind === 'study'
                     ? COURSES.map((item) => (
@@ -318,19 +335,19 @@ export function BlockDialog({
                 className={flexible ? 'selected' : ''}
                 onClick={() => setFlexible(true)}
               >
-                Gün içinde
+                {t('plan.modeFlexible')}
               </button>
               <button
                 type="button"
                 className={!flexible ? 'selected' : ''}
                 onClick={() => setFlexible(false)}
               >
-                Saat belirle
+                {t('plan.modeTimed')}
               </button>
             </div>
           )}
           {flexible && !location ? (
-            <Field label="Ayırmak istediğin süre · dakika">
+            <Field label={t('plan.minutesLabel')}>
               <input
                 name="minutes"
                 type="number"
@@ -344,7 +361,7 @@ export function BlockDialog({
           ) : (
             <>
               <div className="form-grid">
-                <Field label="Başlangıç">
+                <Field label={t('plan.startLabel')}>
                   <input
                     name="start"
                     type="time"
@@ -352,7 +369,7 @@ export function BlockDialog({
                     defaultValue={clock(draft.start)}
                   />
                 </Field>
-                <Field label="Bitiş">
+                <Field label={t('plan.endLabel')}>
                   <input
                     name="end"
                     type="time"
@@ -370,7 +387,7 @@ export function BlockDialog({
                   checked={midnight}
                   onChange={(event) => setMidnight(event.target.checked)}
                 />
-                24.00’te biter
+                {t('plan.endsMidnight')}
               </label>
             </>
           )}
@@ -381,25 +398,25 @@ export function BlockDialog({
                 type="checkbox"
                 defaultChecked={draft.priority ?? false}
               />
-              Bugünün önceliklerinden biri
+              {t('plan.priorityCheck')}
             </label>
           )}
           <details
             className="plan-extra"
             open={!!draft.place || !!draft.notes || draft.status === 'happened'}
           >
-            <summary>Diğer ayrıntılar</summary>
+            <summary>{t('plan.moreDetails')}</summary>
             {!location && (
-              <Field label="Konum · isteğe bağlı">
+              <Field label={t('plan.placeOptional')}>
                 <input
                   name="place"
                   maxLength={100}
                   defaultValue={draft.place ?? ''}
-                  placeholder="Örn. Kütüphane"
+                  placeholder={t('plan.placePlaceholder')}
                 />
               </Field>
             )}
-            <Field label="Not · isteğe bağlı">
+            <Field label={t('plan.noteOptional')}>
               <textarea
                 name="notes"
                 rows={2}
@@ -407,20 +424,20 @@ export function BlockDialog({
                 defaultValue={draft.notes ?? ''}
               />
             </Field>
-            <Field label="Durum">
+            <Field label={t('plan.status')}>
               <select name="status" defaultValue={draft.status ?? 'planned'}>
-                <option value="planned">Plan</option>
+                <option value="planned">{t('plan.statusPlanned')}</option>
                 <option value="happened" disabled={date > today()}>
-                  Tamamlandı
+                  {t('plan.statusDone')}
                 </option>
                 {!location && (
                   <option value="missed" disabled={date > today()}>
-                    Yapılmadı
+                    {t('plan.statusMissed')}
                   </option>
                 )}
                 {!location && (
                   <option value="cancelled" disabled={date > today()}>
-                    Vazgeçildi
+                    {t('plan.statusCancelled')}
                   </option>
                 )}
               </select>
@@ -432,12 +449,12 @@ export function BlockDialog({
                   type="checkbox"
                   defaultChecked={draft.approximate ?? true}
                 />
-                Saatler yaklaşık
+                {t('plan.approx')}
               </label>
             )}
           </details>
           <button className="button primary full" disabled={saving}>
-            {saving ? 'Kaydediliyor…' : 'İşi kaydet'}
+            {saving ? t('plan.saving') : t('plan.saveTask')}
           </button>
           {onDelete && (
             <button
@@ -447,7 +464,7 @@ export function BlockDialog({
               onClick={onDelete}
             >
               <Trash2 size={15} />
-              Bu kaydı sil
+              {t('plan.deleteRecord')}
             </button>
           )}
         </form>
@@ -467,6 +484,23 @@ export default function Timeline({
   error,
   onStart,
 }: Props) {
+  const t = useT();
+  const { locale } = useLocale();
+  const intl = INTL_LOCALES[locale];
+  // `duration()` (model.ts) Türkçe sabit birimler üretir; burada dile göre kurulur.
+  const dur = (seconds: number) => {
+    if (seconds > 0 && seconds < 60)
+      return t('plan.durSec', { n: Math.round(seconds) });
+    const m = Math.round(seconds / 60);
+    return m >= 60
+      ? t(m % 60 ? 'plan.durHourMin' : 'plan.durHour', {
+          h: Math.floor(m / 60),
+          m: m % 60,
+        })
+      : t('plan.durMin', { m });
+  };
+  const flexibleLabel = (block: { start: number; end: number }) =>
+    t('plan.flexibleDur', { duration: dur((block.end - block.start) * 60) });
   const [draft, setDraft] = useState<Draft | null>(null),
     [localError, setLocalError] = useState('');
   const [preview, setPreview] = useState<TimeBlock[] | null>(null);
@@ -555,7 +589,7 @@ export default function Timeline({
       await action();
     } catch (cause) {
       setLocalError(
-        cause instanceof Error ? cause.message : 'İşlem tamamlanamadı.',
+        cause instanceof Error ? cause.message : t('plan.errGeneric'),
       );
     } finally {
       busy.current = false;
@@ -572,7 +606,7 @@ export default function Timeline({
       targetDate > today() &&
       next.some((block) => block.status !== 'planned')
     ) {
-      setLocalError('Gelecek güne yalnızca plan ekleyebilirsin.');
+      setLocalError(t('plan.errFutureOnlyPlan'));
       return false;
     }
     const current = latest.current.state,
@@ -597,14 +631,12 @@ export default function Timeline({
       latest.current.state.timer?.planId === block.id &&
       latest.current.state.timer.planDate === date
     ) {
-      setLocalError('Sonucu değiştirmeden önce devam eden oturumu bitir.');
+      setLocalError(t('plan.errFinishSession'));
       return false;
     }
     const clash = conflictingBlock(current, block);
     if (clash) {
-      setLocalError(
-        `“${clash.title}” ile saatler çakışıyor. Başka bir saat seç.`,
-      );
+      setLocalError(t('plan.errClash', { title: clash.title }));
       return false;
     }
     const moved =
@@ -627,7 +659,7 @@ export default function Timeline({
       previous
         ? current.map((item) => (item.id === block.id ? next : item))
         : [...current, next],
-      'Plan kaydedildi',
+      t('plan.msgSaved'),
     );
   }
   function add(lane: TimeBlock['lane'], start?: number, end?: number) {
@@ -648,7 +680,7 @@ export default function Timeline({
       targetDate,
       start,
     );
-    if (await save(nextState, 'İş taşındı')) setMoving(null);
+    if (await save(nextState, t('plan.msgMoved'))) setMoving(null);
   }
   function beginDrag(
     event: ReactPointerEvent,
@@ -748,12 +780,12 @@ export default function Timeline({
   }, [dragging]);
   async function copy() {
     if (!dateSchema.safeParse(copyDate).success || copyDate === date)
-      throw Error('Kopyalamak için farklı bir gün seç.');
+      throw Error(t('plan.errCopyDate'));
     const current = latest.current.state,
       source = copyableBlocks(current.days[date]?.blocks ?? []),
       target = current.days[copyDate]?.blocks ?? [];
     if (!source.length)
-      throw Error('Kopyalanabilecek plan veya tamamlanmış iş bulunmuyor.');
+      throw Error(t('plan.errNothingToCopy'));
     const copies = source.map((block) => {
       const { original, templateSource, ...copyBlock } = block;
       return {
@@ -762,7 +794,7 @@ export default function Timeline({
         status: 'planned' as const,
       };
     });
-    if (await store([...target, ...copies], 'Plan kopyalandı', copyDate))
+    if (await store([...target, ...copies], t('plan.msgCopied'), copyDate))
       onDate(copyDate);
   }
   async function saveTemplate(form: HTMLFormElement) {
@@ -770,7 +802,7 @@ export default function Timeline({
       current = latest.current.state,
       source = copyableBlocks(current.days[date]?.blocks ?? []);
     if (!source.length)
-      throw Error('Şablona kaydedilecek iş bulunmuyor.');
+      throw Error(t('plan.errNothingToTemplate'));
     const template = {
       id: crypto.randomUUID(),
       name: String(values.get('name')).trim(),
@@ -785,7 +817,7 @@ export default function Timeline({
     if (
       await save(
         { ...current, planTemplates: parsed.data },
-        'Gün şablonu kaydedildi',
+        t('plan.msgTemplateSaved'),
       )
     )
       form.reset();
@@ -812,7 +844,7 @@ export default function Timeline({
     return (
       <select
         className="plan-inline-outcome"
-        aria-label={`${block.title} işinin sonucu`}
+        aria-label={t('plan.outcomeAria', { title: block.title })}
         value={block.status}
         disabled={disabled || running}
         onChange={(event) => {
@@ -820,17 +852,19 @@ export default function Timeline({
           void run(async () => {
             await save(
               setPlanOutcome(latest.current.state, date, block.id, status),
-              'İşin sonucu kaydedildi',
+              t('plan.msgOutcome'),
             );
           });
         }}
       >
         <option value="planned">
-          {block.status === 'planned' ? 'Sonuç…' : 'Bekleyenlere al'}
+          {block.status === 'planned'
+            ? t('plan.outcomePending')
+            : t('plan.outcomeRevert')}
         </option>
-        <option value="happened">Tamamlandı</option>
-        <option value="missed">Yapılmadı</option>
-        <option value="cancelled">Vazgeçildi</option>
+        <option value="happened">{t('plan.statusDone')}</option>
+        <option value="missed">{t('plan.statusMissed')}</option>
+        <option value="cancelled">{t('plan.statusCancelled')}</option>
       </select>
     );
   }
@@ -855,11 +889,12 @@ export default function Timeline({
             className={
               'plan-complete' + (block.status === 'happened' ? ' checked' : '')
             }
-            aria-label={
+            aria-label={t(
               block.status === 'happened'
-                ? `${block.title} tamamlamasını geri al`
-                : `${block.title} tamamla`
-            }
+                ? 'plan.undoComplete'
+                : 'plan.complete',
+              { title: block.title },
+            )}
             disabled={disabled || date > today() || running}
             onClick={() =>
               void run(() =>
@@ -885,7 +920,7 @@ export default function Timeline({
             </button>
             <p>
               {block.flexible
-                ? `Gün içinde · ${duration((block.end - block.start) * 60)}`
+                ? flexibleLabel(block)
                 : `${clock(block.start)}–${clock(block.end)}`}
               {block.place && (
                 <>
@@ -904,7 +939,9 @@ export default function Timeline({
               )}
             </p>
             {!!records.length && (
-              <small>Kaydedilen süre {duration(actual)}</small>
+              <small>
+                {t('plan.recordedTime', { duration: dur(actual) })}
+              </small>
             )}
             {records
               .filter(
@@ -914,7 +951,7 @@ export default function Timeline({
               )
               .map((record) => (
                 <small key={record.id}>
-                  {new Date(record.actualStartedAt!).toLocaleString('tr-TR', {
+                  {new Date(record.actualStartedAt!).toLocaleString(intl, {
                     timeZone: 'Europe/Istanbul',
                     day: 'numeric',
                     month: 'short',
@@ -922,7 +959,7 @@ export default function Timeline({
                     minute: '2-digit',
                   })}{' '}
                   –{' '}
-                  {new Date(record.actualEndedAt!).toLocaleString('tr-TR', {
+                  {new Date(record.actualEndedAt!).toLocaleString(intl, {
                     timeZone: 'Europe/Istanbul',
                     day: 'numeric',
                     month: 'short',
@@ -933,20 +970,24 @@ export default function Timeline({
               ))}
             {block.original && (
               <small>
-                İlk plan {formatDate(block.original.date)} ·{' '}
-                {block.original.flexible
-                  ? `Gün içinde · ${duration((block.original.end - block.original.start) * 60)}`
-                  : `${clock(block.original.start)}–${clock(block.original.end)}`}
+                {t('plan.firstPlan', {
+                  date: formatDate(block.original.date, false, intl),
+                  when: block.original.flexible
+                    ? flexibleLabel(block.original)
+                    : `${clock(block.original.start)}–${clock(block.original.end)}`,
+                })}
               </small>
             )}
             {block.status === 'missed' && (
               <span className="plan-outcome-tag">
                 <X size={13} />
-                Yapılmadı
+                {t('plan.statusMissed')}
               </span>
             )}
             {block.status === 'cancelled' && (
-              <span className="plan-outcome-tag">− Vazgeçildi</span>
+              <span className="plan-outcome-tag">
+                − {t('plan.statusCancelled')}
+              </span>
             )}
           </div>
           {block.priority && (
@@ -954,7 +995,7 @@ export default function Timeline({
           )}
           <button
             className="icon-button"
-            aria-label={`${block.title} düzenle`}
+            aria-label={t('plan.edit', { title: block.title })}
             disabled={disabled}
             onClick={() => {
               setLocalError('');
@@ -974,14 +1015,14 @@ export default function Timeline({
               onClick={() => void run(() => onStart(block))}
             >
               <Play size={14} />
-              {running ? 'Sayaca dön' : 'Başla'}
+              {running ? t('plan.resume') : t('plan.start')}
             </button>
             <button
               className="text-button"
               disabled={disabled || running}
               onClick={() => setMoving(moving === block.id ? null : block.id)}
             >
-              Ertele <ArrowRight size={14} />
+              {t('plan.postpone')} <ArrowRight size={14} />
             </button>
             {outcome(block, running)}
           </div>
@@ -1006,7 +1047,7 @@ export default function Timeline({
               );
             }}
           >
-            <Field label="Yeni gün">
+            <Field label={t('plan.newDay')}>
               <input
                 name="date"
                 type="date"
@@ -1016,7 +1057,7 @@ export default function Timeline({
               />
             </Field>
             {!block.flexible && (
-              <Field label="Başlangıç">
+              <Field label={t('plan.startLabel')}>
                 <input
                   name="start"
                   type="time"
@@ -1026,7 +1067,7 @@ export default function Timeline({
               </Field>
             )}
             <button className="button secondary" disabled={disabled}>
-              Taşı
+              {t('plan.move')}
             </button>
             <button
               type="button"
@@ -1034,14 +1075,14 @@ export default function Timeline({
               disabled={disabled}
               onClick={() => void run(() => move(block, shiftDate(date, 1)))}
             >
-              Yarına taşı
+              {t('plan.moveTomorrow')}
             </button>
             <button
               type="button"
               className="text-button"
               onClick={() => setMoving(null)}
             >
-              Vazgeç
+              {t('plan.cancel')}
             </button>
           </form>
         )}
@@ -1058,14 +1099,14 @@ export default function Timeline({
         <div className="date-nav">
           <button
             className="icon-button"
-            aria-label="Önceki gün"
+            aria-label={t('plan.prevDay')}
             disabled={navBusy || dragging}
             onClick={() => onDate(shiftDate(date, -1))}
           >
             <ChevronLeft size={18} />
           </button>
           <input
-            aria-label="Zaman çizelgesi günü"
+            aria-label={t('plan.dayInput')}
             type="date"
             value={date}
             disabled={navBusy || dragging}
@@ -1076,7 +1117,7 @@ export default function Timeline({
           />
           <button
             className="icon-button"
-            aria-label="Sonraki gün"
+            aria-label={t('plan.nextDay')}
             disabled={navBusy || dragging}
             onClick={() => onDate(shiftDate(date, 1))}
           >
@@ -1084,7 +1125,7 @@ export default function Timeline({
           </button>
           {date !== today() && (
             <button className="text-button" onClick={() => onDate(today())}>
-              Bugün
+              {t('plan.todayBtn')}
             </button>
           )}
         </div>
@@ -1094,7 +1135,7 @@ export default function Timeline({
           onClick={() => add('activity')}
         >
           <Plus size={17} />
-          İş ekle
+          {t('plan.addTask')}
         </button>
       </div>
       <div className="plan-view-controls">
@@ -1104,14 +1145,14 @@ export default function Timeline({
             onClick={() => setView('agenda')}
             aria-pressed={view === 'agenda'}
           >
-            Gündem
+            {t('plan.viewAgenda')}
           </button>
           <button
             className={view === 'timeline' ? 'selected' : ''}
             onClick={() => setView('timeline')}
             aria-pressed={view === 'timeline'}
           >
-            Saat çizelgesi
+            {t('plan.viewTimeline')}
           </button>
         </div>
       </div>
@@ -1125,7 +1166,7 @@ export default function Timeline({
       {preview && (
         <section className="card plan-example">
           <div className="card-heading">
-            <h2>Örnek plan · henüz kaydedilmedi</h2>
+            <h2>{t('plan.exampleTitle')}</h2>
           </div>
           {preview.map((block) => (
             <p key={block.id}>
@@ -1144,21 +1185,21 @@ export default function Timeline({
                         ...(latest.current.state.days[date]?.blocks ?? []),
                         ...preview,
                       ],
-                      'Örnek plan eklendi',
+                      t('plan.msgExampleAdded'),
                     )
                   )
                     setPreview(null);
                 })
               }
             >
-              Bu planı ekle
+              {t('plan.addThisPlan')}
             </button>
             <button
               className="text-button"
               disabled={disabled}
               onClick={() => setPreview(null)}
             >
-              Vazgeç
+              {t('plan.cancel')}
             </button>
           </div>
         </section>
@@ -1167,12 +1208,12 @@ export default function Timeline({
         <section className="card plan-next">
           <div>
             <span className="little-label">
-              {date === today() ? 'SIRADAKİ ADIM' : 'GÜNÜN İŞİ'}
+              {date === today() ? t('plan.nextLabel') : t('plan.dayTaskLabel')}
             </span>
             <h2>{next.title}</h2>
             <p>
               {next.flexible
-                ? `Gün içinde · ${duration((next.end - next.start) * 60)}`
+                ? flexibleLabel(next)
                 : `${clock(next.start)}–${clock(next.end)}`}
               {next.place ? ` · ${next.place}` : ''}
             </p>
@@ -1188,8 +1229,8 @@ export default function Timeline({
           >
             <Play size={16} />
             {state.timer?.planId === next.id && state.timer.planDate === date
-              ? 'Sayaca dön'
-              : 'Başla'}
+              ? t('plan.resume')
+              : t('plan.start')}
           </button>
         </section>
       )}
@@ -1199,7 +1240,7 @@ export default function Timeline({
             <div className="plan-group">
               <h2>
                 <Star size={17} />
-                Günün öncelikleri
+                {t('plan.groupPriorities')}
               </h2>
               {priorities.map(item)}
             </div>
@@ -1208,7 +1249,7 @@ export default function Timeline({
             <div className="plan-group">
               <h2>
                 <Clock3 size={17} />
-                Saatli işler
+                {t('plan.groupTimed')}
               </h2>
               {scheduled.map(item)}
             </div>
@@ -1217,7 +1258,7 @@ export default function Timeline({
             <div className="plan-group">
               <h2>
                 <Layers size={17} />
-                Gün içinde
+                {t('plan.modeFlexible')}
               </h2>
               {flexible.map(item)}
             </div>
@@ -1227,13 +1268,13 @@ export default function Timeline({
               <Check size={26} />
               <h2>
                 {activities.length || moved.length
-                  ? 'Bekleyen işin kalmadı'
-                  : 'Bugün neye yer açacaksın?'}
+                  ? t('plan.emptyDoneTitle')
+                  : t('plan.emptyTitle')}
               </h2>
               <p>
                 {activities.length || moved.length
-                  ? 'İşlerin sonuçlarını aşağıdaki bölümlerden görebilirsin.'
-                  : 'Bir iş ve ayırmak istediğin süreyle başla.'}
+                  ? t('plan.emptyDoneHelp')
+                  : t('plan.emptyHelp')}
               </p>
               {!activities.length && !moved.length && (
                 <button
@@ -1242,34 +1283,44 @@ export default function Timeline({
                   onClick={() => add('activity')}
                 >
                   <Plus size={16} />
-                  İlk işini ekle
+                  {t('plan.addFirst')}
                 </button>
               )}
             </div>
           )}
           {!!completed.length && (
             <details className="plan-completed">
-              <summary>Tamamlananlar · {completed.length}</summary>
+              <summary>
+                {t('plan.completedSummary', { count: completed.length })}
+              </summary>
               {completed.map(item)}
             </details>
           )}
           {!!closed.length && (
             <details className="plan-closed">
-              <summary>Yapılmadı / vazgeçildi · {closed.length}</summary>
+              <summary>
+                {t('plan.closedSummary', { count: closed.length })}
+              </summary>
               {closed.map(item)}
             </details>
           )}
           {!!moved.length && (
             <details className="plan-closed">
-              <summary>Başka güne ertelenenler · {moved.length}</summary>
+              <summary>
+                {t('plan.movedSummary', { count: moved.length })}
+              </summary>
               {moved.map(({ block, to }) => (
                 <div key={block.id} className="plan-moved-item">
                   <div>
                     <strong>{block.title}</strong>
-                    <small>{formatDate(to)} gününe taşındı</small>
+                    <small>
+                      {t('plan.movedTo', {
+                        date: formatDate(to, false, intl),
+                      })}
+                    </small>
                   </div>
                   <button className="text-button" onClick={() => onDate(to)}>
-                    Günü aç <ArrowRight size={14} />
+                    {t('plan.openDay')} <ArrowRight size={14} />
                   </button>
                 </div>
               ))}
@@ -1292,15 +1343,15 @@ export default function Timeline({
           }
         >
           <div className="card-heading">
-            <h2>{formatDate(date, true)}</h2>
+            <h2>{formatDate(date, true, intl)}</h2>
             <div className="timeline-jump">
               {[
-                { label: 'Sabah', hour: 7 },
-                { label: 'Öğlen', hour: 12 },
-                { label: 'Akşam', hour: 18 },
+                { key: 'plan.jumpMorning', hour: 7 },
+                { key: 'plan.jumpNoon', hour: 12 },
+                { key: 'plan.jumpEvening', hour: 18 },
               ].map((jump) => (
                 <button
-                  key={jump.label}
+                  key={jump.key}
                   onClick={() =>
                     scrollRef.current?.scrollTo({
                       top: jump.hour * 60 * PX,
@@ -1308,7 +1359,7 @@ export default function Timeline({
                     })
                   }
                 >
-                  {jump.label}
+                  {t(jump.key as MessageKey)}
                 </button>
               ))}
             </div>
@@ -1320,9 +1371,12 @@ export default function Timeline({
                 checked={locations}
                 onChange={(event) => setLocations(event.target.checked)}
               />
-              Konum sütununu göster
+              {t('plan.showLocations')}
               {blocks.some((block) => block.lane === 'location')
-                ? ` · ${blocks.filter((block) => block.lane === 'location').length} kayıt`
+                ? t('plan.locationCount', {
+                    count: blocks.filter((block) => block.lane === 'location')
+                      .length,
+                  })
                 : ''}
             </label>
             {locations && (
@@ -1332,27 +1386,27 @@ export default function Timeline({
                 onClick={() => add('location')}
               >
                 <MapPin size={15} />
-                Konum ekle
+                {t('plan.dialogAddLocation')}
               </button>
             )}
           </div>
           <div className="timeline-column-headings">
-            <span>Saat</span>
+            <span>{t('plan.hourCol')}</span>
             {locations && (
               <strong>
                 <MapPin size={15} />
-                Neredeyim?
+                {t('plan.whereAmI')}
               </strong>
             )}
             <strong>
               <Layers size={15} />
-              İşlerim
+              {t('plan.myTasks')}
             </strong>
           </div>
           <div
             className={'timeline-scroll' + (dragging ? ' is-dragging' : '')}
             ref={scrollRef}
-            aria-label="Günlük zaman çizelgesi"
+            aria-label={t('plan.timelineAria')}
           >
             <div className="timeline-board" style={{ height: 1440 * PX + 24 }}>
               <div className="timeline-hours">
@@ -1405,7 +1459,9 @@ export default function Timeline({
                         <button
                           className="block-resize top"
                           disabled={disabled}
-                          aria-label={`${block.title} başlangıcını değiştir`}
+                          aria-label={t('plan.blockResizeStart', {
+                            title: block.title,
+                          })}
                           onPointerDown={(event) =>
                             beginDrag(event, block, 'start')
                           }
@@ -1430,7 +1486,9 @@ export default function Timeline({
                         <div className="block-content">
                           <button
                             className="block-edit"
-                            aria-label={`${block.title} bloğunu düzenle`}
+                            aria-label={t('plan.blockEdit', {
+                              title: block.title,
+                            })}
                             disabled={disabled}
                             onClick={() => {
                               setLocalError('');
@@ -1444,15 +1502,17 @@ export default function Timeline({
                             {block.end - block.start >= 60 && (
                               <small>
                                 {block.status === 'happened'
-                                  ? 'Tamamlandı'
-                                  : 'Plan'}
+                                  ? t('plan.statusDone')
+                                  : t('plan.statusPlanned')}
                               </small>
                             )}
                           </button>
                           <button
                             className="block-move"
                             disabled={disabled}
-                            aria-label={`${block.title} bloğunu taşı`}
+                            aria-label={t('plan.blockMove', {
+                              title: block.title,
+                            })}
                             onPointerDown={(event) =>
                               beginDrag(event, block, 'move')
                             }
@@ -1481,7 +1541,9 @@ export default function Timeline({
                         <button
                           className="block-resize bottom"
                           disabled={disabled}
-                          aria-label={`${block.title} bitişini değiştir`}
+                          aria-label={t('plan.blockResizeEnd', {
+                            title: block.title,
+                          })}
                           onPointerDown={(event) =>
                             beginDrag(event, block, 'end')
                           }
@@ -1510,13 +1572,14 @@ export default function Timeline({
             </div>
           </div>
           <p className="helper timeline-instructions">
-            Bloğa dokunarak düzenle. Tutamaçla taşı, kenarlardan süreyi
-            değiştir. Saatler 15 dakikalık adımlara yerleşir.
+            {t('plan.instructions')}
           </p>
           {!!flexible.length && (
             <button className="text-button" onClick={() => setView('agenda')}>
-              {pending.filter((block) => block.flexible).length} esnek işi
-              gündemde gör <ArrowRight size={15} />
+              {t('plan.flexibleSeeAgenda', {
+                count: pending.filter((block) => block.flexible).length,
+              })}{' '}
+              <ArrowRight size={15} />
             </button>
           )}
         </section>
@@ -1524,8 +1587,8 @@ export default function Timeline({
       <section className="card plan-gaps">
         <div className="card-heading">
           <div>
-            <h2>Planındaki boş aralıklar</h2>
-            <p>08.00–22.00 · saatli işler arasında</p>
+            <h2>{t('plan.gapsTitle')}</h2>
+            <p>{t('plan.gapsHelp')}</p>
           </div>
         </div>
         <div>
@@ -1543,19 +1606,17 @@ export default function Timeline({
               </button>
             ))
           ) : (
-            <p className="helper">
-              Bu aralıkta en az 30 dakikalık boşluk bulunmuyor.
-            </p>
+            <p className="helper">{t('plan.gapsNone')}</p>
           )}
         </div>
         {!!pending.filter((block) => block.flexible).length && (
-          <p className="helper">Gün içindeki esnek işler için de zaman ayır.</p>
+          <p className="helper">{t('plan.gapsFlexible')}</p>
         )}
       </section>
       <details className="card plan-tools">
         <summary>
           <CalendarDays size={18} />
-          Şablonlar ve günü kopyalama
+          {t('plan.toolsSummary')}
         </summary>
         <div className="plan-template-list">
           {(state.planTemplates ?? []).map((template) => (
@@ -1563,7 +1624,10 @@ export default function Timeline({
               <span>
                 <strong>{template.name}</strong>
                 <small>
-                  {WEEKDAYS[template.weekday]} · {template.blocks.length} blok
+                  {t('plan.templateMeta', {
+                    weekday: t(WEEKDAY_KEYS[template.weekday]),
+                    count: template.blocks.length,
+                  })}
                 </small>
               </span>
               <div className="plan-template-actions">
@@ -1578,19 +1642,21 @@ export default function Timeline({
                           date,
                           template.id,
                         ),
-                        'Şablon bu güne eklendi',
+                        t('plan.msgTemplateApplied'),
                       );
                     })
                   }
                 >
-                  Bu güne uygula
+                  {t('plan.applyToday')}
                 </button>
                 <button
                   className="icon-button danger"
-                  aria-label={`${template.name} şablonunu sil`}
+                  aria-label={t('plan.deleteTemplateAria', {
+                    name: template.name,
+                  })}
                   disabled={disabled}
                   onClick={() => {
-                    if (confirm('Bu gün şablonu silinsin mi?'))
+                    if (confirm(t('plan.confirmDeleteTemplate')))
                       void run(async () => {
                         const current = latest.current.state;
                         await save(
@@ -1600,7 +1666,7 @@ export default function Timeline({
                               (item) => item.id !== template.id,
                             ),
                           },
-                          'Şablon silindi',
+                          t('plan.msgTemplateDeleted'),
                         );
                       });
                   }}
@@ -1621,37 +1687,37 @@ export default function Timeline({
                 void run(() => saveTemplate(form));
               }}
             >
-              <h3>Bu günü şablon olarak sakla</h3>
-              <Field label="Şablon adı">
+              <h3>{t('plan.saveAsTemplate')}</h3>
+              <Field label={t('plan.templateName')}>
                 <input
                   name="name"
                   required
                   maxLength={100}
-                  placeholder="Örn. Pazartesi ders programım"
+                  placeholder={t('plan.templatePlaceholder')}
                 />
               </Field>
-              <Field label="Haftanın günü">
+              <Field label={t('plan.weekdayLabel')}>
                 <select
                   name="weekday"
                   defaultValue={new Date(date + 'T12:00Z').getUTCDay()}
                 >
-                  {WEEKDAYS.map((name, index) => (
-                    <option value={index} key={name}>
-                      {name}
+                  {WEEKDAY_KEYS.map((key, index) => (
+                    <option value={index} key={key}>
+                      {t(key)}
                     </option>
                   ))}
                 </select>
               </Field>
               <button className="button secondary" disabled={disabled}>
                 <Check size={16} />
-                Şablonu kaydet
+                {t('plan.saveTemplate')}
               </button>
             </form>
             <div className="timeline-copy">
               <div>
-                <h3>Başka güne kopyala</h3>
+                <h3>{t('plan.copyTitle')}</h3>
               </div>
-              <Field label="Kopyalanacak gün">
+              <Field label={t('plan.copyDateLabel')}>
                 <input
                   type="date"
                   value={copyDate}
@@ -1664,23 +1730,20 @@ export default function Timeline({
                 onClick={() => void run(copy)}
               >
                 <Copy size={16} />
-                Güne kopyala
+                {t('plan.copyButton')}
               </button>
             </div>
           </>
         )}
         {!blocks.length && !(state.planTemplates ?? []).length && (
           <div className="plan-empty">
-            <p>
-              İş ekledikten sonra gününü tekrar kullanabileceğin bir şablon
-              olarak saklayabilirsin.
-            </p>
+            <p>{t('plan.templateEmptyHelp')}</p>
             <button
               className="text-button"
               disabled={disabled}
               onClick={() => setPreview(dayExample())}
             >
-              Örnek günü incele
+              {t('plan.reviewExample')}
             </button>
           </div>
         )}
@@ -1705,7 +1768,7 @@ export default function Timeline({
               return await upsert(block);
             } catch (cause) {
               setLocalError(
-                cause instanceof Error ? cause.message : 'İş kaydedilemedi.',
+                cause instanceof Error ? cause.message : t('plan.errSaveTask'),
               );
               return false;
             } finally {
@@ -1716,7 +1779,7 @@ export default function Timeline({
           onDelete={
             draft.id
               ? async () => {
-                  if (confirm('Bu plan kaydı silinsin mi?'))
+                  if (confirm(t('plan.confirmDeletePlan')))
                     await run(async () => {
                       const currentBlocks =
                         latest.current.state.days[date]?.blocks ?? [];
@@ -1724,16 +1787,14 @@ export default function Timeline({
                         latest.current.state.timer?.planId === draft.id &&
                         latest.current.state.timer?.planDate === date
                       ) {
-                        throw Error(
-                          'Bu işi silmeden önce devam eden oturumu bitir.',
-                        );
+                        throw Error(t('plan.errFinishBeforeDelete'));
                       }
                       if (
                         await store(
                           currentBlocks.filter(
                             (block) => block.id !== draft.id,
                           ),
-                          'Plan kaydı silindi',
+                          t('plan.msgDeleted'),
                         )
                       ) {
                         setDraft(null);
