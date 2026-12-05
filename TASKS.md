@@ -88,7 +88,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 
 - [x] [claude] §6.1: Kütüphanesiz i18n altyapısı (`src/i18n/`), `en` için derleme zamanı anahtar eşitliği, boyamadan önce dil uygulama, Ayarlar'da Türkçe ↔ English geçişi, `formatDate`'e locale parametresi (varsayılan `tr-TR`) <!-- claude/sonnet -->
 - [x] [agy] §6.2: Giriş ekranı, ErrorBoundary, Tracker kabuğu/gezinme ve Günüm ekranı metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
-- [ ] [agy] §6.2: Gün planı (`Timeline.tsx` ve plan modalları) metinlerini i18n anahtarlarına taşı
+- [x] [agy] §6.2: Gün planı (`Timeline.tsx` ve plan modalları) metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
 - [ ] [agy] §6.2: Odaklan, Alışkanlıklar ve Haftalık bakış metinlerini i18n anahtarlarına taşı
 - [ ] [agy] §6.2: Dersler & takvim, Hedeflerim, Ayarlar ve yedek içe aktarma (`ImportControl.tsx`) metinlerini i18n anahtarlarına taşı
 - [ ] [agy] §6.2: Envanter sekmesi (kategori adları dahil) metinlerini i18n anahtarlarına taşı
