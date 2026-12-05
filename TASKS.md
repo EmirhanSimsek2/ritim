@@ -91,7 +91,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [x] [agy] §6.2: Gün planı (`Timeline.tsx` ve plan modalları) metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
 - [x] [agy] §6.2: Odaklan, Alışkanlıklar ve Haftalık bakış metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
 - [x] [agy] §6.2: Dersler & takvim, Hedeflerim, Ayarlar ve yedek içe aktarma (`ImportControl.tsx`) metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
-- [ ] [agy] §6.2: Envanter sekmesi (kategori adları dahil) metinlerini i18n anahtarlarına taşı
+- [x] [agy] §6.2: Envanter sekmesi (kategori adları dahil) metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
 - [ ] [agy] §6.2: Notlar & Fikirler modülü, hızlı yakalama, komut paleti, çizim/ses/ek ve çevrimdışı bant metinlerini i18n anahtarlarına taşı
 - [ ] [claude] §6.3: Worker hata yanıtlarına `code` alanı ekle (mevcut `error` metinleri ve testleri korunarak), istemcide `en` için koddan çeviri
 - [ ] [agy] §6.2: `tr`/`en` anahtar eşitliği ve `en` içinde Türkçe karakter kalmadığını doğrulayan `tests/i18n.test.mjs`; kalan sabit Türkçe metinleri tara ve taşı

@@ -8,11 +8,13 @@ import { createApiInventoryClient, createMemoryInventoryClient } from '../src/li
 import {
   categoryChoices,
   categoryCounts,
+  categoryLabel,
   clampQuantity,
   createQuantityBatcher,
   filterInventory,
   groupInventory,
 } from '../src/inventory/logic.ts';
+import { translate } from '../src/i18n/index.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
 
 const { default: InventoryView } = loadComponent('../src/inventory/InventoryView.tsx', import.meta.url);
@@ -118,6 +120,16 @@ test('InventoryItemForm: yeni parça formu özel kategori seçeneğini sunar; d�
     createElement(InventoryItemForm, { ...base, categories: categoryChoices([custom]), item: custom }),
   );
   assert.match(customHtml, /<option value="Step motor" selected/);
+});
+
+test('categoryLabel: varsayılan kategoriler dile göre çevrilir, özel kategoriler olduğu gibi kalır', () => {
+  const tr = (key) => translate('tr', key);
+  const en = (key) => translate('en', key);
+  assert.equal(categoryLabel('Sensör', tr), 'Sensör');
+  assert.equal(categoryLabel('Sensör', en), 'Sensor');
+  assert.equal(categoryLabel('Kablo / Konnektör', en), 'Cable / Connector');
+  assert.equal(categoryLabel('Step motor', en), 'Step motor');
+  assert.equal(categoryLabel('constructor', en), 'constructor');
 });
 
 test('CommandPalette: Envanter\'e git ve Parça ekle komutları yalnızca işleyiciler verilince görünür', () => {

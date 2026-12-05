@@ -4,11 +4,30 @@ import {
   matchesInventory,
   type InventoryItem,
 } from '../lib/inventory.ts';
+import type { MessageKey } from '../i18n/index.ts';
 
 // Envanter arayüzünün saf mantığı (§9.2): filtre, kategoriye gruplama ve hızlı dokunuş birleştirme.
 export type InventoryGroup = { category: string; items: InventoryItem[] };
 
 const collator = new Intl.Collator('tr');
+
+// Varsayılan kategoriler Türkçe adla saklanır; gösterimde i18n anahtarına çevrilir. Özel kategoriler olduğu gibi gösterilir.
+const CATEGORY_KEYS: Record<string, MessageKey> = {
+  Mikrodenetleyici: 'inv.cat.micro',
+  Sensör: 'inv.cat.sensor',
+  'Transistör / MOSFET': 'inv.cat.transistor',
+  Direnç: 'inv.cat.resistor',
+  Kondansatör: 'inv.cat.capacitor',
+  LED: 'inv.cat.led',
+  Modül: 'inv.cat.module',
+  'Kablo / Konnektör': 'inv.cat.cable',
+  Diğer: 'inv.cat.other',
+};
+
+export function categoryLabel(category: string, t: (key: MessageKey) => string): string {
+  const key = Object.hasOwn(CATEGORY_KEYS, category) ? CATEGORY_KEYS[category] : undefined;
+  return key ? t(key) : category;
+}
 const defaultOrder = new Map<string, number>(DEFAULT_CATEGORIES.map((name, index) => [name, index]));
 
 // Varsayılan kategoriler kendi sırasıyla, kullanıcı kategorileri Türkçe alfabetik sırayla sonra gelir.

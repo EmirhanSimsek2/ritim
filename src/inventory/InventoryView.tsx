@@ -11,48 +11,15 @@ import InventoryItemForm, { type InventoryDraft } from './InventoryItemForm';
 import {
   categoryChoices,
   categoryCounts,
+  categoryLabel,
   clampQuantity,
   createQuantityBatcher,
   filterInventory,
   groupInventory,
   type QuantityBatcher,
 } from './logic';
+import { useT } from '../i18n/index.ts';
 import '../inventory.css';
-
-const TEXT = {
-  addItem: 'Parça ekle',
-  searchLabel: 'Envanterde ara',
-  searchPlaceholder: 'Ad, değer veya kategori ara…',
-  clearSearch: 'Aramayı temizle',
-  categoryFilter: 'Kategori filtresi',
-  allCategories: 'Tüm kategoriler',
-  loading: 'Envanter yükleniyor…',
-  retry: 'Yeniden yükle',
-  dismissError: 'Hatayı kapat',
-  emptyAll: 'Envanterin henüz boş. “Parça ekle” ile elindeki komponentleri kaydetmeye başla.',
-  emptyResults: 'Aramana uyan parça bulunamadı.',
-  noSpec: 'Değer belirtilmedi',
-  decrease: (name: string) => `${name}: adedi azalt`,
-  increase: (name: string) => `${name}: adedi artır`,
-  editItem: (name: string) => `${name}: düzenle`,
-  summary: (parts: number, units: number) => `${parts} çeşit · ${units} adet`,
-  saved: 'Parça kaydedildi.',
-  savedOffline: 'Parça çevrimdışı kuyruğa alındı.',
-  deleted: 'Parça silindi.',
-  deletedOffline: 'Silme çevrimdışı kuyruğa alındı.',
-  notFound: 'Parça bulunamadı. Liste yenilendi.',
-  offlineBanner: 'Çevrimdışı önbellekten gösteriliyor. Değişiklikler bağlanınca senkron edilir.',
-  pendingBanner: (count: number) => `${count} değişiklik senkron bekliyor.`,
-  conflictHeading: 'Çakışan envanter değişiklikleri',
-  conflictChanged: (name: string) => `${name} başka bir cihazda değişti.`,
-  conflictLocalQty: (qty: number) => `Bu cihazda: ${qty} adet`,
-  conflictLocalDeleted: 'Bu cihazda: silindi',
-  conflictServerQty: (qty: number) => `Sunucuda: ${qty} adet`,
-  conflictServerDeleted: 'Sunucuda: silindi',
-  keepServer: 'Sunucudakini al',
-  keepLocal: 'Benimkini uygula',
-  conflictResolved: 'Çakışma çözüldü.',
-};
 
 const QUANTITY_BATCH_MS = 600;
 
@@ -82,6 +49,7 @@ export default function InventoryView({
   onAddRequestHandled,
   onNotice,
 }: Props) {
+  const t = useT();
   const [items, setItems] = useState<InventoryItem[]>(initialItems ?? []);
   const [loading, setLoading] = useState(initialItems === undefined);
   const [error, setError] = useState('');
@@ -199,12 +167,12 @@ export default function InventoryView({
         await syncFromCache(false);
       } catch (cause) {
         if (signal?.aborted) return;
-        setError(cause instanceof Error ? cause.message : 'Envanter yüklenemedi.');
+        setError(cause instanceof Error ? cause.message : t('inv.loadFailed'));
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [commit, syncFromCache],
+    [commit, syncFromCache, t],
   );
 
   loadItemsRef.current = () => loadItems();
@@ -269,7 +237,7 @@ export default function InventoryView({
         const current = itemsRef.current.find((entry) => entry.id === form.id);
         if (!current) {
           setForm(null);
-          setError(TEXT.notFound);
+          setError(t('inv.notFound'));
           void loadItems();
           return;
         }
@@ -280,14 +248,14 @@ export default function InventoryView({
       }
       const parsed = inventoryItemSchema.safeParse(next);
       if (!parsed.success) {
-        setFormError(parsed.error.issues[0]?.message ?? 'Parçayı kontrol et.');
+        setFormError(parsed.error.issues[0]?.message ?? t('inv.checkItem'));
         return;
       }
       const result = await client.save(parsed.data, base);
       if (result.ok) {
         upsert(result.item);
         setForm(null);
-        onNotice?.(result.queued ? TEXT.savedOffline : TEXT.saved);
+        onNotice?.(result.queued ? t('inv.savedOffline') : t('inv.saved'));
       } else if (result.conflict) {
         if (result.serverItem) upsert(result.serverItem);
         else if (form.mode === 'edit') drop(form.id);
@@ -316,7 +284,7 @@ export default function InventoryView({
       if (result.ok) {
         drop(current.id);
         setForm(null);
-        onNotice?.(result.queued ? TEXT.deletedOffline : TEXT.deleted);
+        onNotice?.(result.queued ? t('inv.deletedOffline') : t('inv.deleted'));
       } else if (result.conflict) {
         if (result.serverItem) upsert(result.serverItem);
         else drop(current.id);
@@ -338,7 +306,7 @@ export default function InventoryView({
       const ok = await resolver(seq, choice);
       if (ok) {
         await syncFromCache(true);
-        noticeRef.current?.(TEXT.conflictResolved);
+        noticeRef.current?.(t('inv.conflictResolved'));
       }
     } finally {
       setResolvingSeq(null);
@@ -363,7 +331,7 @@ export default function InventoryView({
     <div className="inventory-shell" data-testid="inventory-view">
       <div className="inventory-header-bar">
         <p className="inventory-summary" data-testid="inventory-summary">
-          {TEXT.summary(items.length, totalUnits)}
+          {t('inv.summary', { parts: items.length, units: totalUnits })}
         </p>
         <button
           type="button"
@@ -372,14 +340,14 @@ export default function InventoryView({
           onClick={openAdd}
         >
           <Plus size={16} aria-hidden="true" />
-          {TEXT.addItem}
+          {t('inv.addItem')}
         </button>
       </div>
 
       {(fromCache || pendingCount > 0) && (
         <div className="inventory-sync-banner" data-testid="inventory-offline-banner" role="status">
-          {fromCache && <span>{TEXT.offlineBanner}</span>}
-          {pendingCount > 0 && <span>{TEXT.pendingBanner(pendingCount)}</span>}
+          {fromCache && <span>{t('inv.offlineBanner')}</span>}
+          {pendingCount > 0 && <span>{t('inv.pendingBanner', { count: pendingCount })}</span>}
         </div>
       )}
 
@@ -388,7 +356,7 @@ export default function InventoryView({
           className="inventory-conflict-panel"
           data-testid="inventory-conflict-panel"
           role="alert"
-          aria-label={TEXT.conflictHeading}
+          aria-label={t('inv.conflictHeading')}
         >
           {conflicts.map((conflict) => {
             const name = conflict.localItem?.name ?? conflict.serverItem?.name ?? conflict.itemId;
@@ -396,15 +364,15 @@ export default function InventoryView({
             return (
               <div key={conflict.seq} className="inventory-conflict-item">
                 <div className="inventory-conflict-text">
-                  <strong>{TEXT.conflictChanged(name)}</strong>
+                  <strong>{t('inv.conflictChanged', { name })}</strong>
                   <span className="inventory-conflict-meta">
                     {conflict.localItem
-                      ? TEXT.conflictLocalQty(conflict.localItem.quantity)
-                      : TEXT.conflictLocalDeleted}
+                      ? t('inv.conflictLocalQty', { qty: conflict.localItem.quantity })
+                      : t('inv.conflictLocalDeleted')}
                     {' · '}
                     {conflict.serverItem
-                      ? TEXT.conflictServerQty(conflict.serverItem.quantity)
-                      : TEXT.conflictServerDeleted}
+                      ? t('inv.conflictServerQty', { qty: conflict.serverItem.quantity })
+                      : t('inv.conflictServerDeleted')}
                   </span>
                 </div>
                 <div className="inventory-conflict-actions">
@@ -415,7 +383,7 @@ export default function InventoryView({
                     disabled={busy}
                     onClick={() => void handleResolveConflict(conflict.seq, 'server')}
                   >
-                    {TEXT.keepServer}
+                    {t('inv.keepServer')}
                   </button>
                   <button
                     type="button"
@@ -424,7 +392,7 @@ export default function InventoryView({
                     disabled={busy}
                     onClick={() => void handleResolveConflict(conflict.seq, 'local')}
                   >
-                    {TEXT.keepLocal}
+                    {t('inv.keepLocal')}
                   </button>
                 </div>
               </div>
@@ -439,12 +407,12 @@ export default function InventoryView({
           <div className="inventory-error-actions">
             <button type="button" className="text-button" onClick={() => void loadItems()}>
               <RefreshCw size={14} aria-hidden="true" />
-              {TEXT.retry}
+              {t('inv.retry')}
             </button>
             <button
               type="button"
               className="icon-button"
-              aria-label={TEXT.dismissError}
+              aria-label={t('inv.dismissError')}
               onClick={() => setError('')}
             >
               <X size={16} />
@@ -455,7 +423,7 @@ export default function InventoryView({
 
       {loading ? (
         <section className="card inventory-loading" role="status">
-          <p>{TEXT.loading}</p>
+          <p>{t('inv.loading')}</p>
         </section>
       ) : (
         <section className="card inventory-pane">
@@ -464,8 +432,8 @@ export default function InventoryView({
               <Search size={15} aria-hidden="true" />
               <input
                 type="search"
-                aria-label={TEXT.searchLabel}
-                placeholder={TEXT.searchPlaceholder}
+                aria-label={t('inv.searchLabel')}
+                placeholder={t('inv.searchPlaceholder')}
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
               />
@@ -473,7 +441,7 @@ export default function InventoryView({
                 <button
                   type="button"
                   className="icon-button inventory-search-clear"
-                  aria-label={TEXT.clearSearch}
+                  aria-label={t('inv.clearSearch')}
                   onClick={() => setQuery('')}
                 >
                   <X size={14} />
@@ -483,23 +451,23 @@ export default function InventoryView({
             <select
               className="inventory-category-filter"
               data-testid="inventory-category-filter"
-              aria-label={TEXT.categoryFilter}
+              aria-label={t('inv.categoryFilter')}
               value={activeCategory ?? ''}
               onChange={(event) => setCategory(event.target.value || null)}
             >
-              <option value="">{TEXT.allCategories}</option>
+              <option value="">{t('inv.allCategories')}</option>
               {counts.map((entry) => (
                 <option key={entry.category} value={entry.category}>
-                  {entry.category} ({entry.count})
+                  {categoryLabel(entry.category, t)} ({entry.count})
                 </option>
               ))}
             </select>
           </div>
 
           {items.length === 0 ? (
-            <Empty>{TEXT.emptyAll}</Empty>
+            <Empty>{t('inv.emptyAll')}</Empty>
           ) : groups.length === 0 ? (
-            <Empty>{TEXT.emptyResults}</Empty>
+            <Empty>{t('inv.emptyResults')}</Empty>
           ) : (
             <div className="inventory-groups">
               {groups.map((group) => (
@@ -509,7 +477,7 @@ export default function InventoryView({
                   data-category={group.category}
                 >
                   <h3 className="inventory-group-title">
-                    {group.category}
+                    {categoryLabel(group.category, t)}
                     <span className="inventory-group-count">{group.items.length}</span>
                   </h3>
                   <ul className="inventory-list">
@@ -518,21 +486,21 @@ export default function InventoryView({
                         <button
                           type="button"
                           className="inventory-row-main"
-                          aria-label={TEXT.editItem(item.name)}
+                          aria-label={t('inv.editItem', { name: item.name })}
                           onClick={() => {
                             setFormError('');
                             setForm({ mode: 'edit', id: item.id });
                           }}
                         >
                           <span className="inventory-name">{item.name}</span>
-                          <span className="inventory-spec">{item.spec || TEXT.noSpec}</span>
+                          <span className="inventory-spec">{item.spec || t('inv.noSpec')}</span>
                         </button>
                         <div className="inventory-stepper">
                           <button
                             type="button"
                             className="icon-button inventory-step"
                             data-inventory-dec={item.id}
-                            aria-label={TEXT.decrease(item.name)}
+                            aria-label={t('inv.decrease', { name: item.name })}
                             disabled={item.quantity <= 0}
                             onClick={() => adjust(item, -1)}
                           >
@@ -545,7 +513,7 @@ export default function InventoryView({
                             type="button"
                             className="icon-button inventory-step"
                             data-inventory-inc={item.id}
-                            aria-label={TEXT.increase(item.name)}
+                            aria-label={t('inv.increase', { name: item.name })}
                             onClick={() => adjust(item, 1)}
                           >
                             <Plus size={16} aria-hidden="true" />
