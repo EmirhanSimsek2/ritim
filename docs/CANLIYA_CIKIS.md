@@ -79,3 +79,11 @@ npx wrangler rollback <önceki-version-id>
 ```
 Önceki sürüme döner. Service Worker bir kez kurulmuş tarayıcılarda eski sürümün gelmesi için sayfayı bir iki kez yenilemek
 gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedekten geri yükle** ile yükle.
+
+## Yayın kayıtları
+
+| Tarih | İçerik | Version ID | Geri dönüş için önceki sürüm |
+|---|---|---|---|
+| 2026-12-05 | Faz 0–4 + ücretsiz kota koruması (migration 0003–0006, R2 `ritim-media`) | `c5d5dcc2-ee45-4654-827b-73d18ca20dd8` | `4bb74fe6-85e0-4ba2-9347-445995c1668c` (2026-11-19) |
+
+Sorun olursa: `npx wrangler rollback 4bb74fe6-85e0-4ba2-9347-445995c1668c`
