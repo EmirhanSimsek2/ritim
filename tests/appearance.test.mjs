@@ -48,3 +48,28 @@ test('Geçersiz veya erişilemeyen yerel tercihler Obsidyen/Koyu güvenli varsay
     assert.equal(result.root.dataset.palette, 'youtube');
   }
 });
+
+test('Arayüz stili varsayılan olarak Cam açılır; kaydedilen Klasik seçimi korunur, geçersiz değer Cam olur', () => {
+  assert.equal(bootstrap().root.dataset.style, 'glass');
+  assert.equal(bootstrap({ blocked: true }).root.dataset.style, 'glass');
+  assert.equal(bootstrap({ stored: { 'ritim-style': 'classic' } }).root.dataset.style, 'classic');
+  assert.equal(bootstrap({ stored: { 'ritim-style': 'neon' } }).root.dataset.style, 'glass');
+});
+
+test('Gece paleti açılışta tanınır ve CSS her iki temada tanımlıdır', () => {
+  assert.equal(bootstrap({ stored: { 'ritim-palette': 'night' } }).root.dataset.palette, 'night');
+  const css = readFileSync(new URL('../src/palettes.css', import.meta.url), 'utf8');
+  assert.match(css, /:root\[data-palette=night\]\{--bg:/);
+  assert.match(css, /:root\[data-palette=night\]\[data-theme=dark\]\{--bg:/);
+});
+
+test('Cam stili yalnızca data-style=glass altında çalışır ve renkleri palet değişkenlerinden alır', () => {
+  const css = readFileSync(new URL('../src/glass.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = css.replace(/@keyframes[^{]+\{(?:[^{}]*\{[^}]*\})*\s*\}/g, '');
+  for (const [, selector] of rules.matchAll(/([^{}@]+)\{[^{}]*\}/g)) {
+    const s = selector.trim();
+    if (!s || s.startsWith('from') || /^\d/.test(s)) continue;
+    for (const part of s.split(/,(?![^(]*\))/)) assert.match(part.trim(), /^:root\[data-palette\](\[data-theme=dark\])?\[data-style=glass\]/, part);
+  }
+  assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|\bwhite\b|\bblack\b/i);
+});

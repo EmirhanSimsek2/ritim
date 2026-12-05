@@ -14,7 +14,7 @@ export type DesktopTheme = 'system' | 'light' | 'dark';
 export type PairingInfo = { origin: string; token: string; palette: string; theme: DesktopTheme };
 
 // theme.tsx ile aynı kimlikler ve varsayılanlar.
-export const DESKTOP_PALETTES = ['forest', 'ocean', 'lavender', 'amber', 'vscode', 'youtube'] as const;
+export const DESKTOP_PALETTES = ['forest', 'ocean', 'lavender', 'amber', 'vscode', 'youtube', 'night'] as const;
 const THEMES: readonly DesktopTheme[] = ['system', 'light', 'dark'];
 const DEFAULT_PALETTE = 'youtube';
 const DEFAULT_THEME: DesktopTheme = 'dark';

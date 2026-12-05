@@ -59,6 +59,15 @@
 #define T_PLACEHOLDER_NOTE  L"Aklındakini yaz… #etiket ekleyebilirsin"
 #define T_PLACEHOLDER_PAIR  L"Bağlantı kodunu buraya yapıştır (ritim1|…)"
 #define T_HINT_NOTE         L"Enter kaydet   ·   Shift+Enter yeni satır   ·   Esc vazgeç"
+#define T_PILL_NOTE         L"Gelen Kutusu"
+#define T_PILL_PAIR         L"Ritim'e bağlan"
+#define T_PILL_HOTKEY       L"Kısayolu değiştir"
+#define T_KBD_NEWLINE       L"Shift+Enter"
+#define T_KBD_NEWLINE_LABEL L"yeni satır"
+#define T_KBD_ESC           L"Esc"
+#define T_KBD_ESC_LABEL     L"vazgeç"
+#define T_BUTTON_SAVE       L"Kaydet  ↵"
+#define T_BUTTON_PAIR       L"Bağlan  ↵"
 #define T_HINT_KEPT         L"Taslak duruyor: devam etmek için pencereye tıkla ya da %ls kısayolunu kullan"
 #define T_HINT_PAIR         L"Ritim → Hesap ve ayarlar → Masaüstü Hızlı Not → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
 #define T_EYEBROW_HOTKEY    L"KISAYOLU DEĞİŞTİR"
@@ -124,6 +133,10 @@
 #define QN_DWMWA_CORNER    33
 #define QN_DWMWA_BORDER    34
 #define QN_DWMWCP_ROUND    2
+#define QN_DWMWA_DARK      20
+#define ANIM_TIMER_ID      7
+#define ANIM_STEPS         9
+#define ANIM_RISE          12
 
 enum { IDM_WRITE = 100, IDM_SEND, IDM_AUTOSTART, IDM_PAIR, IDM_FOLDER, IDM_EXIT,
        IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK, IDM_HOTKEY };
@@ -154,7 +167,10 @@ typedef struct {
 static HINSTANCE g_inst;
 static HWND g_wnd, g_edit;
 static WNDPROC g_editProc;
-static HFONT g_font, g_fontSmall, g_fontEyebrow;
+static HFONT g_font, g_fontSmall, g_fontEyebrow, g_fontPill;
+/* Kaydet düğmesinin istemci alanındaki yeri (tıklama için); açılış animasyonunun durumu. */
+static RECT g_btnRect;
+static int g_animStep, g_animY;
 static UINT g_dpi = 96;
 static PopupMode g_mode = MODE_NOTE;
 /* Kısayol yakalama kipinde basılan birleşim; not kipinden çıkarken taslak burada saklanır. */
@@ -777,17 +793,25 @@ static const RitimPalette *current_palette(void) {
   return p ? p : find_palette(QN_DEFAULT_PALETTE);
 }
 
+/* Odaktaki pencerenin ince kenarı vurgu renginde parlar; sönükken ayırıcı renge döner. */
+static void set_border(void) {
+  if (!g_wnd) return;
+  COLORREF border = RGBHEX(g_inactive ? g_c.line : g_c.green);
+  DwmSetWindowAttribute(g_wnd, QN_DWMWA_BORDER, &border, sizeof border);
+}
+
 static void apply_colors(void) {
   const RitimPalette *p = current_palette();
   BOOL dark = wcscmp(g_cfg.theme, L"dark") == 0 ||
               (wcscmp(g_cfg.theme, L"system") == 0 && !windows_light(L"AppsUseLightTheme"));
   g_c = dark ? p->dark : p->light;
   if (g_fieldBrush) DeleteObject(g_fieldBrush);
-  g_fieldBrush = CreateSolidBrush(RGBHEX(g_c.field_bg));
+  g_fieldBrush = CreateSolidBrush(RGBHEX(g_c.paper));
   if (g_wnd) {
-    COLORREF border = RGBHEX(g_c.line);
-    DwmSetWindowAttribute(g_wnd, QN_DWMWA_BORDER, &border, sizeof border);
+    BOOL darkFrame = dark;
+    DwmSetWindowAttribute(g_wnd, QN_DWMWA_DARK, &darkFrame, sizeof darkFrame);
   }
+  set_border();
 }
 
 static int CALLBACK font_probe(const LOGFONTW *lf, const TEXTMETRICW *tm, DWORD type, LPARAM found) {
@@ -818,9 +842,11 @@ static void create_fonts(void) {
   if (g_font) DeleteObject(g_font);
   if (g_fontSmall) DeleteObject(g_fontSmall);
   if (g_fontEyebrow) DeleteObject(g_fontEyebrow);
-  g_font = make_font(15, FW_NORMAL);
+  if (g_fontPill) DeleteObject(g_fontPill);
+  g_font = make_font(19, FW_NORMAL);
   g_fontSmall = make_font(12, FW_NORMAL);
   g_fontEyebrow = make_font(10, FW_SEMIBOLD);
+  g_fontPill = make_font(13, FW_SEMIBOLD);
   if (g_edit) SendMessageW(g_edit, WM_SETFONT, (WPARAM)g_font, TRUE);
 }
 
@@ -933,12 +959,48 @@ static void set_status(const wchar_t *text, BOOL error) {
 static void layout(void) {
   RECT rc;
   GetClientRect(g_wnd, &rc);
-  int pad = S(20);
-  int fieldTop = S(46), fieldBottom = rc.bottom - S(50);
-  MoveWindow(g_edit, pad + S(12), fieldTop + S(10), rc.right - 2 * pad - S(24), fieldBottom - fieldTop - S(20), TRUE);
+  int pad = S(22);
+  /* Çerçevesiz yazı alanı: başlık satırının altından etiket satırının üstüne kadar. */
+  MoveWindow(g_edit, pad + S(2), S(60), rc.right - 2 * pad - S(4), rc.bottom - S(100) - S(60), TRUE);
+}
+
+/* Açılış: pencere 9 karede saydamdan belirir ve birkaç piksel yukarı süzülür (katmanlı pencere yalnızca
+   animasyon boyunca açık kalır). Windows'ta "animasyonları göster" kapalıysa doğrudan görünür. */
+static void anim_finish(void) {
+  KillTimer(g_wnd, ANIM_TIMER_ID);
+  if (!(GetWindowLongPtrW(g_wnd, GWL_EXSTYLE) & WS_EX_LAYERED)) return;
+  RECT wr;
+  GetWindowRect(g_wnd, &wr);
+  SetWindowPos(g_wnd, NULL, wr.left, g_animY, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+  SetWindowLongPtrW(g_wnd, GWL_EXSTYLE, GetWindowLongPtrW(g_wnd, GWL_EXSTYLE) & ~WS_EX_LAYERED);
+  RedrawWindow(g_wnd, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+}
+
+static void anim_tick(void) {
+  if (++g_animStep >= ANIM_STEPS) { anim_finish(); return; }
+  double t = (double)g_animStep / ANIM_STEPS, e = 1 - (1 - t) * (1 - t) * (1 - t);
+  SetLayeredWindowAttributes(g_wnd, 0, (BYTE)(255 * e), LWA_ALPHA);
+  RECT wr;
+  GetWindowRect(g_wnd, &wr);
+  SetWindowPos(g_wnd, NULL, wr.left, g_animY + (int)(S(ANIM_RISE) * (1 - e)), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void anim_start(void) {
+  BOOL enabled = TRUE;
+  SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &enabled, 0);
+  if (!enabled) return;
+  RECT wr;
+  GetWindowRect(g_wnd, &wr);
+  g_animY = wr.top;
+  g_animStep = 0;
+  SetWindowLongPtrW(g_wnd, GWL_EXSTYLE, GetWindowLongPtrW(g_wnd, GWL_EXSTYLE) | WS_EX_LAYERED);
+  SetLayeredWindowAttributes(g_wnd, 0, 0, LWA_ALPHA);
+  SetWindowPos(g_wnd, NULL, wr.left, g_animY + S(ANIM_RISE), 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+  SetTimer(g_wnd, ANIM_TIMER_ID, 15, NULL);
 }
 
 static void popup_hide(BOOL discard) {
+  anim_finish();
   if (discard) SetWindowTextW(g_edit, L"");
   g_inactive = FALSE;
   g_escArmedAt = 0;
@@ -958,7 +1020,7 @@ static void popup_place(void) {
   UINT dx = 96, dy = 96;
   if (GetDpiForMonitor(mon, MDT_EFFECTIVE_DPI, &dx, &dy) != S_OK) dx = 96;
   if (dx != g_dpi) { g_dpi = dx; create_fonts(); }
-  int w = S(560), h = S(220);
+  int w = S(620), h = S(256);
   RECT work = mi.rcWork;
   int x = work.left + (work.right - work.left - w) / 2;
   int y = work.top + (work.bottom - work.top) * 22 / 100;
@@ -996,9 +1058,11 @@ static void popup_show(PopupMode mode) {
   }
   if (mode == MODE_NOTE) SendMessageW(g_edit, EM_SETLIMITTEXT, MAX_TEXT, 0);
   else SendMessageW(g_edit, EM_SETLIMITTEXT, 1000, 0);
-  apply_colors();
+  BOOL wasVisible = IsWindowVisible(g_wnd);
   g_inactive = FALSE;
+  apply_colors();
   popup_place();
+  if (!wasVisible) anim_start();
   ShowWindow(g_wnd, SW_SHOW);
   force_foreground(g_wnd);
   SetFocus(g_edit);
@@ -1212,6 +1276,111 @@ static void draw_text(HDC dc, const wchar_t *text, RECT *rc, COLORREF color, HFO
   DrawTextW(dc, text, -1, rc, flags | DT_NOPREFIX);
 }
 
+/* GDI şekilleri kenar yumuşatmaz; hap ve işaretler AA_SCALE kat büyük çizilip HALFTONE ile küçültülür
+   (kâğıt zemini üzerinde yumuşak kenar). Yazılar ClearType ile ayrıca, tam çözünürlükte çizilir. */
+#define AA_SCALE 4
+static void aa_shape(HDC dc, int l, int t, int r, int b, int radius, COLORREF fill, const COLORREF *edge, BOOL wave) {
+  int w = r - l, h = b - t, k = AA_SCALE;
+  if (w <= 0 || h <= 0) return;
+  HDC mem = CreateCompatibleDC(dc);
+  HBITMAP bmp = CreateCompatibleBitmap(dc, w * k, h * k);
+  HGDIOBJ oldBmp = SelectObject(mem, bmp);
+  RECT all = { 0, 0, w * k, h * k };
+  HBRUSH bg = CreateSolidBrush(RGBHEX(g_c.paper));
+  FillRect(mem, &all, bg);
+  DeleteObject(bg);
+  HBRUSH br = CreateSolidBrush(fill);
+  int pw = edge ? (S(1) > 1 ? S(1) : 1) * k : 0;
+  HPEN pen = edge ? CreatePen(PS_SOLID, pw, *edge) : NULL;
+  HGDIOBJ ob = SelectObject(mem, br), op = SelectObject(mem, pen ? (HGDIOBJ)pen : GetStockObject(NULL_PEN));
+  int in = pw / 2;
+  RoundRect(mem, in, in, w * k - in + (edge ? 0 : 1), h * k - in + (edge ? 0 : 1), radius * 2 * k, radius * 2 * k);
+  SelectObject(mem, ob);
+  SelectObject(mem, op);
+  DeleteObject(br);
+  if (pen) DeleteObject(pen);
+  if (wave) {
+    /* Ritim işareti: nabız çizgisi, vurgu üstü yazı renginde. */
+    HPEN wp = CreatePen(PS_SOLID, (S(2) > 2 ? S(2) : 2) * k, RGBHEX(g_c.accent_ink));
+    op = SelectObject(mem, wp);
+    int u = w * k / 7, ox = u / 2, oy = h * k / 2;
+    POINT pts[] = { { ox, oy }, { ox + u, oy }, { ox + 2 * u, oy - 2 * u }, { ox + 3 * u + u / 2, oy + 2 * u },
+                    { ox + 4 * u + u / 2, oy }, { ox + 6 * u, oy } };
+    Polyline(mem, pts, 6);
+    SelectObject(mem, op);
+    DeleteObject(wp);
+  }
+  int oldMode = SetStretchBltMode(dc, HALFTONE);
+  POINT org;
+  SetBrushOrgEx(dc, 0, 0, &org);
+  StretchBlt(dc, l, t, w, h, mem, 0, 0, w * k, h * k, SRCCOPY);
+  SetBrushOrgEx(dc, org.x, org.y, NULL);
+  SetStretchBltMode(dc, oldMode);
+  SelectObject(mem, oldBmp);
+  DeleteObject(bmp);
+  DeleteDC(mem);
+}
+
+/* Yuvarlak uçlu dolgu (hap), isteğe bağlı ince kenarla. */
+static void pill(HDC dc, int l, int t, int r, int b, COLORREF fill, const COLORREF *edge) {
+  aa_shape(dc, l, t, r, b, (b - t) / 2, fill, edge, FALSE);
+}
+
+static int text_width(HDC dc, HFONT font, const wchar_t *text) {
+  SIZE sz = { 0, 0 };
+  HGDIOBJ old = SelectObject(dc, font);
+  GetTextExtentPoint32W(dc, text, (int)wcslen(text), &sz);
+  SelectObject(dc, old);
+  return sz.cx;
+}
+
+/* Klavye tuşu görünümü: field-bg zeminli küçük hap + yanında açıklama. Bitiş x'ini döndürür. */
+static int draw_kbd(HDC dc, int x, int cy, const wchar_t *key, const wchar_t *label) {
+  int kw = text_width(dc, g_fontSmall, key) + S(14), kh = S(22);
+  COLORREF edge = RGBHEX(g_c.line);
+  pill(dc, x, cy - kh / 2, x + kw, cy + kh / 2, RGBHEX(g_c.field_bg), &edge);
+  RECT kr = { x, cy - kh / 2, x + kw, cy + kh / 2 };
+  draw_text(dc, key, &kr, RGBHEX(g_c.ink), g_fontSmall, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+  x += kw + S(6);
+  int lw = text_width(dc, g_fontSmall, label);
+  RECT lr = { x, cy - kh / 2, x + lw + S(2), cy + kh / 2 };
+  draw_text(dc, label, &lr, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+  return x + lw + S(16);
+}
+
+static BOOL tag_char(wchar_t c) { return iswalnum(c) || c == L'_' || c == L'-'; }
+
+/* Yazılan #etiketler yazı alanının altında hap olarak görünür (uygulamadaki etiket ayrıştırmasıyla aynı ruhta). */
+static void draw_tags(HDC dc, int left, int right, int cy) {
+  int len = GetWindowTextLengthW(g_edit);
+  if (len <= 0) return;
+  wchar_t *text = malloc(((size_t)len + 1) * sizeof *text);
+  if (!text) return;
+  GetWindowTextW(g_edit, text, len + 1);
+  wchar_t seen[8][40];
+  int count = 0, x = left, h = S(24);
+  COLORREF edge = RGBHEX(g_c.accent_line);
+  for (int i = 0; text[i] && count < 8; i++) {
+    if (text[i] != L'#' || (i > 0 && tag_char(text[i - 1])) || !tag_char(text[i + 1])) continue;
+    wchar_t tag[40];
+    int n = 0;
+    tag[n++] = L'#';
+    for (int j = i + 1; text[j] && tag_char(text[j]) && n < 39; j++) tag[n++] = text[j];
+    tag[n] = 0;
+    BOOL dup = FALSE;
+    for (int k = 0; k < count; k++) if (_wcsicmp(seen[k], tag) == 0) dup = TRUE;
+    if (dup) continue;
+    int w = text_width(dc, g_fontPill, tag) + S(20);
+    if (x + w > right) break;
+    wcscpy(seen[count++], tag);
+    pill(dc, x, cy - h / 2, x + w, cy + h / 2, RGBHEX(g_c.field_bg), &edge);
+    RECT tr = { x, cy - h / 2, x + w, cy + h / 2 };
+    draw_text(dc, tag, &tr, RGBHEX(g_c.green), g_fontPill, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+    x += w + S(6);
+  }
+  free(text);
+}
+
 static void paint(HWND hwnd) {
   PAINTSTRUCT ps;
   HDC screen = BeginPaint(hwnd, &ps);
@@ -1224,19 +1393,17 @@ static void paint(HWND hwnd) {
   FillRect(dc, &rc, paper);
   DeleteObject(paper);
   SetBkMode(dc, TRANSPARENT);
-  int pad = S(20);
+  int pad = S(22);
 
-  /* Üst satır: vurgu noktası + küçük başlık (uygulamadaki .eyebrow), sağda eşitleme durumu. */
-  HBRUSH accent = CreateSolidBrush(RGBHEX(g_c.green));
-  HGDIOBJ oldBrush = SelectObject(dc, accent);
-  HGDIOBJ oldPen = SelectObject(dc, GetStockObject(NULL_PEN));
-  int dot = S(6), eyeY = S(18);
-  Ellipse(dc, pad, eyeY + S(4), pad + dot, eyeY + S(4) + dot);
-  SetTextCharacterExtra(dc, S(2));
-  RECT eye = { pad + dot + S(8), eyeY, rc.right / 2, eyeY + S(16) };
-  draw_text(dc, g_mode == MODE_NOTE ? T_EYEBROW_NOTE : g_mode == MODE_PAIR ? T_EYEBROW_PAIR : T_EYEBROW_HOTKEY, &eye, RGBHEX(g_c.muted), g_fontEyebrow,
-            DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-  SetTextCharacterExtra(dc, 0);
+  /* Başlık: vurgu renginde ritim işareti, hedef hapı ("Gelen Kutusu"); sağda eşitleme durumu. */
+  int headTop = S(16), headH = S(28), mark = S(28);
+  COLORREF accent = RGBHEX(g_c.green);
+  aa_shape(dc, pad, headTop, pad + mark, headTop + mark, S(9), accent, NULL, TRUE);
+  const wchar_t *pillText = g_mode == MODE_NOTE ? T_PILL_NOTE : g_mode == MODE_PAIR ? T_PILL_PAIR : T_PILL_HOTKEY;
+  int px = pad + mark + S(10), pw = text_width(dc, g_fontPill, pillText) + S(24);
+  pill(dc, px, headTop, px + pw, headTop + headH, RGBHEX(g_c.field_bg), NULL);
+  RECT pr = { px, headTop, px + pw, headTop + headH };
+  draw_text(dc, pillText, &pr, RGBHEX(g_c.ink), g_fontPill, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
 
   wchar_t sync[64] = L"";
   BOOL syncAlert = FALSE;
@@ -1245,42 +1412,49 @@ static void paint(HWND hwnd) {
     else if (g_pending > 0) swprintf(sync, 64, T_STATUS_PENDING, (int)g_pending);
   }
   if (sync[0]) {
-    RECT sr = { rc.right / 2, eyeY, rc.right - pad, eyeY + S(16) };
+    RECT sr = { px + pw + S(12), headTop, rc.right - pad, headTop + headH };
     draw_text(dc, sync, &sr, RGBHEX(syncAlert ? g_c.ink : g_c.muted), g_fontSmall,
-              DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+              DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
   }
 
-  /* Yazı alanı: uygulamadaki .field input — field-bg zemin, odakta vurgu renginde kenar. */
-  HBRUSH field = CreateSolidBrush(RGBHEX(g_c.field_bg));
-  HPEN ring = CreatePen(PS_SOLID, S(1) > 1 ? S(1) : 1, RGBHEX(g_inactive ? g_c.line : g_c.green));
-  SelectObject(dc, field);
-  SelectObject(dc, ring);
-  int fieldTop = S(46), fieldBottom = rc.bottom - S(50);
-  RoundRect(dc, pad, fieldTop, rc.right - pad, fieldBottom, S(16), S(16));
-  SelectObject(dc, oldBrush);
-  SelectObject(dc, oldPen);
-  DeleteObject(field);
-  DeleteObject(ring);
-  DeleteObject(accent);
+  /* Etiket hapları yazı alanının hemen altında. */
+  if (g_mode == MODE_NOTE) draw_tags(dc, pad, rc.right - pad, rc.bottom - S(78));
 
-  /* Alt satır: durum/hata varsa o, yoksa klavye ipucu. */
-  RECT foot = { pad, fieldBottom + S(10), rc.right - pad, rc.bottom - S(8) };
+  /* İnce ayırıcı ve alt satır: solda durum ya da klavye ipuçları, sağda Kaydet hapı. */
+  int divY = rc.bottom - S(58);
+  HBRUSH lineBr = CreateSolidBrush(RGBHEX(g_c.line));
+  RECT div = { pad, divY, rc.right - pad, divY + 1 };
+  FillRect(dc, &div, lineBr);
+  DeleteObject(lineBr);
+
+  const wchar_t *btnText = g_mode == MODE_PAIR ? T_BUTTON_PAIR : T_BUTTON_SAVE;
+  int bh = S(36), bw = text_width(dc, g_fontPill, btnText) + S(32), cy = divY + S(29);
+  SetRect(&g_btnRect, rc.right - pad - bw, cy - bh / 2, rc.right - pad, cy + bh / 2);
+  pill(dc, g_btnRect.left, g_btnRect.top, g_btnRect.right, g_btnRect.bottom,
+       g_verifying ? RGBHEX(g_c.accent_line) : accent, NULL);
+  draw_text(dc, btnText, &g_btnRect, RGBHEX(g_c.accent_ink), g_fontPill, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+
+  RECT foot = { pad, divY + S(8), g_btnRect.left - S(14), rc.bottom - S(6) };
   if (g_status[0]) {
     if (g_statusError) {
-      RECT bar = { pad, foot.top + S(2), pad + S(3), foot.top + S(16) };
-      HBRUSH b = CreateSolidBrush(RGBHEX(g_c.green));
+      RECT bar = { pad, cy - S(8), pad + S(3), cy + S(8) };
+      HBRUSH b = CreateSolidBrush(accent);
       FillRect(dc, &bar, b);
       DeleteObject(b);
       foot.left += S(10);
     }
-    draw_text(dc, g_status, &foot, RGBHEX(g_statusError ? g_c.ink : g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK);
+    draw_text(dc, g_status, &foot, RGBHEX(g_statusError ? g_c.ink : g_c.muted), g_fontSmall,
+              DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
   } else if (g_inactive) {
     wchar_t kept[200];
     swprintf(kept, 200, T_HINT_KEPT, g_cfg.hotkey);
-    draw_text(dc, kept, &foot, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK);
+    draw_text(dc, kept, &foot, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
+  } else if (g_mode == MODE_NOTE) {
+    int x = draw_kbd(dc, pad, cy, T_KBD_NEWLINE, T_KBD_NEWLINE_LABEL);
+    draw_kbd(dc, x, cy, T_KBD_ESC, T_KBD_ESC_LABEL);
   } else {
-    draw_text(dc, g_mode == MODE_NOTE ? T_HINT_NOTE : g_mode == MODE_PAIR ? T_HINT_PAIR : T_HINT_HOTKEY, &foot, RGBHEX(g_c.muted), g_fontSmall,
-              DT_LEFT | DT_WORDBREAK);
+    draw_text(dc, g_mode == MODE_PAIR ? T_HINT_PAIR : T_HINT_HOTKEY, &foot, RGBHEX(g_c.muted), g_fontSmall,
+              DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
   }
 
   BitBlt(screen, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
@@ -1355,17 +1529,39 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_ERASEBKGND:
       return 1;
+    case WM_TIMER:
+      if (wp == ANIM_TIMER_ID) anim_tick();
+      return 0;
+    case WM_LBUTTONDOWN: {
+      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+      if (PtInRect(&g_btnRect, pt)) {
+        if (g_mode == MODE_NOTE) submit_note();
+        else if (g_mode == MODE_PAIR) submit_pair();
+        else hotkey_save();
+      }
+      if (IsWindowVisible(hwnd)) SetFocus(g_edit);
+      return 0;
+    }
+    case WM_SETCURSOR:
+      if (LOWORD(lp) == HTCLIENT) {
+        POINT pt;
+        GetCursorPos(&pt);
+        ScreenToClient(hwnd, &pt);
+        if (PtInRect(&g_btnRect, pt)) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
+      }
+      break;
     case WM_PAINT:
       paint(hwnd);
       return 0;
     case WM_CTLCOLOREDIT:
       SetTextColor((HDC)wp, RGBHEX(g_c.ink));
-      SetBkColor((HDC)wp, RGBHEX(g_c.field_bg));
+      SetBkColor((HDC)wp, RGBHEX(g_c.paper));
       return (LRESULT)g_fieldBrush;
     case WM_COMMAND:
       if ((HWND)lp == g_edit) {
         if (HIWORD(wp) == EN_CHANGE) {
           InvalidateRect(g_edit, NULL, TRUE);
+          InvalidateRect(g_wnd, NULL, FALSE); /* Etiket hapları yazıyla birlikte güncellenir. */
           if (g_status[0] && g_statusError) set_status(NULL, FALSE);
         }
         return 0;
@@ -1389,9 +1585,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         /* Boş pencere başka yere tıklanınca gizlenir. Yazı varsa (odağı çalan bildirim, yanlış tıklama,
            Alt+Tab) pencere açık kalır ve sönükleşir; tıklayınca ya da kısayolla kaldığı yerden sürer. */
         if (GetWindowTextLengthW(g_edit) == 0) popup_hide(FALSE);
-        else { g_inactive = TRUE; InvalidateRect(hwnd, NULL, FALSE); }
+        else { g_inactive = TRUE; set_border(); InvalidateRect(hwnd, NULL, FALSE); }
       } else if (IsWindowVisible(hwnd)) {
         g_inactive = FALSE;
+        set_border();
         SetFocus(g_edit);
         InvalidateRect(hwnd, NULL, FALSE);
       }
@@ -1610,8 +1807,8 @@ static int selftest(void) {
   CHECK(!hotkey_from_vk(0, 'K', &mods, &vk, norm, 64));          /* değiştirici yok */
   CHECK(!hotkey_from_vk(MOD_ALT, VK_TAB, &mods, &vk, norm, 64)); /* desteklenmeyen tuş */
 
-  CHECK(find_palette(L"youtube") && find_palette(L"forest") && !find_palette(L"neon"));
-  CHECK(RITIM_PALETTE_COUNT == 6);
+  CHECK(find_palette(L"youtube") && find_palette(L"forest") && find_palette(L"night") && !find_palette(L"neon"));
+  CHECK(RITIM_PALETTE_COUNT == 7);
 
   char back[65];
   wchar_t hex[8192];

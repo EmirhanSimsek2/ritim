@@ -1,0 +1,220 @@
+/* Cam arayüz stili (Ayarlar › Görünüm › Arayüz stili: Cam).
+   Yalnızca :root[data-style=glass] altında çalışır; Klasik stil bu dosyadan etkilenmez.
+   Renkler palet değişkenlerinden türetilir (color-mix), böylece 7 palet × açık/koyu temada okunur kalır.
+   Seçici öneki [data-palette][data-style=glass], sonradan yüklenen bölüm CSS'lerini özgüllükle geçer. */
+
+:root[data-palette][data-style=glass] {
+  --glass-ease: cubic-bezier(.2, .8, .2, 1);
+  --glass-spring: cubic-bezier(.3, 1.4, .5, 1);
+  --glass-fill: color-mix(in srgb, var(--paper) 60%, transparent);
+  --glass-fill-strong: color-mix(in srgb, var(--paper) 82%, transparent);
+  --glass-edge: color-mix(in srgb, var(--ink) 11%, transparent);
+  --glass-hi: color-mix(in srgb, var(--paper) 90%, transparent);
+  --glass-shadow: 0 18px 40px -24px color-mix(in srgb, var(--ink) 40%, transparent);
+  --glass-blur: blur(22px) saturate(165%);
+  --glass-tint: color-mix(in srgb, var(--green) 16%, transparent);
+  --radius: 24px;
+}
+:root[data-palette][data-theme=dark][data-style=glass] {
+  --glass-fill: color-mix(in srgb, var(--paper) 52%, transparent);
+  --glass-fill-strong: color-mix(in srgb, var(--paper) 80%, transparent);
+  --glass-hi: color-mix(in srgb, var(--ink) 16%, transparent);
+  --glass-shadow: 0 22px 44px -22px color-mix(in srgb, var(--sidebar) 92%, transparent);
+  --glass-tint: color-mix(in srgb, var(--green) 20%, transparent);
+}
+
+/* Ortam ışığı: camın ardında kırılacak yumuşak iki renk lekesi. */
+:root[data-palette][data-style=glass] .app-shell { position: relative; isolation: isolate; }
+:root[data-palette][data-style=glass] .app-shell::before,
+:root[data-palette][data-style=glass] .app-shell::after {
+  content: "";
+  position: fixed;
+  z-index: -1;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: glass-drift 26s ease-in-out infinite;
+}
+:root[data-palette][data-style=glass] .app-shell::before {
+  width: 52vmax; height: 52vmax; left: -16vmax; top: -22vmax;
+  background: radial-gradient(circle, color-mix(in srgb, var(--green) 30%, transparent), transparent 68%);
+}
+:root[data-palette][data-style=glass] .app-shell::after {
+  width: 44vmax; height: 44vmax; right: -14vmax; bottom: -18vmax;
+  background: radial-gradient(circle, color-mix(in srgb, var(--accent-line) 34%, transparent), transparent 68%);
+  animation-direction: reverse;
+  animation-duration: 32s;
+}
+
+/* Cam yüzeyler */
+:root[data-palette][data-style=glass] :is(.card, .stat-card, .focus-strip, .onboarding, .goal-intro, .reflection, .manual-card, .quick-dialog) {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+  border-radius: var(--radius);
+}
+:root[data-palette][data-style=glass] .stat-card { transition: transform .35s var(--glass-ease), border-color .35s; }
+:root[data-palette][data-style=glass] .stat-card:hover { transform: translateY(-3px); border-color: color-mix(in srgb, var(--ink) 18%, transparent); }
+
+:root[data-palette][data-style=glass] :is(.button, .icon-button, .segmented, .segmented button, .pill, .toast) { border-radius: 999px; }
+:root[data-palette][data-style=glass] .primary {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--accent-ink) 30%, transparent), 0 10px 24px -12px var(--green);
+}
+:root[data-palette][data-style=glass] .secondary {
+  background: var(--glass-fill);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border-color: var(--glass-edge);
+}
+:root[data-palette][data-style=glass] :is(.field input, .field textarea, .field select) { border-radius: 14px; }
+:root[data-palette][data-style=glass] .theme-control { border-radius: 999px; padding-inline: 10px; }
+
+:root[data-palette][data-style=glass] .modal-backdrop {
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+}
+:root[data-palette][data-style=glass] .modal {
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+  border-radius: 28px;
+  animation: glass-pop .45s var(--glass-ease) backwards;
+}
+:root[data-palette][data-style=glass] .quick-dialog { background: var(--glass-fill-strong); animation: glass-pop .45s var(--glass-ease) backwards; }
+
+/* Geçişler: sekme açılınca içerik kademeli yükselir. `backwards` dolgusu bittiğinde
+   transform bırakmaz; böylece içerideki position:fixed öğeler kaymaz. */
+:root[data-palette][data-style=glass] .page-content > * { animation: glass-rise .5s var(--glass-ease) backwards; }
+:root[data-palette][data-style=glass] .page-content > :nth-child(2) { animation-delay: .04s; }
+:root[data-palette][data-style=glass] .page-content > :nth-child(3) { animation-delay: .08s; }
+:root[data-palette][data-style=glass] .page-content > :nth-child(n+4) { animation-delay: .12s; }
+:root[data-palette][data-style=glass] :is(.stats-grid, .dashboard-grid, .equal-grid, .course-grid) > * { animation: glass-rise .6s var(--glass-ease) backwards; }
+:root[data-palette][data-style=glass] :is(.stats-grid, .dashboard-grid, .equal-grid, .course-grid) > :nth-child(2) { animation-delay: .06s; }
+:root[data-palette][data-style=glass] :is(.stats-grid, .dashboard-grid, .equal-grid, .course-grid) > :nth-child(3) { animation-delay: .12s; }
+:root[data-palette][data-style=glass] :is(.stats-grid, .dashboard-grid, .equal-grid, .course-grid) > :nth-child(n+4) { animation-delay: .18s; }
+
+:root[data-palette][data-style=glass] .sidebar .nav-item { transition: background .35s var(--glass-ease), color .25s, padding .35s var(--glass-ease); }
+:root[data-palette][data-style=glass] .sidebar .nav-item.active {
+  background: var(--glass-tint);
+  color: var(--green);
+  box-shadow: inset 0 1px 0 var(--glass-hi);
+  animation: glass-squish .5s var(--glass-spring);
+}
+:root[data-palette][data-style=glass] .sidebar .nav-item:not(.active):hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+
+/* Masaüstü ve tablet: kenar çubuğu yerine üstte yüzen ada menü. */
+@media (min-width: 721px) {
+  :root[data-palette][data-style=glass] .sidebar {
+    position: fixed;
+    inset: 14px 0 auto 0;
+    width: auto;
+    height: 58px;
+    padding: 0 24px;
+    background: transparent;
+    border: 0;
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    z-index: 30;
+  }
+  :root[data-palette][data-style=glass] .sidebar > * { pointer-events: auto; }
+  :root[data-palette][data-style=glass] .brand {
+    position: absolute; left: 28px; top: 50%; transform: translateY(-50%);
+    margin: 0; padding: 0; gap: 10px; font-size: 22px; letter-spacing: -.6px;
+  }
+  :root[data-palette][data-style=glass] .brand small,
+  :root[data-palette][data-style=glass] .nav-label { display: none; }
+  :root[data-palette][data-style=glass] .brand-mark { width: 34px; height: 34px; border-radius: 11px 11px 11px 3px; font-size: 27px; }
+  :root[data-palette][data-style=glass] .sidebar nav {
+    display: flex; align-items: center; gap: 2px; width: auto; padding: 5px; border-radius: 999px;
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-edge);
+    box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+  }
+  :root[data-palette][data-style=glass] .sidebar .nav-item {
+    width: auto; height: 42px; margin: 0; padding: 0 11px; gap: 8px; border-radius: 999px; justify-content: center;
+  }
+  :root[data-palette][data-style=glass] .sidebar .nav-item > span { display: none; }
+  :root[data-palette][data-style=glass] .sidebar .nav-item.active { padding: 0 16px 0 13px; }
+  :root[data-palette][data-style=glass] .sidebar .nav-item.active > span { display: inline; animation: glass-label .4s var(--glass-ease) backwards; }
+  :root[data-palette][data-style=glass] .main { margin-left: 0; width: 100%; padding-top: 86px; }
+  :root[data-palette][data-style=glass] .page-content { max-width: 1240px; }
+  :root[data-palette][data-style=glass] .topbar {
+    position: fixed; top: 14px; right: 24px; height: 58px; padding: 0; border: 0;
+    background: transparent; z-index: 31; pointer-events: none;
+  }
+  :root[data-palette][data-style=glass] .topbar > * { pointer-events: auto; }
+  :root[data-palette][data-style=glass] .topbar > span:first-child { display: none; }
+  :root[data-palette][data-style=glass] .sync {
+    padding: 5px; border-radius: 999px;
+    background: var(--glass-fill);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    border: 1px solid var(--glass-edge);
+    box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+  }
+  :root[data-palette][data-style=glass] .sync-status { padding: 0 10px; min-height: 36px; border-radius: 999px; }
+  :root[data-palette][data-style=glass] .toast { left: 50%; }
+}
+/* Dar masaüstünde ada sola yaslanır; marka ve senkron metni yer açar. */
+@media (min-width: 721px) and (max-width: 1100px) {
+  :root[data-palette][data-style=glass] .brand { display: none; }
+  :root[data-palette][data-style=glass] .sidebar { justify-content: flex-start; padding-left: 16px; }
+  :root[data-palette][data-style=glass] .topbar { right: 16px; }
+  :root[data-palette][data-style=glass] .sync > button > span { font-size: 0; gap: 0; }
+}
+
+/* Telefon: ekran kenarından ayrık, yüzen cam sekme kapsülü. */
+@media (max-width: 720px) {
+  :root[data-palette][data-style=glass] .sidebar {
+    inset: auto 12px calc(12px + env(safe-area-inset-bottom)) 12px;
+    width: auto;
+    height: 66px;
+    padding: 5px;
+    border-radius: 999px;
+    background: var(--glass-fill-strong);
+    -webkit-backdrop-filter: blur(18px) saturate(190%);
+    backdrop-filter: blur(18px) saturate(190%);
+    border: 1px solid var(--glass-edge);
+    box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+  }
+  :root[data-palette][data-style=glass] .sidebar nav { gap: 2px; }
+  :root[data-palette][data-style=glass] .sidebar .nav-item { height: 54px; border-radius: 999px; }
+  :root[data-palette][data-style=glass] .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  :root[data-palette][data-style=glass] .topbar {
+    position: sticky; top: 0; z-index: 15;
+    background: color-mix(in srgb, var(--bg) 68%, transparent);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    backdrop-filter: blur(18px) saturate(160%);
+    border-bottom-color: transparent;
+  }
+  :root[data-palette][data-style=glass] .quick-fab-wrap { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  :root[data-palette][data-style=glass] .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  :root[data-palette][data-style=glass] .record-notices { bottom: calc(152px + env(safe-area-inset-bottom)); }
+  :root[data-palette][data-style=glass] .modal { border-radius: 24px; }
+}
+
+/* Cam desteklenmiyorsa ya da sistem saydamlığı azaltmak istiyorsa opak zemine düşer. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-palette][data-style=glass] { --glass-fill: var(--paper); --glass-fill-strong: var(--paper); }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-palette][data-style=glass] { --glass-fill: var(--paper); --glass-fill-strong: var(--paper); }
+}
+@media print {
+  :root[data-palette][data-style=glass] .app-shell::before,
+  :root[data-palette][data-style=glass] .app-shell::after { display: none; }
+}
+
+@keyframes glass-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes glass-pop { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+@keyframes glass-label { from { opacity: 0; transform: translateX(-4px); } }
+@keyframes glass-squish { 40% { transform: scale(1.1, .9); } 70% { transform: scale(.97, 1.04); } }
+@keyframes glass-drift { 50% { transform: translate(5vmax, -4vmax) scale(1.08); } }

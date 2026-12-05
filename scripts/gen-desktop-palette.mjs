@@ -9,7 +9,7 @@ export const DESKTOP_COLOR_VARS = [
   'bg', 'paper', 'ink', 'muted', 'line', 'green', 'accent-ink', 'field-bg', 'accent-line',
 ];
 // theme.tsx ile aynı sıra; ilk eleman `:root[data-palette]` taban kuralıdır.
-export const PALETTE_IDS = ['forest', 'ocean', 'lavender', 'amber', 'vscode', 'youtube'];
+export const PALETTE_IDS = ['forest', 'ocean', 'lavender', 'amber', 'vscode', 'youtube', 'night'];
 
 const RULE_RE = /:root\[data-palette(?:=([a-z]+))?\](\[data-theme=dark\])?\{([^}]*)\}/g;
 
