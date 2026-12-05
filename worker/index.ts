@@ -83,11 +83,11 @@ export default {
       request.method !== 'GET' &&
       request.headers.get('origin') !== new URL(request.url).origin
     )
-      return reply({ error: 'İsteğin kaynağı doğrulanamadı.' }, 403);
+      return reply({ error: 'İsteğin kaynağı doğrulanamadı.', code: 'origin_mismatch' }, 403);
     try {
       if (path === '/api/login' && request.method === 'POST') {
         if (!/^[a-f0-9]{64}$/.test(env.LOGIN_KEY_HASH ?? ''))
-          return reply({ error: 'Giriş henüz yapılandırılmadı.' }, 503);
+          return reply({ error: 'Giriş henüz yapılandırılmadı.', code: 'login_not_configured' }, 503);
         const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
         const bucket = await digest(
           ip + ':' + Math.floor(Date.now() / (15 * 60000)),
@@ -101,6 +101,7 @@ export default {
           return reply(
             {
               error: 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.',
+              code: 'too_many_attempts',
             },
             429,
             {
@@ -109,7 +110,7 @@ export default {
           );
         const raw = await body(request, 1000);
         if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-          return reply({ error: 'İstek biçimini kontrol et.' }, 400);
+          return reply({ error: 'İstek biçimini kontrol et.', code: 'invalid_request' }, 400);
         const data = raw as { key?: unknown };
         const key = typeof data.key === 'string' ? data.key.trim() : '';
         if (
@@ -117,7 +118,7 @@ export default {
           key.length > 200 ||
           !equal(await digest(key), env.LOGIN_KEY_HASH)
         )
-          return reply({ error: 'Giriş anahtarını kontrol et.' }, 401);
+          return reply({ error: 'Giriş anahtarını kontrol et.', code: 'invalid_key' }, 401);
         const token = Array.from(crypto.getRandomValues(new Uint8Array(32)))
           .map((v) => v.toString(16).padStart(2, '0'))
           .join('');
@@ -148,7 +149,10 @@ export default {
       }
       if (!(await signedIn(request, env)))
         return reply(
-          { error: 'Oturumun sona erdi. Giriş anahtarınla tekrar giriş yap.' },
+          {
+            error: 'Oturumun sona erdi. Giriş anahtarınla tekrar giriş yap.',
+            code: 'session_expired',
+          },
           401,
         );
       if (path === '/api/session' && request.method === 'GET')
@@ -219,17 +223,20 @@ export default {
       if (path === '/api/state' && request.method === 'PUT') {
         const raw = await body(request);
         if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-          return reply({ error: 'İstek biçimini kontrol et.' }, 400);
+          return reply({ error: 'İstek biçimini kontrol et.', code: 'invalid_request' }, 400);
         const data = raw as {
           revision: number;
           patch: unknown;
         };
         if (!Number.isSafeInteger(data.revision) || data.revision < 0)
-          return reply({ error: 'Geçersiz kayıt sürümü.' }, 400);
+          return reply({ error: 'Geçersiz kayıt sürümü.', code: 'invalid_revision' }, 400);
         const parsed = patchSchema.safeParse(data.patch);
         if (!parsed.success)
           return reply(
-            { error: parsed.error.issues[0]?.message ?? 'Kaydı kontrol et.' },
+            {
+              error: parsed.error.issues[0]?.message ?? 'Kaydı kontrol et.',
+              code: 'validation_failed',
+            },
             400,
           );
         const patch = parsed.data,
@@ -280,6 +287,7 @@ export default {
                     cause instanceof Error
                       ? cause.message
                       : 'Hedef geçmişi korunamadı.',
+                code: 'goal_history_protected',
                 },
                 409,
               );
@@ -324,16 +332,16 @@ export default {
           }
           const valid = daySchema.safeParse(day);
           if (!valid.success)
-            return reply({ error: valid.error.issues[0].message }, 400);
+            return reply({ error: valid.error.issues[0].message, code: 'validation_failed' }, 400);
         }
         for (const [date, day] of Object.entries(patch.days?.upsert ?? {})) {
           const error = getSleepError(day, date);
-          if (error) return reply({ error }, 400);
+          if (error) return reply({ error, code: 'sleep_invalid' }, 400);
         }
         const currentDay = today();
         if ((patch.entries?.upsert ?? []).some((e) => e.date > currentDay))
           return reply(
-            { error: 'Gelecek bir güne oturum kaydı ekleyemezsin.' },
+            { error: 'Gelecek bir güne oturum kaydı ekleyemezsin.', code: 'future_date' },
             400,
           );
         const dayLogValues = (d: Record<string, unknown>) =>
@@ -353,7 +361,10 @@ export default {
           if (date <= currentDay) continue;
           if (day.blocks.some((b) => b.status !== 'planned'))
             return reply(
-              { error: 'Gelecek bir gün için yalnızca plan ekleyebilirsin.' },
+              {
+                error: 'Gelecek bir gün için yalnızca plan ekleyebilirsin.',
+                code: 'future_plan_only',
+              },
               400,
             );
           const hasLog =
@@ -375,7 +386,10 @@ export default {
           const old = row ? JSON.parse(row.payload) : {};
           if (JSON.stringify(day.learnings) !== JSON.stringify(old.learnings ?? []))
             return reply(
-              { error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.' },
+              {
+                error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.',
+                code: 'future_learnings',
+              },
               400,
             );
           if (hasLog) {
@@ -384,6 +398,7 @@ export default {
                 {
                   error:
                     'Gelecek bir güne günlük veya okuma kaydı ekleyemezsin.',
+                code: 'future_log',
                 },
                 400,
               );
@@ -398,7 +413,10 @@ export default {
             .first<{ payload: string }>();
           if (row && JSON.parse(row.payload).learnings?.length)
             return reply(
-              { error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.' },
+              {
+                error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.',
+                code: 'future_learnings',
+              },
               400,
             );
         }
@@ -408,7 +426,10 @@ export default {
           )
         )
           return reply(
-            { error: 'Gelecek bir güne alışkanlık kaydı ekleyemezsin.' },
+            {
+              error: 'Gelecek bir güne alışkanlık kaydı ekleyemezsin.',
+              code: 'future_date',
+            },
             400,
           );
         const statements = [
@@ -462,19 +483,23 @@ export default {
             {
               error:
                 'Başka bir cihazda kayıtlar değişti. Güncel kayıtlar yüklendi; formunu kontrol edip yeniden kaydet.',
+              code: 'revision_conflict',
             },
             409,
           );
         return reply({ revision: data.revision + 1 });
       }
-      return reply({ error: 'Bu işlem bulunamadı.' }, 404);
+      return reply({ error: 'Bu işlem bulunamadı.', code: 'not_found' }, 404);
     } catch (error) {
       if (error instanceof SyntaxError)
-        return reply({ error: 'İstek biçimini kontrol et.' }, 400);
+        return reply({ error: 'İstek biçimini kontrol et.', code: 'invalid_request' }, 400);
       if (error instanceof Error && error.message === 'İstek çok büyük.')
-        return reply({ error: error.message }, 413);
+        return reply({ error: error.message, code: 'too_large' }, 413);
       return reply(
-        { error: 'İşlem tamamlanamadı. Bağlantını kontrol edip yeniden dene.' },
+        {
+          error: 'İşlem tamamlanamadı. Bağlantını kontrol edip yeniden dene.',
+          code: 'server_unavailable',
+        },
         503,
       );
     }

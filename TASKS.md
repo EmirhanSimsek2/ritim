@@ -93,7 +93,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [x] [agy] §6.2: Dersler & takvim, Hedeflerim, Ayarlar ve yedek içe aktarma (`ImportControl.tsx`) metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
 - [x] [agy] §6.2: Envanter sekmesi (kategori adları dahil) metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
 - [x] [agy] §6.2: Notlar & Fikirler modülü, hızlı yakalama, komut paleti, çizim/ses/ek ve çevrimdışı bant metinlerini i18n anahtarlarına taşı <!-- claude/sonnet -->
-- [ ] [claude] §6.3: Worker hata yanıtlarına `code` alanı ekle (mevcut `error` metinleri ve testleri korunarak), istemcide `en` için koddan çeviri
+- [x] [claude] §6.3: Worker hata yanıtlarına `code` alanı ekle (mevcut `error` metinleri ve testleri korunarak), istemcide `en` için koddan çeviri <!-- claude/sonnet -->
 - [ ] [agy] §6.2: `tr`/`en` anahtar eşitliği ve `en` içinde Türkçe karakter kalmadığını doğrulayan `tests/i18n.test.mjs`; kalan sabit Türkçe metinleri tara ve taşı
 - [ ] [claude] §8: `docs/ARCHITECTURE.md` ve `README.md`'ye yeni bölümleri ekle, `docs/CANLIYA_CIKIS.md`'de canlıya çıkış komutlarını sırayla listele (çalıştırma)
 - [ ] [DURAK] Aşama onayı: Faz 5 — npm test + test:smoke + build + yerel wrangler dev (D1/R2) uçtan uca doğrulama ve canlıya çıkış komut listesi
