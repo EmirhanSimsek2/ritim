@@ -11,3 +11,7 @@
   # manifest-src self    -> PWA manifest'i.
   # connect-src Gemini/Groq -> §5.4 B: kullanıcının kendi anahtarıyla tarayıcıdan doğrudan yazıya dökme.
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'
+
+# §7.1: Service Worker her zaman taze kontrol edilir; bayat SW'nin tarayıcıda takılı kalmasını önler.
+/sw.js
+  Cache-Control: no-cache
