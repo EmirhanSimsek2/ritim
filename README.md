@@ -22,6 +22,7 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, photo/PDF attachments, Excalidraw drawings, voice recordings (optional AI transcription), Markdown export and print. Quick capture via command palette and PWA shortcuts.
 - **Inventory (`Envanter`)**: Stock of electronic components (name, category, spec, quantity) with per-record conflict detection.
 - **Offline PWA**: Installable app shell, notes/media/inventory writable offline through an IndexedDB outbox that syncs when back online; other tabs are read-only offline.
+- **Desktop Quick Note (Windows)**: A tiny native tray helper (`desktop/quick-note/`, ~60 KB, ~3.5 MB RAM idle) opens a note window from anywhere with **Win+Alt+N**, works keyboard-only, starts with Windows and queues notes on disk while offline. Notes land in the Notes inbox.
 - **Turkish / English UI**: Switchable language (`src/i18n/`), Turkish by default.
 - **Free-tier guard**: R2 and Workers AI usage is capped inside the Worker (`worker/usage-budget.ts`) so the free quota is never exceeded.
 - **Backup & Appearance**: Full JSON export, chunked transactional backup import, and 6 color palettes with dark/light/system modes.
@@ -45,6 +46,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the data model, 
 ├── public/               # PWA manifest, app icons, pre-paint theme script, CSP headers
 ├── tests/                # Unit & Worker/D1 integration tests (*.test.mjs) + sqlite-d1 helper
 ├── scripts/              # Utility scripts (login key hash generator, SVG-to-PNG icon generator)
+├── desktop/quick-note/   # Windows Quick Note helper (single-file C/Win32) + generated palette header
 ├── docs/                 # Technical architecture notes
 ├── wrangler.example.jsonc
 └── .dev.vars.example
@@ -88,6 +90,49 @@ npm run build
    npm run dev
    ```
    Open `http://127.0.0.1:5174` (or `http://127.0.0.1:5174/onizleme` for the no-login demo).
+
+## Desktop Quick Note (Windows)
+
+A background helper that adds a global shortcut for Ritim's quick notes, even when the app is closed. It only uses Windows' own libraries (no runtime to install) and talks to the Worker through `POST /api/quick-notes` with a device token that can **only add notes**.
+
+### Build
+
+1. Install [MSYS2](https://www.msys2.org), then in the *MSYS2 UCRT64* shell:
+   ```bash
+   pacman -S mingw-w64-ucrt-x86_64-gcc
+   ```
+   The build script finds `gcc` on `PATH`, at `C:\msys64\ucrt64\bin\gcc.exe`, or via the `RITIM_GCC` environment variable.
+2. Build (regenerates the colours from `src/palettes.css`, compiles, and runs the built-in self-test):
+   ```bash
+   npm run build:desktop
+   ```
+   Output: `desktop/quick-note/build/ritim-quick-note.exe` (gitignored). This is separate from `npm run build`.
+
+### Install & pair
+
+1. Copy the exe to a permanent folder first, e.g. `%LOCALAPPDATA%\Programs\Ritim\` – the Windows start-up entry points at the location it was paired from.
+2. Run it. The first window asks for a pairing code.
+3. In Ritim open **Hesap ve ayarlar → Masaüstü Hızlı Not**, name the device, click **Bağlantı kodu oluştur** and copy the code (`ritim1|…`; shown only once, it also carries your palette and theme).
+4. Paste it into the helper window and press **Enter**. The helper turns on *Windows ile başlat* and switches to note mode.
+
+### Use
+
+| Key | Action |
+| --- | --- |
+| **Win+Alt+N** | Open / hide the note window |
+| **Enter** | Save (the window hides immediately) |
+| **Shift+Enter** | New line |
+| **Esc** | Discard and close |
+
+`#tags` work as in the app. The tray icon menu shows pending notes and offers *Bekleyenleri şimdi gönder* (send now), *Tema*, *Windows ile başlat* (start with Windows), *Bağlantı kodunu değiştir* (re-pair), *Veri klasörünü aç* (open data folder) and *Çıkış* (exit).
+
+### Data, offline & removal
+
+- Everything lives in `%LOCALAPPDATA%\Ritim\`: `config.ini` (server, palette, theme, `hotkey`; the token is encrypted with Windows DPAPI), `outbox\` (notes waiting to be sent) and `failed\` (notes the server refused as invalid; never deleted silently).
+- A note is written to disk before the window closes and is retried with backoff (5 s → 5 min), on network changes and after sleep until the server confirms it. Re-sending never creates duplicates.
+- To use a different shortcut, edit `hotkey=` in `config.ini` (e.g. `Ctrl+Alt+Space`; modifiers Win/Ctrl/Alt/Shift + A–Z, 0–9, F1–F24 or Space) and restart the helper.
+- Revoke a device under **Masaüstü Hızlı Not** in the app; its queued notes stay on disk and are sent after you pair again. To uninstall: untick *Windows ile başlat*, choose *Çıkış*, then delete the exe and `%LOCALAPPDATA%\Ritim\`.
+- The server needs migration `0007_device_tokens.sql`.
 
 ## Deploying to Cloudflare
 

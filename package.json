@@ -13,6 +13,7 @@
     "dev": "wrangler dev --ip 127.0.0.1 --port 5174 --persist-to .wrangler/state",
     "deploy": "npm run build && wrangler deploy",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
+    "build:desktop": "node scripts/build-desktop.mjs",
     "test:smoke": "vite build --ssr tests/smoke/entry.tsx --outDir node_modules/.smoke --emptyOutDir && node --test --test-force-exit tests/smoke/*.smoke.mjs"
   },
   "dependencies": {

@@ -1,5 +1,5 @@
 import { demoNotes } from './demo.ts';
-import { noteSchema, type Note, type NoteKind } from './notes.ts';
+import { noteSchema, type Note } from './notes.ts';
 
 export type SaveNoteResult =
   | { ok: true; note: Note }
@@ -347,37 +347,5 @@ export function createMemoryNotesClient(seed: () => Note[] = () => demoNotes()):
   };
 }
 
-export function createEmptyNote(
-  options: {
-    id?: string;
-    kind?: NoteKind;
-    space?: Note['space'];
-    inbox?: boolean;
-    now?: number;
-  } = {},
-): Note {
-  const now = options.now ?? Date.now();
-  const kind = options.kind ?? 'note';
-  const space = options.space ?? null;
-  return {
-    id: options.id ?? crypto.randomUUID(),
-    version: 1,
-    createdAt: now,
-    updatedAt: now,
-    kind,
-    title: '',
-    doc: { type: 'doc', content: [{ type: 'paragraph' }] },
-    text: '',
-    space,
-    inbox: options.inbox ?? space === null,
-    tags: [],
-    stage: kind === 'idea' ? 'idea' : null,
-    priority: null,
-    pinned: false,
-    archived: false,
-    bom: [],
-    links: [],
-    media: [],
-    drawing: null,
-  };
-}
+// Saf not kurucusu Worker ile paylaşılır (§10); bu modülden de dışa aktarılmaya devam eder.
+export { createEmptyNote } from './notes.ts';

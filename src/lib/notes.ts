@@ -175,3 +175,81 @@ function nodeText(value: unknown, skipCode: boolean, depth: number): string {
 export function noteText(doc: unknown, options: { skipCode?: boolean } = {}): string {
   return nodeText(doc, options.skipCode === true, 0).trim().slice(0, MAX_TEXT);
 }
+
+const MAX_QUICK_TITLE_LENGTH = 120;
+
+export function createEmptyNote(
+  options: {
+    id?: string;
+    kind?: NoteKind;
+    space?: Note['space'];
+    inbox?: boolean;
+    now?: number;
+  } = {},
+): Note {
+  const now = options.now ?? Date.now();
+  const kind = options.kind ?? 'note';
+  const space = options.space ?? null;
+  return {
+    id: options.id ?? crypto.randomUUID(),
+    version: 1,
+    createdAt: now,
+    updatedAt: now,
+    kind,
+    title: '',
+    doc: { type: 'doc', content: [{ type: 'paragraph' }] },
+    text: '',
+    space,
+    inbox: options.inbox ?? space === null,
+    tags: [],
+    stage: kind === 'idea' ? 'idea' : null,
+    priority: null,
+    pinned: false,
+    archived: false,
+    bom: [],
+    links: [],
+    media: [],
+    drawing: null,
+  };
+}
+
+// §4.3: Tek alanlı metin yakalama → TipTap JSON + düz metin + #etiket + inbox=true.
+export function buildQuickTextNote(
+  rawText: string,
+  options: { id?: string; now?: number } = {},
+): Note | null {
+  const trimmed = rawText.trim();
+  if (!trimmed) return null;
+
+  const lines = trimmed.split(/\r?\n/);
+  const content = lines.map((line) =>
+    line.length > 0
+      ? { type: 'paragraph', content: [{ type: 'text', text: line }] }
+      : { type: 'paragraph' },
+  );
+  const doc = { type: 'doc', content };
+  const text = noteText(doc);
+  const tags = parseInlineTags(trimmed);
+  const firstLine = lines.find((line) => line.trim().length > 0)?.trim() ?? '';
+  const title = firstLine.slice(0, MAX_QUICK_TITLE_LENGTH);
+
+  const base = createEmptyNote({
+    id: options.id,
+    kind: 'note',
+    space: null,
+    inbox: true,
+    now: options.now,
+  });
+
+  const candidate: Note = {
+    ...base,
+    title,
+    doc,
+    text,
+    tags,
+    inbox: true,
+  };
+
+  const parsed = noteSchema.safeParse(candidate);
+  return parsed.success ? parsed.data : null;
+}

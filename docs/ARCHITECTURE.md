@@ -13,8 +13,10 @@ Cloudflare Worker (worker/index.ts, worker/import.ts)
    │
    │  Atomic D1 batches + shared Zod validation (src/lib/*.ts)
    ▼
-Cloudflare D1 / SQLite (migrations/0001 … 0006)      Cloudflare R2 (MEDIA)
+Cloudflare D1 / SQLite (migrations/0001 … 0007)      Cloudflare R2 (MEDIA)
 ```
+
+A native Windows helper (`desktop/quick-note/`) is a second, write-only client: it posts quick notes to `POST /api/quick-notes` with a bearer device token instead of the session cookie.
 
 - **Frontend (`src/`)**: React 19, TypeScript, Vite, Lucide icons, and custom CSS themes (6 palettes with light/dark/system modes applied pre-paint via `public/theme.js`).
 - **Backend (`worker/`)**: Handles authentication (`/api/login`, `/api/logout`, `/api/session`), state sync (`GET/PUT /api/state`), and staged backup imports (`/api/import/*`). All non-`/api/*` routes fall back to the SPA `ASSETS` fetcher.
@@ -61,8 +63,17 @@ Restoring large JSON backups (`src/lib/import-backup.ts`, `src/lib/import-chunks
 ### 7. Internationalisation (TR/EN)
 Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `satisfies Record<keyof typeof tr, string>` so a missing key fails compilation. The locale lives in `localStorage('ritim-locale')` and `<html lang>`; dates and numbers use `Intl`. Worker errors keep their Turkish `error` text and add a machine-readable `code` (e.g. `revision_conflict`, `session_expired`, `too_large`, `future_date`, `media_unavailable`) that the client translates when the UI is English. A test checks that both key sets match and that `en` has no Turkish characters.
 
+### 8. Desktop Quick Note (migration `0007`)
+- **Device tokens** (`worker/devices.ts`, `0007_device_tokens.sql`): `GET/POST /api/devices` and `DELETE /api/devices/:id` require the session; at most 10 devices (enforced inside the `INSERT … SELECT … WHERE COUNT < 10`). A token is 32 random bytes returned once; D1 stores only its SHA-256 hash.
+- **Least privilege**: `POST /api/quick-notes` is the only route a token can reach, and it can only *add* an inbox note. It is checked before the session gate, keeps the same-origin check (the helper sends `Origin`), caps the body at 100 KB / 20,000 characters and is limited to 500 notes per UTC day via `usage_counters`.
+- **Idempotency for offline retries**: the helper generates the note `id` (UUID v4); the insert is `ON CONFLICT DO NOTHING`, so a repeated id answers `200 duplicate` and never overwrites a note already edited in the app. `capturedAt` becomes `createdAt` (clamped to now), while `updatedAt` is server time so the app's `since` cursor still picks up notes that arrive late.
+- **Shared builder**: `buildQuickTextNote` lives in `src/lib/notes.ts` and is used by both the in-app quick capture and the Worker, so desktop notes look exactly like in-app ones (title, `#tags`, `inbox`).
+- **Helper** (`desktop/quick-note/quicknote.c`): single-file C/Win32 with no dependencies beyond system DLLs, chosen over Electron/.NET for a ~60 KB binary and ~3.5 MB working set while idle. `RegisterHotKey` + a tray icon; the popup is a DPI-aware tool window painted with GDI. Its colours come from `palette.gen.h`, generated from `src/palettes.css` by `scripts/gen-desktop-palette.mjs` (which reproduces the CSS cascade); a test fails if the header is stale.
+- **No silent loss**: each note is written atomically (`.tmp` → flush → rename) to `%LOCALAPPDATA%\Ritim\outbox` before the window closes. A sender thread retries with backoff (5 s → 5 min), woken by `NotifyAddrChange` and resume from sleep: `2xx` deletes the file, `400/413` moves it to `failed\`, `401/403` pauses until re-pairing, anything else retries. The token is stored with DPAPI; autostart uses `HKCU\…\Run`, a named mutex keeps one instance.
+- **Pairing code**: `ritim1|<origin>|<token>|<palette>|<theme>` (`src/lib/desktop-devices.ts`, mirrored in C); the origin must be HTTPS (or HTTP on localhost) so the token is never sent in clear text.
+
 ## Verification Strategy
 
-Unit and integration tests (`npm test`) run directly via Node's native test runner (`--experimental-strip-types --test`) with no external test framework. Worker and import tests use `tests/helpers/sqlite-d1.mjs`, which wraps Node's built-in `node:sqlite` and enforces D1 query-count budgets (`maxQueries`) across the real SQL migrations. Component tests render with `renderToStaticMarkup`, and `npm run test:smoke` mounts the built app (one state per file in `tests/smoke/`) to catch blank-screen regressions that `build` alone cannot. R2 is simulated in tests by an in-memory bucket (`tests/helpers`).
+Unit and integration tests (`npm test`) run directly via Node's native test runner (`--experimental-strip-types --test`) with no external test framework. Worker and import tests use `tests/helpers/sqlite-d1.mjs`, which wraps Node's built-in `node:sqlite` and enforces D1 query-count budgets (`maxQueries`) across the real SQL migrations. Component tests render with `renderToStaticMarkup`, and `npm run test:smoke` mounts the built app (one state per file in `tests/smoke/`) to catch blank-screen regressions that `build` alone cannot. R2 is simulated in tests by an in-memory bucket (`tests/helpers`). The desktop helper has a `--selftest` mode run by `npm run build:desktop` and headless `--pair/--send/--flush` modes (with `RITIM_QN_HOME` pointing at a scratch folder) for end-to-end runs against a local `wrangler dev`.
 
 Production commands are never run by agents; the manual, ordered release procedure is in [CANLIYA_CIKIS.md](CANLIYA_CIKIS.md).
