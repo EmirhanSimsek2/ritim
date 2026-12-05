@@ -2,6 +2,7 @@ import { BookOpen, Plus, ArrowRight } from 'lucide-react';
 import { COURSES, duration } from '../lib/model';
 import type { ReactNode } from 'react';
 import type { TrackerState, Exam } from '../lib/model';
+import { useT } from '../i18n/index.ts';
 
 type Props = {
   state: TrackerState;
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export default function CoursesView({ state, exams, examCard, readOnly = false, onAddExam, onStudyCourse }: Props) {
+  const t = useT();
   return (
     <>
       <div className="course-grid">
@@ -30,7 +32,7 @@ export default function CoursesView({ state, exams, examCard, readOnly = false, 
               <h2>{c.name}</h2>
               <div>
                 <strong>{duration(es.reduce((a, e) => a + (e.seconds ?? 0), 0))}</strong>
-                <span>{es.length} oturum · tüm kayıtlar</span>
+                <span>{t('courses.sessions', { count: es.length })}</span>
               </div>
               <button
                 className="text-button"
@@ -38,7 +40,7 @@ export default function CoursesView({ state, exams, examCard, readOnly = false, 
                   onStudyCourse(c.id);
                 }}
               >
-                Bu derse çalış <ArrowRight size={16} />
+                {t('courses.study')} <ArrowRight size={16} />
               </button>
             </section>
           );
@@ -47,12 +49,12 @@ export default function CoursesView({ state, exams, examCard, readOnly = false, 
       <section className="card">
         <div className="card-heading">
           <div>
-            <h2>Sınav & teslim takvimin</h2>
-            <p>Syllabus planları değişebilir; güncellemeleri buradan düzenleyebilirsin.</p>
+            <h2>{t('courses.calTitle')}</h2>
+            <p>{t('courses.calSub')}</p>
           </div>
           <button className="button secondary" disabled={readOnly} onClick={onAddExam}>
             <Plus size={16} />
-            Tarih ekle
+            {t('courses.addDate')}
           </button>
         </div>
         <div className="calendar-list">
@@ -61,19 +63,16 @@ export default function CoursesView({ state, exams, examCard, readOnly = false, 
               {examCard(e)}
               <div className="exam-detail">
                 <p>{e.note}</p>
-                <small>Kaynak: {e.source}</small>
-                {!e.start && <span className="pill">Kesin gün belirtilmemiş</span>}
+                <small>{t('courses.source', { source: e.source })}</small>
+                {!e.start && <span className="pill">{t('courses.noExactDay')}</span>}
                 {e.end && e.end !== e.start && (
-                  <span className="pill">Tarih aralığı · günü doğrula</span>
+                  <span className="pill">{t('courses.dateRange')}</span>
                 )}
               </div>
             </div>
           ))}
         </div>
-        <p className="helper">
-          Syllabus dosyalarından okunabilen bilgiler eklendi. Belirtilmeyen tarih ve saatler tahmin
-          edilmedi.
-        </p>
+        <p className="helper">{t('courses.helper')}</p>
       </section>
     </>
   );
