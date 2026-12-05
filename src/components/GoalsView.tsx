@@ -1,5 +1,5 @@
 import { BookOpen, Target, Moon, Sun, BookOpenText } from 'lucide-react';
-import { COURSES, duration, formatDate, getSleepHours } from '../lib/model';
+import { COURSES, formatDate, getSleepHours } from '../lib/model';
 import type { TrackerState, Day } from '../lib/model';
 import {
   goalSchedule,
@@ -9,7 +9,7 @@ import {
   weeklyGoalHours,
 } from '../lib/goals';
 import Empty from './Empty';
-import { decimal } from '../lib/display';
+import { decimal as formatDecimal, localizedDuration } from '../lib/display';
 import DailyStudyGoal from './DailyStudyGoal';
 import { INTL_LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.ts';
 
@@ -24,6 +24,8 @@ type Props = {
 export default function GoalsView({ state, day, date, readOnly = false, onEditGoals }: Props) {
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
+  const duration = (seconds: number) => localizedDuration(seconds, t);
+  const decimal = (n: number) => formatDecimal(n, intl);
   const schedule = goalSchedule(state);
   const goal = goalsAt(state, date);
   const upcoming = schedule.find((item) => item.from > date);

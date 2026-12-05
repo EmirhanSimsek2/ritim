@@ -64,7 +64,7 @@ export default function Habits({state,date,onDate,save,saving,readOnly=false,err
     if(!parsed.success){setFormError(parsed.error.issues[0]?.message??t('habit.errCheckFields'));return;}
     if(await save({...current,habits:old?current.habits.map(h=>h.id===old.id?parsed.data:h):[...current.habits,parsed.data]},old?t('habit.msgUpdated'):t('habit.msgAdded')))close();
   }
-  const visible=state.habits.filter(h=>(filter==='paused'?isPaused(h,date):!isPaused(h,date))&&(filter!=='build'&&filter!=='break'||h.kind===filter)&&`${h.name} ${h.area}`.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')));
+  const visible=state.habits.filter(h=>(filter==='paused'?isPaused(h,date):!isPaused(h,date))&&(filter!=='build'&&filter!=='break'||h.kind===filter)&&`${h.name} ${h.area}`.toLocaleLowerCase(intl).includes(search.toLocaleLowerCase(intl)));
   const due=state.habits.filter(h=>isPlanned(h,date));
   const done=due.filter(h=>state.habitDays[date]?.logs[h.id]?.status==='done').length;
   const minimum=due.filter(h=>state.habitDays[date]?.logs[h.id]?.status==='minimum').length;

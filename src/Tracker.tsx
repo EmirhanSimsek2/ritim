@@ -3,7 +3,7 @@ import Empty from './components/Empty';
 import FocusView from './components/FocusView';
 import GoalsView from './components/GoalsView';
 import CoursesView from './components/CoursesView';
-import { LEARNING } from './lib/study';
+import { LEARNING_KEYS } from './lib/study';
 import { Field } from './components/FormFields';
 import EntryForm from './components/EntryForm';
 import DayForm from './components/DayForm';
@@ -588,22 +588,21 @@ export default function Tracker({
           patch: getPatch(latest.current.data!, next),
           revision: latest.current.revision,
         }),
-      }, 'Kaydedilemedi.');
+      }, t('trk.saveFailed'));
       if (r.status === 401)
         window.dispatchEvent(new Event('ritim-session-expired'));
       if (r.status === 409) {
         const refreshed = await load(true, true);
         if (refreshed) {
           setError(
-            (p.error || 'Kayıtlar başka bir sekmede veya cihazda değişti.') +
-              ' Bu değişikliğin kaydedilmedi. Güncel kayıtlar yüklendi; kontrol edip yeniden dene.',
+            `${p.error || t('trk.conflictDefault')} ${t('trk.conflictSuffix')}`,
           );
         }
         return false;
       }
       if (!r.ok) throw Error(p.error);
       if (!Number.isSafeInteger(p.revision))
-        throw Error('Kaydetme sonucu doğrulanamadı. Kayıtlarını yenileyip kontrol et.');
+        throw Error(t('trk.saveUnverified'));
       setData(next);
       setRevision(p.revision);
       latest.current = { data: next, revision: p.revision };
@@ -614,7 +613,7 @@ export default function Tracker({
       setToast(message);
       return true;
     } catch (e) {
-      const message = e instanceof Error ? e.message : 'Kaydedilemedi.';
+      const message = e instanceof Error ? e.message : t('trk.saveFailed');
       setError(message);
       setSyncError(message);
       return false;
@@ -639,11 +638,7 @@ export default function Tracker({
       return;
     }
     if ((await countPendingOutbox()) > 0) {
-      if (
-        !confirm(
-          'Henüz sunucuya gönderilmemiş çevrimdışı değişikliklerin var. Çıkış yaparsan bu cihazdaki yerel kayıtlar silinir. Devam edilsin mi?',
-        )
-      ) {
+      if (!confirm(t('trk.logoutConfirm'))) {
         return;
       }
     }
@@ -654,7 +649,7 @@ export default function Tracker({
       await deleteLocalDb();
       window.dispatchEvent(new Event('ritim-session-expired'));
     } catch {
-      setError('Çıkış yapılamadı. Yeniden dene.');
+      setError(t('trk.logoutFailed'));
     }
   }
   async function exportData() {
@@ -667,7 +662,7 @@ export default function Tracker({
         notes = await collectBackupNotes();
         inventory = await collectBackupInventory();
       } catch {
-        setError('Notlar veya envanter yedeğe eklenemedi. Yedek indirilmedi; yeniden dene.');
+        setError(t('trk.exportExtrasFailed'));
         return;
       }
     }
@@ -830,10 +825,10 @@ export default function Tracker({
       const current = latest.current.data!;
       return await save(
         updateLearnings(current, date, action),
-        action.type === 'remove' ? 'Öğrenme maddesi silindi' : 'Öğrenme maddesi kaydedildi',
+        action.type === 'remove' ? t('trk.learningRemoved') : t('trk.learningSaved'),
       );
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Öğrenme maddesi kaydedilemedi.');
+      setError(cause instanceof Error ? cause.message : t('trk.learningFailed'));
       return false;
     }
   }
@@ -846,15 +841,15 @@ export default function Tracker({
       const next = updateProjectSpaces(current, action);
       const message =
         action.type === 'create'
-          ? 'Proje alanı oluşturuldu'
+          ? t('trk.spaceCreated')
           : action.type === 'archive'
             ? action.archived
-              ? 'Proje alanı arşivlendi'
-              : 'Proje alanı arşivden çıkarıldı'
-            : 'Proje alanı güncellendi';
+              ? t('trk.spaceArchived')
+              : t('trk.spaceUnarchived')
+            : t('trk.spaceUpdated');
       return await save(next, message);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Proje alanı kaydedilemedi.');
+      setError(cause instanceof Error ? cause.message : t('trk.spaceFailed'));
       return false;
     }
   }
@@ -866,7 +861,9 @@ export default function Tracker({
     if (!stored) return;
     if (
       !confirm(
-        `${formatDate(stored.date, true)} · ${subjectName(stored)}${stored.topic ? ' · ' + stored.topic : ''}: yalnızca bu kayıt silinsin mi?`,
+        t('trk.entryConfirmDelete', {
+          label: `${formatDate(stored.date, true, intl)} · ${subjectName(stored)}${stored.topic ? ' · ' + stored.topic : ''}`,
+        }),
       )
     )
       return;
@@ -876,7 +873,7 @@ export default function Tracker({
           ...current,
           entries: current.entries.filter((e) => e.id !== stored.id),
         },
-        'Kayıt silindi',
+        t('trk.entryDeleted'),
       )
     ) {
       setToast('');
@@ -887,14 +884,12 @@ export default function Tracker({
     if (busy.current || isOffline) return;
     const current = latest.current.data!;
     if (current.entries.some((e) => e.id === item.entry.id)) {
-      setError(
-        'Bu kayıt zaten mevcut. Güncel kaydı korumak için geri yüklenmedi.',
-      );
+      setError(t('trk.entryExists'));
       return;
     }
     const entries = [...current.entries];
     entries.splice(Math.min(item.index, entries.length), 0, item.entry);
-    if (await save({ ...current, entries }, 'Kayıt geri alındı'))
+    if (await save({ ...current, entries }, t('trk.entryRestored')))
       setDeletedEntries((items) =>
         items.filter((i) => i.entry.id !== item.entry.id),
       );
@@ -908,15 +903,11 @@ export default function Tracker({
     const current = latest.current.data!;
     if (fromTimer) {
       if (!current.timer) {
-        setError(
-          'Bu sayaç başka bir cihazda veya sekmede zaten sonlandırılmış. Kayıtların güncel durumunu kontrol et.',
-        );
+        setError(t('trk.timerAlreadyEnded'));
         return;
       }
       if (modal.timerId && current.timer.id !== modal.timerId) {
-        setError(
-          'Başka bir cihazda veya sekmede yeni bir sayaç başlatılmış. Mevcut sayacı korumak için bu form kaydedilmedi.',
-        );
+        setError(t('trk.timerReplaced'));
         return;
       }
     }
@@ -950,7 +941,7 @@ export default function Tracker({
       return;
     }
     if (parsed.data.date > today()) {
-      setError('Gelecek bir güne oturum kaydı ekleyemezsin.');
+      setError(t('trk.futureSession'));
       return;
     }
     const draftEntry = modal?.type === 'entry' ? modal.entry : undefined;
@@ -980,19 +971,22 @@ export default function Tracker({
         : next;
       if (await save(result)) setModal(null);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Kayıt tamamlanamadı.');
+      setError(cause instanceof Error ? cause.message : t('trk.completeFailed'));
     }
   }
   async function clearReading(form: HTMLFormElement) {
     if (isOffline) return;
     if (date > today()) {
-      setError('Gelecek bir güne okuma kaydı ekleyemezsin.');
+      setError(t('trk.futureReading'));
       return;
     }
     const current = { ...blankDay(), ...latest.current.data!.days[date] };
     if (
       !confirm(
-        `${formatDate(date, true)} için okuma kaydı silinsin mi? ${current.pages ?? 0} sayfalık günlük toplam ve kitap adı kaldırılacak. Uyku, enerji, notlar ve diğer günler korunur.`,
+        t('trk.readingConfirmClear', {
+          date: formatDate(date, true, intl),
+          pages: current.pages ?? 0,
+        }),
       )
     )
       return;
@@ -1003,7 +997,7 @@ export default function Tracker({
           ...latest.current.data!,
           days: { ...latest.current.data!.days, [date]: next },
         },
-        'Okuma kaydı silindi',
+        t('trk.readingCleared'),
       )
     ) {
       (form.elements.namedItem('pages') as HTMLInputElement).value = '';
@@ -1013,7 +1007,7 @@ export default function Tracker({
   async function submitDay(form: HTMLFormElement) {
     if (isOffline) return;
     if (date > today()) {
-      setError('Gelecek bir güne günlük kaydı ekleyemezsin.');
+      setError(t('trk.futureDiary'));
       return;
     }
     const f = new FormData(form),
@@ -1051,7 +1045,7 @@ export default function Tracker({
   async function submitReading(form: HTMLFormElement) {
     if (isOffline) return;
     if (date > today()) {
-      setError('Gelecek bir güne okuma kaydı ekleyemezsin.');
+      setError(t('trk.futureReading'));
       return;
     }
     const f = new FormData(form),
@@ -1070,7 +1064,7 @@ export default function Tracker({
     if (
       await save(
         { ...current, days: { ...current.days, [date]: parsedDay.data } },
-        'Okuma kaydı kaydedildi',
+        t('trk.readingSaved'),
       )
     )
       setModal(null);
@@ -1082,13 +1076,13 @@ export default function Tracker({
       if (
         await save(
           scheduleGoals(latest.current.data!, goal),
-          'Hedef dönemin kaydedildi',
+          t('trk.goalsSaved'),
         )
       )
         setModal(null);
     } catch (cause) {
       setError(
-        cause instanceof Error ? cause.message : 'Hedefler kaydedilemedi.',
+        cause instanceof Error ? cause.message : t('trk.goalsFailed'),
       );
     }
   }
@@ -1141,7 +1135,7 @@ export default function Tracker({
           date: today(),
         },
       },
-      'Sayaç başladı',
+      t('trk.timerStarted'),
     );
   }
   async function startPlannedBlock(block: TimeBlock) {
@@ -1153,7 +1147,7 @@ export default function Tracker({
     if (isOffline) return;
     // Timeline.run awaits this callback and displays plan validation errors.
     const next = startPlanTimer(current, date, block.id);
-    if (await save(next, 'Planlanan iş başladı')) navigate('focus');
+    if (await save(next, t('trk.plannedStarted'))) navigate('focus');
   }
   async function toggleTimer() {
     if (isOffline) return;
@@ -1169,7 +1163,7 @@ export default function Tracker({
           runningSince: active.runningSince !== null ? null : Date.now(),
         },
       },
-      active.runningSince === null ? 'Sayaç devam ediyor' : 'Sayaç duraklatıldı',
+      active.runningSince === null ? t('trk.timerResumed') : t('trk.timerPaused'),
     );
   }
   async function finishTimer() {
@@ -1180,7 +1174,7 @@ export default function Tracker({
     const finishedAt = Date.now(),
       ms = elapsed(active, finishedAt);
     if (ms < 1000) {
-      setError('Kaydetmek için en az bir saniye çalışmalısın.');
+      setError(t('trk.timerTooShort'));
       return;
     }
     const paused = { ...active, accumulated: ms, runningSince: null };
@@ -1188,7 +1182,7 @@ export default function Tracker({
       active.runningSince !== null &&
       !(await save(
         { ...current, timer: paused },
-        'Süre hazır; oturumunu tamamla',
+        t('trk.timerReady'),
       ))
     )
       return;
@@ -1243,7 +1237,13 @@ export default function Tracker({
               {e.result && <small>{e.result}</small>}
               <div className="tags">
                 {e.focus !== null && <span>{t('today.focusTag', { value: e.focus })}</span>}
-                {e.learning && <span>{LEARNING[e.learning]}</span>}
+                {e.learning && (
+                  <span>
+                    {LEARNING_KEYS[e.learning]
+                      ? t(LEARNING_KEYS[e.learning])
+                      : e.learning}
+                  </span>
+                )}
                 {e.attempted !== null && e.correct !== null && (
                   <span>
                     {t('today.unaided', { correct: e.correct, attempted: e.attempted })}
@@ -2334,7 +2334,7 @@ export default function Tracker({
               <div>
                 <strong>{t('notice.deleted')}</strong>
                 <small>
-                  {formatDate(item.entry.date, false, intl)} ·{subjectName(item.entry)}
+                  {formatDate(item.entry.date, false, intl)} · {subjectName(item.entry)}
                   {item.entry.topic ? ' · ' + item.entry.topic : ''}
                 </small>
               </div>
@@ -2410,29 +2410,29 @@ export default function Tracker({
           >
             <header>
               <div>
-                <span className="little-label">KÜÇÜK BİR KAYIT</span>
+                <span className="little-label">{t('trk.modalLabel')}</span>
                 <h2 id="modal-title">
                   {modal.type === 'entry'
                     ? modal.entry && !modal.fromTimer
-                      ? 'Oturumu düzenle'
-                      : 'Zamanını kaydet'
+                      ? t('trk.titleEntryEdit')
+                      : t('trk.titleEntryNew')
                     : modal.type === 'day'
-                      ? `${formatDate(date)} · Günlüğün`
+                      ? t('trk.titleDay', { date: formatDate(date, false, intl) })
                       : modal.type === 'goals'
-                        ? 'Hedeflerini belirle'
+                        ? t('trk.titleGoals')
                         : modal.type === 'exam'
-                          ? 'Sınav veya teslim tarihi'
+                          ? t('trk.titleExam')
                           : modal.type === 'reading'
-                            ? `${formatDate(date)} · Kitap okuma`
+                            ? t('trk.titleReading', { date: formatDate(date, false, intl) })
                             : modal.type === 'navigation'
                               ? t('nav.moreSections')
-                              : 'Faaliyet kategorileri'}
+                              : t('trk.titleActivities')}
                 </h2>
               </div>
               <button
                 className="icon-button"
                 disabled={saving}
-                aria-label="Pencereyi kapat"
+                aria-label={t('trk.modalClose')}
                 onClick={closeModal}
               >
                 <X size={21} />
@@ -2504,7 +2504,7 @@ export default function Tracker({
                   submitExam(e.currentTarget);
                 }}
               >
-                <Field label="Ders">
+                <Field label={t('trk.examCourse')}>
                   <select
                     name="course"
                     defaultValue={modal.exam?.course ?? 'de'}
@@ -2516,24 +2516,24 @@ export default function Tracker({
                     ))}
                   </select>
                 </Field>
-                <Field label="Sınav / teslim adı">
+                <Field label={t('trk.examName')}>
                   <input
                     required
                     name="label"
                     defaultValue={modal.exam?.label ?? ''}
                     maxLength={200}
-                    placeholder="Örn. Vize veya proje teslimi"
+                    placeholder={t('trk.examNamePlaceholder')}
                   />
                 </Field>
                 <div className="form-grid">
-                  <Field label="Tarih / aralık başlangıcı">
+                  <Field label={t('trk.examStart')}>
                     <input
                       name="start"
                       type="date"
                       defaultValue={modal.exam?.start ?? ''}
                     />
                   </Field>
-                  <Field label="Aralık bitişi · isteğe bağlı">
+                  <Field label={t('trk.examEnd')}>
                     <input
                       name="end"
                       type="date"
@@ -2541,11 +2541,8 @@ export default function Tracker({
                     />
                   </Field>
                 </div>
-                <p className="helper">
-                  Günü bilmiyorsan tarihi boş bırak. Tek gün kesinleştiğinde
-                  aralık bitişini boşalt.
-                </p>
-                <Field label="Not / saat / kaynak bilgisi">
+                <p className="helper">{t('trk.examHelp')}</p>
+                <Field label={t('trk.examNote')}>
                   <textarea
                     name="note"
                     rows={3}
@@ -2554,7 +2551,7 @@ export default function Tracker({
                   />
                 </Field>
                 <button className="button primary full" disabled={saving || isOffline}>
-                  Tarihi kaydet
+                  {t('trk.examSave')}
                 </button>
                 {modal.exam && (
                   <button
@@ -2565,7 +2562,7 @@ export default function Tracker({
                       if (isOffline) return;
                       const current = latest.current.data!;
                       if (
-                        confirm('Bu takvim kaydını silmek istiyor musun?') &&
+                        confirm(t('trk.examDeleteConfirm')) &&
                         (await save(
                           {
                             ...current,
@@ -2573,13 +2570,13 @@ export default function Tracker({
                               (e) => e.id !== modal.exam?.id,
                             ),
                           },
-                          'Takvim kaydı silindi',
+                          t('trk.examDeleted'),
                         ))
                       )
                         setModal(null);
                     }}
                   >
-                    Bu tarihi sil
+                    {t('trk.examDelete')}
                   </button>
                 )}
               </form>
@@ -2603,9 +2600,7 @@ export default function Tracker({
                     activities.length > 50 ||
                     activities.some((a) => a.length > 100)
                   ) {
-                    setError(
-                      'Her satıra bir faaliyet kategorisi yaz. 1–50 faaliyet, her biri en fazla 100 karakter olabilir.',
-                    );
+                    setError(t('trk.actInvalid'));
                     return;
                   }
                   if (await save({ ...latest.current.data!, activities })) {
@@ -2616,8 +2611,8 @@ export default function Tracker({
                 }}
               >
                 <Field
-                  label="Her satıra bir faaliyet kategorisi yaz"
-                  hint="Bir kategoriyi listeden çıkarmak eski kayıtlarını silmez."
+                  label={t('trk.actLabel')}
+                  hint={t('trk.actHint')}
                 >
                   <textarea
                     name="activities"
@@ -2626,7 +2621,7 @@ export default function Tracker({
                   />
                 </Field>
                 <button className="button primary full" disabled={saving || isOffline}>
-                  Kategorileri kaydet
+                  {t('trk.actSave')}
                 </button>
               </form>
             )}
