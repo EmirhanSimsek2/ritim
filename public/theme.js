@@ -1,17 +1,20 @@
 (function () {
   var theme = 'dark',
     palette = 'youtube',
+    uiStyle = 'glass',
     locale = 'tr';
   try {
     var t = localStorage.getItem('ritim-theme'),
       p = localStorage.getItem('ritim-palette');
     if (['system', 'light', 'dark'].indexOf(t) !== -1) theme = t;
     if (
-      ['forest', 'ocean', 'lavender', 'amber', 'vscode', 'youtube'].indexOf(
+      ['forest', 'ocean', 'lavender', 'amber', 'vscode', 'youtube', 'night'].indexOf(
         p,
       ) !== -1
     )
       palette = p;
+    var s = localStorage.getItem('ritim-style');
+    if (['glass', 'classic'].indexOf(s) !== -1) uiStyle = s;
     var l = localStorage.getItem('ritim-locale');
     if (['tr', 'en'].indexOf(l) !== -1) locale = l;
   } catch (e) {}
@@ -23,6 +26,7 @@
         : 'light'
       : theme;
   root.dataset.palette = palette;
+  root.dataset.style = uiStyle;
   root.lang = locale;
   function syncChrome() {
     var color = getComputedStyle(root).getPropertyValue('--bg').trim(),
