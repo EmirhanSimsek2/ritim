@@ -1,5 +1,6 @@
 import { Sun, Moon } from 'lucide-react';
 import type { Day } from '../lib/model';
+import { useT } from '../i18n/index.ts';
 import SleepFields from '../SleepFields';
 import { Field, Score } from './FormFields';
 
@@ -14,6 +15,7 @@ export default function DayForm({
   saving: boolean;
   submit: (form: HTMLFormElement) => void;
 }) {
+  const t = useT();
   return (
     <form
       onSubmit={(e) => {
@@ -21,39 +23,39 @@ export default function DayForm({
         submit(e.currentTarget);
       }}
     >
-      <p className="helper">Dilediğin alanı doldur. Boş bırakılan puanlar sıfır sayılmaz.</p>
+      <p className="helper">{t('dayForm.helper')}</p>
       <h3>
         <Sun size={18} />
-        Sabah
+        {t('dayForm.morning')}
       </h3>
       <div className="form-grid">
-        <Score name="amEnergy" label="Enerjim" value={day.amEnergy} />
-        <Score name="amMood" label="Ruh hâlim" value={day.amMood} />
+        <Score name="amEnergy" label={t('dayForm.energy')} value={day.amEnergy} />
+        <Score name="amMood" label={t('dayForm.mood')} value={day.amMood} />
       </div>
       <h3>
         <Moon size={18} />
-        Akşam
+        {t('dayForm.evening')}
       </h3>
       <div className="form-grid">
-        <Score name="pmEnergy" label="Enerjim" value={day.pmEnergy} />
-        <Score name="pmMood" label="Ruh hâlim" value={day.pmMood} />
+        <Score name="pmEnergy" label={t('dayForm.energy')} value={day.pmEnergy} />
+        <Score name="pmMood" label={t('dayForm.mood')} value={day.pmMood} />
       </div>
       <h3>
         <Moon size={18} />
-        Uyku
+        {t('dayForm.sleep')}
       </h3>
       <SleepFields day={day} wakeDate={date} />
-      <Field label="Gününe dair bir not">
+      <Field label={t('dayForm.notes')}>
         <textarea
           name="notes"
           defaultValue={day.notes}
           maxLength={2000}
           rows={3}
-          placeholder="Seni ne etkiledi? Neyi hatırlamak istersin?"
+          placeholder={t('dayForm.notesPlaceholder')}
         />
       </Field>
       <button className="button primary full" disabled={saving}>
-        Günlüğü kaydet
+        {t('dayForm.save')}
       </button>
     </form>
   );

@@ -1124,6 +1124,31 @@ const tr = {
   'err.ai_failed': 'Yapay zekâ işlemi başarısız oldu.',
   'err.ai_quota': 'Yapay zekâ kotası doldu.',
   'err.ai_budget': 'Yapay zekâ kullanım sınırına ulaşıldı.',
+
+  'score.unset': 'Henüz kaydetmedim',
+  'score.1': 'Çok düşük',
+  'score.2': 'Düşük',
+  'score.3': 'Orta',
+  'score.4': 'İyi',
+  'score.5': 'Çok iyi',
+
+  'dayForm.helper': 'Dilediğin alanı doldur. Boş bırakılan puanlar sıfır sayılmaz.',
+  'dayForm.morning': 'Sabah',
+  'dayForm.evening': 'Akşam',
+  'dayForm.sleep': 'Uyku',
+  'dayForm.energy': 'Enerjim',
+  'dayForm.mood': 'Ruh hâlim',
+  'dayForm.notes': 'Gününe dair bir not',
+  'dayForm.notesPlaceholder': 'Seni ne etkiledi? Neyi hatırlamak istersin?',
+  'dayForm.save': 'Günlüğü kaydet',
+
+  'readingForm.book': 'Kitap / kitaplar',
+  'readingForm.bookPlaceholder': 'İstersen kitabın adını yaz',
+  'readingForm.pages': 'Bugün okuduğun toplam sayfa',
+  'readingForm.pagesPlaceholder': 'Örn. 18',
+  'readingForm.delete': 'Bu günün okuma kaydını sil',
+  'readingForm.deleteHelp': 'Sayfa toplamını ve kitap adını temizler. Diğer günlük bilgileri korunur.',
+  'readingForm.save': 'Okuma kaydını kaydet',
 } as const;
 
 export default tr;

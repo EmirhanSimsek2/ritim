@@ -1121,6 +1121,31 @@ const en = {
   'err.ai_failed': 'The AI request failed.',
   'err.ai_quota': 'The AI quota has been used up.',
   'err.ai_budget': 'The AI usage limit has been reached.',
+
+  'score.unset': 'Not recorded yet',
+  'score.1': 'Very low',
+  'score.2': 'Low',
+  'score.3': 'Medium',
+  'score.4': 'Good',
+  'score.5': 'Very good',
+
+  'dayForm.helper': 'Fill in whichever fields you like. Scores left blank do not count as zero.',
+  'dayForm.morning': 'Morning',
+  'dayForm.evening': 'Evening',
+  'dayForm.sleep': 'Sleep',
+  'dayForm.energy': 'My energy',
+  'dayForm.mood': 'My mood',
+  'dayForm.notes': 'A note about your day',
+  'dayForm.notesPlaceholder': 'What stood out? What do you want to remember?',
+  'dayForm.save': 'Save journal',
+
+  'readingForm.book': 'Book(s)',
+  'readingForm.bookPlaceholder': 'Add the book title if you like',
+  'readingForm.pages': 'Total pages read today',
+  'readingForm.pagesPlaceholder': 'E.g. 18',
+  'readingForm.delete': "Delete this day's reading record",
+  'readingForm.deleteHelp': 'Clears the page total and book title. Other daily entries are kept.',
+  'readingForm.save': 'Save reading record',
 } as const satisfies Record<keyof typeof tr, string>;
 
 export default en;
