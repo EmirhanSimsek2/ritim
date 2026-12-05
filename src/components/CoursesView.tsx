@@ -1,5 +1,6 @@
 import { BookOpen, Plus, ArrowRight } from 'lucide-react';
-import { COURSES, duration } from '../lib/model';
+import { COURSES } from '../lib/model';
+import { localizedDuration } from '../lib/display';
 import type { ReactNode } from 'react';
 import type { TrackerState, Exam } from '../lib/model';
 import { useT } from '../i18n/index.ts';
@@ -15,6 +16,7 @@ type Props = {
 
 export default function CoursesView({ state, exams, examCard, readOnly = false, onAddExam, onStudyCourse }: Props) {
   const t = useT();
+  const duration = (seconds: number) => localizedDuration(seconds, t);
   return (
     <>
       <div className="course-grid">

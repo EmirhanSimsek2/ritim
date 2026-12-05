@@ -11,9 +11,8 @@ import {
 import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
 import LanguageControl from './LanguageControl';
-import { useT } from '../i18n/index.ts';
+import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
-import { EXPORT_MEDIA_WARNING } from '../lib/export-backup';
 import { formatSyncTime } from '../lib/state-cache';
 import TranscribeSettings from './TranscribeSettings';
 
@@ -47,7 +46,8 @@ export default function SettingsView({
   reload,
 }: Props) {
   const t = useT();
-  const syncTime = formatSyncTime(lastSyncedAt);
+  const { locale } = useLocale();
+  const syncTime = formatSyncTime(lastSyncedAt, Date.now(), INTL_LOCALES[locale]);
   return (
     <div className="settings-grid">
       <section className="card">
@@ -91,7 +91,7 @@ export default function SettingsView({
           <Download size={16} />
           {t('settings.download')}
         </button>
-        <p className="helper">{EXPORT_MEDIA_WARNING}</p>
+        <p className="helper">{t('settings.exportMediaWarning')}</p>
         {demo ? (
           <p className="helper">{t('settings.demoImport')}</p>
         ) : (

@@ -1,4 +1,5 @@
-import { duration, today, type TrackerState } from '../lib/model';
+import { today, type TrackerState } from '../lib/model';
+import { localizedDuration } from '../lib/display';
 import { dailyStudyProgress } from '../lib/goals';
 import { useT } from '../i18n/index.ts';
 import '../goals.css';
@@ -11,6 +12,7 @@ export default function DailyStudyGoal({
   date: string;
 }) {
   const t = useT();
+  const duration = (seconds: number) => localizedDuration(seconds, t);
   const progress = dailyStudyProgress(state, date);
   if (!progress) return null;
   return (

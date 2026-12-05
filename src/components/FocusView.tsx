@@ -1,7 +1,7 @@
 import { BookOpen, ArrowRight, Play, Pause, Square, Clock3 } from 'lucide-react';
 import { COURSES } from '../lib/model';
 import type { TrackerState } from '../lib/model';
-import { METHODS } from '../lib/study';
+import { METHODS, METHOD_KEYS } from '../lib/study';
 import { subjectName } from '../lib/display';
 import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
@@ -166,7 +166,9 @@ export default function FocusView({
               <Field label={t('focus.methodLabel')}>
                 <select name="method">
                   {METHODS.map((m) => (
-                    <option key={m}>{m}</option>
+                    <option key={m} value={m}>
+                      {METHOD_KEYS[m] ? t(METHOD_KEYS[m]) : m}
+                    </option>
                   ))}
                 </select>
               </Field>
