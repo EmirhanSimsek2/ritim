@@ -5,12 +5,14 @@ import {
   LoaderCircle,
   CloudAlert,
   CloudCheck,
+  CloudOff,
   RefreshCw,
 } from 'lucide-react';
 import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
 import ImportControl from '../ImportControl';
 import { EXPORT_MEDIA_WARNING } from '../lib/export-backup';
+import { formatSyncTime } from '../lib/state-cache';
 import TranscribeSettings from './TranscribeSettings';
 
 type Props = {
@@ -18,12 +20,14 @@ type Props = {
   revision: number;
   demo: boolean;
   saving: boolean;
+  readOnly?: boolean;
+  lastSyncedAt?: number | null;
   syncError: string;
   syncLabel: string;
   exportData: () => void | Promise<void>;
   logout: () => void;
   onEditActivities: () => void;
-  reload: (silent?: boolean, force?: boolean) => Promise<boolean>;
+  reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
 };
 
 export default function SettingsView({
@@ -31,6 +35,8 @@ export default function SettingsView({
   revision,
   demo,
   saving,
+  readOnly = false,
+  lastSyncedAt = null,
   syncError,
   syncLabel,
   exportData,
@@ -38,6 +44,7 @@ export default function SettingsView({
   onEditActivities,
   reload,
 }: Props) {
+  const syncTime = formatSyncTime(lastSyncedAt);
   return (
     <div className="settings-grid">
       <section className="card">
@@ -56,7 +63,7 @@ export default function SettingsView({
             <p>Sayaç ve geçmiş kayıtlarda kullanılan ders dışı faaliyetler.</p>
           </div>
         </div>
-        <button className="button secondary" onClick={onEditActivities}>
+        <button className="button secondary" disabled={readOnly || saving} onClick={onEditActivities}>
           <Pencil size={16} />
           Kategorileri düzenle
         </button>
@@ -68,7 +75,7 @@ export default function SettingsView({
             <p>JSON yedeğini indir veya daha önce indirdiğin Ritim yedeğini geri yükle.</p>
           </div>
         </div>
-        <button className="button secondary" onClick={exportData}>
+        <button className="button secondary" disabled={readOnly && !demo} onClick={exportData}>
           <Download size={16} />
           Verilerimi indir
         </button>
@@ -79,7 +86,12 @@ export default function SettingsView({
             yenilendiğinde sıfırlanır.
           </p>
         ) : (
-          <ImportControl data={state} revision={revision} onImported={() => reload(false, true)} />
+          <ImportControl
+            data={state}
+            revision={revision}
+            disabled={readOnly}
+            onImported={() => reload(false, true)}
+          />
         )}
         <a className="text-button" href="/onizleme" target="_blank" rel="noreferrer">
           Örnek verilerle ön izleme <ArrowUpRight size={16} />
@@ -98,26 +110,33 @@ export default function SettingsView({
           </div>
         </div>
         <p
-          className={`settings-sync ${syncError ? 'sync-failed' : ''}`}
+          className={`settings-sync ${!readOnly && syncError ? 'sync-failed' : ''}`}
           role="status"
           aria-live="polite"
         >
           {saving ? (
             <LoaderCircle size={18} className="spin" />
+          ) : readOnly ? (
+            <CloudOff size={18} />
           ) : syncError ? (
             <CloudAlert size={18} />
           ) : (
             <CloudCheck size={18} />
           )}{' '}
           {syncLabel}
+          {!demo && syncTime ? ` · Son senkron: ${syncTime}` : ''}
         </p>
-        {syncError && (
+        {!readOnly && syncError && (
           <p className="helper">
             {syncError} Son işlemin sonucunu kontrol edip yeniden deneyebilirsin.
           </p>
         )}
         {!demo && (
-          <button className="button secondary" disabled={saving} onClick={() => reload(true)}>
+          <button
+            className="button secondary"
+            disabled={saving}
+            onClick={() => reload(true, false, true)}
+          >
             <RefreshCw size={16} />
             Eşitlemeyi kontrol et
           </button>
@@ -126,7 +145,7 @@ export default function SettingsView({
       {!demo && (
         <section className="card">
           <h2>Hesap</h2>
-          <button className="text-button" onClick={logout}>
+          <button className="text-button" disabled={readOnly} onClick={logout}>
             Çıkış yap <ArrowUpRight size={16} />
           </button>
         </section>

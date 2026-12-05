@@ -12,9 +12,10 @@ class ImportRequestError extends Error {
   }
 }
 
-export default function ImportControl({ revision, onImported }: {
+export default function ImportControl({ revision, disabled = false, onImported }: {
   data: TrackerState;
   revision: number;
+  disabled?: boolean;
   onImported: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -44,7 +45,7 @@ export default function ImportControl({ revision, onImported }: {
   }
 
   async function restore(file: File) {
-    if (restoring.current) return;
+    if (disabled || restoring.current) return;
     restoring.current = true;
     setBusy(true);
     setFailed(false);
@@ -124,7 +125,7 @@ export default function ImportControl({ revision, onImported }: {
           if (event.target.files?.[0]) restore(event.target.files[0]);
         }}
       />
-      <button className="text-button" disabled={busy} onClick={() => input.current?.click()}>
+      <button className="text-button" disabled={busy || disabled} onClick={() => input.current?.click()}>
         {busy ? <LoaderCircle size={14} className="spin" /> : <Upload size={14} />}
         Yedekten geri yükle
       </button>

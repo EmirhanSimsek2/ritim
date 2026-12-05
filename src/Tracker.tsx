@@ -11,6 +11,7 @@ import ReadingForm from './components/ReadingForm';
 import GoalsForm from './components/GoalsForm';
 import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
 import SettingsView from './components/SettingsView';
+import OfflineBanner from './components/OfflineBanner';
 import ErrorBoundary from './components/ErrorBoundary';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
@@ -26,6 +27,14 @@ import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { attachMediaToNote } from './lib/voice';
 import { uploadMedia } from './lib/media';
 import { getSyncEngine } from './lib/sync';
+import { countPendingOutbox, deleteLocalDb } from './lib/local-db';
+import {
+  clearStateCache,
+  isBrowserOnline,
+  isReadOnlyOfflineTab,
+  readStateCache,
+  writeStateCache,
+} from './lib/state-cache';
 import {
   clearPendingQuickCapture,
   closeCaptureOverlay,
@@ -98,6 +107,7 @@ import {
   Settings,
   Menu,
   CloudAlert,
+  CloudOff,
   NotebookPen,
 } from 'lucide-react';
 import {
@@ -176,6 +186,11 @@ export default function Tracker({
     [error, setError] = useState(''),
     [toast, setToast] = useState(''),
     [syncError, setSyncError] = useState('');
+  const [browserOnline, setBrowserOnline] = useState(isBrowserOnline),
+    [fromCache, setFromCache] = useState(false),
+    [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null),
+    [checkingConnection, setCheckingConnection] = useState(false);
+  const isOffline = !demo && (!browserOnline || fromCache);
   const [deletedEntries, setDeletedEntries] = useState<
     { entry: Entry; index: number }[]
   >([]);
@@ -291,6 +306,7 @@ export default function Tracker({
         setLoading(false);
         return true;
       }
+      if (!isBrowserOnline() && !restart && latest.current.data) return false;
       if (
         (busy.current && !force) ||
         (silent && editing.current && !force) ||
@@ -304,15 +320,38 @@ export default function Tracker({
       const loadId = ++inFlightSeq.current,
         seq = ++stateSeq.current;
       if (!silent) setLoading(true);
+      setCheckingConnection(true);
+      let httpStatus: number | undefined;
       try {
+        if (!isBrowserOnline() && !restart) {
+          if (latest.current.data) return false;
+          const cached = await readStateCache();
+          if (seq !== stateSeq.current) return false;
+          if (cached) {
+            setData(cached.data);
+            setRevision(cached.revision);
+            latest.current = { data: cached.data, revision: cached.revision };
+            setLastSyncedAt(cached.syncedAt);
+            setFromCache(true);
+            setError('');
+            setSyncError('');
+            return true;
+          }
+          setSyncError('Çevrimdışı');
+          setError('Çevrimdışısın ve bu cihazda kayıtlı önbellek bulunmuyor.');
+          return false;
+        }
         const { response: r, data: p } = await fetchJson<StateResponse>(
           '/api/state',
           { cache: 'no-store', signal: controller.signal },
           'Kayıtlar yüklenemedi.',
           15000,
         );
-        if (r.status === 401)
+        httpStatus = r.status;
+        if (r.status === 401) {
+          void clearStateCache();
           window.dispatchEvent(new Event('ritim-session-expired'));
+        }
         if (!r.ok) throw Error(p.error);
         if (!p.data || !Number.isSafeInteger(p.revision))
           throw Error('Kayıtlar yüklenemedi. Sunucudan geçerli bir yanıt alınamadı.');
@@ -321,16 +360,51 @@ export default function Tracker({
           (!force && (busy.current || (silent && editing.current)))
         )
           return false;
+        const syncedAt = Date.now();
         setData(p.data);
         setRevision(p.revision);
         latest.current = { data: p.data, revision: p.revision };
+        setLastSyncedAt(syncedAt);
+        setFromCache(false);
+        setBrowserOnline(true);
         setError('');
         setSyncError('');
+        void writeStateCache(p.data, p.revision, syncedAt);
         return true;
       } catch (e) {
         const message =
           e instanceof Error ? e.message : 'Kayıtlar yüklenemedi.';
         if (seq === stateSeq.current) {
+          const offlineOrTransient =
+            !isBrowserOnline() ||
+            httpStatus === undefined ||
+            httpStatus === 408 ||
+            httpStatus === 429 ||
+            httpStatus >= 500;
+          if (offlineOrTransient && !latest.current.data) {
+            const cached = await readStateCache();
+            if (seq !== stateSeq.current) return false;
+            if (cached) {
+              setData(cached.data);
+              setRevision(cached.revision);
+              latest.current = { data: cached.data, revision: cached.revision };
+              setLastSyncedAt(cached.syncedAt);
+              setFromCache(true);
+              setError('');
+              setSyncError('');
+              return true;
+            }
+          }
+          if (
+            offlineOrTransient &&
+            latest.current.data &&
+            (!isBrowserOnline() || httpStatus === undefined)
+          ) {
+            setFromCache(true);
+            setSyncError('');
+            setError('');
+            return false;
+          }
           setSyncError(message);
           if (force || !(silent && editing.current)) setError(message);
         }
@@ -340,6 +414,7 @@ export default function Tracker({
           loadingInFlight.current = false;
           loadAbort.current = null;
           setLoading(false);
+          setCheckingConnection(false);
         }
       }
     },
@@ -357,13 +432,27 @@ export default function Tracker({
       if (document.visibilityState === 'visible') load(true);
     };
     document.addEventListener('visibilitychange', visible);
+    const onOffline = () => {
+      if (demo) return;
+      setBrowserOnline(false);
+      setError('');
+    };
+    const onOnline = () => {
+      if (demo) return;
+      setBrowserOnline(true);
+      void load(true);
+    };
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
     return () => {
       clearInterval(timer);
       clearInterval(poll);
       document.removeEventListener('visibilitychange', visible);
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
       cancelInFlightLoad();
     };
-  }, [load, cancelInFlightLoad]);
+  }, [demo, load, cancelInFlightLoad]);
   useEffect(() => {
     if (!toast) return;
     const t = setTimeout(() => setToast(''), 4000);
@@ -491,6 +580,9 @@ export default function Tracker({
       setData(next);
       setRevision(p.revision);
       latest.current = { data: next, revision: p.revision };
+      const syncedAt = Date.now();
+      setLastSyncedAt(syncedAt);
+      void writeStateCache(next, p.revision, syncedAt);
       setSyncError('');
       setToast(message);
       return true;
@@ -519,10 +611,20 @@ export default function Tracker({
       location.assign('/');
       return;
     }
+    if ((await countPendingOutbox()) > 0) {
+      if (
+        !confirm(
+          'Henüz sunucuya gönderilmemiş çevrimdışı değişikliklerin var. Çıkış yaparsan bu cihazdaki yerel kayıtlar silinir. Devam edilsin mi?',
+        )
+      ) {
+        return;
+      }
+    }
     try {
       const r = await fetch('/api/logout', { method: 'POST' });
       if (!r.ok) throw Error();
       clearPendingQuickCapture();
+      await deleteLocalDb();
       window.dispatchEvent(new Event('ritim-session-expired'));
     } catch {
       setError('Çıkış yapılamadı. Yeniden dene.');
@@ -598,11 +700,13 @@ export default function Tracker({
     previous = summarise(state, shiftDate(week, -7), shiftDate(week, -1));
   const syncLabel = demo
     ? 'Önizleme'
-    : saving
-      ? 'Kaydediliyor…'
-      : syncError
-        ? 'Eşitleme hatası'
-        : 'Kayıtlar güncel';
+    : isOffline
+      ? 'Çevrimdışı'
+      : saving
+        ? 'Kaydediliyor…'
+        : syncError
+          ? 'Eşitleme hatası'
+          : 'Kayıtlar güncel';
   const timer = state.timer,
     elapsedMs = elapsed(timer, now),
     timerReady = !!timer && timer.mode === 'pomo' && elapsedMs >= 1500000;
@@ -612,6 +716,7 @@ export default function Tracker({
   );
   const weekGoals = goalsForWeek(state, week);
   function openEntry(entry?: Entry, fromTimer = false, timerId?: string) {
+    if (isOffline) return;
     setQuickOverlay(null);
     setModal({ type: 'entry', entry, fromTimer, timerId });
   }
@@ -699,7 +804,7 @@ export default function Tracker({
     navigate('notes');
   }
   async function changeLearning(action: LearningAction) {
-    if (busy.current || isFutureDay) return false;
+    if (busy.current || isFutureDay || isOffline) return false;
     try {
       const current = latest.current.data!;
       return await save(
@@ -712,7 +817,7 @@ export default function Tracker({
     }
   }
   async function changeProjectSpace(action: ProjectSpaceAction) {
-    if (busy.current) return false;
+    if (busy.current || isOffline) return false;
     try {
       const { updateProjectSpaces } = await import('./lib/project-spaces');
       if (busy.current) return false;
@@ -733,7 +838,7 @@ export default function Tracker({
     }
   }
   async function removeEntry(entry: Entry) {
-    if (busy.current) return;
+    if (busy.current || isOffline) return;
     const current = latest.current.data!;
     const index = current.entries.findIndex((e) => e.id === entry.id),
       stored = current.entries[index];
@@ -758,7 +863,7 @@ export default function Tracker({
     }
   }
   async function undoEntry(item: { entry: Entry; index: number }) {
-    if (busy.current) return;
+    if (busy.current || isOffline) return;
     const current = latest.current.data!;
     if (current.entries.some((e) => e.id === item.entry.id)) {
       setError(
@@ -774,6 +879,7 @@ export default function Tracker({
       );
   }
   async function submitEntry(form: HTMLFormElement) {
+    if (isOffline) return;
     const f = new FormData(form),
       fromTimer = modal?.type === 'entry' && modal.fromTimer,
       old =
@@ -857,6 +963,7 @@ export default function Tracker({
     }
   }
   async function clearReading(form: HTMLFormElement) {
+    if (isOffline) return;
     if (date > today()) {
       setError('Gelecek bir güne okuma kaydı ekleyemezsin.');
       return;
@@ -883,6 +990,7 @@ export default function Tracker({
     }
   }
   async function submitDay(form: HTMLFormElement) {
+    if (isOffline) return;
     if (date > today()) {
       setError('Gelecek bir güne günlük kaydı ekleyemezsin.');
       return;
@@ -920,6 +1028,7 @@ export default function Tracker({
       setModal(null);
   }
   async function submitReading(form: HTMLFormElement) {
+    if (isOffline) return;
     if (date > today()) {
       setError('Gelecek bir güne okuma kaydı ekleyemezsin.');
       return;
@@ -946,6 +1055,7 @@ export default function Tracker({
       setModal(null);
   }
   async function submitGoals(form: HTMLFormElement) {
+    if (isOffline) return;
     try {
       const goal = goalsFromForm(new FormData(form));
       if (
@@ -962,6 +1072,7 @@ export default function Tracker({
     }
   }
   async function submitExam(form: HTMLFormElement) {
+    if (isOffline) return;
     const f = new FormData(form),
       old = modal?.type === 'exam' ? modal.exam : undefined;
     const parsed = examSchema.safeParse({
@@ -989,6 +1100,7 @@ export default function Tracker({
       setModal(null);
   }
   async function startTimer(form: HTMLFormElement) {
+    if (isOffline) return;
     const current = latest.current.data!;
     if (current.timer) return;
     const f = new FormData(form);
@@ -1017,11 +1129,13 @@ export default function Tracker({
       navigate('focus');
       return;
     }
+    if (isOffline) return;
     // Timeline.run awaits this callback and displays plan validation errors.
     const next = startPlanTimer(current, date, block.id);
     if (await save(next, 'Planlanan iş başladı')) navigate('focus');
   }
   async function toggleTimer() {
+    if (isOffline) return;
     const current = latest.current.data!,
       active = current.timer;
     if (!active) return;
@@ -1038,6 +1152,7 @@ export default function Tracker({
     );
   }
   async function finishTimer() {
+    if (isOffline) return;
     const current = latest.current.data!,
       active = current.timer;
     if (!active) return;
@@ -1124,7 +1239,7 @@ export default function Tracker({
             <div className="entry-actions">
               <button
                 className="entry-action"
-                disabled={saving}
+                disabled={saving || isOffline}
                 onClick={() => openEntry(e)}
               >
                 <Pencil size={15} aria-hidden="true" />
@@ -1132,7 +1247,7 @@ export default function Tracker({
               </button>
               <button
                 className="entry-action danger"
-                disabled={saving}
+                disabled={saving || isOffline}
                 onClick={() => removeEntry(e)}
               >
                 <Trash2 size={15} aria-hidden="true" />
@@ -1177,6 +1292,7 @@ export default function Tracker({
         <button
           className="icon-button"
           aria-label="Sınavı düzenle"
+          disabled={saving || isOffline}
           onClick={() => setModal({ type: 'exam', exam: e })}
         >
           <Pencil size={15} />
@@ -1290,13 +1406,15 @@ export default function Tracker({
           </span>
           <div className="sync">
             <button
-              className={`sync-status ${syncError ? 'sync-failed' : ''}`}
+              className={`sync-status ${!isOffline && syncError ? 'sync-failed' : ''}`}
               onClick={() => navigate('settings')}
               aria-label={`${syncLabel} · Hesap ve ayarlar`}
             >
               <span role="status" aria-live="polite">
                 {saving ? (
                   <LoaderCircle size={15} className="spin" />
+                ) : isOffline ? (
+                  <CloudOff size={15} />
                 ) : syncError ? (
                   <CloudAlert size={15} />
                 ) : (
@@ -1356,6 +1474,13 @@ export default function Tracker({
                 Gerçek Ritim’e dön
               </a>
             </section>
+          )}
+          {isOffline && isReadOnlyOfflineTab(tab) && (
+            <OfflineBanner
+              syncedAt={lastSyncedAt}
+              checking={checkingConnection}
+              onRetry={() => void load(true, false, true)}
+            />
           )}
           {!modal && error && (
             <div className="error-banner" role="alert">
@@ -1426,6 +1551,7 @@ export default function Tracker({
               onDate={changeDate}
               save={save}
               saving={saving}
+              readOnly={isOffline}
               onEditing={setHabitEditing}
               error={error}
               onStart={startPlannedBlock}
@@ -1438,6 +1564,7 @@ export default function Tracker({
               onDate={changeDate}
               save={save}
               saving={saving}
+              readOnly={isOffline}
               error={error}
               onEditing={setHabitEditing}
             />
@@ -1483,7 +1610,7 @@ export default function Tracker({
                   </div>
                   <button
                     className="button primary"
-                    disabled={isFutureDay}
+                    disabled={isFutureDay || isOffline}
                     onClick={() => openEntry()}
                   >
                     <Plus size={17} />
@@ -1669,7 +1796,7 @@ export default function Tracker({
                   </div>
                   <button
                     className="button secondary full"
-                    disabled={isFutureDay}
+                    disabled={isFutureDay || isOffline}
                     onClick={() => setModal({ type: 'day' })}
                   >
                     <Plus size={16} />
@@ -1710,7 +1837,7 @@ export default function Tracker({
                 {day.book && <p className="reading-book">{day.book}</p>}
                 <button
                   className="button secondary full"
-                  disabled={isFutureDay}
+                  disabled={isFutureDay || isOffline}
                   onClick={() => setModal({ type: 'reading' })}
                 >
                   {day.pages !== null || day.book ? (
@@ -1763,6 +1890,7 @@ export default function Tracker({
                 activities={state.activities}
                 isFutureDay={isFutureDay}
                 saving={saving}
+                readOnly={isOffline}
                 onChange={changeLearning}
               />
             </>
@@ -1777,6 +1905,7 @@ export default function Tracker({
               timerKind={timerKind}
               timerSubject={timerSubject}
               saving={saving}
+              readOnly={isOffline}
               setTimerMode={setTimerMode}
               setTimerKind={setTimerKind}
               setTimerSubject={setTimerSubject}
@@ -1785,6 +1914,7 @@ export default function Tracker({
               startTimer={startTimer}
               onManualEntry={() => openEntry()}
               onCancel={async () => {
+                if (isOffline) return;
                 if (confirm('Bu sayacı kaydetmeden iptal etmek istiyor musun?'))
                   await save(
                     { ...latest.current.data!, timer: null },
@@ -2118,6 +2248,7 @@ export default function Tracker({
               state={state}
               exams={exams}
               examCard={examCard}
+              readOnly={isOffline}
               onAddExam={() => setModal({ type: 'exam' })}
               onStudyCourse={(id) => {
                 setTimerKind('study');
@@ -2131,6 +2262,7 @@ export default function Tracker({
               state={state}
               day={day}
               date={date}
+              readOnly={isOffline}
               onEditGoals={() => setModal({ type: 'goals' })}
             />
           )}
@@ -2145,7 +2277,7 @@ export default function Tracker({
                   resetKey={demoResetKey}
                   refreshKey={notesRefreshKey}
                   focusNote={focusNote}
-                  onProjectSpaceAction={changeProjectSpace}
+                  onProjectSpaceAction={isOffline ? undefined : changeProjectSpace}
                   onEditingChange={setHabitEditing}
                   onNotice={setToast}
                   onOpenSettings={() => navigate('settings')}
@@ -2172,6 +2304,8 @@ export default function Tracker({
               revision={revision}
               demo={demo}
               saving={saving}
+              readOnly={isOffline}
+              lastSyncedAt={lastSyncedAt}
               syncError={syncError}
               syncLabel={syncLabel}
               exportData={exportData}
@@ -2201,7 +2335,7 @@ export default function Tracker({
               </div>
               <button
                 type="button"
-                disabled={saving}
+                disabled={saving || isOffline}
                 onClick={() => undoEntry(item)}
               >
                 Geri al
@@ -2324,7 +2458,7 @@ export default function Tracker({
                 state={state}
                 entry={modal.entry}
                 date={date}
-                saving={saving}
+                saving={saving || isOffline}
                 submit={submitEntry}
                 planTitle={
                   modal.fromTimer && state.timer?.planId
@@ -2336,7 +2470,7 @@ export default function Tracker({
             {modal.type === 'reading' && (
               <ReadingForm
                 day={day}
-                saving={saving}
+                saving={saving || isOffline}
                 submit={submitReading}
                 clearReading={clearReading}
               />
@@ -2345,7 +2479,7 @@ export default function Tracker({
               <DayForm
                 day={day}
                 date={date}
-                saving={saving}
+                saving={saving || isOffline}
                 submit={submitDay}
               />
             )}
@@ -2353,7 +2487,7 @@ export default function Tracker({
               <GoalsForm
                 state={state}
                 date={date}
-                saving={saving}
+                saving={saving || isOffline}
                 submit={submitGoals}
                 onRefreshDraft={() => setError('')}
               />
@@ -2414,15 +2548,16 @@ export default function Tracker({
                     defaultValue={modal.exam?.note ?? ''}
                   />
                 </Field>
-                <button className="button primary full" disabled={saving}>
+                <button className="button primary full" disabled={saving || isOffline}>
                   Tarihi kaydet
                 </button>
                 {modal.exam && (
                   <button
                     type="button"
                     className="text-button danger"
-                    disabled={saving}
+                    disabled={saving || isOffline}
                     onClick={async () => {
+                      if (isOffline) return;
                       const current = latest.current.data!;
                       if (
                         confirm('Bu takvim kaydını silmek istiyor musun?') &&
@@ -2448,6 +2583,7 @@ export default function Tracker({
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
+                  if (isOffline) return;
                   const f = new FormData(e.currentTarget),
                     activities = Array.from(
                       new Set(
@@ -2484,7 +2620,7 @@ export default function Tracker({
                     defaultValue={state.activities.join('\n')}
                   />
                 </Field>
-                <button className="button primary full" disabled={saving}>
+                <button className="button primary full" disabled={saving || isOffline}>
                   Kategorileri kaydet
                 </button>
               </form>

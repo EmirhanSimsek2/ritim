@@ -64,6 +64,7 @@ type Props = {
   onDate: (date: string) => void;
   save: (state: TrackerState, message?: string) => Promise<boolean>;
   saving: boolean;
+  readOnly?: boolean;
   onEditing: (editing: boolean) => void;
   error: string;
   onStart: (block: TimeBlock) => Promise<void>;
@@ -461,6 +462,7 @@ export default function Timeline({
   onDate,
   save,
   saving,
+  readOnly = false,
   onEditing,
   error,
   onStart,
@@ -479,8 +481,8 @@ export default function Timeline({
   const scrollRef = useRef<HTMLDivElement>(null),
     dragRef = useRef<Drag | null>(null),
     busy = useRef(false);
-  const latest = useRef({ state, date, saving });
-  latest.current = { state, date, saving };
+  const latest = useRef({ state, date, saving, readOnly });
+  latest.current = { state, date, saving, readOnly };
   const blocks = state.days[date]?.blocks ?? [];
   const activities = blocks.filter((block) => block.lane === 'activity');
   const pending = activities.filter((block) => block.status === 'planned');
@@ -517,7 +519,8 @@ export default function Timeline({
     [...priorities, ...pending.filter((block) => !block.priority)].find(
       (block) => block.flexible || date !== today() || block.end > minute,
     ) ?? pending[0];
-  const disabled = saving || working;
+  const navBusy = saving || working;
+  const disabled = saving || working || readOnly;
   useEffect(() => {
     onEditing(
       !!draft || dragging || !!moving || !!preview || working || backlogEditing,
@@ -544,7 +547,7 @@ export default function Timeline({
       scrollRef.current.scrollTop = 7 * 60 * PX;
   }, [view, date]);
   async function run(action: () => Promise<unknown>) {
-    if (busy.current || latest.current.saving) return;
+    if (busy.current || latest.current.saving || latest.current.readOnly) return;
     busy.current = true;
     setWorking(true);
     setLocalError('');
@@ -628,6 +631,7 @@ export default function Timeline({
     );
   }
   function add(lane: TimeBlock['lane'], start?: number, end?: number) {
+    if (readOnly) return;
     setLocalError('');
     setDraft({
       lane,
@@ -1055,7 +1059,7 @@ export default function Timeline({
           <button
             className="icon-button"
             aria-label="Önceki gün"
-            disabled={disabled || dragging}
+            disabled={navBusy || dragging}
             onClick={() => onDate(shiftDate(date, -1))}
           >
             <ChevronLeft size={18} />
@@ -1064,7 +1068,7 @@ export default function Timeline({
             aria-label="Zaman çizelgesi günü"
             type="date"
             value={date}
-            disabled={disabled || dragging}
+            disabled={navBusy || dragging}
             onChange={(event) => {
               if (dateSchema.safeParse(event.target.value).success)
                 onDate(event.target.value);
@@ -1073,7 +1077,7 @@ export default function Timeline({
           <button
             className="icon-button"
             aria-label="Sonraki gün"
-            disabled={disabled || dragging}
+            disabled={navBusy || dragging}
             onClick={() => onDate(shiftDate(date, 1))}
           >
             <ChevronRight size={18} />
@@ -1234,6 +1238,7 @@ export default function Timeline({
               {!activities.length && !moved.length && (
                 <button
                   className="button secondary"
+                  disabled={disabled}
                   onClick={() => add('activity')}
                 >
                   <Plus size={16} />
@@ -1321,7 +1326,11 @@ export default function Timeline({
                 : ''}
             </label>
             {locations && (
-              <button className="text-button" onClick={() => add('location')}>
+              <button
+                className="text-button"
+                disabled={disabled}
+                onClick={() => add('location')}
+              >
                 <MapPin size={15} />
                 Konum ekle
               </button>

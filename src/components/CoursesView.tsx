@@ -7,11 +7,12 @@ type Props = {
   state: TrackerState;
   exams: Exam[];
   examCard: (exam: Exam) => ReactNode;
+  readOnly?: boolean;
   onAddExam: () => void;
   onStudyCourse: (id: string) => void;
 };
 
-export default function CoursesView({ state, exams, examCard, onAddExam, onStudyCourse }: Props) {
+export default function CoursesView({ state, exams, examCard, readOnly = false, onAddExam, onStudyCourse }: Props) {
   return (
     <>
       <div className="course-grid">
@@ -49,7 +50,7 @@ export default function CoursesView({ state, exams, examCard, onAddExam, onStudy
             <h2>Sınav & teslim takvimin</h2>
             <p>Syllabus planları değişebilir; güncellemeleri buradan düzenleyebilirsin.</p>
           </div>
-          <button className="button secondary" onClick={onAddExam}>
+          <button className="button secondary" disabled={readOnly} onClick={onAddExam}>
             <Plus size={16} />
             Tarih ekle
           </button>
