@@ -1,0 +1,76 @@
+/* Service Worker güncelleme bildirimi (§7.1) — yalnızca palet değişkenleri kullanılır. */
+
+.sw-update-banner {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 125;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: min(520px, calc(100vw - 24px));
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--accent-line, var(--line));
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 12px 32px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.sw-update-text {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.sw-update-text strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sw-update-text span {
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.sw-update-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.sw-update-btn {
+  min-height: 36px;
+  padding: 7px 12px;
+  font-size: 12px;
+}
+
+@media (max-width: 600px) {
+  .sw-update-banner {
+    top: calc(10px + env(safe-area-inset-top));
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .sw-update-actions {
+    justify-content: flex-end;
+  }
+}
+
+@media (forced-colors: active) {
+  .sw-update-banner {
+    border: 1px solid ButtonText;
+  }
+}
+
+@media print {
+  .sw-update-banner {
+    display: none !important;
+  }
+}

@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { KeyRound, LogIn } from 'lucide-react';
 import Tracker from './Tracker';
 import ErrorBoundary from './components/ErrorBoundary';
+import SwUpdateBanner from './components/SwUpdateBanner';
 import ThemeControl from './theme';
 import { fetchJson } from './lib/api';
 import './globals.css';
@@ -13,6 +14,7 @@ import './workspace.css';
 import './quick-capture.css';
 import './voice.css';
 import './error-boundary.css';
+import './sw-update.css';
 import './print.css';
 export default function App() {
   const [status, setStatus] = useState<'loading' | 'in' | 'out'>('loading');
@@ -90,6 +92,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       {location.pathname.replace(/\/$/, '') === '/onizleme' ? <Tracker demo /> : <App />}
+      <SwUpdateBanner isProd={import.meta.env.PROD} />
     </ErrorBoundary>
   </StrictMode>,
 );
