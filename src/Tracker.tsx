@@ -171,16 +171,6 @@ const HEAD_KEYS: Record<string, MessageKey> = {
   notes: 'head.notes',
   settings: 'head.settings',
 };
-const SUB_KEYS: Record<string, MessageKey> = {
-  planner: 'sub.planner',
-  focus: 'sub.focus',
-  habits: 'sub.habits',
-  review: 'sub.review',
-  courses: 'sub.courses',
-  goals: 'sub.goals',
-  notes: 'sub.notes',
-  settings: 'sub.settings',
-};
 type StateResponse = { data: TrackerState; revision: number; error?: string };
 
 // §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
@@ -1545,9 +1535,6 @@ export default function Tracker({
                   ? t(date === today() ? 'head.today.now' : 'head.today.other')
                   : HEAD_KEYS[tab] && t(HEAD_KEYS[tab])}
               </h1>
-              {tab !== 'today' && tab !== 'planner' && (
-                <p>{SUB_KEYS[tab] && t(SUB_KEYS[tab])}</p>
-              )}
             </div>
           </div>
           {tab === 'planner' && (
@@ -1816,7 +1803,6 @@ export default function Tracker({
                 <div className="card-heading">
                   <div>
                     <h2>{t('today.horizonTitle')}</h2>
-                    <p>{t('today.horizonHelp')}</p>
                   </div>
                   <CalendarDays size={20} />
                 </div>
@@ -2051,7 +2037,6 @@ export default function Tracker({
                 <div className="card-heading">
                   <div>
                     <h2>{t('review.gainTitle')}</h2>
-                    <p>{t('review.gainSub')}</p>
                   </div>
                 </div>
                 <div className="table-scroll">
@@ -2151,7 +2136,6 @@ export default function Tracker({
                   <div className="card-heading">
                     <div>
                       <h2>{t('review.lifeTitle')}</h2>
-                      <p>{t('review.lifeSub')}</p>
                     </div>
                   </div>
                   {Array.from(

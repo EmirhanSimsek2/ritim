@@ -52,7 +52,6 @@ export default function CoursesView({ state, exams, examCard, readOnly = false, 
         <div className="card-heading">
           <div>
             <h2>{t('courses.calTitle')}</h2>
-            <p>{t('courses.calSub')}</p>
           </div>
           <button className="button secondary" disabled={readOnly} onClick={onAddExam}>
             <Plus size={16} />
