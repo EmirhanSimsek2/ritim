@@ -14,6 +14,7 @@ type Props = {
   timerKind: 'study' | 'activity';
   timerSubject: string;
   saving: boolean;
+  readOnly?: boolean;
   setTimerMode: (mode: 'free' | 'pomo') => void;
   setTimerKind: (kind: 'study' | 'activity') => void;
   setTimerSubject: (subject: string) => void;
@@ -33,6 +34,7 @@ export default function FocusView({
   timerKind,
   timerSubject,
   saving,
+  readOnly = false,
   setTimerMode,
   setTimerKind,
   setTimerSubject,
@@ -42,6 +44,7 @@ export default function FocusView({
   onManualEntry,
   onCancel,
 }: Props) {
+  const locked = saving || readOnly;
   return (
     <div className="focus-layout">
       <section className="card focus-card">
@@ -82,13 +85,13 @@ export default function FocusView({
             <div className="timer-controls">
               <button
                 className="button secondary"
-                disabled={saving || timerReady}
+                disabled={locked || timerReady}
                 onClick={toggleTimer}
               >
                 {timer.runningSince === null ? <Play size={17} /> : <Pause size={17} />}{' '}
                 {timer.runningSince === null ? 'Devam et' : 'Duraklat'}
               </button>
-              <button className="button primary" disabled={saving} onClick={finishTimer}>
+              <button className="button primary" disabled={locked} onClick={finishTimer}>
                 <Square size={15} />
                 Bitir & kaydet
               </button>
@@ -98,7 +101,7 @@ export default function FocusView({
                 ? '25 dakikalık odak süresi tamamlandı. Kaydet, ardından kendine bir mola ver.'
                 : 'Sekmeyi veya ekranı kapatsan da sayaç geçen zamanı hesaplar.'}
             </p>
-            <button className="text-button danger" disabled={saving} onClick={onCancel}>
+            <button className="text-button danger" disabled={locked} onClick={onCancel}>
               Sayacı iptal et
             </button>
           </>
@@ -106,6 +109,7 @@ export default function FocusView({
           <form
             onSubmit={(e) => {
               e.preventDefault();
+              if (locked) return;
               startTimer(e.currentTarget);
             }}
           >
@@ -167,7 +171,7 @@ export default function FocusView({
                 </select>
               </Field>
             )}
-            <button className="button primary start-button" disabled={saving}>
+            <button className="button primary start-button" disabled={locked}>
               <Play size={18} fill="currentColor" />
               Odaklanmaya başla
             </button>
@@ -194,7 +198,7 @@ export default function FocusView({
             </p>
           </div>
         </section>
-        <button className="card manual-card" onClick={onManualEntry}>
+        <button className="card manual-card" disabled={locked} onClick={onManualEntry}>
           <Clock3 size={23} />
           <strong>Zaten çalıştın mı?</strong>
           <p>Süreyi sonradan ekleyebilirsin.</p>

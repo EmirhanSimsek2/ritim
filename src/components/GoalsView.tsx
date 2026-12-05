@@ -16,10 +16,11 @@ type Props = {
   state: TrackerState;
   day: Day;
   date: string;
+  readOnly?: boolean;
   onEditGoals: () => void;
 };
 
-export default function GoalsView({ state, day, date, onEditGoals }: Props) {
+export default function GoalsView({ state, day, date, readOnly = false, onEditGoals }: Props) {
   const schedule = goalSchedule(state);
   const goal = goalsAt(state, date);
   const upcoming = schedule.find((item) => item.from > date);
@@ -31,7 +32,7 @@ export default function GoalsView({ state, day, date, onEditGoals }: Props) {
         <p className="goals-selected-date">
           {formatDate(date, true)} için geçerli hedefler
         </p>
-        <button className="button primary" onClick={onEditGoals}>
+        <button className="button primary" disabled={readOnly} onClick={onEditGoals}>
           <Target size={17} />
           {schedule.length ? 'Hedefleri düzenle' : 'Hedeflerimi belirle'}
         </button>

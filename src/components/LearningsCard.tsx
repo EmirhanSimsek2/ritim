@@ -18,12 +18,14 @@ export default function LearningsCard({
   activities,
   isFutureDay,
   saving,
+  readOnly = false,
   onChange,
 }: {
   items: Learning[];
   activities: string[];
   isFutureDay: boolean;
   saving: boolean;
+  readOnly?: boolean;
   onChange: (action: LearningAction) => Promise<boolean>;
 }) {
   const [text, setText] = useState('');
@@ -33,7 +35,7 @@ export default function LearningsCard({
   const pendingRef = useRef(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const formId = useId();
-  const locked = isFutureDay || saving || pending;
+  const locked = isFutureDay || saving || pending || readOnly;
   const full = items.length >= 50 && editId === null;
   const knownTag =
     !tag || COURSES.some((course) => course.id === tag) || activities.includes(tag);
@@ -49,7 +51,7 @@ export default function LearningsCard({
   }
 
   async function mutate(action: LearningAction) {
-    if (isFutureDay || saving || pendingRef.current) return;
+    if (isFutureDay || saving || readOnly || pendingRef.current) return;
     pendingRef.current = true;
     setPending(true);
     try {

@@ -11,6 +11,7 @@ import {
   preserveQuickCaptureOnAuth,
   type QuickCaptureMode,
 } from './lib/quick-capture';
+import { clearStateCache, isBrowserOnline, readStateCache } from './lib/state-cache';
 import './globals.css';
 import './dark.css';
 import './palettes.css';
@@ -38,14 +39,42 @@ export default function App() {
     setPendingQuick(null);
   }, []);
   async function check() {
+    if (!isBrowserOnline()) {
+      if (await readStateCache()) {
+        setStatus('in');
+        return;
+      }
+      setStatus('out');
+      setError('Çevrimdışısın. İlk giriş için internet bağlantısı gerekiyor.');
+      return;
+    }
+    let httpStatus: number | undefined;
     try {
       const { response, data } = await fetchJson<Record<string, unknown>>(
         '/api/session', { cache: 'no-store' }, 'Bağlantı kurulamadı.',
       );
-      if (response.status === 401) { setStatus('out'); return; }
-      if (!response.ok) throw Error(data.error);
+      httpStatus = response.status;
+      if (response.status === 401) {
+        void clearStateCache();
+        setStatus('out');
+        return;
+      }
+      if (!response.ok) {
+        if (response.status >= 500 && (await readStateCache())) {
+          setStatus('in');
+          return;
+        }
+        throw Error(data.error);
+      }
       setStatus('in');
     } catch (cause) {
+      if (
+        (!isBrowserOnline() || httpStatus === undefined || httpStatus >= 500) &&
+        (await readStateCache())
+      ) {
+        setStatus('in');
+        return;
+      }
       setStatus('out');
       setError(cause instanceof Error ? cause.message : 'Bağlantı kurulamadı.');
     }
