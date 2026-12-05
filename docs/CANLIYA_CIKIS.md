@@ -95,5 +95,6 @@ gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedek
 | Tarih | İçerik | Version ID | Geri dönüş için önceki sürüm |
 |---|---|---|---|
 | 2026-12-05 | Faz 0–4 + ücretsiz kota koruması (migration 0003–0006, R2 `ritim-media`) | `c5d5dcc2-ee45-4654-827b-73d18ca20dd8` | `4bb74fe6-85e0-4ba2-9347-445995c1668c` (2026-11-19) |
+| 2026-12-05 22:45 | Faz 5: TR/EN dil desteği, Worker hata kodları (`code` alanı); yeni migration yok. Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-FAZ5-ONCESI-2026-12-05.sql` | `1f374289-7f78-405e-ae47-f925f0962441` | `c5d5dcc2-ee45-4654-827b-73d18ca20dd8` |
 
-Sorun olursa: `npx wrangler rollback 4bb74fe6-85e0-4ba2-9347-445995c1668c`
+Sorun olursa: `npx wrangler rollback c5d5dcc2-ee45-4654-827b-73d18ca20dd8` (Faz 0–4'e döner; daha eskisi `4bb74fe6-85e0-4ba2-9347-445995c1668c`)
