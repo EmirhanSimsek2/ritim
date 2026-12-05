@@ -114,4 +114,5 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [x] [claude] §11.3 Gelen Kutusu ayıklama: `src/notes/triage.ts`, `src/notes/InboxTriage.tsx`, `src/inbox-triage.css`, `triage.*` TR/EN, `tests/notes-triage.test.mjs` + `tests/smoke/notes-triage.smoke.mjs` <!-- claude/opus -->
 - [x] [claude] §11.4 Yedek hatırlatıcısı: `src/lib/backup-reminder.ts`, `src/components/BackupReminder.tsx`, `src/backup-reminder.css`, `backup.*` TR/EN, `tests/backup-reminder.test.mjs` <!-- claude/opus -->
 - [x] [claude] §11.5 README test sayısı + masaüstü bölümü; yol haritası §11 <!-- claude/opus -->
-- [ ] [DURAK] Aşama onayı: Faz 7 — kullanıcı yayına izin verir; canlıda ayıklama, Ayarlar'daki yedek satırı ve senkron kartı denenir
+- [x] [claude] Faz 7 yayını: SQL yedeği → `npm run deploy` → Version `be3621a3` (geri dönüş `d4e6fade`), migration yok <!-- claude/opus; kullanıcı izni 2026-12-06 "yayınla" -->
+- [ ] [DURAK] Aşama onayı: Faz 7 — canlıda ayıklama, Ayarlar'daki yedek satırı ve senkron kartı denenir

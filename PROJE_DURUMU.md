@@ -43,7 +43,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] Faz 7 (§11 iyileştirme turu, 2026-12-06): 11.1 senkron — kalıcı hatalı ek not kaydını bekletmez, Ayarlar'da "gönderilemeyen işler" (yeniden dene / eki at), zaman aşımı sonrası sahte 409 yok, çıkışta yerel DB mühürleme; 11.2 masaüstü — Esc onayı, tepsiden kısayol değiştirme, Run kaydı koruması, sürüm + `npm run install:desktop` + taslak kalıcılığı; 11.3 Gelen Kutusu klavyeyle ayıklama (`src/notes/triage.ts`, `InboxTriage.tsx`); 11.4 yedek hatırlatıcısı (`src/lib/backup-reminder.ts`, `BackupReminder.tsx`); 11.5 README. Doğrulama: 413/413 test, 11/11 smoke, build (ilk paket 191,42 → 194,33 kB gzip; artış TR/EN metinleri + Ayarlar/Bugün bileşenleri, ayıklama Notlar parçasında), `build:desktop` + öz-test (68 KB). Kurulu yardımcı `install:desktop` ile güncellendi.
 
 ## Sıradaki Hedef
-- Faz 7 web değişiklikleri canlıya henüz çıkmadı (migrasyon yok; yalnızca Worker/varlık yayını). Yayın kullanıcının açık iznini bekliyor.
+- Faz 7 canlıda (2026-12-06 01:10, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects\ritim-yedekler\ritim-yedek-FAZ7-ONCESI-2026-12-06.sql`, migration yok, Version `be3621a3-7935-4928-bae4-eb25dbcb79ba` (geri dönüş `d4e6fade`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, `/api/quick-notes` anahtarsız 401, ana paket yerel build ile aynı. Kullanıcının canlıda ayıklama / Ayarlar yedek satırı / senkron kartını denemesi bekleniyor.
 
 ## Açık Sorular / Riskler
 - TipTap paketleri `3.0.0` ile sabitlendi (elle, kurulum yapılmadan); `npm install` sonrası sürüm/API uyumu (`setContent(…, { emitUpdate })`, `useEditorState`, StarterKit'te `link`/`underline` kapatma) build ile doğrulanmalı.
