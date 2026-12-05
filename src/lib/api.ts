@@ -1,4 +1,7 @@
-type ApiData<T> = T & { error?: string };
+import { readLocale } from '../i18n/index.ts';
+import { errorKeyFor, serverErrorMessage } from './server-error.ts';
+
+type ApiData<T> = T & { error?: string; code?: string };
 
 function responseError(status: number, fallback: string) {
   if (status === 401) return 'Oturumun sona erdi. Yeniden giriş yap.';
@@ -60,13 +63,23 @@ export async function fetchJson<T extends object>(
     }
     const object = parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed);
     if (!response.ok) {
-      const error = object ? (parsed as { error?: unknown }).error : undefined;
+      const body = object ? (parsed as { error?: unknown; code?: unknown }) : {};
+      const { error, code } = body;
+      const known = errorKeyFor(code) !== null;
+      // `en` iken Türkçe sunucu metni gösterilmez: bilinen kod çevrilir, yoksa genel `fallback`'e düşülür.
+      const message =
+        readLocale() === 'en'
+          ? known
+            ? serverErrorMessage(code, undefined, 'en')
+            : fallback
+          : typeof error === 'string' && error.trim()
+            ? error
+            : responseError(response.status, fallback);
       return {
         response,
         data: {
-          error: typeof error === 'string' && error.trim()
-            ? error
-            : responseError(response.status, fallback),
+          error: message,
+          ...(typeof code === 'string' ? { code } : {}),
         } as ApiData<T>,
       };
     }

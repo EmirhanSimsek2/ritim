@@ -65,7 +65,7 @@ async function stagedSleepError(db: D1Database, id: string) {
 export async function importRequest(path: string, payload: unknown, db: D1Database) {
   if (path === '/api/import/begin') {
     const parsed = beginSchema.safeParse(payload);
-    if (!parsed.success) return { status: 400, error: 'Yedek bilgilerini kontrol et.' };
+    if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Yedek bilgilerini kontrol et.' };
     const data = parsed.data, id = crypto.randomUUID();
     await db.batch([
       db.prepare('DELETE FROM import_jobs WHERE created_at<?').bind(Date.now() - 86400000),
@@ -75,7 +75,7 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     return { status: 200, id };
   }
   const match = path.match(/^\/api\/import\/([a-f0-9-]{36})\/(entries|days|habit-days|notes|inventory|commit)$/);
-  if (!match) return { status: 404, error: 'İçe aktarma işlemi bulunamadı.' };
+  if (!match) return { status: 404, code: 'import_not_found', error: 'İçe aktarma işlemi bulunamadı.' };
   const [, id, action] = match;
   const job = await db.prepare(
     'SELECT base_revision,entries_count,days_count,habit_days_count,notes_count,inventory_count,inventory_present FROM import_jobs WHERE id=? AND created_at>?',
@@ -83,10 +83,10 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     base_revision: number; entries_count: number; days_count: number; habit_days_count: number; notes_count: number;
     inventory_count: number; inventory_present: number;
   }>();
-  if (!job) return { status: 404, error: 'İçe aktarma süresi dolmuş. Yeniden dosya seç.' };
+  if (!job) return { status: 404, code: 'import_expired', error: 'İçe aktarma süresi dolmuş. Yeniden dosya seç.' };
   if (action === 'entries') {
     const parsed = z.array(entrySchema).min(1).max(20).safeParse(payload);
-    if (!parsed.success) return { status: 400, error: 'Oturum kayıtları geçerli değil.' };
+    if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Oturum kayıtları geçerli değil.' };
     await db.batch(parsed.data.map((entry) => db.prepare(
       'INSERT INTO import_entries(job,id,payload) VALUES(?,?,?) ON CONFLICT(job,id) DO UPDATE SET payload=excluded.payload',
     ).bind(id, entry.id, JSON.stringify(entry))));
@@ -94,10 +94,10 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   }
   if (action === 'days') {
     const parsed = z.array(z.object({ date: dateSchema, data: daySchema })).min(1).max(20).safeParse(payload);
-    if (!parsed.success) return { status: 400, error: 'Günlük kayıtları geçerli değil.' };
+    if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Günlük kayıtları geçerli değil.' };
     for (const day of parsed.data) {
       const error = getSleepError(day.data, day.date);
-      if (error) return { status: 400, error: `Yedekte ${day.date} gününün uyku kaydı geçersiz. ${error}` };
+      if (error) return { status: 400, code: 'sleep_invalid', error: `Yedekte ${day.date} gününün uyku kaydı geçersiz. ${error}` };
     }
     await db.batch(parsed.data.map((day) => db.prepare(
       'INSERT INTO import_days(job,day,payload) VALUES(?,?,?) ON CONFLICT(job,day) DO UPDATE SET payload=excluded.payload',
@@ -106,7 +106,7 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   }
   if (action === 'habit-days') {
     const parsed = z.array(z.object({ date: dateSchema, data: habitDaySchema })).min(1).max(20).safeParse(payload);
-    if (!parsed.success) return { status: 400, error: 'Alışkanlık kayıtları geçerli değil.' };
+    if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Alışkanlık kayıtları geçerli değil.' };
     await db.batch(parsed.data.map((day) => db.prepare(
       'INSERT INTO import_habit_days(job,day,payload) VALUES(?,?,?) ON CONFLICT(job,day) DO UPDATE SET payload=excluded.payload',
     ).bind(id, day.date, JSON.stringify(day.data))));
@@ -114,7 +114,7 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   }
   if (action === 'notes') {
     const parsed = z.array(noteRecordSchema).min(1).max(20).safeParse(payload);
-    if (!parsed.success) return { status: 400, error: 'Notlar geçerli değil.' };
+    if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Notlar geçerli değil.' };
     await db.batch(parsed.data.map(({ note, scene }) => db.prepare(
       'INSERT INTO import_notes(job,id,payload,scene) VALUES(?,?,?,?) ON CONFLICT(job,id) DO UPDATE SET payload=excluded.payload,scene=excluded.scene',
     ).bind(id, note.id, JSON.stringify(note), scene === null ? null : JSON.stringify(scene))));
@@ -122,14 +122,14 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   }
   if (action === 'inventory') {
     const parsed = z.array(inventoryItemSchema).min(1).max(20).safeParse(payload);
-    if (!parsed.success) return { status: 400, error: 'Envanter kayıtları geçerli değil.' };
+    if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Envanter kayıtları geçerli değil.' };
     await db.batch(parsed.data.map((item) => db.prepare(
       'INSERT INTO import_inventory(job,id,payload) VALUES(?,?,?) ON CONFLICT(job,id) DO UPDATE SET payload=excluded.payload',
     ).bind(id, item.id, JSON.stringify(item))));
     return { status: 200, ok: true };
   }
   const sleepError = await stagedSleepError(db, id);
-  if (sleepError) return { status: 400, error: sleepError };
+  if (sleepError) return { status: 400, code: 'sleep_invalid', error: sleepError };
   const results = await db.batch([
     db.prepare("UPDATE tracker_meta SET revision=revision+1,config=(SELECT config FROM import_jobs WHERE id=?),last_mutation=? WHERE id='owner' AND revision=? AND (SELECT COUNT(*) FROM import_entries WHERE job=?)=? AND (SELECT COUNT(*) FROM import_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_habit_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_notes WHERE job=?)=? AND (SELECT COUNT(*) FROM import_inventory WHERE job=?)=?").bind(id,id,job.base_revision,id,job.entries_count,id,job.days_count,id,job.habit_days_count,id,job.notes_count,id,job.inventory_count),
     db.prepare("DELETE FROM tracker_entries WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),
@@ -149,6 +149,6 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     db.prepare('DELETE FROM import_jobs WHERE id=?').bind(id),
   ]);
   if (!results[0].meta.changes)
-    return { status: 409, error: 'Kayıtlar başka bir cihazda değişti veya yedek eksik. Mevcut verilerin korunuyor; sayfayı yenileyip yeniden dene.' };
+    return { status: 409, code: 'revision_conflict', error: 'Kayıtlar başka bir cihazda değişti veya yedek eksik. Mevcut verilerin korunuyor; sayfayı yenileyip yeniden dene.' };
   return { status: 200, revision: job.base_revision + 1 };
 }
