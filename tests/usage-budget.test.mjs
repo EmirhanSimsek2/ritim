@@ -165,3 +165,13 @@ test('İstemci: 507 storage_budget kalıcıdır (senkron sırası sonsuz yeniden
   assert.equal(res.code, 'storage_budget');
   assert.match(res.error, /8 GB/);
 });
+
+test('Yazıya dökme: R2 nesnesi kayıpsa (AI çağrılmadan) AI payı iade edilir', async () => {
+  const t = await setup();
+  assert.equal((await t.upload('audio-budget-03', 'audio/webm', webm(), 'audio')).status, 200);
+  await t.r2.bucket.delete('audio-budget-03'); // D1 satırı var, R2 nesnesi yok
+  const res = await t.raw('/api/media/audio-budget-03/transcribe', { method: 'POST', cookie: t.cookie });
+  assert.equal(res.status, 404);
+  assert.equal(t.aiCalls.length, 0);
+  assert.equal(await t.counter(aiKey()), 0);
+});

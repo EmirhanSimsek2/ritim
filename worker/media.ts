@@ -284,14 +284,22 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
     return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
   }
   const object = await bucket.get(id);
-  if (!object) return json(404, 'not_found', 'Medya bulunamadı.');
+  // AI'ya hiç gidilmeyen erken çıkışlarda AI payı iade edilir (R2 okuması yapıldığı için B payı kalır).
+  // AI çağrısı yapılıp hata dönerse iade edilmez: Cloudflare kotayı harcamış olabilir.
+  if (!object) {
+    await releaseUsage(env.DB, aiKey(), neurons);
+    return json(404, 'not_found', 'Medya bulunamadı.');
+  }
   if (object.size > WORKERS_AI_MAX_AUDIO_BYTES) {
     await object.body.cancel();
+    await releaseUsage(env.DB, aiKey(), neurons);
     return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
   }
   const audioBase64 = await readBase64(object, WORKERS_AI_MAX_AUDIO_BYTES);
-  if (audioBase64 === null)
+  if (audioBase64 === null) {
+    await releaseUsage(env.DB, aiKey(), neurons);
     return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+  }
   const lang = new URL(request.url).searchParams.get('lang') === 'en' ? 'en' : 'tr';
   let transcript = '';
   try {
