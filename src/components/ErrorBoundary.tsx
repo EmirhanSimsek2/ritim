@@ -1,14 +1,16 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
+import { readLocale, t, type MessageKey } from '../i18n/index.ts';
 
-const TEXT = {
-  title: 'Bir şeyler ters gitti',
-  body: 'Uygulama beklenmedik bir hatayla karşılaştı. Sayfayı yeniden yüklemek çoğu zaman sorunu çözer.',
-  scopedBody: 'Bu bölümde beklenmedik bir hata oluştu. Diğer sekmeleri kullanmaya devam edebilir veya bu bölümü yeniden deneyebilirsin.',
-  reassure: 'Kayıtların sunucuda güvende; yeniden yüklemek onları silmez.',
-  retry: 'Tekrar dene',
-  reload: 'Yeniden yükle',
-  details: 'Hata ayrıntısı',
-};
+// Kök sınır LocaleProvider'ın dışında olabilir; bu yüzden hook yerine kayıtlı dil okunur.
+const TEXT_KEYS = {
+  title: 'boundary.title',
+  body: 'boundary.body',
+  scopedBody: 'boundary.scopedBody',
+  reassure: 'boundary.reassure',
+  retry: 'boundary.retry',
+  reload: 'boundary.reload',
+  details: 'boundary.details',
+} as const satisfies Record<string, MessageKey>;
 
 type Props = { children: ReactNode; scope?: string };
 type BoundaryState = { error: Error | null };
@@ -28,6 +30,10 @@ export default class ErrorBoundary extends Component<Props, BoundaryState> {
     const { error } = this.state;
     if (!error) return this.props.children;
     const scoped = Boolean(this.props.scope);
+    const locale = readLocale();
+    const TEXT = Object.fromEntries(
+      Object.entries(TEXT_KEYS).map(([name, key]) => [name, t(key, undefined, locale)]),
+    ) as Record<keyof typeof TEXT_KEYS, string>;
     const content = (
       <>
         {!scoped && <span className="brand-mark">r.</span>}
