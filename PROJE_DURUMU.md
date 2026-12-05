@@ -42,7 +42,8 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 
 ## Sıradaki Hedef
 - Faz 6 yayında (2026-12-06, kullanıcı izniyle ajan yaptı): SQL yedeği → `0007` uzak D1'e uygulandı → Version `d4e6fade-f46c-49e2-8f8d-f08567e09d61` (geri dönüş `1f374289`). Canlı kontrol: `/api/quick-notes` anahtarsız/sahte anahtar 401, yabancı köken 403, ayarlar kartı parçası 200. Yardımcı `%LOCALAPPDATA%ProgramsRitim` içine kuruldu ve bağlantı kodunu bekliyor.
-- Faz 6 [DURAK]: kullanıcı Ayarlar → Masaüstü Hızlı Not'tan kodu oluşturup yardımcıya yapıştırır. Onay ölçütü: Windows açılışında hazır, uçak modunda yazılan not bağlantı gelince Gelen Kutusu'nda.
+- Faz 6: kullanıcı yardımcıyı canlıya bağladı ve çalıştığını doğruladı (2026-12-06). Geri bildirim üzerine yazı varken odak kaybında pencere artık gizlenmiyor (sönük kalır); yeni exe `%LOCALAPPDATA%ProgramsRitim`e kuruldu.
+- Faz 6 [DURAK]: uçak modunda yazılan notun bağlantı gelince Gelen Kutusu'na düşmesi kullanıcıca denenecek. Onay ölçütü: Windows açılışında hazır, uçak modunda yazılan not bağlantı gelince Gelen Kutusu'nda.
 - Canlıya çıkmadan önce kullanıcı `0007_device_tokens.sql` migrasyonunu kendisi uygular (uzak komutları ajan çalıştırmaz).
 
 ## Açık Sorular / Riskler

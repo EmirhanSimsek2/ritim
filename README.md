@@ -124,6 +124,8 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
 | **Shift+Enter** | New line |
 | **Esc** | Discard and close |
 
+If the window loses focus while it contains text (a stray click, Alt+Tab, a notification), it stays open and dims instead of disappearing; click it or press the shortcut to continue. An empty window simply hides.
+
 `#tags` work as in the app. The tray icon menu shows pending notes and offers *Bekleyenleri şimdi gönder* (send now), *Tema*, *Windows ile başlat* (start with Windows), *Bağlantı kodunu değiştir* (re-pair), *Veri klasörünü aç* (open data folder) and *Çıkış* (exit).
 
 ### Data, offline & removal

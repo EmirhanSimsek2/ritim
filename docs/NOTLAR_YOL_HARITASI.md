@@ -331,4 +331,6 @@ Kullanıcı geri bildirimi: Notlar sekmesi "çok karmaşık, neyin ne olduğu an
     değiştirilebilir (Win/Ctrl/Alt/Shift + harf/rakam/F1–F24/Space). 400/413 alan not `failed` klasörüne taşınır (silinmez);
     401/403'te kuyruk bekler, yeniden eşlemeden sonra gönderilir. Tepsi menüsü: Not yaz, bekleyen sayısı, Şimdi gönder, Tema,
     Windows ile başlat, Bağlantı kodunu değiştir, Veri klasörünü aç, Çıkış. `RITIM_QN_HOME` veri klasörünü değiştirir (test).
+  - Odak kaybı (kullanıcı geri bildirimi 2026-12-06, "yazarken yanlışlıkla kapanıyor"): pencere boşsa gizlenir; yazı varsa açık
+    kalır, çerçeve `--line` rengine söner ve altta "Taslak duruyor…" ipucu çıkar. Tıklayınca ya da kısayolla kaldığı yerden sürer.
 - **Faz C — belgeler:** README kurulum adımları, ARCHITECTURE bölümü.
