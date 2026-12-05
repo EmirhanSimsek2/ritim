@@ -46,3 +46,17 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - §5.1 doğrulanmadı (terminal yok): `@excalidraw/excalidraw@0.18.0` kurulumundan sonra `dist/prod/fonts` yolu, `exportToSvg` `skipInliningFonts` seçeneği ve `index.css` import'u build/tsc ile teyit edilmeli; `dist/excalidraw-assets/` yerel `wrangler dev` ile sunuluyor mu bakılmalı.
 - Medya ikili dosyaları JSON yedeğine girmeyecek (§3.1); kullanıcıya uyarı gösterilecek.
 - §0.8 değişiklik sonrası `index-*.js` gzip boyutu: Bu oturumda terminal çalıştırma izni olmadığından kesin değer Tier 0 `npm run build` çıktısından okunup yukarıya işlenmeli (değişiklik öncesi: `153.97 kB` gzip).
+
+## Ertelenen inceleme önerileri (Faz 4, kullanıcı kararı 2026-12-05: "şimdilik yapma")
+
+Bunlar TASKS.md'ye bilerek eklenmedi; kullanıcı isterse ayrı bir düzeltme görevi açılır. Kaynak: `.agent/review_history/` (2026-12-05 09:37 ve 09:41) ve c5f71d0 incelemesi.
+- `src/lib/sync.ts`: kalıcı `failed` olan bir `media-put` girdisi aynı notun sonraki `note-put` işlemlerini süresiz bekletiyor; temizleme yolu yok. (öncelikli)
+- `src/lib/inventory-offline.ts`: sunucuya ulaşıp yanıtı zaman aşımına uğrayan yazma aynı `baseVersion` ile yeniden gönderilince sahte 409 çıkabilir. (öncelikli)
+- `src/Tracker.tsx` (logout): `deleteLocalDb()` sonrasında uçuştaki bir `writeStateCache` önceki kullanıcının verisini yeniden yazabilir (ortak cihaz). (öncelikli)
+- `src/lib/inventory-offline.ts`: çakışma listesinde silme çakışması yanlış gösteriliyor (`localItem` son `inventory-put`'tan alınıyor).
+- `src/lib/local-db.ts`: `onblocked` anında reddediliyor; başka sekme açıkken yükseltmede kalıcı bellek moduna düşülüyor.
+- `src/lib/media.ts`: `deleteMedia` içindeki `cancelQueuedMedia` uçuştaki yüklemeyle yarışıp yetim medya bırakabilir.
+- `src/Tracker.tsx` (load): çevrimiçiyken sunucu 5xx dönerse arayüz "Çevrimdışı" diyor; "Sunucuya ulaşılamıyor" demeli.
+- `src/main.tsx`: 401'de yalnızca `state-cache` siliniyor; not/envanter yerel verisinin kalması (outbox koruması) belgelenmeli.
+- `public/sw.js`: yönlendirme temizliği yalnızca kabuk anahtarında; başka bir navigasyon URL'si yönlendirilirse temizlenmeden iletiliyor.
+- İlk paket 158 kB gzip; 163 kB uyarı eşiğine yakın (Faz 5 i18n eklerken izlenmeli).

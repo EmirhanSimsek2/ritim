@@ -81,7 +81,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [x] [agy] §7.1: Bağımlılıksız Service Worker + build sonunda asset listesini üreten Vite eklentisi, `/api/*` önbelleğe alınmaz, "Yeni sürüm hazır" bildirimi; üretilen listeyi doğrulayan test <!-- agy/gemini-4-neon-high -->
 - [x] [agy] §7.4: `manifest.webmanifest` `shortcuts` (Hızlı not / Sesli not / Çizim) + 96×96 ikonlar, giriş sonrası `?hizli=` parametresinin korunması <!-- agy/gemini-4-neon-high -->
 - [x] [agy] `REVIEW_REPORT.md` içindeki KRİTİK/ÖNEMLİ bulgularını eksiksiz düzelt ve doğrula: (1) [ÖNEMLİ] public/sw.js:182 — Navigasyon kabuğu /index.html'den alınıyor; Cloudflare Pages bunu / adresine yönlendirdiği için yönlendirilmiş (redirected) yanıt önbelleğe yazılıp navigasyona dönülür ve tarayıcıda ağ hatası oluşur. <!-- agy/gemini-4-neon-high -->
-- [ ] [DURAK] Aşama onayı: Faz 4 — uçak modunda not/ses/çizim oluşturup tekrar bağlanınca senkron, mevcut sekmeler çevrimdışı okunuyor
+- [x] [DURAK] Aşama onayı: Faz 4 — uçak modunda not/ses/çizim oluşturup tekrar bağlanınca senkron, mevcut sekmeler çevrimdışı okunuyor <!-- onay: 2026-12-05 10:05 — Kullanıcı çevrimdışı davranışı yerelde doğruladı, onayladı; 10 inceleme önerisi şimdilik ertelendi (2026-12-05) -->
 
 ## Faz 5 — Tüm Ritim genelinde TR/EN ve son doğrulama
 
