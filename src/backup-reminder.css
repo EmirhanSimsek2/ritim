@@ -1,0 +1,51 @@
+/* §11.4: Yedek hatırlatıcısı. Renkler yalnızca palet değişkenleriyle. */
+.backup-status {
+  margin-top: 10px;
+}
+
+.backup-status.backup-stale {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.backup-reminder {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 11px;
+  background: var(--paper);
+  margin-bottom: 20px;
+}
+
+.backup-reminder > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.backup-reminder strong {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.backup-reminder p {
+  font-size: 11px;
+  line-height: 1.6;
+  color: var(--muted);
+  margin-top: 4px;
+}
+
+@media (max-width: 720px) {
+  .backup-reminder {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .backup-reminder > div {
+    flex-basis: calc(100% - 44px);
+  }
+}

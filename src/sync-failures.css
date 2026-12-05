@@ -1,0 +1,46 @@
+/* §11.1: Ayarlar → Senkron kartında gönderilemeyen işler. Renkler yalnızca palet değişkenleriyle. */
+.sync-failures {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--green);
+  border-radius: 12px;
+  background: var(--paper);
+}
+
+.sync-failures-title {
+  margin: 0 0 8px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.sync-failures ul {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+}
+
+.sync-failures li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sync-failures-label {
+  color: var(--ink);
+}
+
+.sync-failures-error {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.sync-failures-confirm {
+  font-size: 13px;
+  color: var(--ink);
+}

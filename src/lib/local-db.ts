@@ -61,6 +61,11 @@ let recoveredNotes: unknown[] = [];
 const listeners = new Set<Listener>();
 const memory = new Map<StoreName, Map<IDBValidKey, unknown>>();
 let memorySeq = 0;
+/**
+ * Çıkıştan sonra mühürlenir: uçuştaki ya da geç kalan bir yazma (durum önbelleği, senkron) silinen veritabanını
+ * önceki kullanıcının verisiyle yeniden oluşturmasın. Yeni oturum `unsealLocalDb()` ile açar; sayfa yenilemesi de sıfırlar.
+ */
+let sealed = false;
 
 const MESSAGES: Record<Warning['kind'], string> = {
   unavailable: 'Yerel depolama kullanılamıyor (özel mod olabilir). Değişiklikler yalnızca bu sekme açıkken saklanır.',
@@ -300,6 +305,7 @@ export function localGetAll<T = unknown>(store: StoreName): Promise<T[]> {
 
 /** Kaydı yazar; `outbox` için `seq` yoksa otomatik atanır ve anahtar döner. */
 export function localPut(store: StoreName, value: Record<string, unknown>): Promise<IDBValidKey> {
+  if (sealed) return Promise.resolve((value[STORE_DEFS[store].keyPath] as IDBValidKey | undefined) ?? 0);
   return safe(
     (db) => {
       const tx = db.transaction(store, 'readwrite');
@@ -315,6 +321,7 @@ export function localPut(store: StoreName, value: Record<string, unknown>): Prom
 }
 
 export function localDelete(store: StoreName, key: IDBValidKey): Promise<void> {
+  if (sealed) return Promise.resolve();
   return safe(
     (db) => {
       const tx = db.transaction(store, 'readwrite');
@@ -328,6 +335,7 @@ export function localDelete(store: StoreName, key: IDBValidKey): Promise<void> {
 }
 
 export function localClear(store: StoreName): Promise<void> {
+  if (sealed) return Promise.resolve();
   return safe(
     (db) => {
       const tx = db.transaction(store, 'readwrite');
@@ -347,6 +355,7 @@ export async function countPendingOutbox(): Promise<number> {
 
 /** Çıkışta çağrılır: bağlantıyı kapatır, bellek yedeğini temizler, veritabanını siler. Asla fırlatmaz. */
 export async function deleteLocalDb(): Promise<void> {
+  sealed = true;
   closeDb();
   memory.clear();
   memorySeq = 0;
@@ -358,8 +367,14 @@ export async function deleteLocalDb(): Promise<void> {
   }
 }
 
+/** Yeni oturum başlarken çağrılır (Tracker): çıkışta konan yazma mührünü kaldırır. */
+export function unsealLocalDb(): void {
+  sealed = false;
+}
+
 /** Yalnızca testler için: tüm modül durumunu sıfırlar (veritabanını silmez). */
 export function resetLocalDbForTests(): void {
+  sealed = false;
   closeDb();
   memoryMode = false;
   warned = false;

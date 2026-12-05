@@ -73,6 +73,7 @@ function fakeServer(pageSize = 2) {
     }
     const mediaMatch = url.pathname.match(/^\/api\/media\/([^/]+)$/);
     if (mediaMatch && method === 'PUT') {
+      if (s.mediaMode === '413') return json({ error: 'Dosya çok büyük', code: 'too_large' }, 413);
       s.media.set(mediaMatch[1], url.searchParams.get('note'));
       return json({ bytes: init.body.size });
     }
@@ -392,4 +393,61 @@ test('start() açılışta kuyruğu boşaltır, online olayı ve aralık zamanla
     globalThis.addEventListener = savedAdd;
     globalThis.removeEventListener = savedRemove;
   }
+});
+
+test('kalıcı hata alan ek aynı notun kaydını bekletmez; Ayarlar için listelenir, yeniden denenir veya atılır', async () => {
+  const { server, engine } = setup();
+  server.mediaMode = '413';
+  const note = mkNote('note-mmmm');
+  await outbox.enqueueMediaPut({
+    id: 'media-0101', noteId: note.id, kind: 'audio', blob: audio(), mime: 'audio/webm', name: 'uzun.webm', createdAt: 1,
+  });
+  await outbox.enqueueNotePut(note, 0);
+
+  const first = await engine.flush({ force: true });
+  assert.equal(server.notes.get(note.id).version, 1, 'not ekten bağımsız gitti');
+  assert.equal(first.remaining, 1);
+  assert.equal((await engine.status()).failed, 1);
+
+  // Sonraki bir akışta da (iş artık "failed" olarak park edilmişken) not düzenlemeleri gider.
+  await outbox.enqueueNotePut({ ...note, title: 'güncel', version: 1 }, 1);
+  await engine.flush({ force: true });
+  assert.equal(server.notes.get(note.id).title, 'güncel');
+
+  const failures = await engine.failures();
+  assert.equal(failures.length, 1);
+  assert.equal(failures[0].kind, 'media-put');
+  assert.equal(failures[0].label, 'uzun.webm');
+  assert.equal(failures[0].error, 'Dosya çok büyük');
+  assert.equal(failures[0].discardable, true);
+
+  // Sunucu artık kabul ediyorsa yeniden deneme yükler.
+  server.mediaMode = 'ok';
+  const retried = await engine.retryFailed();
+  assert.equal(retried.remaining, 0);
+  assert.equal(server.media.get('media-0101'), note.id);
+  assert.equal((await localDb.localGet('media-blobs', 'media-0101')).uploaded, true);
+
+  // Atma: kuyruk girdisi ve yerel dosya kalkar.
+  server.mediaMode = '413';
+  await outbox.enqueueMediaPut({
+    id: 'media-0102', noteId: note.id, kind: 'audio', blob: audio(), mime: 'audio/webm', name: 'b.webm', createdAt: 2,
+  });
+  await engine.flush({ force: true });
+  const [failed] = await engine.failures();
+  assert.equal(await engine.discardFailed(failed.seq), true);
+  assert.equal((await outbox.listOutbox()).length, 0);
+  assert.equal(await localDb.localGet('media-blobs', 'media-0102'), undefined);
+});
+
+test('kalıcı hata alan not kaydı atılamaz (yerel değişiklik kaybolmasın), yalnızca yeniden denenir', async () => {
+  const { engine } = setup();
+  const note = mkNote('note-nnnn');
+  await outbox.enqueueNotePut(note, 0);
+  const [entry] = await outbox.listOutbox();
+  await outbox.saveOutboxEntry({ ...entry, status: 'failed', error: 'Geçersiz not' });
+  const [failure] = await engine.failures();
+  assert.equal(failure.discardable, false);
+  assert.equal(await engine.discardFailed(failure.seq), false);
+  assert.equal((await outbox.listOutbox()).length, 1);
 });

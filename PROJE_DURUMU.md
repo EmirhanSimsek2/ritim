@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: 107/107 test, build ~123 kB gzip JS. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 413 birim + 11 smoke, ilk paket ~194 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 6 palet × açık/koyu; renkler yalnızca CSS değişkenleriyle.
 
 ## Tamamlananlar
@@ -40,9 +40,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] Faz 6 (§10 Faz B Masaüstü Hızlı Not — Windows yardımcısı): `desktop/quick-note/quicknote.c` (C/Win32; `RegisterHotKey` Win+Alt+N, tepsi menüsü, DWM yuvarlak köşe, monitör başına DPI, WinHTTP, DPAPI ile şifreli anahtar, `%LOCALAPPDATA%Ritimoutbox` atomik kuyruk, 5 sn → 5 dk geri çekilme + ağ değişimi/uykudan uyanma tetikleyicisi, `HKCU…Run` otomatik başlatma, tek kopya mutex, gizliyken çalışma kümesini kırpma; `--selftest/--pair/--send/--flush` başsız kipleri), `scripts/gen-desktop-palette.mjs` → `palette.gen.h`, `scripts/build-desktop.mjs` (`npm run build:desktop`, `build`'e bağlı değil), `tests/desktop-palette.test.mjs` (4). Doğrulama: 392/392 test, 10/10 smoke, build (ilk paket 191,42 kB gzip, değişmedi); exe 62 KB, gizliyken ~3,5 MB çalışma kümesi / 3,4 MB özel bellek; yerel `wrangler dev`'e karşı eşleme, çevrimiçi/çevrimdışı gönderim, iptal edilen cihaz, Türkçe karakter/etiket ve yarım dosya kurtarma uçtan uca denendi.
 - [x] Faz 6 (§10 Faz C belgeler): README "Desktop Quick Note (Windows)", `docs/ARCHITECTURE.md` §8, `docs/CANLIYA_CIKIS.md` (bekleyen `0007`, yayın sonrası kontrol 6).
 - [x] Faz 6 yayın + onay (2026-12-06; canlı işlemler kullanıcının açık izniyle ajan tarafından): SQL yedeği (`C:\Projects\ritim-yedekler\ritim-yedek-FAZ6-ONCESI-2026-12-06.sql`) → `0007` uzak D1'e → Version `d4e6fade-f46c-49e2-8f8d-f08567e09d61` (geri dönüş `1f374289`). Canlı kontrol: `/api/quick-notes` anahtarsız/sahte anahtar 401, yabancı köken 403, ayarlar kartı parçası 200. Yardımcı `%LOCALAPPDATA%\Programs\Ritim\` içinde, canlıya bağlı; kullanıcı geri bildirimiyle yazı varken odak kaybında pencere gizlenmiyor (3224c7a). Kullanıcı uçak modunda yazılan notun bağlantı gelince Gelen Kutusu'na düştüğünü doğruladı.
+- [x] Faz 7 (§11 iyileştirme turu, 2026-12-06): 11.1 senkron — kalıcı hatalı ek not kaydını bekletmez, Ayarlar'da "gönderilemeyen işler" (yeniden dene / eki at), zaman aşımı sonrası sahte 409 yok, çıkışta yerel DB mühürleme; 11.2 masaüstü — Esc onayı, tepsiden kısayol değiştirme, Run kaydı koruması, sürüm + `npm run install:desktop` + taslak kalıcılığı; 11.3 Gelen Kutusu klavyeyle ayıklama (`src/notes/triage.ts`, `InboxTriage.tsx`); 11.4 yedek hatırlatıcısı (`src/lib/backup-reminder.ts`, `BackupReminder.tsx`); 11.5 README. Doğrulama: 413/413 test, 11/11 smoke, build (ilk paket 191,42 → 194,33 kB gzip; artış TR/EN metinleri + Ayarlar/Bugün bileşenleri, ayıklama Notlar parçasında), `build:desktop` + öz-test (68 KB). Kurulu yardımcı `install:desktop` ile güncellendi.
 
 ## Sıradaki Hedef
-- Faz 6 kapandı. Yeni hedef kullanıcıdan bekleniyor; adaylar aşağıdaki ertelenen inceleme önerileri.
+- Faz 7 web değişiklikleri canlıya henüz çıkmadı (migrasyon yok; yalnızca Worker/varlık yayını). Yayın kullanıcının açık iznini bekliyor.
 
 ## Açık Sorular / Riskler
 - TipTap paketleri `3.0.0` ile sabitlendi (elle, kurulum yapılmadan); `npm install` sonrası sürüm/API uyumu (`setContent(…, { emitUpdate })`, `useEditorState`, StarterKit'te `link`/`underline` kapatma) build ile doğrulanmalı.
@@ -54,9 +55,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 ## Ertelenen inceleme önerileri (Faz 4, kullanıcı kararı 2026-12-05: "şimdilik yapma")
 
 Bunlar TASKS.md'ye bilerek eklenmedi; kullanıcı isterse ayrı bir düzeltme görevi açılır. Kaynak: `.agent/review_history/` (2026-12-05 09:37 ve 09:41) ve c5f71d0 incelemesi.
-- `src/lib/sync.ts`: kalıcı `failed` olan bir `media-put` girdisi aynı notun sonraki `note-put` işlemlerini süresiz bekletiyor; temizleme yolu yok. (öncelikli)
-- `src/lib/inventory-offline.ts`: sunucuya ulaşıp yanıtı zaman aşımına uğrayan yazma aynı `baseVersion` ile yeniden gönderilince sahte 409 çıkabilir. (öncelikli)
-- `src/Tracker.tsx` (logout): `deleteLocalDb()` sonrasında uçuştaki bir `writeStateCache` önceki kullanıcının verisini yeniden yazabilir (ortak cihaz). (öncelikli)
+- (Üç öncelikli öneri Faz 7 / §11.1'de düzeltildi.)
 - `src/lib/inventory-offline.ts`: çakışma listesinde silme çakışması yanlış gösteriliyor (`localItem` son `inventory-put`'tan alınıyor).
 - `src/lib/local-db.ts`: `onblocked` anında reddediliyor; başka sekme açıkken yükseltmede kalıcı bellek moduna düşülüyor.
 - `src/lib/media.ts`: `deleteMedia` içindeki `cancelQueuedMedia` uçuştaki yüklemeyle yarışıp yetim medya bırakabilir.

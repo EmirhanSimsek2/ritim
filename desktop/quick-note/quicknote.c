@@ -16,6 +16,8 @@
  *   --send <metin>      notu kuyruğa yazar ve bir kez göndermeyi dener (pencere açmaz)
  *   --flush             kuyruğu bir kez göndermeyi dener
  *   --selftest          saf mantık testleri (build sırasında çalışır)
+ *   --version           sürümü yazar
+ *   --quit              çalışan kopyayı (aynı veri klasörü) kapatır; taslak diske yazılır (npm run install:desktop)
  * RITIM_QN_HOME ortam değişkeni veri klasörünü değiştirir (testler gerçek kurulumuna dokunmaz).
  */
 #ifndef UNICODE
@@ -44,6 +46,12 @@
 #include <wctype.h>
 #include "palette.gen.h"
 
+/* Sürüm derleme betiğinden gelir (package.json sürümü + git kısa özeti). */
+#ifndef QN_VERSION
+#define QN_VERSION "dev"
+#endif
+#define QN_VERSION_W L"" QN_VERSION
+
 /* ---------------------------------------------------------------- Metinler (tek yerde) */
 #define APP_NAME            L"Ritim Hızlı Not"
 #define T_EYEBROW_NOTE      L"HIZLI NOT"
@@ -53,7 +61,15 @@
 #define T_HINT_NOTE         L"Enter kaydet   ·   Shift+Enter yeni satır   ·   Esc vazgeç"
 #define T_HINT_KEPT         L"Taslak duruyor: devam etmek için pencereye tıkla ya da %ls kısayolunu kullan"
 #define T_HINT_PAIR         L"Ritim → Hesap ve ayarlar → Masaüstü Hızlı Not → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
+#define T_EYEBROW_HOTKEY    L"KISAYOLU DEĞİŞTİR"
+#define T_PLACEHOLDER_HOTKEY L"Yeni tuş birleşimine bas (ör. Ctrl+Alt+Space)"
+#define T_HINT_HOTKEY       L"Win/Ctrl/Alt/Shift + harf, rakam, F1–F24 ya da Space   ·   Enter kaydet   ·   Esc vazgeç"
+#define T_HOTKEY_INVALID    L"Bu birleşim kullanılamaz: en az bir Win/Ctrl/Alt/Shift ile bir harf, rakam, F tuşu ya da Space gerekir."
+#define T_HOTKEY_BUSY       L"Bu kısayol başka bir uygulamada kullanılıyor; başka bir birleşim dene."
+#define T_HOTKEY_EMPTY      L"Önce yeni tuş birleşimine bas."
+#define T_HOTKEY_SAVED      L"Yeni kısayol: %ls"
 #define T_EMPTY             L"Boş not kaydedilemez."
+#define T_ESC_CONFIRM       L"Yazdığın silinecek. Silmek için Esc'ye tekrar bas; devam etmek için yazmayı sürdür."
 #define T_SAVE_FAILED       L"Not diske yazılamadı."
 #define T_PAIR_INVALID      L"Bu bir Ritim bağlantı kodu değil."
 #define T_PAIR_CHECKING     L"Doğrulanıyor…"
@@ -76,11 +92,13 @@
 #define T_THEME_LIGHT       L"Açık"
 #define T_THEME_DARK        L"Koyu"
 #define T_MENU_AUTOSTART    L"Windows ile başlat"
+#define T_MENU_HOTKEY       L"Kısayolu değiştir…\t%ls"
 #define T_MENU_PAIR         L"Bağlantı kodunu değiştir…"
 #define T_MENU_FOLDER       L"Veri klasörünü aç"
 #define T_MENU_EXIT         L"Çıkış"
+#define T_MENU_VERSION      L"Sürüm %ls"
 #define T_BALLOON_READY     L"%ls ile her yerden not alabilirsin."
-#define T_BALLOON_HOTKEY    L"%ls başka bir uygulama tarafından kullanılıyor. Veri klasöründeki config.ini dosyasında hotkey değerini değiştirip yardımcıyı yeniden başlat."
+#define T_BALLOON_HOTKEY    L"%ls başka bir uygulama tarafından kullanılıyor. Tepsi menüsünden \"Kısayolu değiştir…\" ile başka bir birleşim seç."
 #define T_BALLOON_AUTH      L"Bağlantı geçersiz; notların güvende bekliyor. Tepsi menüsünden yeni bağlantı kodu gir."
 #define T_BALLOON_FAILED    L"Bir not sunucu tarafından reddedildi ve failed klasörüne taşındı."
 
@@ -108,11 +126,11 @@
 #define QN_DWMWCP_ROUND    2
 
 enum { IDM_WRITE = 100, IDM_SEND, IDM_AUTOSTART, IDM_PAIR, IDM_FOLDER, IDM_EXIT,
-       IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK };
+       IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK, IDM_HOTKEY };
 
 #define RGBHEX(v) RGB(((v) >> 16) & 0xff, ((v) >> 8) & 0xff, (v) & 0xff)
 
-typedef enum { MODE_NOTE, MODE_PAIR } PopupMode;
+typedef enum { MODE_NOTE, MODE_PAIR, MODE_HOTKEY } PopupMode;
 typedef enum { FLUSH_DONE, FLUSH_RETRY, FLUSH_AUTH, FLUSH_UNPAIRED } FlushResult;
 typedef enum { PAIR_OK, PAIR_OFFLINE, PAIR_REJECTED } PairResult;
 
@@ -139,6 +157,9 @@ static WNDPROC g_editProc;
 static HFONT g_font, g_fontSmall, g_fontEyebrow;
 static UINT g_dpi = 96;
 static PopupMode g_mode = MODE_NOTE;
+/* Kısayol yakalama kipinde basılan birleşim; not kipinden çıkarken taslak burada saklanır. */
+static UINT g_capMods, g_capVk;
+static wchar_t *g_noteDraft;
 static RitimColors g_c;
 static HBRUSH g_fieldBrush;
 static wchar_t g_status[256];
@@ -146,6 +167,9 @@ static BOOL g_statusError;
 static BOOL g_verifying;
 /* Yazı varken odak kaybedilince pencere gizlenmez; sönük görünür ve yerinde bekler. */
 static BOOL g_inactive;
+/* Yazı varken ilk Esc uyarır, ESC_CONFIRM_MS içinde ikinci Esc siler (kazara silmeye karşı). */
+static DWORD g_escArmedAt;
+#define ESC_CONFIRM_MS 3000
 static NOTIFYICONDATAW g_nid;
 static HICON g_icon;
 static UINT g_taskbarCreated;
@@ -316,6 +340,21 @@ static BOOL parse_hotkey(const wchar_t *text, UINT *mods, UINT *vk, wchar_t *nor
     if (wcslen(norm) + wcslen(key) < cap) wcscat(norm, key);
   }
   return TRUE;
+}
+
+/* Klavyeden yakalanan birleşimi metne çevirir ve parse_hotkey ile doğrular (desteklenmeyen tuşta FALSE). */
+static BOOL hotkey_from_vk(UINT mods, UINT vk, UINT *outMods, UINT *outVk, wchar_t *norm, size_t cap) {
+  wchar_t text[64] = L"", key[8];
+  if ((vk >= 'A' && vk <= 'Z') || (vk >= '0' && vk <= '9')) { key[0] = (wchar_t)vk; key[1] = 0; }
+  else if (vk >= VK_F1 && vk <= VK_F24) swprintf(key, 8, L"F%u", vk - VK_F1 + 1);
+  else if (vk == VK_SPACE) wcscpy(key, L"Space");
+  else return FALSE;
+  if (mods & MOD_WIN) wcscat(text, L"Win+");
+  if (mods & MOD_CONTROL) wcscat(text, L"Ctrl+");
+  if (mods & MOD_ALT) wcscat(text, L"Alt+");
+  if (mods & MOD_SHIFT) wcscat(text, L"Shift+");
+  wcscat(text, key);
+  return parse_hotkey(text, outMods, outVk, norm, cap);
 }
 
 /* ---------------------------------------------------------------- JSON gövdesi */
@@ -688,15 +727,32 @@ static PairResult verify_pairing(const Pairing *p) {
 /* ---------------------------------------------------------------- Windows ile başlat */
 static void exe_path(wchar_t *path, DWORD cap) { GetModuleFileNameW(NULL, path, cap); }
 
-static BOOL autostart_enabled(void) {
-  HKEY k;
-  if (RegOpenKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, KEY_READ, &k) != ERROR_SUCCESS) return FALSE;
-  LONG r = RegQueryValueExW(k, RUN_VALUE, NULL, NULL, NULL, NULL);
-  RegCloseKey(k);
-  return r == ERROR_SUCCESS;
+/* RITIM_QN_HOME ile çalışan test kopyaları kullanıcının Windows açılış kaydına dokunmaz. */
+static BOOL autostart_allowed(void) { return GetEnvironmentVariableW(L"RITIM_QN_HOME", NULL, 0) == 0; }
+
+/* Kayıttaki komutun exe yolunu (tırnak içi) okur; kayıt yoksa FALSE. */
+static BOOL autostart_stored(wchar_t *path, DWORD cap) {
+  wchar_t cmd[MAX_PATH + 64];
+  DWORD size = sizeof cmd;
+  if (RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, RUN_VALUE, RRF_RT_REG_SZ, NULL, cmd, &size) != ERROR_SUCCESS) return FALSE;
+  const wchar_t *s = cmd;
+  if (*s == L'"') s++;
+  DWORD n = 0;
+  while (s[n] && s[n] != L'"' && n + 1 < cap) { path[n] = s[n]; n++; }
+  path[n] = 0;
+  return TRUE;
+}
+
+/* Menüdeki işaret: kayıt bu exe'yi gösteriyorsa açık. */
+static BOOL autostart_is_mine(void) {
+  wchar_t stored[MAX_PATH], me[MAX_PATH];
+  if (!autostart_stored(stored, MAX_PATH)) return FALSE;
+  exe_path(me, MAX_PATH);
+  return _wcsicmp(stored, me) == 0;
 }
 
 static void autostart_set(BOOL on) {
+  if (!autostart_allowed()) return;
   HKEY k;
   if (RegCreateKeyExW(HKEY_CURRENT_USER, RUN_KEY, 0, NULL, 0, KEY_SET_VALUE, NULL, &k, NULL) != ERROR_SUCCESS) return;
   if (on) {
@@ -885,6 +941,7 @@ static void layout(void) {
 static void popup_hide(BOOL discard) {
   if (discard) SetWindowTextW(g_edit, L"");
   g_inactive = FALSE;
+  g_escArmedAt = 0;
   set_status(NULL, FALSE);
   ShowWindow(g_wnd, SW_HIDE);
   /* Arka planda bekleme sırasında çalışma kümesini küçült (bir sonraki açılışta sayfalar geri gelir). */
@@ -922,10 +979,20 @@ static void force_foreground(HWND hwnd) {
   }
 }
 
+static wchar_t *edit_text(void);
+
 static void popup_show(PopupMode mode) {
   if (g_mode != mode) {
+    /* Not kipinden çıkarken (bağlantı kodu, kısayol) yarım taslak saklanır, geri dönünce yerine konur. */
+    if (g_mode == MODE_NOTE) {
+      free(g_noteDraft);
+      g_noteDraft = GetWindowTextLengthW(g_edit) > 0 ? edit_text() : NULL;
+    }
     g_mode = mode;
-    SetWindowTextW(g_edit, L"");
+    SetWindowTextW(g_edit, mode == MODE_NOTE && g_noteDraft ? g_noteDraft : L"");
+    if (mode == MODE_NOTE) { free(g_noteDraft); g_noteDraft = NULL; }
+    if (mode == MODE_HOTKEY) { g_capMods = 0; g_capVk = 0; }
+    set_status(NULL, FALSE);
   }
   if (mode == MODE_NOTE) SendMessageW(g_edit, EM_SETLIMITTEXT, MAX_TEXT, 0);
   else SendMessageW(g_edit, EM_SETLIMITTEXT, 1000, 0);
@@ -1005,9 +1072,7 @@ static void on_paired(PairResult r, Pairing *p) {
     tray_refresh_icon();
     tray_tip();
     SetEvent(g_wake);
-    g_mode = MODE_NOTE;
-    SetWindowTextW(g_edit, L"");
-    popup_show(MODE_NOTE);
+    popup_show(MODE_NOTE); /* Kod alanı temizlenir; varsa saklı taslak geri gelir. */
     set_status(r == PAIR_OK ? T_PAIR_OK : T_PAIR_OFFLINE, FALSE);
   }
   SecureZeroMemory(p, sizeof *p);
@@ -1029,19 +1094,95 @@ static void edit_delete_word(HWND e) {
   SendMessageW(e, EM_REPLACESEL, TRUE, (LPARAM)L"");
 }
 
+static UINT held_mods(void) {
+  UINT m = 0;
+  if (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0) m |= MOD_WIN;
+  if (GetKeyState(VK_CONTROL) < 0) m |= MOD_CONTROL;
+  if (GetKeyState(VK_MENU) < 0) m |= MOD_ALT;
+  if (GetKeyState(VK_SHIFT) < 0) m |= MOD_SHIFT;
+  return m;
+}
+
+/* Yeni kısayolu dener: kaydedilemezse eskisi geri yüklenir, hiçbir zaman kısayolsuz kalınmaz. */
+static void hotkey_save(void) {
+  if (!g_capVk) { set_status(T_HOTKEY_EMPTY, TRUE); return; }
+  UINT oldMods = g_cfg.hotMods, oldVk = g_cfg.hotVk;
+  if (g_hotkeyOk) UnregisterHotKey(g_wnd, HOTKEY_ID);
+  if (!RegisterHotKey(g_wnd, HOTKEY_ID, g_capMods | MOD_NOREPEAT, g_capVk)) {
+    if (g_hotkeyOk) g_hotkeyOk = RegisterHotKey(g_wnd, HOTKEY_ID, oldMods | MOD_NOREPEAT, oldVk);
+    set_status(T_HOTKEY_BUSY, TRUE);
+    return;
+  }
+  g_hotkeyOk = TRUE;
+  wchar_t norm[64], msgText[128];
+  GetWindowTextW(g_edit, norm, 64);
+  EnterCriticalSection(&g_cfgLock);
+  wcscpy(g_cfg.hotkey, norm);
+  g_cfg.hotMods = g_capMods;
+  g_cfg.hotVk = g_capVk;
+  LeaveCriticalSection(&g_cfgLock);
+  WritePrivateProfileStringW(L"ritim", L"hotkey", norm, g_ini);
+  tray_tip();
+  popup_hide(TRUE);
+  swprintf(msgText, 128, T_HOTKEY_SAVED, norm);
+  tray_balloon(msgText);
+}
+
+static void hotkey_key(UINT vk) {
+  if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN) return;
+  UINT mods = held_mods(), m = 0, v = 0;
+  if (!mods && vk == VK_ESCAPE) { popup_hide(TRUE); return; }
+  if (!mods && vk == VK_RETURN) { hotkey_save(); return; }
+  wchar_t norm[64];
+  if (hotkey_from_vk(mods, vk, &m, &v, norm, 64)) {
+    g_capMods = m;
+    g_capVk = v;
+    SetWindowTextW(g_edit, norm);
+    set_status(NULL, FALSE);
+  } else {
+    g_capMods = 0;
+    g_capVk = 0;
+    SetWindowTextW(g_edit, L"");
+    set_status(T_HOTKEY_INVALID, TRUE);
+  }
+}
+
 static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   BOOL shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
   switch (msg) {
+    case WM_SYSKEYDOWN:
+    case WM_SYSCHAR:
+    case WM_PASTE:
+    case WM_CONTEXTMENU:
+      /* Kısayol kipinde Alt'lı birleşimler yakalanır; yapıştırma ve sağ tık menüsü metni bozmasın. */
+      if (g_mode == MODE_HOTKEY) {
+        if (msg == WM_SYSKEYDOWN) hotkey_key((UINT)wp);
+        return 0;
+      }
+      break;
     case WM_KEYDOWN:
+      if (g_mode == MODE_HOTKEY) { hotkey_key((UINT)wp); return 0; }
       if (wp == VK_RETURN && (g_mode == MODE_PAIR || !shift)) {
         if (g_mode == MODE_NOTE) submit_note(); else submit_pair();
         return 0;
       }
-      if (wp == VK_ESCAPE) { popup_hide(TRUE); return 0; }
+      if (wp == VK_ESCAPE) {
+        if (g_mode == MODE_NOTE && GetWindowTextLengthW(h) > 0 &&
+            !(g_escArmedAt && GetTickCount() - g_escArmedAt < ESC_CONFIRM_MS)) {
+          g_escArmedAt = GetTickCount();
+          set_status(T_ESC_CONFIRM, TRUE);
+          return 0;
+        }
+        g_escArmedAt = 0;
+        popup_hide(TRUE);
+        return 0;
+      }
+      if (g_escArmedAt) { g_escArmedAt = 0; set_status(NULL, FALSE); } /* Başka bir tuş uyarıyı iptal eder. */
       if (ctrl && wp == 'A') { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
       if (ctrl && wp == VK_BACK) { edit_delete_word(h); return 0; }
       break;
     case WM_CHAR:
+      if (g_mode == MODE_HOTKEY) return 0;
       /* Enter/Esc/Ctrl+A/Ctrl+Backspace karakterleri metne girmesin (bip sesi de olmaz). */
       if ((wp == L'\r' && (g_mode == MODE_PAIR || !shift)) || wp == 27 || wp == 1 || wp == 0x7f) return 0;
       break;
@@ -1054,7 +1195,7 @@ static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         HGDIOBJ old = SelectObject(dc, g_font);
         SetBkMode(dc, TRANSPARENT);
         SetTextColor(dc, RGBHEX(g_c.muted));
-        DrawTextW(dc, g_mode == MODE_NOTE ? T_PLACEHOLDER_NOTE : T_PLACEHOLDER_PAIR, -1, &rc,
+        DrawTextW(dc, g_mode == MODE_NOTE ? T_PLACEHOLDER_NOTE : g_mode == MODE_PAIR ? T_PLACEHOLDER_PAIR : T_PLACEHOLDER_HOTKEY, -1, &rc,
                   DT_LEFT | DT_TOP | DT_WORDBREAK | DT_NOPREFIX);
         SelectObject(dc, old);
         ReleaseDC(h, dc);
@@ -1093,7 +1234,7 @@ static void paint(HWND hwnd) {
   Ellipse(dc, pad, eyeY + S(4), pad + dot, eyeY + S(4) + dot);
   SetTextCharacterExtra(dc, S(2));
   RECT eye = { pad + dot + S(8), eyeY, rc.right / 2, eyeY + S(16) };
-  draw_text(dc, g_mode == MODE_NOTE ? T_EYEBROW_NOTE : T_EYEBROW_PAIR, &eye, RGBHEX(g_c.muted), g_fontEyebrow,
+  draw_text(dc, g_mode == MODE_NOTE ? T_EYEBROW_NOTE : g_mode == MODE_PAIR ? T_EYEBROW_PAIR : T_EYEBROW_HOTKEY, &eye, RGBHEX(g_c.muted), g_fontEyebrow,
             DT_LEFT | DT_SINGLELINE | DT_VCENTER);
   SetTextCharacterExtra(dc, 0);
 
@@ -1138,7 +1279,7 @@ static void paint(HWND hwnd) {
     swprintf(kept, 200, T_HINT_KEPT, g_cfg.hotkey);
     draw_text(dc, kept, &foot, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK);
   } else {
-    draw_text(dc, g_mode == MODE_NOTE ? T_HINT_NOTE : T_HINT_PAIR, &foot, RGBHEX(g_c.muted), g_fontSmall,
+    draw_text(dc, g_mode == MODE_NOTE ? T_HINT_NOTE : g_mode == MODE_PAIR ? T_HINT_PAIR : T_HINT_HOTKEY, &foot, RGBHEX(g_c.muted), g_fontSmall,
               DT_LEFT | DT_WORDBREAK);
   }
 
@@ -1171,9 +1312,13 @@ static void show_menu(HWND hwnd, int x, int y) {
                : wcscmp(g_cfg.theme, L"dark") == 0 ? IDM_THEME_DARK : IDM_THEME_SYSTEM;
   CheckMenuRadioItem(theme, IDM_THEME_SYSTEM, IDM_THEME_DARK, checked, MF_BYCOMMAND);
   AppendMenuW(m, MF_POPUP, (UINT_PTR)theme, T_MENU_THEME);
-  AppendMenuW(m, MF_STRING | (autostart_enabled() ? MF_CHECKED : 0), IDM_AUTOSTART, T_MENU_AUTOSTART);
+  AppendMenuW(m, MF_STRING | (autostart_is_mine() ? MF_CHECKED : 0), IDM_AUTOSTART, T_MENU_AUTOSTART);
+  swprintf(label, 128, T_MENU_HOTKEY, g_cfg.hotkey);
+  AppendMenuW(m, MF_STRING, IDM_HOTKEY, label);
   if (paired) AppendMenuW(m, MF_STRING, IDM_PAIR, T_MENU_PAIR);
   AppendMenuW(m, MF_STRING, IDM_FOLDER, T_MENU_FOLDER);
+  swprintf(label, 128, T_MENU_VERSION, QN_VERSION_W);
+  AppendMenuW(m, MF_STRING | MF_GRAYED, 0, label);
   AppendMenuW(m, MF_SEPARATOR, 0, NULL);
   AppendMenuW(m, MF_STRING, IDM_EXIT, T_MENU_EXIT);
   SetForegroundWindow(hwnd);
@@ -1196,6 +1341,8 @@ static void toggle_popup(void) {
   if (IsWindowVisible(g_wnd) && GetForegroundWindow() == g_wnd) popup_hide(FALSE);
   else popup_show(is_paired() ? MODE_NOTE : MODE_PAIR);
 }
+
+static void draft_save(void);
 
 static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   if (msg == g_taskbarCreated && g_taskbarCreated) { tray_add(); return 0; }
@@ -1226,8 +1373,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       switch (LOWORD(wp)) {
         case IDM_WRITE: popup_show(MODE_NOTE); break;
         case IDM_PAIR: popup_show(MODE_PAIR); break;
+        case IDM_HOTKEY: popup_show(MODE_HOTKEY); break;
         case IDM_SEND: InterlockedExchange(&g_lastResult, FLUSH_DONE); SetEvent(g_wake); break;
-        case IDM_AUTOSTART: autostart_set(!autostart_enabled()); break;
+        case IDM_AUTOSTART: autostart_set(!autostart_is_mine()); break;
         case IDM_FOLDER: ShellExecuteW(NULL, L"open", g_home, NULL, NULL, SW_SHOWNORMAL); break;
         case IDM_THEME_SYSTEM: set_theme(L"system"); break;
         case IDM_THEME_LIGHT: set_theme(L"light"); break;
@@ -1249,7 +1397,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       return 0;
     case WM_HOTKEY:
-      if (wp == HOTKEY_ID) toggle_popup();
+      if (wp != HOTKEY_ID) return 0;
+      if (g_mode == MODE_HOTKEY && IsWindowVisible(hwnd)) {
+        /* Yakalama sırasında mevcut kısayola basıldı: onu aday olarak göster (pencereyi kapatma). */
+        g_capMods = g_cfg.hotMods;
+        g_capVk = g_cfg.hotVk;
+        SetWindowTextW(g_edit, g_cfg.hotkey);
+        set_status(NULL, FALSE);
+      } else toggle_popup();
       return 0;
     case WM_APP_SHOW:
       popup_show(is_paired() ? MODE_NOTE : MODE_PAIR);
@@ -1291,7 +1446,11 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         InvalidateRect(hwnd, NULL, TRUE);
       }
       return 0;
+    case WM_ENDSESSION:
+      if (wp) draft_save(); /* Windows kapanıyor: süreç birazdan sonlandırılır. */
+      return 0;
     case WM_DESTROY:
+      draft_save();
       if (g_nid.cbSize) Shell_NotifyIconW(NIM_DELETE, &g_nid);
       if (g_hotkeyOk) UnregisterHotKey(hwnd, HOTKEY_ID);
       PostQuitMessage(0);
@@ -1300,7 +1459,59 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
   return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
+/* Kapanışta (güncelleme, Windows kapanışı) yarım taslak diske yazılır; açılışta geri yüklenir. */
+static void draft_path(wchar_t *path) { swprintf(path, MAX_PATH, L"%ls\\draft.txt", g_home); }
+
+static void draft_save(void) {
+  wchar_t path[MAX_PATH], *text = NULL;
+  draft_path(path);
+  if (g_mode == MODE_NOTE) text = GetWindowTextLengthW(g_edit) > 0 ? edit_text() : NULL;
+  else if (g_noteDraft) text = _wcsdup(g_noteDraft);
+  if (!text) { DeleteFileW(path); return; }
+  HANDLE h = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h != INVALID_HANDLE_VALUE) {
+    DWORD written = 0;
+    WriteFile(h, text, (DWORD)(wcslen(text) * sizeof(wchar_t)), &written, NULL);
+    FlushFileBuffers(h);
+    CloseHandle(h);
+  }
+  free(text);
+}
+
+static void draft_load(void) {
+  wchar_t path[MAX_PATH];
+  draft_path(path);
+  HANDLE h = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (h == INVALID_HANDLE_VALUE) return;
+  DWORD size = GetFileSize(h, NULL), got = 0;
+  if (size != INVALID_FILE_SIZE && size > 0 && size <= MAX_TEXT * sizeof(wchar_t)) {
+    wchar_t *buf = calloc(size / sizeof(wchar_t) + 1, sizeof(wchar_t));
+    if (buf && ReadFile(h, buf, size, &got, NULL) && got == size) SetWindowTextW(g_edit, buf);
+    free(buf);
+  }
+  CloseHandle(h);
+  DeleteFileW(path);
+}
+
 /* ---------------------------------------------------------------- Komut satırı modları */
+/* Aynı veri klasörünün çalışan kopyasını nazikçe kapatır (taslak diske yazılır). 0: kapandı/çalışmıyor. */
+static int cli_quit(void) {
+  wchar_t hash[9], title[96];
+  hash_hex(g_home, hash);
+  swprintf(title, 96, L"%ls %ls", APP_NAME, hash);
+  HWND other = FindWindowW(WINDOW_CLASS, title);
+  if (!other) { out(L"not-running"); return 0; }
+  DWORD pid = 0;
+  GetWindowThreadProcessId(other, &pid);
+  HANDLE proc = OpenProcess(SYNCHRONIZE, FALSE, pid);
+  PostMessageW(other, WM_CLOSE, 0, 0);
+  DWORD r = proc ? WaitForSingleObject(proc, 5000) : WAIT_FAILED;
+  if (proc) CloseHandle(proc);
+  if (r == WAIT_OBJECT_0) { out(L"stopped"); return 0; }
+  out(L"timeout");
+  return 1;
+}
+
 static int cli_pair(const wchar_t *code) {
   Pairing p;
   if (!parse_pairing(code, &p)) { out(L"invalid"); return 1; }
@@ -1393,6 +1604,11 @@ static int selftest(void) {
   CHECK(!parse_hotkey(L"Win+Alt+Ö", &mods, &vk, norm, 64));
   CHECK(!parse_hotkey(L"Win+A+B", &mods, &vk, norm, 64));
   CHECK(!parse_hotkey(L"Win+F25", &mods, &vk, norm, 64));
+  CHECK(hotkey_from_vk(MOD_CONTROL | MOD_ALT, VK_SPACE, &mods, &vk, norm, 64) && vk == VK_SPACE);
+  CHECK(wcscmp(norm, L"Ctrl+Alt+Space") == 0);
+  CHECK(hotkey_from_vk(MOD_WIN | MOD_SHIFT, VK_F12, &mods, &vk, norm, 64) && wcscmp(norm, L"Win+Shift+F12") == 0);
+  CHECK(!hotkey_from_vk(0, 'K', &mods, &vk, norm, 64));          /* değiştirici yok */
+  CHECK(!hotkey_from_vk(MOD_ALT, VK_TAB, &mods, &vk, norm, 64)); /* desteklenmeyen tuş */
 
   CHECK(find_palette(L"youtube") && find_palette(L"forest") && !find_palette(L"neon"));
   CHECK(RITIM_PALETTE_COUNT == 6);
@@ -1418,6 +1634,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
   BOOL background = FALSE;
   for (int i = 1; argv && i < argc; i++) {
     if (wcscmp(argv[i], L"--selftest") == 0) return selftest();
+    if (wcscmp(argv[i], L"--version") == 0) { out(L"%ls", QN_VERSION_W); return 0; }
     if (wcscmp(argv[i], L"--background") == 0) background = TRUE;
   }
   if (!init_paths()) { out(L"veri klasörü oluşturulamadı"); return 1; }
@@ -1426,6 +1643,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
     if (wcscmp(argv[i], L"--pair") == 0 && i + 1 < argc) return cli_pair(argv[i + 1]);
     if (wcscmp(argv[i], L"--send") == 0 && i + 1 < argc) { outbox_recover(); return cli_send(argv[i + 1]); }
     if (wcscmp(argv[i], L"--flush") == 0) { outbox_recover(); return cli_flush(); }
+    if (wcscmp(argv[i], L"--quit") == 0) return cli_quit();
   }
 
   /* Tek kopya: aynı veri klasörü için ikinci başlatma var olan pencereyi açar. */
@@ -1470,6 +1688,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
   create_fonts();
   apply_colors();
 
+  draft_load();
   g_wake = CreateEventW(NULL, FALSE, FALSE, NULL);
   outbox_recover();
   g_pending = outbox_count();
@@ -1480,8 +1699,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
     swprintf(msgText, 400, T_BALLOON_HOTKEY, g_cfg.hotkey);
     tray_balloon(msgText);
   }
-  /* Program taşındıysa Windows açılış kaydı yeni yola güncellenir. */
-  if (autostart_enabled()) autostart_set(TRUE);
+  /* Program taşındıysa (kayıttaki exe artık yoksa) Windows açılış kaydı bu yola güncellenir.
+     Kayıttaki exe duruyorsa dokunulmaz: depodaki bir derlemeyi denemek kurulu kopyanın kaydını ele geçirmez. */
+  wchar_t stored[MAX_PATH];
+  if (autostart_stored(stored, MAX_PATH) && GetFileAttributesW(stored) == INVALID_FILE_ATTRIBUTES) autostart_set(TRUE);
   HANDLE sender = CreateThread(NULL, 0, sender_main, NULL, 0, NULL);
   if (sender) CloseHandle(sender);
 

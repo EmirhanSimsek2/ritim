@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  ListChecks,
   ChevronDown,
   Download,
   Image as ImageIcon,
@@ -65,6 +66,7 @@ import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
+import InboxTriage from './InboxTriage';
 import '../notes.css';
 import '../note-detail.css';
 
@@ -93,6 +95,8 @@ function useText() {
         archive: t('notes.sectionArchive'),
       } as Record<SimpleNotesSection, string>,
       newNote: t('notes.newNote'),
+      triageOpen: t('notes.triageOpen'),
+      triageOpenLabel: (count: number) => t('notes.triageOpenLabel', { count }),
       creating: t('notes.creating'),
       moreActions: t('notes.moreActions'),
       addMenu: t('notes.addMenu'),
@@ -234,6 +238,7 @@ export default function NotesView({
   );
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
   const [spacesDialogOpen, setSpacesDialogOpen] = useState(false);
+  const [triageOpen, setTriageOpen] = useState(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [saverStateEntry, setSaverStateEntry] = useState<{ key: string; state: SaverState }>({
     key: '',
@@ -885,10 +890,11 @@ export default function NotesView({
     return true;
   }
 
-  async function handleDeleteNote(target: Note) {
-    if (busyRef.current) return;
+  // skipConfirm: ayıklama penceresi kendi onayını gösterir (D/Enter), tarayıcı confirm()'u açılmaz.
+  async function handleDeleteNote(target: Note, skipConfirm = false): Promise<boolean> {
+    if (busyRef.current) return false;
     const label = noteDisplayTitle(target, TEXT.untitled);
-    if (typeof confirm === 'function' && !confirm(TEXT.deleteConfirm(label))) return;
+    if (!skipConfirm && typeof confirm === 'function' && !confirm(TEXT.deleteConfirm(label))) return false;
     busyRef.current = true;
     const control = getSaverControl(target.id);
     control?.pause();
@@ -907,7 +913,7 @@ export default function NotesView({
           );
         }
         setError(result.error);
-        return;
+        return false;
       }
       deleted = true;
       control?.discard();
@@ -917,6 +923,7 @@ export default function NotesView({
         setMobilePane('list');
       }
       notify(TEXT.toastDeleted);
+      return true;
     } finally {
       if (!deleted) control?.resume();
       busyRef.current = false;
@@ -1187,6 +1194,20 @@ export default function NotesView({
           ))}
         </div>
         <div className="notes-create-actions">
+          {sectionCounts.inbox > 0 && (
+            <button
+              type="button"
+              className="button secondary notes-triage-btn"
+              data-testid="triage-open-btn"
+              aria-label={TEXT.triageOpenLabel(sectionCounts.inbox)}
+              disabled={busy || loading}
+              onClick={() => setTriageOpen(true)}
+            >
+              <ListChecks size={16} aria-hidden="true" />
+              {TEXT.triageOpen}
+              <span className="notes-count">{sectionCounts.inbox}</span>
+            </button>
+          )}
           <button
             type="button"
             className="button primary"
@@ -1401,6 +1422,26 @@ export default function NotesView({
 
           {detailPanel}
         </div>
+      )}
+
+      {triageOpen && (
+        <InboxTriage
+          notes={notes}
+          projectSpaces={projectSpaces}
+          busy={busy}
+          locale={intl}
+          onUpdate={handleUpdateNote}
+          onDelete={(target) => handleDeleteNote(target, true)}
+          onOpen={(noteId) => {
+            const target = notesRef.current.find((item) => item.id === noteId);
+            setTriageOpen(false);
+            if (!target) return;
+            setSelectedId(noteId);
+            setFilter((current) => filterRevealingNoteSimple(target, current));
+            setMobilePane('detail');
+          }}
+          onClose={() => setTriageOpen(false)}
+        />
       )}
 
       {spacesDialogOpen && (

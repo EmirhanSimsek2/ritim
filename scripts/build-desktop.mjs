@@ -42,18 +42,30 @@ if (!gcc) {
   process.exit(1);
 }
 
+// Sürüm: package.json + git kısa özeti (değişiklik varsa "-dirty"); tepsi menüsünde ve --version'da görünür.
+function versionString() {
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  const git = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+  const rev = git(['rev-parse', '--short', 'HEAD']);
+  if (rev.status !== 0) return pkg.version;
+  const dirty = (git(['status', '--porcelain']).stdout ?? '').trim() !== '';
+  return `${pkg.version}+${rev.stdout.trim()}${dirty ? '-dirty' : ''}`;
+}
+export const version = versionString();
+
 mkdirSync(outDir, { recursive: true });
 const env = { ...process.env, PATH: `${dirname(gcc)};${process.env.PATH ?? ''}` };
 const args = [
   '-std=c11', '-O2', '-s', '-municode', '-mwindows', '-static',
   '-Wall', '-Wextra', '-Werror', '-Wno-cast-function-type',
+  `-DQN_VERSION="${version}"`,
   '-o', exe, join(src, 'quicknote.c'),
   '-lwinhttp', '-lcrypt32', '-ldwmapi', '-lshcore', '-lbcrypt', '-liphlpapi', '-lgdi32', '-lshell32', '-ladvapi32',
 ];
 console.log(`Derleniyor: ${gcc}`);
 const build = spawnSync(gcc, args, { env, stdio: 'inherit' });
 if (build.status !== 0) process.exit(build.status ?? 1);
-console.log(`Çıktı: ${exe} (${Math.round(statSync(exe).size / 1024)} KB)`);
+console.log(`Çıktı: ${exe} (${Math.round(statSync(exe).size / 1024)} KB, sürüm ${version})`);
 
 // Öz-test: bağlantı kodu, JSON kaçışı, UUID, kısayol ve DPAPI mantığı (ağ yok, pencere yok).
 const test = spawnSync(exe, ['--selftest'], { encoding: 'utf8' });
