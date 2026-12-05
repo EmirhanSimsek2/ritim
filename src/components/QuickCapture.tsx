@@ -14,6 +14,7 @@ import {
   buildQuickTextNote,
   type QuickCaptureMode,
 } from '../lib/quick-capture';
+import { useT } from '../i18n/index.ts';
 import { useDialogTrap } from './useDialogTrap';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
 import type { DrawingScene } from '../notes/drawing';
@@ -21,33 +22,39 @@ import type { DrawingScene } from '../notes/drawing';
 // §5.1: Excalidraw ilk açılış paketine girmez; "Çizim" seçilince yüklenir.
 const DrawingEditorHost = lazy(() => import('../notes/DrawingEditorHost'));
 
-const TEXT = {
-  fabLabel: 'Hızlı Not',
-  fabAriaLabel: '+ Hızlı Not',
-  menuLabel: 'Hızlı yakalama seçenekleri',
-  optionText: 'Metin',
-  optionVoice: 'Ses',
-  optionDrawing: 'Çizim',
-  soonBadge: 'Yakında',
-  shortcutHint: 'Alt+N',
-  eyebrow: 'HIZLI YAKALAMA',
-  close: 'Kapat',
-  titles: {
-    note: 'Hızlı metin notu',
-    voice: 'Sesli not',
-    drawing: 'Hızlı çizim',
-  } as Record<QuickCaptureMode, string>,
-  inputLabel: 'Hızlı not metni',
-  inputPlaceholder: 'Aklındakini yaz… #etiket ekleyebilirsin (Enter kaydeder)',
-  emptyError: 'Kaydetmek için bir şeyler yaz.',
-  saveError: 'Not kaydedilemedi.',
-  tagsLabel: 'Yakalanan etiketler',
-  inboxHint: 'Enter kaydeder · Shift+Enter yeni satır · Gelen kutusuna düşer',
-  cancel: 'İptal',
-  save: 'Kaydet',
-  saving: 'Kaydediliyor…',
-  drawingSaveError: 'Çizim kaydedilemedi.',
-};
+// Metinler i18n anahtarlarından (quick.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      fabLabel: t('quick.fabLabel'),
+      fabAriaLabel: t('quick.fabAria'),
+      menuLabel: t('quick.menuLabel'),
+      optionText: t('quick.optText'),
+      optionVoice: t('quick.optVoice'),
+      optionDrawing: t('quick.optDrawing'),
+      shortcutHint: 'Alt+N',
+      eyebrow: t('quick.eyebrow'),
+      close: t('quick.close'),
+      titles: {
+        note: t('quick.titleNote'),
+        voice: t('quick.titleVoice'),
+        drawing: t('quick.titleDrawing'),
+      } as Record<QuickCaptureMode, string>,
+      inputLabel: t('quick.inputLabel'),
+      inputPlaceholder: t('quick.inputPlaceholder'),
+      emptyError: t('quick.emptyError'),
+      saveError: t('quick.saveError'),
+      tagsLabel: t('quick.tagsLabel'),
+      inboxHint: t('quick.inboxHint'),
+      cancel: t('quick.cancel'),
+      save: t('quick.save'),
+      saving: t('quick.saving'),
+      drawingSaveError: t('quick.drawingSaveError'),
+    }),
+    [t],
+  );
+}
 
 export type QuickSaveResult =
   | { ok: true; note: Note }
@@ -76,6 +83,7 @@ export default function QuickCapture({
   onAttachAudio,
   onSaveDrawing,
 }: Props) {
+  const TEXT = useText();
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);

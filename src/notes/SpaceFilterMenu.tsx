@@ -2,14 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
 import type { ProjectSpace } from '../lib/model';
 import { listSpaces, resolveSpace, type ResolvedSpace } from './filter';
-
-const TEXT = {
-  filterLabel: 'Alan filtresi',
-  allSpaces: 'Tüm alanlar',
-  coursesGroup: 'Dersler',
-  projectsGroup: 'Projeler',
-  manageSpaces: 'Alanları düzenle',
-};
+import { useT } from '../i18n/index.ts';
 
 type Props = {
   projectSpaces: readonly ProjectSpace[];
@@ -39,6 +32,14 @@ export default function SpaceFilterMenu({
   onSelectSpace,
   onManageSpaces,
 }: Props) {
+  const t = useT();
+  const TEXT = {
+    filterLabel: t('spaceFilter.label'),
+    allSpaces: t('spaceFilter.all'),
+    coursesGroup: t('spaceFilter.courses'),
+    projectsGroup: t('spaceFilter.projects'),
+    manageSpaces: t('spaceFilter.manage'),
+  };
   const [open, setOpen] = useState(initialOpen);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);

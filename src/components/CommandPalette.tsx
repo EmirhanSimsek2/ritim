@@ -23,28 +23,42 @@ import {
   searchPaletteNotes,
   type QuickCaptureMode,
 } from '../lib/quick-capture';
+import { useT } from '../i18n/index.ts';
 import { useDialogTrap } from './useDialogTrap';
 
-const TEXT = {
-  title: 'Komut paleti',
-  searchLabel: 'Sekme, işlem veya not ara',
-  searchPlaceholder: 'Sekme, not veya hızlı işlem ara…',
-  close: 'Komut paletini kapat',
-  groupActions: 'Hızlı işlemler',
-  groupTabs: 'Sekmeler',
-  groupNotes: 'Notlar',
-  actionNewNote: 'Yeni hızlı metin notu',
-  actionNewVoice: 'Yeni sesli not',
-  actionNewDrawing: 'Yeni çizim',
-  actionInventoryGo: "Envanter'e git",
-  actionInventoryAdd: 'Parça ekle',
-  soonBadge: 'Yakında',
-  archivedBadge: 'Arşiv',
-  untitled: 'Başlıksız not',
-  loadingNotes: 'Notlar yükleniyor…',
-  emptyResults: 'Eşleşen sekme, işlem veya not bulunamadı.',
-  footerHint: '↑↓ gezin · Enter aç · Esc kapat · Ctrl+K',
-};
+// Metinler i18n anahtarlarından (cmd.*) seçili dilde üretilir; anahtar sözcükler "|" ile ayrılır.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      title: t('cmd.title'),
+      searchLabel: t('cmd.searchLabel'),
+      searchPlaceholder: t('cmd.searchPlaceholder'),
+      close: t('cmd.close'),
+      groupActions: t('cmd.groupActions'),
+      groupTabs: t('cmd.groupTabs'),
+      groupNotes: t('cmd.groupNotes'),
+      actionNewNote: t('cmd.newNote'),
+      actionNewVoice: t('cmd.newVoice'),
+      actionNewDrawing: t('cmd.newDrawing'),
+      actionInventoryGo: t('cmd.inventoryGo'),
+      actionInventoryAdd: t('cmd.inventoryAdd'),
+      soonBadge: t('cmd.soon'),
+      archivedBadge: t('cmd.archived'),
+      untitled: t('cmd.untitled'),
+      loadingNotes: t('cmd.loadingNotes'),
+      emptyResults: t('cmd.empty'),
+      footerHint: t('cmd.footer'),
+      kwNewNote: t('cmd.kwNewNote').split('|'),
+      kwNewVoice: t('cmd.kwNewVoice').split('|'),
+      kwNewDrawing: t('cmd.kwNewDrawing').split('|'),
+      kwInventoryGo: t('cmd.kwInventoryGo').split('|'),
+      kwInventoryAdd: t('cmd.kwInventoryAdd').split('|'),
+      kwTab: t('cmd.kwTab').split('|'),
+    }),
+    [t],
+  );
+}
 
 export type CommandNavItem = {
   id: string;
@@ -105,6 +119,7 @@ export default function CommandPalette({
   onOpenInventory,
   onAddInventoryItem,
 }: Props) {
+  const TEXT = useText();
   const [query, setQuery] = useState(initialQuery);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -140,7 +155,7 @@ export default function CommandPalette({
       {
         id: 'action-quick-note',
         label: TEXT.actionNewNote,
-        keywords: ['yeni', 'not', 'metin', 'hızlı', 'gelen kutusu'],
+        keywords: TEXT.kwNewNote,
         mode: 'note',
         icon: 'note',
         shortcut: 'Alt+N',
@@ -148,7 +163,7 @@ export default function CommandPalette({
       {
         id: 'action-quick-voice',
         label: TEXT.actionNewVoice,
-        keywords: ['yeni', 'ses', 'sesli', 'mikrofon', 'kayıt'],
+        keywords: TEXT.kwNewVoice,
         mode: 'voice',
         icon: 'voice',
         badge: TEXT.soonBadge,
@@ -156,7 +171,7 @@ export default function CommandPalette({
       {
         id: 'action-quick-drawing',
         label: TEXT.actionNewDrawing,
-        keywords: ['yeni', 'çizim', 'şema', 'diyagram'],
+        keywords: TEXT.kwNewDrawing,
         mode: 'drawing',
         icon: 'drawing',
         badge: TEXT.soonBadge,
@@ -187,14 +202,14 @@ export default function CommandPalette({
       {
         id: 'action-inventory-go',
         label: TEXT.actionInventoryGo,
-        keywords: ['envanter', 'komponent', 'parça', 'stok', 'git'],
+        keywords: TEXT.kwInventoryGo,
         icon: 'tab',
         run: onOpenInventory,
       },
       {
         id: 'action-inventory-add',
         label: TEXT.actionInventoryAdd,
-        keywords: ['envanter', 'komponent', 'yeni', 'ekle', 'stok'],
+        keywords: TEXT.kwInventoryAdd,
         icon: 'inventory-add',
         run: onAddInventoryItem,
       },
@@ -213,7 +228,7 @@ export default function CommandPalette({
     }
 
     for (const item of navItems) {
-      if (matchesCommandText(item.label, [item.id, 'sekme', 'git'], query)) {
+      if (matchesCommandText(item.label, [item.id, ...TEXT.kwTab], query)) {
         list.push({
           id: `tab-${item.id}`,
           group: 'tabs',
@@ -253,6 +268,7 @@ export default function CommandPalette({
     onOpenInventory,
     onAddInventoryItem,
     query,
+    TEXT,
   ]);
 
   const safeActiveIndex =

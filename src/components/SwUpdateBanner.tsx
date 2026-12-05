@@ -1,15 +1,7 @@
 import { useEffect, useState } from 'react';
 import { RefreshCw, X } from 'lucide-react';
 import { registerServiceWorker } from '../lib/sw-register';
-
-const COPY = {
-  regionLabel: 'Uygulama güncellemesi',
-  title: 'Yeni sürüm hazır',
-  hint: 'Değişikliklerin hazırsa şimdi yenileyebilirsin.',
-  refresh: 'Yenile',
-  dismiss: 'Sonra',
-  dismissLabel: 'Güncelleme bildirimini kapat',
-} as const;
+import { useT } from '../i18n/index.ts';
 
 export interface SwUpdateBannerProps {
   /** Yalnızca üretim derlemesinde kayıt yapılır (§7.1). */
@@ -25,6 +17,7 @@ export default function SwUpdateBanner({
   initialReady = false,
   onRefresh,
 }: SwUpdateBannerProps) {
+  const t = useT();
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(() =>
     initialReady ? (onRefresh ?? (() => {})) : null,
   );
@@ -48,11 +41,11 @@ export default function SwUpdateBanner({
       className="sw-update-banner"
       role="status"
       aria-live="polite"
-      aria-label={COPY.regionLabel}
+      aria-label={t('swUpdate.region')}
     >
       <div className="sw-update-text">
-        <strong>{COPY.title}</strong>
-        <span>{COPY.hint}</span>
+        <strong>{t('swUpdate.title')}</strong>
+        <span>{t('swUpdate.hint')}</span>
       </div>
       <div className="sw-update-actions">
         <button
@@ -61,16 +54,16 @@ export default function SwUpdateBanner({
           onClick={() => applyUpdate()}
         >
           <RefreshCw size={14} aria-hidden="true" />
-          {COPY.refresh}
+          {t('swUpdate.refresh')}
         </button>
         <button
           type="button"
           className="button secondary sw-update-btn"
           onClick={() => setDismissed(true)}
-          aria-label={COPY.dismissLabel}
+          aria-label={t('swUpdate.dismissLabel')}
         >
           <X size={14} aria-hidden="true" />
-          {COPY.dismiss}
+          {t('swUpdate.dismiss')}
         </button>
       </div>
     </aside>

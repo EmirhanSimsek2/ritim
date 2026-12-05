@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useT } from '../i18n/index.ts';
 import { ExternalLink, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import type { Note } from '../lib/notes';
 import CollapsibleSection from './CollapsibleSection';
@@ -13,25 +14,35 @@ import {
 } from '../lib/media';
 import '../note-attachments.css';
 
-const TEXT = {
-  heading: 'Ekler',
-  fileInputLabel: 'Fotoğraf veya PDF dosyası seç',
-  demoDisabled: 'Fotoğraf ve PDF ekleme önizlemede kapalı.',
-  limitReached: `Bir nota en fazla ${MAX_MEDIA_PER_NOTE} ek yüklenebilir.`,
-  preparing: (index: number, total: number) =>
-    total > 1 ? `Görsel hazırlanıyor (${index}/${total})…` : 'Dosya hazırlanıyor…',
-  uploading: (index: number, total: number) =>
-    total > 1 ? `Yükleniyor (${index}/${total})…` : 'Yükleniyor…',
-  unexpectedError: 'Dosya eklenirken beklenmeyen bir hata oluştu. Yeniden dene.',
-  saveFailed: 'Ek yüklendi ancak not güncellenemedi. Yeniden dene.',
-  open: 'Aç',
-  openNewTab: 'Yeni sekmede aç',
-  closePreview: 'Önizlemeyi kapat',
-  previewImage: (name: string) => `${name} görselini büyüt`,
-  removeLabel: (name: string) => `${name} ekini sil`,
-  removeConfirm: (name: string) => `"${name}" eki kalıcı olarak silinsin mi?`,
-  pdfBadge: 'PDF',
-};
+// Metinler i18n anahtarlarından (noteAtt.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      heading: t('noteAtt.heading'),
+      fileInputLabel: t('noteAtt.fileInputLabel'),
+      demoDisabled: t('noteAtt.demoDisabled'),
+      limitReached: t('notes.mediaLimit', { max: MAX_MEDIA_PER_NOTE }),
+      preparing: (index: number, total: number) =>
+        total > 1
+          ? t('noteAtt.preparingImage', { index, total })
+          : t('noteAtt.preparingFile'),
+      uploading: (index: number, total: number) =>
+        total > 1 ? t('noteAtt.uploadingMany', { index, total }) : t('noteAtt.uploading'),
+      unexpectedError: t('noteAtt.unexpectedError'),
+      saveFailed: t('noteAtt.saveFailed'),
+      open: t('noteAtt.open'),
+      openNewTab: t('noteAtt.openNewTab'),
+      closePreview: t('noteAtt.closePreview'),
+      previewImage: (name: string) => t('noteAtt.previewImage', { name }),
+      removeLabel: (name: string) => t('noteAtt.removeLabel', { name }),
+      removeConfirm: (name: string) => t('noteAtt.removeConfirm', { name }),
+      fileFallback: t('noteAtt.fileFallback'),
+      pdfBadge: 'PDF',
+    }),
+    [t],
+  );
+}
 
 type Props = {
   note: Note;
@@ -59,6 +70,7 @@ export default function NoteAttachments({
   controlRef,
   onDisabledReasonChange,
 }: Props) {
+  const TEXT = useText();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -122,7 +134,7 @@ export default function NoteAttachments({
         const prepared = await prepareAttachmentFile(file);
         if (!mountedRef.current || controller.signal.aborted) break;
         if (!prepared.ok) {
-          errors.push(`${file.name || 'Dosya'}: ${prepared.error}`);
+          errors.push(`${file.name || TEXT.fileFallback}: ${prepared.error}`);
           continue;
         }
 
@@ -210,7 +222,7 @@ export default function NoteAttachments({
     return () => {
       if (controlRef.current === handle) controlRef.current = null;
     };
-  }, [controlRef, addDisabled, demo, limitReached, onDisabledReasonChange]);
+  }, [controlRef, addDisabled, demo, limitReached, onDisabledReasonChange, TEXT]);
 
   return (
     <div className="note-attachments" data-testid="note-attachments">

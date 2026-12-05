@@ -4,6 +4,7 @@ import {
   type DragEvent,
   type KeyboardEvent,
 } from 'react';
+import { useT } from '../i18n/index.ts';
 import { ChevronLeft, ChevronRight, Pin, Plus } from 'lucide-react';
 import Empty from '../components/Empty';
 import type { ProjectSpace } from '../lib/model';
@@ -14,7 +15,6 @@ import {
   canMoveIdeaToStage,
   groupIdeasByStage,
   IDEA_DRAG_MIME,
-  IDEA_STAGE_LABELS,
   IDEA_STAGES,
   readDraggedNoteId,
   resolveIdeaStage,
@@ -22,34 +22,48 @@ import {
   type NoteStage,
 } from './board';
 
-const TEXT = {
-  heading: 'Fikir Panosu',
-  ideaCount: (count: number) => `${count} fikir`,
-  hint: 'Kartları sürükleyip bırakarak veya kart üstündeki ok tuşları ve düğmelerle aşamaları değiştirebilirsin.',
-  clearFilters: 'Filtreleri temizle',
-  newIdea: 'Yeni fikir',
-  emptyNoIdeas: 'Henüz proje fikri eklemedin. Yeni fikir oluşturarak aşama takibine başlayabilirsin.',
-  emptyFiltered: 'Seçili öncelik, etiket veya arama filtresine uyan fikir bulunamadı.',
-  columnLabel: (stage: string, count: number) => `${stage} aşaması (${count} fikir)`,
-  emptyColumn: 'Bu aşamada fikir yok.',
-  dropHere: 'Bu aşamaya bırak',
-  untitled: 'Başlıksız fikir',
-  unstagedBadge: 'Aşama atanmadı',
-  pinnedBadge: 'Sabit',
-  bomCount: (done: number, total: number) => `Malzeme ${done}/${total}`,
-  linkCount: (count: number) => `${count} bağlantı`,
-  priorities: {
-    high: 'Yüksek öncelik',
-    medium: 'Orta öncelik',
-    low: 'Düşük öncelik',
-  } as Record<NotePriority, string>,
-  movePrev: (title: string, stage: string) => `${title} fikrini ${stage} aşamasına geri al`,
-  moveNext: (title: string, stage: string) => `${title} fikrini ${stage} aşamasına ilerlet`,
-  firstStage: 'İlk aşamada',
-  lastStage: 'Son aşamada',
-  stageSelect: (title: string) => `${title} aşamasını seç`,
-  movedAnnouncement: (title: string, stage: string) => `${title} — ${stage} aşamasına taşındı.`,
-};
+// Metinler i18n anahtarlarından (idea.*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      heading: t('idea.heading'),
+      ideaCount: (count: number) => t('idea.count', { count }),
+      hint: t('idea.hint'),
+      clearFilters: t('idea.clearFilters'),
+      newIdea: t('idea.newIdea'),
+      emptyNoIdeas: t('idea.emptyNoIdeas'),
+      emptyFiltered: t('idea.emptyFiltered'),
+      columnLabel: (stage: string, count: number) => t('idea.columnLabel', { stage, count }),
+      emptyColumn: t('idea.emptyColumn'),
+      dropHere: t('idea.dropHere'),
+      untitled: t('idea.untitled'),
+      unstagedBadge: t('idea.unstaged'),
+      pinnedBadge: t('idea.pinned'),
+      bomCount: (done: number, total: number) => t('idea.bomCount', { done, total }),
+      linkCount: (count: number) => t('idea.linkCount', { count }),
+      priorities: {
+        high: t('notes.priorityHigh'),
+        medium: t('notes.priorityMedium'),
+        low: t('notes.priorityLow'),
+      } as Record<NotePriority, string>,
+      movePrev: (title: string, stage: string) => t('idea.movePrev', { title, stage }),
+      moveNext: (title: string, stage: string) => t('idea.moveNext', { title, stage }),
+      firstStage: t('idea.firstStage'),
+      lastStage: t('idea.lastStage'),
+      stageSelect: (title: string) => t('idea.stageSelect', { title }),
+      movedAnnouncement: (title: string, stage: string) => t('idea.moved', { title, stage }),
+      stageLabels: {
+        idea: t('idea.stage.idea'),
+        research: t('idea.stage.research'),
+        design: t('idea.stage.design'),
+        prototype: t('idea.stage.prototype'),
+        done: t('idea.stage.done'),
+      } as Record<NoteStage, string>,
+    }),
+    [t],
+  );
+}
 
 type Props = {
   ideas: readonly Note[];
@@ -80,6 +94,8 @@ export default function IdeaBoard({
   onClearFilters,
   onCreateIdea,
 }: Props) {
+  const TEXT = useText();
+  const IDEA_STAGE_LABELS = TEXT.stageLabels;
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [dragOverStage, setDragOverStage] = useState<NoteStage | null>(null);
   const [announcement, setAnnouncement] = useState('');

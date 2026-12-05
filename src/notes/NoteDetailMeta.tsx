@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useT } from '../i18n/index.ts';
 import { Plus, X } from 'lucide-react';
 import { COURSES, type ProjectSpace } from '../lib/model';
 import { NOTE_PRIORITIES, type Note } from '../lib/notes';
@@ -14,31 +15,38 @@ import {
 } from './detail';
 
 // §9.1: Tür, aşama, BOM ve bağlantı düzenleyicileri arayüzden kalktı; veri modeli ve .md dışa aktarım korunur.
-const TEXT = {
-  panelTitle: 'Not ayrıntıları',
-  spaceLabel: 'Alan',
-  spaceInbox: 'Gelen Kutusu',
-  spaceNone: 'Alan yok',
-  courseGroup: 'Ders alanları',
-  projectGroup: 'Proje alanları',
-  archivedGroup: 'Arşivlenmiş proje alanı',
-  archivedSuffix: 'Arşiv',
-  priorityLabel: 'Öncelik',
-  priorityNone: 'Öncelik yok',
-  priorities: {
-    high: 'Yüksek öncelik',
-    medium: 'Orta öncelik',
-    low: 'Düşük öncelik',
-  } as Record<NotePriority, string>,
-  tagInputLabel: 'Yeni etiket',
-  tagPlaceholder: 'etiket ekle',
-  addTag: 'Etiketi ekle',
-  removeTag: (tag: string) => `${tag} etiketini kaldır`,
-  toastSpace: 'Alan güncellendi',
-  toastPriority: 'Öncelik güncellendi',
-  toastTagAdded: 'Etiket eklendi',
-  toastTagRemoved: 'Etiket kaldırıldı',
-};
+// Metinler i18n anahtarlarından (noteMeta.*, notes.priority*) seçili dilde üretilir.
+function useText() {
+  const t = useT();
+  return useMemo(
+    () => ({
+      panelTitle: t('noteMeta.panelTitle'),
+      spaceLabel: t('noteMeta.spaceLabel'),
+      spaceInbox: t('noteMeta.spaceInbox'),
+      spaceNone: t('noteMeta.spaceNone'),
+      courseGroup: t('noteMeta.courseGroup'),
+      projectGroup: t('noteMeta.projectGroup'),
+      archivedGroup: t('noteMeta.archivedGroup'),
+      archivedSuffix: t('noteMeta.archivedSuffix'),
+      priorityLabel: t('noteMeta.priorityLabel'),
+      priorityNone: t('noteMeta.priorityNone'),
+      priorities: {
+        high: t('notes.priorityHigh'),
+        medium: t('notes.priorityMedium'),
+        low: t('notes.priorityLow'),
+      } as Record<NotePriority, string>,
+      tagInputLabel: t('noteMeta.tagInputLabel'),
+      tagPlaceholder: t('noteMeta.tagPlaceholder'),
+      addTag: t('noteMeta.addTag'),
+      removeTag: (tag: string) => t('noteMeta.removeTag', { tag }),
+      toastSpace: t('noteMeta.toastSpace'),
+      toastPriority: t('noteMeta.toastPriority'),
+      toastTagAdded: t('noteMeta.toastTagAdded'),
+      toastTagRemoved: t('noteMeta.toastTagRemoved'),
+    }),
+    [t],
+  );
+}
 
 type Props = {
   note: Note;
@@ -55,6 +63,7 @@ export default function NoteDetailMeta({
   onChange,
   onTagClick,
 }: Props) {
+  const TEXT = useText();
   const [tagInput, setTagInput] = useState('');
   const [tagError, setTagError] = useState('');
 

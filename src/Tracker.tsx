@@ -183,10 +183,8 @@ type StateResponse = { data: TrackerState; revision: number; error?: string };
 
 // §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
 const NotesView = lazy(() => import('./notes/NotesView'));
-const NOTES_LOADING_LABEL = 'Notlar & Fikirler yükleniyor…';
 // §9.2: Envanter sekmesi de sekme açılınca yüklenir.
 const InventoryView = lazy(() => import('./inventory/InventoryView'));
-const INVENTORY_LOADING_LABEL = 'Envanter yükleniyor…';
 // Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
 const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'settings'];
 
@@ -500,7 +498,7 @@ export default function Tracker({
       .catch((cause) => {
         if (!controller.signal.aborted) {
           setPaletteError(
-            cause instanceof Error ? cause.message : 'Notlar yüklenemedi.',
+            cause instanceof Error ? cause.message : tRef.current('quick.notesLoadFailed'),
           );
         }
       })
@@ -749,6 +747,8 @@ export default function Tracker({
     setQuickOverlay(null);
     setModal({ type: 'entry', entry, fromTimer, timerId });
   }
+  // Önizlemede (demo) bildirimin başına "Önizleme · " eklenir.
+  const quickToast = (message: string) => (demo ? t('demo.prefix', { message }) : message);
   async function saveQuickTextNote(note: Note) {
     const result = await notesClient.save(note, 0);
     if (!result.ok) {
@@ -759,11 +759,7 @@ export default function Tracker({
       result.note,
       ...prev.filter((item) => item.id !== result.note.id),
     ]);
-    setToast(
-      demo
-        ? 'Önizleme · Hızlı not gelen kutusuna eklendi'
-        : 'Hızlı not gelen kutusuna eklendi',
-    );
+    setToast(quickToast(t('quick.toastNote')));
     return { ok: true as const, note: result.note };
   }
   async function attachQuickAudio(
@@ -785,7 +781,7 @@ export default function Tracker({
       if (!uploaded.ok) return { ok: false as const, error: uploaded.error };
     }
     const next = attachMediaToNote(note, media);
-    if (!next) return { ok: false as const, error: 'Ses notuna eklenemedi.' };
+    if (!next) return { ok: false as const, error: t('quick.audioAttachFailed') };
     const result = await notesClient.save(next, note.version);
     if (!result.ok) return { ok: false as const, error: result.error };
     setNotesRefreshKey((n) => n + 1);
@@ -793,7 +789,7 @@ export default function Tracker({
       result.note,
       ...prev.filter((item) => item.id !== result.note.id),
     ]);
-    setToast(demo ? 'Önizleme · Sesli not eklendi' : 'Sesli not gelen kutusuna eklendi');
+    setToast(quickToast(t('quick.toastVoice')));
     return { ok: true as const };
   }
   async function saveQuickDrawingNote(scene: DrawingScene, svg: string) {
@@ -811,11 +807,7 @@ export default function Tracker({
       result.note,
       ...prev.filter((item) => item.id !== result.note.id),
     ]);
-    setToast(
-      demo
-        ? 'Önizleme · Çizim gelen kutusuna eklendi'
-        : 'Çizim gelen kutusuna eklendi',
-    );
+    setToast(quickToast(t('quick.toastDrawing')));
     return { ok: true as const, note: result.note };
   }
   function openInventoryFromPalette(add: boolean) {
@@ -2281,7 +2273,7 @@ export default function Tracker({
           )}
           {tab === 'notes' && (
             <ErrorBoundary scope="notes">
-              <Suspense fallback={<TabLoading label={NOTES_LOADING_LABEL} />}>
+              <Suspense fallback={<TabLoading label={t('tabLoading.notes')} />}>
                 <NotesView
                   demo={demo}
                   client={notesClient}
@@ -2300,7 +2292,7 @@ export default function Tracker({
           )}
           {tab === 'inventory' && (
             <ErrorBoundary scope="inventory">
-              <Suspense fallback={<TabLoading label={INVENTORY_LOADING_LABEL} />}>
+              <Suspense fallback={<TabLoading label={t('tabLoading.inventory')} />}>
                 <InventoryView
                   client={inventoryClient}
                   resetKey={demoResetKey}
