@@ -18,6 +18,32 @@ export type ShortcutEventLike = {
 
 const QUICK_PARAM_NAME = 'hizli';
 const MAX_QUICK_TITLE_LENGTH = 120;
+export const PENDING_QUICK_CAPTURE_KEY = 'ritim-pending-quick-capture';
+
+export const QUICK_CAPTURE_LABELS: Record<QuickCaptureMode, string> = {
+  note: 'Hızlı not',
+  voice: 'Sesli not',
+  drawing: 'Çizim',
+};
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+function resolveSessionStorage(override?: StorageLike | null): StorageLike | null {
+  if (override !== undefined) return override;
+  try {
+    return typeof globalThis.sessionStorage !== 'undefined' ? globalThis.sessionStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function isQuickCaptureMode(value: unknown): value is QuickCaptureMode {
+  return value === 'note' || value === 'voice' || value === 'drawing';
+}
 
 export function parseQuickCaptureParam(search: string): QuickCaptureMode | null {
   const raw = new URLSearchParams(search).get(QUICK_PARAM_NAME);
@@ -42,6 +68,63 @@ export function stripQuickCaptureParam(
   params.delete(QUICK_PARAM_NAME);
   const query = params.toString();
   return `${pathname}${query ? `?${query}` : ''}${hash}`;
+}
+
+export function readPendingQuickCapture(storage?: StorageLike | null): QuickCaptureMode | null {
+  const target = resolveSessionStorage(storage);
+  if (!target) return null;
+  try {
+    const raw = target.getItem(PENDING_QUICK_CAPTURE_KEY);
+    return isQuickCaptureMode(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+export function savePendingQuickCapture(
+  mode: QuickCaptureMode | null,
+  storage?: StorageLike | null,
+): void {
+  const target = resolveSessionStorage(storage);
+  if (!target) return;
+  try {
+    if (mode === null) {
+      target.removeItem(PENDING_QUICK_CAPTURE_KEY);
+    } else {
+      target.setItem(PENDING_QUICK_CAPTURE_KEY, mode);
+    }
+  } catch {
+    // Özel mod veya depolama kısıtında sessizce URL parametresiyle devam edilir.
+  }
+}
+
+export function clearPendingQuickCapture(storage?: StorageLike | null): void {
+  savePendingQuickCapture(null, storage);
+}
+
+// §7.4: URL'deki ?hizli= parametresi önceliklidir; yoksa aynı sekmedeki bekleyen kısayol okunur.
+export function resolveQuickCaptureIntent(
+  search: string,
+  storage?: StorageLike | null,
+): QuickCaptureMode | null {
+  if (hasQuickCaptureParam(search)) {
+    return parseQuickCaptureParam(search);
+  }
+  return readPendingQuickCapture(storage);
+}
+
+// §7.4: Giriş ekranına düşülse bile ?hizli= niyetini sekme oturumunda korur.
+export function preserveQuickCaptureOnAuth(
+  search: string,
+  storage?: StorageLike | null,
+): QuickCaptureMode | null {
+  const mode = resolveQuickCaptureIntent(search, storage);
+  if (mode) {
+    savePendingQuickCapture(mode, storage);
+  } else if (hasQuickCaptureParam(search)) {
+    clearPendingQuickCapture(storage);
+  }
+  return mode;
 }
 
 export function isEditableTarget(target: unknown): boolean {

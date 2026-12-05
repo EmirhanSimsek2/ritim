@@ -27,5 +27,49 @@
       "type": "image/png",
       "purpose": "maskable"
     }
+  ],
+  "shortcuts": [
+    {
+      "name": "Hızlı not",
+      "short_name": "Hızlı not",
+      "description": "Gelen kutusuna hızlı metin notu ekle",
+      "url": "/?hizli=not",
+      "icons": [
+        {
+          "src": "/shortcut-note-96.png?v=obsidian-1",
+          "sizes": "96x96",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Sesli not",
+      "short_name": "Sesli not",
+      "description": "Hızlı sesli not kaydet",
+      "url": "/?hizli=ses",
+      "icons": [
+        {
+          "src": "/shortcut-voice-96.png?v=obsidian-1",
+          "sizes": "96x96",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    },
+    {
+      "name": "Çizim",
+      "short_name": "Çizim",
+      "description": "Hızlı çizim başlat",
+      "url": "/?hizli=cizim",
+      "icons": [
+        {
+          "src": "/shortcut-drawing-96.png?v=obsidian-1",
+          "sizes": "96x96",
+          "type": "image/png",
+          "purpose": "any"
+        }
+      ]
+    }
   ]
 }
