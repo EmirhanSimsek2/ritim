@@ -432,3 +432,20 @@ footer {
     display: none;
   }
 }
+
+/* §7.4: Giriş ekranında korunan kısayol niyeti bildirimi (yalnız palet değişkenleri). */
+.login-shortcut-note {
+  margin: 0 0 18px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-line, var(--line));
+  background: var(--light);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.login-shortcut-note strong {
+  color: var(--green);
+  font-weight: 600;
+}

@@ -27,11 +27,13 @@ import { attachMediaToNote } from './lib/voice';
 import { uploadMedia } from './lib/media';
 import { getSyncEngine } from './lib/sync';
 import {
+  clearPendingQuickCapture,
   closeCaptureOverlay,
   hasQuickCaptureParam,
   matchGlobalShortcut,
   nextOverlayOnPaletteShortcut,
   parseQuickCaptureParam,
+  resolveQuickCaptureIntent,
   stripQuickCaptureParam,
   type QuickCaptureMode,
 } from './lib/quick-capture';
@@ -158,7 +160,15 @@ const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'se
 
 const numberOrNull = (s: string) => (s === '' ? null : Number(s));
 
-export default function Tracker({ demo = false }: { demo?: boolean }) {
+export default function Tracker({
+  demo = false,
+  initialQuickCapture = null,
+  onQuickCaptureConsumed,
+}: {
+  demo?: boolean;
+  initialQuickCapture?: QuickCaptureMode | null;
+  onQuickCaptureConsumed?: () => void;
+}) {
   const [data, setData] = useState<TrackerState | null>(null),
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true),
@@ -201,9 +211,12 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
   const [inventoryAddRequested, setInventoryAddRequested] = useState(false);
   const handleInventoryAddHandled = useCallback(() => setInventoryAddRequested(false), []);
   const [quickOverlay, setQuickOverlay] = useState<QuickOverlay>(() => {
-    const mode = parseQuickCaptureParam(location.search);
+    const mode = demo
+      ? parseQuickCaptureParam(location.search)
+      : (initialQuickCapture ?? resolveQuickCaptureIntent(location.search));
     return mode ? { type: 'capture', mode } : null;
   });
+  const quickConsumedRef = useRef(false);
   const [notesRefreshKey, setNotesRefreshKey] = useState(0);
   const [focusNote, setFocusNote] = useState<{
     id: string;
@@ -220,14 +233,23 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     engine.start();
     return () => engine.stop();
   }, [demo]);
+  // §4.3 & §7.4: ?hizli= parametresi ve bekleyen kısayol yalnızca veriler yüklenip
+  // yakalama arayüzü hazır olduğunda temizlenir; oturum düşerse giriş sonrasında korunur.
   useEffect(() => {
-    if (!hasQuickCaptureParam(location.search)) return;
-    history.replaceState(
-      null,
-      '',
-      stripQuickCaptureParam(location.pathname, location.search, location.hash),
-    );
-  }, []);
+    if (!data || quickConsumedRef.current) return;
+    quickConsumedRef.current = true;
+    if (hasQuickCaptureParam(location.search)) {
+      history.replaceState(
+        null,
+        '',
+        stripQuickCaptureParam(location.pathname, location.search, location.hash),
+      );
+    }
+    if (!demo) {
+      clearPendingQuickCapture();
+      onQuickCaptureConsumed?.();
+    }
+  }, [data, demo, onQuickCaptureConsumed]);
   useEffect(() => {
     history.replaceState(
       null,
@@ -500,6 +522,7 @@ export default function Tracker({ demo = false }: { demo?: boolean }) {
     try {
       const r = await fetch('/api/logout', { method: 'POST' });
       if (!r.ok) throw Error();
+      clearPendingQuickCapture();
       window.dispatchEvent(new Event('ritim-session-expired'));
     } catch {
       setError('Çıkış yapılamadı. Yeniden dene.');

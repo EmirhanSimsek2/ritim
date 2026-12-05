@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" role="img" aria-label="Sesli not">
+  <rect width="96" height="96" fill="#212121"/>
+  <rect x="40.5" y="21.5" width="15" height="30" rx="7.5" fill="#f1f1f1"/>
+  <path d="M33.5 44a14.5 14.5 0 0 0 29 0" fill="none" stroke="#f1f1f1" stroke-width="4.6" stroke-linecap="round"/>
+  <line x1="48" y1="58.5" x2="48" y2="70" stroke="#f1f1f1" stroke-width="4.6" stroke-linecap="round"/>
+  <line x1="37" y1="70" x2="59" y2="70" stroke="#f1f1f1" stroke-width="4.6" stroke-linecap="round"/>
+</svg>

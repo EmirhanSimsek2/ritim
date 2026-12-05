@@ -79,7 +79,7 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [x] [agy] §7.3 + §9.2: Envanter için çevrimdışı okuma önbelleği ve değişikliklerin notlarla aynı outbox üzerinden senkronu (409 akışı korunur); testler <!-- agy/gemini-4-neon-high -->
 - [!] [agy] §7.3: Mevcut sekmeler için çevrimdışı salt-okunur önbellek (`state-cache`), "Çevrimdışı — son senkron" bandı, çevrimdışıyken düzenleme kontrollerini devre dışı bırak; `PUT /api/state`/409 akışına dokunma <!-- hata#1: hata: ### Başarısız Kontrol: Birim Testleri (varsa) -->
 - [x] [agy] §7.1: Bağımlılıksız Service Worker + build sonunda asset listesini üreten Vite eklentisi, `/api/*` önbelleğe alınmaz, "Yeni sürüm hazır" bildirimi; üretilen listeyi doğrulayan test <!-- agy/gemini-4-neon-high -->
-- [ ] [agy] §7.4: `manifest.webmanifest` `shortcuts` (Hızlı not / Sesli not / Çizim) + 96×96 ikonlar, giriş sonrası `?hizli=` parametresinin korunması
+- [x] [agy] §7.4: `manifest.webmanifest` `shortcuts` (Hızlı not / Sesli not / Çizim) + 96×96 ikonlar, giriş sonrası `?hizli=` parametresinin korunması <!-- agy/gemini-4-neon-high -->
 - [ ] [DURAK] Aşama onayı: Faz 4 — uçak modunda not/ses/çizim oluşturup tekrar bağlanınca senkron, mevcut sekmeler çevrimdışı okunuyor
 
 ## Faz 5 — Tüm Ritim genelinde TR/EN ve son doğrulama

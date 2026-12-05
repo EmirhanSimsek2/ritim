@@ -18,7 +18,7 @@ export const TABS = [
   'Hesap ve ayarlar',
 ];
 
-export async function mountPreview(url, readySelector) {
+export async function mountPreview(url, readySelector, options = {}) {
   const win = new Window({ url, width: 1280, height: 900 });
   const root = win.document.createElement('div');
   root.id = 'root';
@@ -63,8 +63,11 @@ export async function mountPreview(url, readySelector) {
   console.error = (...args) => {
     errors.push(args.map(String).join(' '));
   };
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = async (input, init) => {
     fetchCalls.push(String(input));
+    if (typeof options.fetchImpl === 'function') {
+      return options.fetchImpl(input, init);
+    }
     throw new Error(`Önizleme modunda beklenmeyen ağ isteği: ${String(input)}`);
   };
 

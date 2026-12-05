@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { KeyRound, LogIn } from 'lucide-react';
 import Tracker from './Tracker';
@@ -6,6 +6,11 @@ import ErrorBoundary from './components/ErrorBoundary';
 import SwUpdateBanner from './components/SwUpdateBanner';
 import ThemeControl from './theme';
 import { fetchJson } from './lib/api';
+import {
+  QUICK_CAPTURE_LABELS,
+  preserveQuickCaptureOnAuth,
+  type QuickCaptureMode,
+} from './lib/quick-capture';
 import './globals.css';
 import './dark.css';
 import './palettes.css';
@@ -16,9 +21,22 @@ import './voice.css';
 import './error-boundary.css';
 import './sw-update.css';
 import './print.css';
+
+const LOGIN_TEXT = {
+  shortcutPrefix: 'Giriş yaptıktan sonra ',
+  shortcutSuffix: ' açılacak.',
+};
+
 export default function App() {
   const [status, setStatus] = useState<'loading' | 'in' | 'out'>('loading');
   const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  // §7.4: Giriş yapılmamışsa ?hizli= parametresi giriş ekranı boyunca korunur, giriş sonrası açılır.
+  const [pendingQuick, setPendingQuick] = useState<QuickCaptureMode | null>(() =>
+    preserveQuickCaptureOnAuth(location.search),
+  );
+  const handleQuickCaptureConsumed = useCallback(() => {
+    setPendingQuick(null);
+  }, []);
   async function check() {
     try {
       const { response, data } = await fetchJson<Record<string, unknown>>(
@@ -57,7 +75,14 @@ export default function App() {
     } finally { setBusy(false); }
   }
 
-  if (status === 'in') return <Tracker />;
+  if (status === 'in') {
+    return (
+      <Tracker
+        initialQuickCapture={pendingQuick}
+        onQuickCaptureConsumed={handleQuickCaptureConsumed}
+      />
+    );
+  }
   if (status === 'loading') return (
     <main className="load-screen"><span className="brand-mark">r.</span><p>Özel alanın açılıyor…</p></main>
   );
@@ -69,6 +94,18 @@ export default function App() {
         <span className="eyebrow">KENDİ TEMPOYLA İLERLE</span>
         <h1>Ritim’e hoş geldin.</h1>
         <p>Zamanın, öğrenmen ve kendin için ayırdığın küçük anlar.</p>
+        {pendingQuick && (
+          <div
+            className="login-shortcut-note"
+            role="status"
+            data-testid="login-shortcut-notice"
+            data-mode={pendingQuick}
+          >
+            {LOGIN_TEXT.shortcutPrefix}
+            <strong>{QUICK_CAPTURE_LABELS[pendingQuick]}</strong>
+            {LOGIN_TEXT.shortcutSuffix}
+          </div>
+        )}
         <form onSubmit={(event) => { event.preventDefault(); login(event.currentTarget); }}>
           <label className="field">
             <span><KeyRound size={14} /> Kişisel giriş anahtarın</span>
