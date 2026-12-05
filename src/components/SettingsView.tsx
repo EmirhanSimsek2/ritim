@@ -53,8 +53,8 @@ export default function SettingsView({
       <section className="card">
         <div className="card-heading">
           <div>
-            <h2>Görünüm</h2>
-            <p>Renk paletini ve açık, koyu veya sistem görünümünü seç.</p>
+            <h2>{t('settings.appearance')}</h2>
+            <p>{t('settings.appearanceHelp')}</p>
           </div>
         </div>
         <ThemeControl />
@@ -71,32 +71,29 @@ export default function SettingsView({
       <section className="card">
         <div className="card-heading">
           <div>
-            <h2>Faaliyet kategorileri</h2>
-            <p>Sayaç ve geçmiş kayıtlarda kullanılan ders dışı faaliyetler.</p>
+            <h2>{t('settings.activities')}</h2>
+            <p>{t('settings.activitiesHelp')}</p>
           </div>
         </div>
         <button className="button secondary" disabled={readOnly || saving} onClick={onEditActivities}>
           <Pencil size={16} />
-          Kategorileri düzenle
+          {t('settings.editCategories')}
         </button>
       </section>
       <section className="card settings-data">
         <div className="card-heading">
           <div>
-            <h2>Verilerim</h2>
-            <p>JSON yedeğini indir veya daha önce indirdiğin Ritim yedeğini geri yükle.</p>
+            <h2>{t('settings.data')}</h2>
+            <p>{t('settings.dataHelp')}</p>
           </div>
         </div>
         <button className="button secondary" disabled={readOnly && !demo} onClick={exportData}>
           <Download size={16} />
-          Verilerimi indir
+          {t('settings.download')}
         </button>
         <p className="helper">{EXPORT_MEDIA_WARNING}</p>
         {demo ? (
-          <p className="helper">
-            Yedekten geri yükleme kişisel hesabında kullanılabilir. Önizlemedeki değişiklikler sayfa
-            yenilendiğinde sıfırlanır.
-          </p>
+          <p className="helper">{t('settings.demoImport')}</p>
         ) : (
           <ImportControl
             data={state}
@@ -106,19 +103,15 @@ export default function SettingsView({
           />
         )}
         <a className="text-button" href="/onizleme" target="_blank" rel="noreferrer">
-          Örnek verilerle ön izleme <ArrowUpRight size={16} />
+          {t('settings.preview')} <ArrowUpRight size={16} />
         </a>
       </section>
       <TranscribeSettings demo={demo} />
       <section className="card">
         <div className="card-heading">
           <div>
-            <h2>Eşitleme</h2>
-            <p>
-              {demo
-                ? 'Örnek veriler bu sayfanın belleğinde tutulur.'
-                : 'Kayıtlar hesabın üzerinden diğer cihazlarınla eşitlenir.'}
-            </p>
+            <h2>{t('settings.sync')}</h2>
+            <p>{demo ? t('settings.syncDemo') : t('settings.syncAccount')}</p>
           </div>
         </div>
         <p
@@ -136,11 +129,11 @@ export default function SettingsView({
             <CloudCheck size={18} />
           )}{' '}
           {syncLabel}
-          {!demo && syncTime ? ` · Son senkron: ${syncTime}` : ''}
+          {!demo && syncTime ? ` · ${t('settings.lastSync', { time: syncTime })}` : ''}
         </p>
         {!readOnly && syncError && (
           <p className="helper">
-            {syncError} Son işlemin sonucunu kontrol edip yeniden deneyebilirsin.
+            {syncError} {t('settings.syncRetry')}
           </p>
         )}
         {!demo && (
@@ -150,15 +143,15 @@ export default function SettingsView({
             onClick={() => reload(true, false, true)}
           >
             <RefreshCw size={16} />
-            Eşitlemeyi kontrol et
+            {t('settings.syncCheck')}
           </button>
         )}
       </section>
       {!demo && (
         <section className="card">
-          <h2>Hesap</h2>
+          <h2>{t('settings.account')}</h2>
           <button className="text-button" disabled={readOnly} onClick={logout}>
-            Çıkış yap <ArrowUpRight size={16} />
+            {t('settings.logout')} <ArrowUpRight size={16} />
           </button>
         </section>
       )}

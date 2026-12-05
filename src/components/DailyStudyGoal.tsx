@@ -1,5 +1,6 @@
 import { duration, today, type TrackerState } from '../lib/model';
 import { dailyStudyProgress } from '../lib/goals';
+import { useT } from '../i18n/index.ts';
 import '../goals.css';
 
 export default function DailyStudyGoal({
@@ -9,13 +10,14 @@ export default function DailyStudyGoal({
   state: TrackerState;
   date: string;
 }) {
+  const t = useT();
   const progress = dailyStudyProgress(state, date);
   if (!progress) return null;
   return (
     <div className="daily-study-goal">
       <div>
         <span>
-          {date > today() ? 'Planlanan ders süresi' : 'Günlük ders süren'}
+          {date > today() ? t('goals.dsgPlanned') : t('goals.dsgToday')}
         </span>
         <strong>
           {date > today()
@@ -28,15 +30,15 @@ export default function DailyStudyGoal({
       {date <= today() && (
         <>
           <progress
-            aria-label="Günlük ders süresi hedefi"
+            aria-label={t('goals.dsgAria')}
             value={progress.seconds}
             max={progress.targetSeconds}
           />
           <small>
             {progress.seconds >= progress.targetSeconds
-              ? 'Süre hedefine ulaştın.'
-              : 'Kaydettiğin ders oturumlarıyla ilerler.'}{' '}
-            İşlerin tamamlanma durumu ayrıca değerlendirilir.
+              ? t('goals.dsgReached')
+              : t('goals.dsgProgress')}{' '}
+            {t('goals.dsgTasks')}
           </small>
         </>
       )}
