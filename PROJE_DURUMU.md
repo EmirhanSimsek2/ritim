@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 496 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 524 birim + 13 smoke, ilk paket ~191,9 kB gzip (`NoteEditor` 148,7 kB gzip). Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -113,6 +113,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   2/5 başarısız). 496/496 test, 13/13 smoke (quick-shortcuts.smoke ~1/15 rastgele "Maximum update depth" verir;
   değişiklikten önce de var), build; tarayıcıda boş not silindi, yazılan not korundu.
   Yayın: Version `236c65c8`, geri dönüş `39ea530e` (commit `a322ac6`, migration yok).
+- [x] Genel inceleme, 9 mantıksal düzeltme ve onaylı yayın (2026-12-06 22:25; commit `b7dc32a`..`e96fccf`, migration yok):
+  Worker medya `PUT` koşulu (`etagDoesNotMatch: '*'`) + atomik D1 bütçe/ekleme, `DELETE` 1000'lik R2 parçalama + `try/catch`, `transcribe` R2 hatasında AI nöron iadesi, medya güvenlik başlıkları, çıkışta `Clear-Site-Data: "cache"`, atomik envanter tavanı, `/api/quick-notes` 20/15dk IP hız sınırı; yedek geri yüklemede yetim medya temizliği + gelecek tarih/uyku ve `noteSchema.id` doğrulaması; `worker/link-page.ts` SSRF/MIME/6 MB akış/504 sertleştirmesi; `sw.js` Cache-First kabuk + ağır parçaların precache'ten çıkarılması (169 → 55) + çoklu sekme güncelleme kilidi giderildi; `outbox`/`sync`/`local-db`/`inventory-offline` uçuş kilidi, taze `rebase`, kopya çakışma sırası, çıkış mühürlemesi ve 401/yedek sonrası önbellek temizliği; `ProjectsView`/`NotesView`/`Tracker` yarış ve yetim medya düzeltmeleri; `NoteEditor` `lowlight` `common` (37 dil) → 6 dil (`184,1` → `148,7 kB` gzip); 15 ASCII hata mesajı ve bileşen i18n tamamlaması; WCAG AA >= 4.5 kontrast (14/14 palet×tema, `.error-banner`, `habits.css`), `prefers-reduced-motion` sözde öğeleri, `:focus-within` halkaları, `ImportControl` gizli input `tabIndex={-1}` ve `NoteAttachments` lightbox `useDialogTrap`.
+  Doğrulama: 524/524 birim testi (+28 yeni), 13/13 smoke, `npm run build` (`index-Bn8dQO5P.js` 191,87 kB gzip), `wrangler deploy --dry-run`.
+  Yayın: Version `839a8972-00c3-48c7-8c1e-35777f2b3f66`, geri dönüş `236c65c8-e2aa-4179-8323-6ad63c0e058b`, yedek `C:\Projects\ritim-yedekler\ritim-yedek-INCELEME-ONCESI-2026-12-06.sql` (57 397 bayt); canlı kontrol: `/` 200 (yerel paketle aynı), `/api/state` 401, yabancı `Origin` 403, `/api/quick-notes` anahtarsız 401, `/sw.js` 200 (`no-cache`).
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
@@ -170,14 +174,11 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 
 ## Açık Sorular / Riskler
 - `tests/smoke/quick-shortcuts.smoke.mjs` yoğun paralel yükte kararsız: happy-dom + TipTap DOM çakışması (`removeChild`) hata sınırı döngüsüne girip "Maximum update depth" / bellek hatası veriyor. HEAD'de de 10 paralel kopyada 2/30 düşüyor (önceden var); bu dalda 0/30. Tam pakette 12 süreç birden açılınca tetiklendiği için `test:smoke` artık `--test-concurrency=4` ile koşuyor (test zayıflatılmadı).
-- TipTap paketleri `3.0.0` ile sabitlendi (elle, kurulum yapılmadan); `npm install` sonrası sürüm/API uyumu (`setContent(…, { emitUpdate })`, `useEditorState`, StarterKit'te `link`/`underline` kapatma) build ile doğrulanmalı.
-- `Permissions-Policy: microphone=()` ses kaydını engelliyor (Faz 3'te `microphone=(self)`).
-- §5.1 doğrulanmadı (terminal yok): `@excalidraw/excalidraw@0.18.0` kurulumundan sonra `dist/prod/fonts` yolu, `exportToSvg` `skipInliningFonts` seçeneği ve `index.css` import'u build/tsc ile teyit edilmeli; `dist/excalidraw-assets/` yerel `wrangler dev` ile sunuluyor mu bakılmalı.
+- ~~TipTap `3.0.0`, `Permissions-Policy: microphone=()`, Excalidraw `0.18.0` varlıkları, §3.1 yedek medya uyarısı ve §0.8 paket boyutu~~ — **2026-12-06 doğrulandı / kapandı**: `@tiptap/*@3.35.1` derleniyor; `public/_headers` `microphone=(self)`; `dist/excalidraw-assets/fonts` kopyalanıp `ASSETS` ile sunuluyor; `SettingsView` `settings.exportMediaWarning` gösteriyor; ilk paket `191,87 kB` gzip (`NoteEditor` `148,73 kB` gzip).
 - Gemini model adları zamanla kapatılıyor; `aistudio.google.com/docs/deprecations` izlenmeli (sıradaki: `gemini-3.6-flash` için tarih yok).
 - Bağlantı/PDF/fotoğraf tanıma ve yeni model gerçek Gemini anahtarıyla denenmedi. `url_context` yanıt alanı adları (`urlContextMetadata` /
   `url_context_metadata`) dokümantasyondan; giriş isteyen veya bot engelleyen mağazalarda sayfa açılmayabilir.
-- Medya ikili dosyaları JSON yedeğine girmeyecek (§3.1); kullanıcıya uyarı gösterilecek.
-- §0.8 değişiklik sonrası `index-*.js` gzip boyutu: Bu oturumda terminal çalıştırma izni olmadığından kesin değer Tier 0 `npm run build` çıktısından okunup yukarıya işlenmeli (değişiklik öncesi: `153.97 kB` gzip).
+- Yedek geri yükleme (`worker/import.ts` `/commit`) yalnızca `tracker_meta.revision` kilidi tutar; geri yükleme penceresinde (~1–2 sn) başka sekmeden gelen eşzamanlı not/envanter düzenlemesini yakalamak için yeni migration (`0008`) ile `import_jobs` tablosuna sürüm özeti eklenmesi gerekir (2026-12-06 incelemesinde canlı şema güvenliği için ertelendi).
 
 ## Ertelenen inceleme önerileri (Faz 4, kullanıcı kararı 2026-12-05: "şimdilik yapma")
 
