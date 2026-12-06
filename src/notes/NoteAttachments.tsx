@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useT, LocalText } from '../i18n/index.ts';
+import { useLocalizeText, useT, LocalText } from '../i18n/index.ts';
 import { ExternalLink, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import type { Note } from '../lib/notes';
 import CollapsibleSection from './CollapsibleSection';
@@ -76,6 +76,7 @@ export default function NoteAttachments({
   onDisabledReasonChange,
 }: Props) {
   const TEXT = useText();
+  const lt = useLocalizeText();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const pasteFromClipboardRef = useRef<() => Promise<void>>(async () => {});
@@ -146,7 +147,7 @@ export default function NoteAttachments({
         const prepared = await prepareAttachmentFile(file);
         if (!mountedRef.current || controller.signal.aborted) break;
         if (!prepared.ok) {
-          errors.push(`${file.name || TEXT.fileFallback}: ${prepared.error}`);
+          errors.push(`${file.name || TEXT.fileFallback}: ${lt(prepared.error)}`);
           continue;
         }
 
@@ -162,7 +163,7 @@ export default function NoteAttachments({
         });
         if (!mountedRef.current || controller.signal.aborted) break;
         if (!uploaded.ok) {
-          errors.push(`${prepared.name}: ${uploaded.error}`);
+          errors.push(`${prepared.name}: ${lt(uploaded.error)}`);
           continue;
         }
 

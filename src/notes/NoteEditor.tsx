@@ -32,7 +32,7 @@ import {
   type NoteSaver,
   type SaverState,
 } from './note-saver.ts';
-import { useT } from '../i18n/index.ts';
+import { useLocalizeText, useT } from '../i18n/index.ts';
 import '../note-editor.css';
 
 // Metinler i18n anahtarlarından (noteEd.*) seçili dilde üretilir.
@@ -107,6 +107,7 @@ export default function NoteEditor({
   handleRef,
 }: Props) {
   const TEXT = useText();
+  const lt = useLocalizeText();
   const [internalSaverState, setInternalSaverState] = useState<SaverState>({
     status: 'idle',
     error: '',
@@ -291,7 +292,7 @@ export default function NoteEditor({
         : saverState.status === 'saved'
           ? TEXT.statusSaved
           : saverState.status === 'error'
-            ? TEXT.statusError(saverState.error)
+            ? TEXT.statusError(lt(saverState.error))
             : '';
 
   function tool(

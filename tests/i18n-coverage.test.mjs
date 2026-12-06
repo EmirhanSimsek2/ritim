@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { localizeText } from '../src/i18n/index.ts';
 import { LIB_TEXT_EN } from '../src/i18n/lib-text.ts';
+import { drawingNoteFields } from '../src/notes/drawing.ts';
 
 // Ekranda gösterilen hata/doğrulama metinleri bu dosyalardan gelir; her Türkçe cümlenin İngilizcesi olmalı.
 const LIB_FILES = [
@@ -71,4 +72,52 @@ test('Bileşenlere taşınan formlarda sabit Türkçe metin kalmadı', () => {
     visit(sf);
   }
   assert.deepEqual(found, []);
+});
+
+test('ASCII Türkçe hata mesajları da lib-text.ts sözlüğünde yer alır ve bileşenler yerelleştirme kullanır', () => {
+  const asciiErrors = [
+    'Not kaydedilemedi.',
+    'Not silinemedi.',
+    'Notu kontrol et.',
+    'Ek silinemedi.',
+    'Bu etiket zaten ekli.',
+    'Bir etiket en fazla 40 karakter olabilir.',
+    'Bir notta en fazla 30 etiket olabilir.',
+    'Malzeme notu en fazla 200 karakter olabilir.',
+    'Malzeme bilgisini kontrol et.',
+    'Yedekte tekrar eden oturum kimlikleri var.',
+    'Eski oturum kimlikleri tekrarlanamaz.',
+    'Ara tarihlerini kontrol et.',
+    'Bilinmeyen ders.',
+    'Etiketler tekrar edemez.',
+    'Proje kimlikleri tekrarlanamaz.',
+  ];
+  for (const msg of asciiErrors) {
+    assert.notEqual(localizeText('en', msg), msg, `İngilizce çeviri eksik: ${msg}`);
+  }
+
+  // drawingNoteFields yerel ayar ve ön ek alabilmeli (EN arayüzde "Çizim · ..." kalmamalı).
+  const enDraw = drawingNoteFields('<svg></svg>', Date.UTC(2026, 11, 6, 12, 0), 'en-US', 'Drawing');
+  assert.match(enDraw.title, /^Drawing · /);
+  assert.ok(!/[çğıöşüÇĞİÖŞÜ]/.test(enDraw.title), `EN çizim başlığı Türkçe harf içermemeli: ${enDraw.title}`);
+
+  // Ekranda lib hatalarını basan bileşenler LocalText / useLocalizeText kullanmalı.
+  const audioSrc = readFileSync(new URL('../src/notes/NoteAudioSection.tsx', import.meta.url), 'utf8');
+  assert.match(audioSrc, /<LocalText\s+text=\{itemFeedback\.message\}/, 'NoteAudioSection hata mesajını LocalText ile sarmalı');
+  assert.ok(!audioSrc.includes("lang: 'tr'"), 'NoteAudioSection sabit lang: tr geçirmemeli');
+
+  const editorSrc = readFileSync(new URL('../src/notes/NoteEditor.tsx', import.meta.url), 'utf8');
+  assert.match(editorSrc, /useLocalizeText/, 'NoteEditor hata metnini yerelleştirmeli');
+
+  const attSrc = readFileSync(new URL('../src/notes/NoteAttachments.tsx', import.meta.url), 'utf8');
+  assert.match(attSrc, /useLocalizeText/, 'NoteAttachments dosya adı ön ekinden önce hatayı yerelleştirmeli');
+
+  const impSrc = readFileSync(new URL('../src/ImportControl.tsx', import.meta.url), 'utf8');
+  assert.match(impSrc, /useLocalizeText/, 'ImportControl hata mesajını yerelleştirmeli');
+
+  const setSrc = readFileSync(new URL('../src/components/SettingsView.tsx', import.meta.url), 'utf8');
+  assert.match(setSrc, /<LocalText\s+text=\{syncError\}/, 'SettingsView syncError metnini LocalText ile sarmalı');
+
+  const mainSrc = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  assert.ok(!mainSrc.includes('QUICK_CAPTURE_LABELS['), 'main.tsx sabit Türkçe QUICK_CAPTURE_LABELS yerine t() kullanmalı');
 });

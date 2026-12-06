@@ -4,7 +4,7 @@ import { stateSchema, type TrackerState } from './lib/model';
 import { prepareImport, parseBackupNotes, parseBackupInventory } from './lib/import-backup';
 import { clearLocalSyncedData } from './lib/outbox.ts';
 import { fetchJson } from './lib/api';
-import { useT } from './i18n/index.ts';
+import { useLocalizeText, useT } from './i18n/index.ts';
 
 class ImportRequestError extends Error {
   status: number;
@@ -26,6 +26,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
   const [message, setMessage] = useState('');
   const [failed, setFailed] = useState(false);
   const t = useT();
+  const lt = useLocalizeText();
 
   async function post(path: string, payload: unknown) {
     const { response, data } = await fetchJson<{ id?: string }>(path, {
@@ -118,7 +119,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
       onImported();
     } catch (cause) {
       setFailed(true);
-      const error = cause instanceof Error ? cause.message : t('import.failed');
+      const error = cause instanceof Error ? lt(cause.message) : t('import.failed');
       const rejected = cause instanceof ImportRequestError && [400, 401, 403, 404, 409, 413, 429].includes(cause.status);
       setMessage(error + (commitSent && !rejected
         ? t('import.commitUnknown')
