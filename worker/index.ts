@@ -163,7 +163,7 @@ export default {
       if (path === '/api/session' && request.method === 'GET')
         return reply({ ok: true });
       if (path.startsWith('/api/import/') && request.method === 'POST') {
-        const result = await importRequest(path, await body(request), env.DB);
+        const result = await importRequest(path, await body(request), env.DB, env.MEDIA);
         const { status, ...data } = result;
         return reply(data, status);
       }

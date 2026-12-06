@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { entrySchema, daySchema, habitDaySchema, dateSchema, getSleepError } from '../src/lib/model.ts';
+import { entrySchema, daySchema, habitDaySchema, dateSchema, getSleepError, today } from '../src/lib/model.ts';
 import { configSchema } from '../src/lib/patch.ts';
 import { noteSchema } from '../src/lib/notes.ts';
 import { inventoryItemSchema, MAX_INVENTORY_ITEMS } from '../src/lib/inventory.ts';
@@ -23,9 +23,34 @@ const noteRecordSchema = z.object({
 });
 
 type StagedError = {
-  code: 'too_large' | 'import_changed' | 'invalid_backup' | 'sleep_invalid';
+  code: 'too_large' | 'import_changed' | 'invalid_backup' | 'sleep_invalid' | 'future_plan_only' | 'future_log' | 'future_learnings';
   error: string;
 };
+
+function futureDayError(day: z.infer<typeof daySchema>, date: string, currentDay: string): StagedError | null {
+  if (date <= currentDay) return null;
+  if (day.blocks.some((b) => b.status !== 'planned')) {
+    return { code: 'future_plan_only', error: 'Gelecek bir gün için yalnızca plan ekleyebilirsin.' };
+  }
+  if (day.learnings.length > 0) {
+    return { code: 'future_learnings', error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.' };
+  }
+  const hasLog =
+    !!day.bedtime ||
+    !!day.wake ||
+    !!day.sleepDate ||
+    day.pages !== null ||
+    !!day.book ||
+    day.amEnergy !== null ||
+    day.amMood !== null ||
+    day.pmEnergy !== null ||
+    day.pmMood !== null ||
+    !!day.notes;
+  if (hasLog) {
+    return { code: 'future_log', error: 'Gelecek bir güne günlük veya okuma kaydı ekleyemezsin.' };
+  }
+  return null;
+}
 
 // Recheck jobs staged by an older Worker before replacing any tracking data.
 async function stagedSleepError(db: D1Database, id: string): Promise<StagedError | null> {
@@ -61,6 +86,8 @@ async function stagedSleepError(db: D1Database, id: string): Promise<StagedError
         return { code: 'invalid_backup', error: 'Yedekteki günlük kayıtları geçerli değil.' };
       const error = getSleepError(parsed.data, row.day);
       if (error) return { code: 'sleep_invalid', error: `Yedekte ${row.day} gününün uyku kaydı geçersiz. ${error}` };
+      const futureError = futureDayError(parsed.data, row.day, today());
+      if (futureError) return futureError;
     }
     after = through;
     if (count === sizes.results.length && count < 5000) return null;
@@ -68,7 +95,7 @@ async function stagedSleepError(db: D1Database, id: string): Promise<StagedError
   return { code: 'too_large', error: 'Yedek doğrulama sınırını aşıyor. Mevcut kayıtların değiştirilmedi.' };
 }
 
-export async function importRequest(path: string, payload: unknown, db: D1Database) {
+export async function importRequest(path: string, payload: unknown, db: D1Database, media?: R2Bucket) {
   if (path === '/api/import/begin') {
     const parsed = beginSchema.safeParse(payload);
     if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Yedek bilgilerini kontrol et.' };
@@ -93,6 +120,9 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   if (action === 'entries') {
     const parsed = z.array(entrySchema).min(1).max(20).safeParse(payload);
     if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Oturum kayıtları geçerli değil.' };
+    const currentDay = today();
+    if (parsed.data.some((entry) => entry.date > currentDay))
+      return { status: 400, code: 'future_date', error: 'Gelecek bir güne oturum kaydı ekleyemezsin.' };
     await db.batch(parsed.data.map((entry) => db.prepare(
       'INSERT INTO import_entries(job,id,payload) VALUES(?,?,?) ON CONFLICT(job,id) DO UPDATE SET payload=excluded.payload',
     ).bind(id, entry.id, JSON.stringify(entry))));
@@ -101,9 +131,12 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   if (action === 'days') {
     const parsed = z.array(z.object({ date: dateSchema, data: daySchema })).min(1).max(20).safeParse(payload);
     if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Günlük kayıtları geçerli değil.' };
+    const currentDay = today();
     for (const day of parsed.data) {
       const error = getSleepError(day.data, day.date);
       if (error) return { status: 400, code: 'sleep_invalid', error: `Yedekte ${day.date} gününün uyku kaydı geçersiz. ${error}` };
+      const futureError = futureDayError(day.data, day.date, currentDay);
+      if (futureError) return { status: 400, ...futureError };
     }
     await db.batch(parsed.data.map((day) => db.prepare(
       'INSERT INTO import_days(job,day,payload) VALUES(?,?,?) ON CONFLICT(job,day) DO UPDATE SET payload=excluded.payload',
@@ -113,6 +146,9 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   if (action === 'habit-days') {
     const parsed = z.array(z.object({ date: dateSchema, data: habitDaySchema })).min(1).max(20).safeParse(payload);
     if (!parsed.success) return { status: 400, code: 'invalid_backup', error: 'Alışkanlık kayıtları geçerli değil.' };
+    const currentDay = today();
+    if (parsed.data.some((day) => day.date > currentDay))
+      return { status: 400, code: 'future_date', error: 'Gelecek bir güne alışkanlık kaydı ekleyemezsin.' };
     await db.batch(parsed.data.map((day) => db.prepare(
       'INSERT INTO import_habit_days(job,day,payload) VALUES(?,?,?) ON CONFLICT(job,day) DO UPDATE SET payload=excluded.payload',
     ).bind(id, day.date, JSON.stringify(day.data))));
@@ -148,6 +184,8 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     // updated_at onay anıdır: `GET /api/notes?since` ile eşitlenen diğer cihazlar geri yüklenen notları görür.
     db.prepare("DELETE FROM notes WHERE ?>0 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.notes_count,id),
     db.prepare("INSERT INTO notes(id,version,updated_at,archived,payload,scene) SELECT id,json_extract(payload,'$.version'),?,json_extract(payload,'$.archived'),payload,scene FROM import_notes WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(Date.now(),id,id),
+    // Notlar değiştirildiyse artık olmayan notlara ait yetim medya satırları da temizlenir (9 GB kota sızıntısı önlenir).
+    db.prepare("DELETE FROM media WHERE ?>0 AND note_id NOT IN (SELECT id FROM notes) AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) RETURNING id").bind(job.notes_count,id),
     // Envanter de aynı atomik batch içinde. Yedekte `inventory` alanı varsa (boş dahil) canlı envanter silinir;
     // alan yoksa (eski yedek) inventory_present=0 olduğundan canlı envantere dokunulmaz.
     db.prepare("DELETE FROM inventory WHERE ?=1 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.inventory_present || job.inventory_count > 0 ? 1 : 0,id),
@@ -156,5 +194,15 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   ]);
   if (!results[0].meta.changes)
     return { status: 409, code: 'revision_conflict', error: 'Kayıtlar başka bir cihazda değişti veya yedek eksik. Mevcut verilerin korunuyor; sayfayı yenileyip yeniden dene.' };
+  const orphanMedia = ((results[9].results ?? []) as { id: string }[]).map((row) => row.id);
+  if (media && orphanMedia.length) {
+    try {
+      for (let i = 0; i < orphanMedia.length; i += 1000) {
+        await media.delete(orphanMedia.slice(i, i + 1000));
+      }
+    } catch {
+      // D1 commit tamamlandı; geçici R2 silme hatası başarılı içe aktarımı bozmaz.
+    }
+  }
   return { status: 200, revision: job.base_revision + 1 };
 }
