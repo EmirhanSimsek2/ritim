@@ -1,4 +1,6 @@
-// Envantere AI ile ekleme: fotoğraftaki (parça, fatura, sepet ekranı) ya da dağınık metindeki ürünleri tanır.
+// Envantere AI ile ekleme: fotoğraftaki (parça, fatura, sepet ekranı), PDF faturadaki, ürün sayfası bağlantısındaki
+// ya da dağınık metindeki ürünleri tanır. PDF ve bağlantı yalnızca Gemini ile çalışır (Groq PDF okumaz, sayfa açamaz);
+// bağlantıyı tarayıcı değil Gemini'nin "URL context" aracı açar, bu yüzden CSP'ye yeni kaynak gerekmez.
 // Ses yazıya dökme ile aynı kullanıcı anahtarını (Ayarlar → AI yazıya dökme) kullanır; istek tarayıcıdan
 // doğrudan Gemini/Groq'a gider (CSP connect-src zaten izinli), anahtar Worker'a veya yedeğe gitmez.
 import { DEFAULT_CATEGORIES } from './inventory.ts';
@@ -22,12 +24,24 @@ const GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 // Groq görsel isteğinde base64 en çok ~4 MB; küçültülmüş JPEG genelde 300–900 kB olur.
 export const MAX_IMAGE_BYTES = 3_500_000;
 export const IMAGE_MAX_EDGE = 1600;
+// Gemini satır içi isteği ~20 MB ile sınırlı; base64 %33 büyüttüğü için PDF en çok ~14 MB.
+export const MAX_PDF_BYTES = 14 * 1024 * 1024;
+export const MAX_URL_LENGTH = 2000;
 
-export function inventoryPrompt(kind: 'image' | 'text'): string {
-  const source =
-    kind === 'image'
-      ? 'Bu fotoğraftaki elektronik parçaları, ürünleri ya da alışveriş/fatura/sepet satırlarını listele.'
-      : 'Aşağıdaki metindeki ürünleri (alışveriş listesi, sipariş, sepet) listele.';
+export type AiInput = { image: Blob } | { pdf: Blob } | { url: string } | { text: string };
+type AiKind = 'image' | 'pdf' | 'url' | 'text';
+
+export function inventoryPrompt(kind: AiKind, url = ''): string {
+  const source = {
+    image: 'Bu fotoğraftaki elektronik parçaları, ürünleri ya da alışveriş/fatura/sepet satırlarını listele.',
+    pdf: 'Bu PDF belgesindeki (fatura, sipariş özeti, irsaliye) ürün satırlarını listele.',
+    url: [
+      `Şu bağlantıdaki sayfayı aç ve satılan ürünü/ürünleri listele: ${url}`,
+      'Set ya da kit ise içindeki parçaları ayrı ayrı yaz. quantity olarak paket adedini kullan (ör. "10\'lu paket" → 10).',
+      'Sayfa açılamazsa ya da ürün yoksa {"items":[]} döndür.',
+    ].join('\n'),
+    text: 'Aşağıdaki metindeki ürünleri (alışveriş listesi, sipariş, sepet) listele.',
+  }[kind];
   return [
     source,
     'Her ürün için: name (kısa Türkçe ad, ör. "Arduino Nano", "Direnç"), spec (değer/özellik, ör. "10 kΩ ¼W", "100 nF", "5 mm kırmızı"; yoksa ""),',
@@ -35,6 +49,38 @@ export function inventoryPrompt(kind: 'image' | 'text'): string {
     'Fiyat, kargo, indirim ve toplam satırlarını atla. Emin olmadığın ürünü uydurma.',
     'Yalnızca JSON döndür: {"items":[{"name":"","spec":"","category":"","quantity":1}]}',
   ].join('\n');
+}
+
+/** Yapıştırılan bağlantıyı doğrular; şema yoksa https:// ekler. Geçersizse null. */
+export function normalizeProductUrl(input: string): string | null {
+  const raw = input.trim();
+  if (!raw || raw.length > MAX_URL_LENGTH || /\s/.test(raw)) return null;
+  const withScheme = /^[a-z][a-z\d+.-]*:/i.test(raw) ? raw : `https://${raw}`;
+  try {
+    const url = new URL(withScheme);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (!url.hostname.includes('.')) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+type UrlMeta = { urlRetrievalStatus?: string; url_retrieval_status?: string };
+type GeminiResponse = {
+  candidates?: {
+    content?: { parts?: { text?: string }[] };
+    urlContextMetadata?: { urlMetadata?: UrlMeta[] };
+    url_context_metadata?: { url_metadata?: UrlMeta[] };
+  }[];
+};
+
+/** URL context meta verisi varsa ve hiçbir bağlantı başarıyla açılmadıysa true. */
+export function urlRetrievalFailed(data: GeminiResponse): boolean {
+  const candidate = data.candidates?.[0];
+  const list = candidate?.urlContextMetadata?.urlMetadata ?? candidate?.url_context_metadata?.url_metadata ?? [];
+  if (list.length === 0) return false;
+  return !list.some((m) => (m.urlRetrievalStatus ?? m.url_retrieval_status) === 'URL_RETRIEVAL_STATUS_SUCCESS');
 }
 
 function statusError(status: number, body: string): InventoryAiError {
@@ -95,38 +141,67 @@ export function parseAiItems(raw: string): BulkRow[] {
   return normalizeRows(list);
 }
 
-export type AiInput = { image: Blob } | { text: string };
-
 export async function recognizeInventory(
   input: AiInput,
   config: TranscribeConfig,
   fetchFn: FetchLike = (url, init) => fetch(url, init),
 ): Promise<BulkRow[]> {
   const isImage = 'image' in input;
+  let url = '';
   if (isImage) {
     if (input.image.size > MAX_IMAGE_BYTES) throw new InventoryAiError('too_large', 'Fotoğraf çok büyük (en fazla ~3,5 MB).');
     if (!/^image\/(jpeg|png|webp)$/.test(input.image.type))
       throw new InventoryAiError('unsupported', 'Bu fotoğraf biçimi desteklenmiyor (JPEG, PNG veya WebP).');
+  } else if ('pdf' in input) {
+    if (config.provider !== 'gemini')
+      throw new InventoryAiError('unsupported', 'PDF okuma yalnızca Gemini anahtarıyla çalışır; faturanın ekran görüntüsünü dene.');
+    if (input.pdf.type !== 'application/pdf') throw new InventoryAiError('unsupported', 'Bu dosya PDF değil.');
+    if (input.pdf.size > MAX_PDF_BYTES) throw new InventoryAiError('too_large', 'PDF çok büyük (en fazla ~14 MB).');
+  } else if ('url' in input) {
+    if (config.provider !== 'gemini')
+      throw new InventoryAiError('unsupported', 'Bağlantıdan ekleme yalnızca Gemini anahtarıyla çalışır.');
+    const normalized = normalizeProductUrl(input.url);
+    if (!normalized) throw new InventoryAiError('unsupported', 'Geçerli bir bağlantı gir (https://…).');
+    url = normalized;
   } else if (!input.text.trim()) {
     return [];
   }
-  const prompt = inventoryPrompt(isImage ? 'image' : 'text');
-  const text = isImage ? '' : input.text.slice(0, 12000);
 
   if (config.provider === 'gemini') {
-    const parts: unknown[] = [{ text: isImage ? prompt : `${prompt}\n\n---\n${text}` }];
-    if (isImage) parts.push({ inline_data: { mime_type: input.image.type, data: await toBase64(input.image) } });
+    const parts: unknown[] = [];
+    const generationConfig: Record<string, unknown> = { temperature: 0.1 };
+    let tools: unknown[] | undefined;
+    if (isImage) {
+      parts.push({ text: inventoryPrompt('image') });
+      parts.push({ inline_data: { mime_type: input.image.type, data: await toBase64(input.image) } });
+    } else if ('pdf' in input) {
+      parts.push({ text: inventoryPrompt('pdf') });
+      parts.push({ inline_data: { mime_type: 'application/pdf', data: await toBase64(input.pdf) } });
+    } else if ('url' in input) {
+      parts.push({ text: inventoryPrompt('url', url) });
+      tools = [{ url_context: {} }];
+    } else {
+      parts.push({ text: `${inventoryPrompt('text')}\n\n---\n${input.text.slice(0, 12000)}` });
+    }
+    // Araç (url_context) kullanılırken Gemini JSON yanıt türünü kabul etmiyor; o durumda parseAiItems metinden ayıklar.
+    if (!tools) generationConfig.responseMimeType = 'application/json';
     const data = (await send(fetchFn, GEMINI_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.key },
-      body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.1 },
-      }),
-    })) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      body: JSON.stringify({ contents: [{ parts }], ...(tools ? { tools } : {}), generationConfig }),
+    })) as GeminiResponse;
+    if (tools && urlRetrievalFailed(data))
+      throw new InventoryAiError(
+        'failed',
+        'Sayfa açılamadı; giriş isteyen ya da botları engelleyen bir site olabilir. Ekran görüntüsü veya PDF dene.',
+      );
     const raw = data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '';
     return parseAiItems(raw);
   }
+
+  // Buraya yalnızca Groq + görsel/metin gelir (PDF ve bağlantı yukarıda reddedildi).
+  const prompt = inventoryPrompt(isImage ? 'image' : 'text');
+  const text = isImage ? '' : (input as { text: string }).text.slice(0, 12000);
 
   const content: unknown = isImage
     ? [
