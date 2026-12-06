@@ -242,3 +242,42 @@ test('recognizeFromLink: sayfa alınamazsa Gemini kendi aracıyla dener; o da ol
   assert.equal(called, false);
   await assert.rejects(recognizeFromLink('ftp://x', gemini, async () => geminiReply('{}'), pageDenied), { code: 'unsupported' });
 });
+
+test('allowedLinkTarget ve linkPageRequest: ek SSRF alan adları, boş/sahte Content-Type ve okuma zaman aşımı reddedilir', async () => {
+  const own = 'ritim.example.workers.dev.';
+  for (const bad of [
+    'https://127.0.0.1.nip.io/',
+    'https://10.0.0.1.sslip.io/',
+    'https://localtest.me/',
+    'https://sub.lvh.me/',
+    'https://printer.home.arpa/',
+    'https://host.localdomain/',
+    'https://metadata.goog/',
+    'https://a..b.com/',
+    'https://ritim.example.workers.dev./',
+  ]) {
+    assert.equal(allowedLinkTarget(bad, own), null, bad);
+  }
+
+  // Content-Type başlığı yoksa veya parametre içinde text/html gizlenmişse 415 not_html dönmeli.
+  const noType = await linkPageRequest(post('https://a.example.com/no-ct'), async () => new Response('<h1>x</h1>'));
+  assert.deepEqual([noType.status, noType.code], [415, 'not_html']);
+
+  const spoofed = await linkPageRequest(post('https://a.example.com/spoof'), async () =>
+    new Response('binary', { headers: { 'content-type': 'application/octet-stream; x=text/html' } }),
+  );
+  assert.deepEqual([spoofed.status, spoofed.code], [415, 'not_html']);
+
+  // Gövde okuma sırasında zaman aşımı 504 timeout dönmeli.
+  const bodyTimeout = await linkPageRequest(post('https://a.example.com/slow-body'), async () =>
+    new Response(
+      new ReadableStream({
+        pull() {
+          throw new DOMException('timed out', 'TimeoutError');
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'text/html' } },
+    ),
+  );
+  assert.deepEqual([bodyTimeout.status, bodyTimeout.code], [504, 'timeout']);
+});

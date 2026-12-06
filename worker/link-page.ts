@@ -8,6 +8,8 @@
 // yönlendirmeler tek tek aynı kontrolden geçer, yalnızca HTML kabul edilir, boyut ve süre sınırlıdır.
 
 export const LINK_PAGE_MAX_BYTES = 3_000_000;
+// HTMLRewriter öncesi ham gövde üst sınırı: dev <script>/yorum akışı CPU/bellek tüketemesin.
+const RAW_INPUT_MAX_BYTES = 6_000_000;
 const MAX_REDIRECTS = 4;
 const TIMEOUT_MS = 12_000;
 // Site kurallarının (robots.txt) istediği gibi kendini dürüstçe tanıtan tarayıcı kimliği.
@@ -28,10 +30,12 @@ export function allowedLinkTarget(raw: string, ownHost: string): string | null {
   }
   if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
   if (url.username || url.password || url.port) return null;
-  const host = url.hostname.toLowerCase().replace(/\.$/, '');
-  if (!host.includes('.') || host.startsWith('[') || /^[\d.]+$/.test(host) || /^0x/i.test(host)) return null;
-  if (/(^|\.)(localhost|local|internal|intranet|lan|home|corp|test|invalid|onion)$/.test(host)) return null;
-  if (host === ownHost.toLowerCase()) return null;
+  const host = url.hostname.toLowerCase().replace(/\.+$/, '');
+  const own = ownHost.toLowerCase().replace(/\.+$/, '');
+  if (!host.includes('.') || host.startsWith('.') || host.includes('..') || host.startsWith('[') || /^[\d.]+$/.test(host) || /^0x/i.test(host)) return null;
+  if (/(^|\.)(localhost|local|localdomain|internal|intranet|lan|home|corp|test|invalid|onion|arpa|nip\.io|sslip\.io|localtest\.me|lvh\.me)$/.test(host)) return null;
+  if (host === 'metadata.goog' || host.endsWith('.metadata.goog')) return null;
+  if (own && host === own) return null;
   return url.href;
 }
 
@@ -48,6 +52,39 @@ export function stripPage(response: Response): Response {
     .on(STRIP, { element: (element) => void element.remove() })
     .onDocument({ comments: (comment) => void comment.remove() })
     .transform(response);
+}
+
+function limitRawResponse(response: Response): Response {
+  const source = response.body;
+  if (!source) return response;
+  const reader = source.getReader();
+  let seen = 0;
+  const bounded = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (seen >= RAW_INPUT_MAX_BYTES) {
+        await reader.cancel().catch(() => {});
+        controller.close();
+        return;
+      }
+      const { done, value } = await reader.read();
+      if (done) {
+        controller.close();
+        return;
+      }
+      const room = RAW_INPUT_MAX_BYTES - seen;
+      const slice = value.byteLength > room ? value.subarray(0, room) : value;
+      seen += slice.byteLength;
+      controller.enqueue(slice);
+      if (seen >= RAW_INPUT_MAX_BYTES) {
+        await reader.cancel().catch(() => {});
+        controller.close();
+      }
+    },
+    async cancel(reason) {
+      await reader.cancel(reason).catch(() => {});
+    },
+  });
+  return new Response(bounded, { status: response.status, statusText: response.statusText, headers: response.headers });
 }
 
 async function readLimited(response: Response): Promise<Uint8Array<ArrayBuffer>> {
@@ -125,14 +162,17 @@ export async function linkPageRequest(
     return fail(502, 'upstream_status', `Site sayfayı vermedi (HTTP ${response.status}).`);
   }
   const type = response.headers.get('content-type') ?? '';
-  if (type && !/text\/html|application\/xhtml\+xml/i.test(type)) {
+  const baseType = type.split(';')[0].trim().toLowerCase();
+  if (baseType !== 'text/html' && baseType !== 'application/xhtml+xml') {
     await response.body?.cancel().catch(() => {});
     return fail(415, 'not_html', 'Bağlantı bir web sayfası değil.');
   }
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    bytes = await readLimited(stripPage(response));
-  } catch {
+    bytes = await readLimited(stripPage(limitRawResponse(response)));
+  } catch (cause) {
+    if (cause instanceof Error && (cause.name === 'TimeoutError' || cause.name === 'AbortError'))
+      return fail(504, 'timeout', 'Sayfa zamanında yanıt vermedi.');
     return fail(502, 'fetch_failed', 'Sayfa okunamadı.');
   }
   const charset = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? '';

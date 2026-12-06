@@ -1624,6 +1624,15 @@ const tr = {
   'planRes.pendingLegend': 'Bekliyor / sonuç yok',
   'planRes.weekHelp': 'Sütunlar iş sayısını, üstteki sayılar tamamlanan / toplam işi gösterir. Sonucu girilmeyen işler yapılmadı sayılmaz. Bir güne dokunarak planını açabilirsin.',
   'planRes.weekEmpty': 'Bu hafta için henüz plan eklenmemiş. Planladığın işlerin sonuçları burada görünecek.',
+
+  // Bağlantı sayfası hata kodları (worker/link-page.ts)
+  'err.method_not_allowed': 'Bu işlem desteklenmiyor.',
+  'err.invalid_url': 'Bu bağlantı açılamaz; herkese açık bir ürün sayfası bağlantısı gir.',
+  'err.redirect_blocked': 'Sayfa izin verilmeyen bir adrese yönlendiriyor.',
+  'err.timeout': 'Sayfa zamanında yanıt vermedi.',
+  'err.fetch_failed': 'Sayfaya ulaşılamadı.',
+  'err.upstream_status': 'Site sayfayı vermedi.',
+  'err.not_html': 'Bağlantı bir web sayfası değil.',
 } as const;
 
 export default tr;
