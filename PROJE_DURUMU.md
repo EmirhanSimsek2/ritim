@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 489 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 490 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -96,6 +96,11 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   sıkıştırır, ~40 KB). AI yanıtı kısa biçim `[ad, özellik, kategori, adet]` (`normalizeRows` iki biçimi de okur,
   ~%40 daha az çıktı); hazır metinde Gemini `thinkingLevel: 'minimal'` → reddedilirse `low` → ayarsız.
   Doğrulama: 489/489 test, 13/13 smoke, build. Yayın: Version `94b6d108`, geri dönüş `85f1de33` (commit `f41161e`, migration yok).
+- [x] Hızlı ekle önizlemesinde ad/değer düzenlerken her harften sonra odak kayboluyordu: satırın React anahtarı
+  ad+değerden türüyordu (`planBulkAdd` `key`), her harfte satır yeniden kuruluyordu. Düzeltme: düzenlenebilir satıra
+  sabit `uid`. Gerileme testi `tests/inventory-bulk-edit.test.mjs` (happy-dom + gerçek React; eski anahtarla
+  başarısız olduğu doğrulandı; react-dom `window` kurulduktan sonra yüklenmeli). 490/490 test, 13/13 smoke, build;
+  tarayıcıda harf harf yazma denendi. Yayınlanmadı.
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
