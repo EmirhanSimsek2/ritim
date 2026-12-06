@@ -662,3 +662,178 @@ test('SwUpdateBanner: hazır değilken boş, güncelleme hazır olunca "Yeni sü
   assert.match(visibleHtml, /Yenile/);
   assert.match(visibleHtml, /Sonra/);
 });
+
+test('üretilen sw.js: sürümlü kabuk ("/") ağdaki yeni HTML ile ezilmez (çevrimdışı beyaz ekran koruması)', async () => {
+  const template = readFileSync(TEMPLATE_PATH, 'utf8');
+  const cacheName = 'ritim-shell-v10000000000';
+  const assets = ['/assets/index-v1.js', '/index.html'];
+  const swCode = buildServiceWorkerSource(template, cacheName, assets);
+
+  let serverShell = '<html><script src="/assets/index-v1.js"></script></html>';
+  let offline = false;
+
+  const sandbox = createSwSandbox(swCode, (req, MockResponse) => {
+    if (offline) throw new Error('offline');
+    const path = new URL(req.url).pathname;
+    if (path === '/') {
+      return new MockResponse(serverShell, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    }
+    if (path === '/assets/index-v1.js') {
+      return new MockResponse('console.log("v1")', { headers: { 'content-type': 'application/javascript' } });
+    }
+    return new MockResponse('not found', { status: 404 });
+  });
+
+  await sandbox.dispatchLifecycle('install');
+  // Sunucuya v2 dağıtıldı; eski SW hâlâ aktifken gezinme yapılıyor.
+  serverShell = '<html><script src="/assets/index-v2.js"></script></html>';
+  const onlineNav = await sandbox.dispatchFetch('/?bolum=notlar', { mode: 'navigate' });
+  assert.equal(await onlineNav.response.text(), '<html><script src="/assets/index-v1.js"></script></html>');
+
+  // Sonrasında çevrimdışı olunca v1 önbelleği hâlâ v1 kabuğunu sunmalı (v2'nin önbelleksiz JS'ine düşmemeli).
+  offline = true;
+  const offlineNav = await sandbox.dispatchFetch('/', { mode: 'navigate' });
+  assert.equal(await offlineNav.response.text(), '<html><script src="/assets/index-v1.js"></script></html>');
+});
+
+test('serviceWorkerPlugin: yalnızca DrawingEditor üzerinden erişilen ağır Excalidraw parçaları precache dışı kalır', () => {
+  const tmpRoot = createTempDist({
+    'public/sw.js': readFileSync(TEMPLATE_PATH, 'utf8'),
+    'dist/index.html': '<!doctype html><html><body>PID</body></html>',
+    'dist/assets/index-APP.js': 'import("./NotesView-NOTE.js");',
+    'dist/assets/NotesView-NOTE.js': 'import("./DrawingEditor-DRAW.js");',
+    'dist/assets/DrawingEditor-DRAW.js': 'import("./excalidraw-BIG.js");',
+    'dist/assets/DrawingEditor-DRAW.css': '.excalidraw{}',
+    'dist/assets/excalidraw-BIG.js': 'import("./ar-SA-LOCALE.js");',
+    'dist/assets/ar-SA-LOCALE.js': 'export default {};',
+  });
+  try {
+    const plugin = serviceWorkerPlugin();
+    plugin.configResolved({ command: 'build', root: tmpRoot, build: { outDir: 'dist', ssr: false } });
+    plugin.generateBundle?.(
+      {},
+      {
+        'assets/index-APP.js': {
+          type: 'chunk',
+          isEntry: true,
+          fileName: 'assets/index-APP.js',
+          facadeModuleId: '/src/main.tsx',
+          imports: [],
+          dynamicImports: ['assets/NotesView-NOTE.js'],
+          viteMetadata: { importedCss: new Set() },
+        },
+        'assets/NotesView-NOTE.js': {
+          type: 'chunk',
+          isEntry: false,
+          fileName: 'assets/NotesView-NOTE.js',
+          facadeModuleId: '/src/notes/NotesView.tsx',
+          imports: [],
+          dynamicImports: ['assets/DrawingEditor-DRAW.js'],
+          viteMetadata: { importedCss: new Set() },
+        },
+        'assets/DrawingEditor-DRAW.js': {
+          type: 'chunk',
+          isEntry: false,
+          fileName: 'assets/DrawingEditor-DRAW.js',
+          facadeModuleId: '/src/notes/DrawingEditor.tsx',
+          imports: ['assets/excalidraw-BIG.js'],
+          dynamicImports: ['assets/ar-SA-LOCALE.js'],
+          viteMetadata: { importedCss: new Set(['assets/DrawingEditor-DRAW.css']) },
+        },
+        'assets/excalidraw-BIG.js': {
+          type: 'chunk',
+          isEntry: false,
+          fileName: 'assets/excalidraw-BIG.js',
+          facadeModuleId: null,
+          imports: [],
+          dynamicImports: ['assets/ar-SA-LOCALE.js'],
+          viteMetadata: { importedCss: new Set() },
+        },
+        'assets/ar-SA-LOCALE.js': {
+          type: 'chunk',
+          isEntry: false,
+          fileName: 'assets/ar-SA-LOCALE.js',
+          facadeModuleId: null,
+          imports: [],
+          dynamicImports: [],
+          viteMetadata: { importedCss: new Set() },
+        },
+        'assets/DrawingEditor-DRAW.css': {
+          type: 'asset',
+          fileName: 'assets/DrawingEditor-DRAW.css',
+        },
+      },
+    );
+    plugin.closeBundle();
+
+    const generated = readFileSync(join(tmpRoot, 'dist/sw.js'), 'utf8');
+    const assets = JSON.parse(generated.match(/const PRECACHE_ASSETS = (\[[\s\S]*?\]);/)[1]);
+    assert.ok(assets.includes('/assets/index-APP.js'));
+    assert.ok(assets.includes('/assets/NotesView-NOTE.js'));
+    assert.ok(!assets.includes('/assets/DrawingEditor-DRAW.js'), 'DrawingEditor precache dışı olmalı');
+    assert.ok(!assets.includes('/assets/DrawingEditor-DRAW.css'), 'DrawingEditor CSS precache dışı olmalı');
+    assert.ok(!assets.includes('/assets/excalidraw-BIG.js'), 'Excalidraw alt parçası precache dışı olmalı');
+    assert.ok(!assets.includes('/assets/ar-SA-LOCALE.js'), 'Excalidraw dil parçası precache dışı olmalı');
+  } finally {
+    rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('registerServiceWorker: çoklu sekmede başka sekme yeni sürümü etkinleştirince Yenile düğmesi kilitlenmez ve kurulu installing kaçırılmaz', async () => {
+  const swEvents = new Map();
+  let reloadCount = 0;
+  let applyUpdate = null;
+
+  const waitingWorker = {
+    state: 'installed',
+    posted: 0,
+    postMessage() {
+      this.posted += 1;
+    },
+    addEventListener() {},
+  };
+
+  const fakeSw = {
+    controller: { postMessage() {} },
+    async register() {
+      return {
+        waiting: null,
+        installing: waitingWorker, // Kayıt çözüldüğünde zaten 'installed' durumunda.
+        addEventListener() {},
+      };
+    },
+    addEventListener(type, fn) {
+      swEvents.set(type, fn);
+    },
+  };
+
+  const cleanup = registerServiceWorker({
+    isProd: true,
+    onUpdateReady(apply) {
+      applyUpdate = apply;
+    },
+    env: {
+      protocol: 'https:',
+      hostname: 'ritim.app',
+      serviceWorker: fakeSw,
+      doc: null,
+      reload: () => {
+        reloadCount += 1;
+      },
+    },
+  });
+
+  await Promise.resolve();
+  assert.equal(typeof applyUpdate, 'function', 'zaten installed olan installing worker kaçırılmamalı');
+
+  // Başka sekme güncellemeyi etkinleştirdi: bu sekme kendiliğinden yenilenmez ama Yenile tıklanınca doğrudan yenilenir.
+  waitingWorker.state = 'activated';
+  fakeSw.controller = waitingWorker;
+  swEvents.get('controllerchange')?.();
+  assert.equal(reloadCount, 0);
+
+  applyUpdate();
+  assert.equal(reloadCount, 1, 'zaten etkinleşmiş worker için Yenile doğrudan sayfayı yenilemeli');
+  assert.equal(waitingWorker.posted, 0);
+  cleanup();
+});
