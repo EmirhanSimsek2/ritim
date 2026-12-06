@@ -1,6 +1,6 @@
 // §7.3 — Outbox kuyruğu yardımcıları. Yalnızca IndexedDB katmanına (`local-db.ts`) bağlıdır;
 // `media.ts` (kuyruğa alma) ve `sync.ts` (gönderme) bu dosyayı paylaşır, böylece döngüsel içe aktarma olmaz.
-import { localDelete, localGet, localGetAll, localPut, type OutboxKind } from './local-db.ts';
+import { localClear, localDelete, localGet, localGetAll, localPut, type OutboxKind } from './local-db.ts';
 import type { InventoryItem } from './inventory.ts';
 import type { Note } from './notes.ts';
 
@@ -30,6 +30,38 @@ export interface InventoryRecord {
 }
 
 const INVENTORY_SYNCED_KEY = 'inventory-synced';
+const NOTES_CURSOR_KEY = 'notes-cursor';
+
+// HTTP uçuştaki outbox işleri yerinde ezilip iptal edilmesin diye takip edilir.
+const inFlightOutboxSeqs = new Set<number>();
+export function markOutboxInFlight(seq: number): void {
+  inFlightOutboxSeqs.add(seq);
+}
+export function unmarkOutboxInFlight(seq: number): void {
+  inFlightOutboxSeqs.delete(seq);
+}
+
+// Çevrimiçi doğrudan envanter yazımları sürerken eşzamanlı pullInventory() eski yanıtla ezmesin diye takip edilir.
+const activeDirectInventory = new Map<string, number>();
+export function beginDirectInventoryWrite(id: string): void {
+  activeDirectInventory.set(id, (activeDirectInventory.get(id) ?? 0) + 1);
+}
+export function endDirectInventoryWrite(id: string): void {
+  const n = (activeDirectInventory.get(id) ?? 0) - 1;
+  if (n <= 0) activeDirectInventory.delete(id);
+  else activeDirectInventory.set(id, n);
+}
+
+/** Yedek geri yüklemesi onaylandıktan sonra içe aktarma öncesi yerel kuyruk ve önbelleği temizler. */
+export async function clearLocalSyncedData(): Promise<void> {
+  await Promise.all([
+    localClear('outbox'),
+    localClear('notes'),
+    localClear('inventory'),
+    localDelete('state-cache', NOTES_CURSOR_KEY),
+    localDelete('state-cache', INVENTORY_SYNCED_KEY),
+  ]);
+}
 
 export interface MediaBlobRecord {
   id: string;
@@ -194,11 +226,15 @@ export async function mergeServerInventory(
 
   for (const item of items) {
     serverIds.add(item.id);
-    if (queuedIds.has(item.id) || localById.get(item.id)?.dirty) continue;
+    if (queuedIds.has(item.id) || activeDirectInventory.has(item.id)) continue;
+    const local = localById.get(item.id);
+    if (local?.dirty) continue;
+    // Gecikmiş pull yanıtı yerel olarak daha yeni bir sürümü geriye çekmesin.
+    if (local && local.item.version > item.version) continue;
     await putLocalInventoryItem(item, false);
   }
   for (const row of localRows) {
-    if (!serverIds.has(row.id) && !row.dirty && !queuedIds.has(row.id)) {
+    if (!serverIds.has(row.id) && !row.dirty && !queuedIds.has(row.id) && !activeDirectInventory.has(row.id)) {
       await localDelete('inventory', row.id);
     }
   }
@@ -219,7 +255,14 @@ export async function enqueueInventoryPut(
   await putLocalInventoryItem(item, true);
   const mine = (await listOutbox()).filter((e) => e.inventoryId === item.id);
   const last = mine[mine.length - 1];
-  if (last && last.kind === 'inventory-put' && last.status === 'pending' && last.attempts === 0 && last.seq !== undefined) {
+  if (
+    last &&
+    last.kind === 'inventory-put' &&
+    last.status === 'pending' &&
+    last.attempts === 0 &&
+    last.seq !== undefined &&
+    !inFlightOutboxSeqs.has(last.seq)
+  ) {
     await saveOutboxEntry({ ...last, payload: { ...last.payload, item } });
     return last.seq;
   }
@@ -243,7 +286,8 @@ export async function enqueueInventoryDelete(
     mine[0].kind === 'inventory-put' &&
     mine[0].status === 'pending' &&
     mine[0].attempts === 0 &&
-    mine[0].seq !== undefined
+    mine[0].seq !== undefined &&
+    !inFlightOutboxSeqs.has(mine[0].seq)
   ) {
     const putBase = Number(mine[0].payload.baseVersion);
     await removeOutboxEntry(mine[0].seq);

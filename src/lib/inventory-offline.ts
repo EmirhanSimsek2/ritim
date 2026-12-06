@@ -10,7 +10,9 @@ import {
 import { inventoryItemSchema, type InventoryItem } from './inventory.ts';
 import type { NotesFetcher } from './notes-api.ts';
 import {
+  beginDirectInventoryWrite,
   deleteLocalInventoryItem,
+  endDirectInventoryWrite,
   enqueueInventoryDelete,
   enqueueInventoryPut,
   getInventorySyncedAt,
@@ -108,25 +110,31 @@ export function createOfflineInventoryClient(options: OfflineInventoryOptions = 
         emit();
         return { ok: true, item: queuedItem, queued: true };
       }
-      const res = await api.save(parsed.data, baseVersion);
-      if (res.ok) {
-        await putLocalInventoryItem(res.item, false);
-        lastFromCache = false;
-        emit();
+      beginDirectInventoryWrite(parsed.data.id);
+      let res;
+      try {
+        res = await api.save(parsed.data, baseVersion);
+        if (res.ok) {
+          await putLocalInventoryItem(res.item, false);
+          lastFromCache = false;
+          emit();
+          return res;
+        }
+        if (res.conflict) {
+          if (res.serverItem) await putLocalInventoryItem(res.serverItem, false);
+          else await deleteLocalInventoryItem(parsed.data.id);
+          emit();
+          return res;
+        }
+        if (shouldQueueStatus(res.status)) {
+          await enqueueInventoryPut(queuedItem, baseVersion, now());
+          emit();
+          return { ok: true, item: queuedItem, queued: true };
+        }
         return res;
+      } finally {
+        endDirectInventoryWrite(parsed.data.id);
       }
-      if (res.conflict) {
-        if (res.serverItem) await putLocalInventoryItem(res.serverItem, false);
-        else await deleteLocalInventoryItem(parsed.data.id);
-        emit();
-        return res;
-      }
-      if (shouldQueueStatus(res.status)) {
-        await enqueueInventoryPut(queuedItem, baseVersion, now());
-        emit();
-        return { ok: true, item: queuedItem, queued: true };
-      }
-      return res;
     },
 
     async remove(id, baseVersion) {
@@ -144,29 +152,34 @@ export function createOfflineInventoryClient(options: OfflineInventoryOptions = 
         emit();
         return { ok: true, queued: true };
       }
-      const res = await api.remove(id, baseVersion);
-      if (res.ok) {
-        await deleteLocalInventoryItem(id);
-        lastFromCache = false;
-        emit();
+      beginDirectInventoryWrite(id);
+      try {
+        const res = await api.remove(id, baseVersion);
+        if (res.ok) {
+          await deleteLocalInventoryItem(id);
+          lastFromCache = false;
+          emit();
+          return res;
+        }
+        if (res.conflict) {
+          if (res.serverItem) await putLocalInventoryItem(res.serverItem, false);
+          else await deleteLocalInventoryItem(id);
+          emit();
+          return res;
+        }
+        if (shouldQueueStatus(res.status)) {
+          await enqueueInventoryDelete(id, baseVersion, now());
+          emit();
+          return { ok: true, queued: true };
+        }
+        if (res.status === 404) {
+          await deleteLocalInventoryItem(id);
+          emit();
+        }
         return res;
+      } finally {
+        endDirectInventoryWrite(id);
       }
-      if (res.conflict) {
-        if (res.serverItem) await putLocalInventoryItem(res.serverItem, false);
-        else await deleteLocalInventoryItem(id);
-        emit();
-        return res;
-      }
-      if (shouldQueueStatus(res.status)) {
-        await enqueueInventoryDelete(id, baseVersion, now());
-        emit();
-        return { ok: true, queued: true };
-      }
-      if (res.status === 404) {
-        await deleteLocalInventoryItem(id);
-        emit();
-      }
-      return res;
     },
 
     async readCache(): Promise<InventoryCacheSnapshot> {

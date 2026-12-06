@@ -301,6 +301,7 @@ function memKey(store: StoreName, value: Record<string, unknown>): IDBValidKey {
 }
 
 export function localGet<T = unknown>(store: StoreName, key: IDBValidKey): Promise<T | undefined> {
+  if (sealed) return Promise.resolve(undefined);
   return safe(
     (db) => {
       const tx = db.transaction(store, 'readonly');
@@ -314,6 +315,7 @@ export function localGet<T = unknown>(store: StoreName, key: IDBValidKey): Promi
 }
 
 export function localGetAll<T = unknown>(store: StoreName): Promise<T[]> {
+  if (sealed) return Promise.resolve([]);
   return safe(
     (db) => {
       const tx = db.transaction(store, 'readonly');

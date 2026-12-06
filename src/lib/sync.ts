@@ -13,13 +13,16 @@ import {
   enqueueInventoryPut,
   enqueueMediaDelete,
   enqueueNotePut,
+  enqueueOutbox,
   getInventorySyncedAt,
   listOutbox,
+  markOutboxInFlight,
   mergeServerInventory,
   putLocalInventoryItem,
   putLocalNote,
   removeOutboxEntry,
   saveOutboxEntry,
+  unmarkOutboxInFlight,
   type MediaBlobRecord,
   type NoteRecord,
   type OutboxEntry,
@@ -264,29 +267,35 @@ export function createSyncEngine(options: SyncOptions = {}) {
     await saveOutboxEntry(entry);
   }
 
-  /** Önceki not işlemi başarılı olunca aynı nota ait sonraki işlemlerin `baseVersion` değerini yeni sürüme çeker. */
+  /** Önceki not işlemi başarılı olunca IDB'deki güncel kuyrukta aynı nota ait sonraki işlemlerin `baseVersion`'ını çeker. */
   async function rebase(entries: OutboxEntry[], from: number, noteId: string, version: number): Promise<boolean> {
+    const seq = entries[from].seq ?? 0;
+    const fresh = await listOutbox();
     let later = false;
-    for (let i = from + 1; i < entries.length; i++) {
-      const e = entries[i];
+    for (const e of fresh) {
+      if ((e.seq ?? 0) <= seq) continue;
       if (e.noteId !== noteId || (e.kind !== 'note-put' && e.kind !== 'note-delete') || e.status !== 'pending') continue;
       later = true;
       e.payload = { ...e.payload, baseVersion: version };
       await saveOutboxEntry(e);
+      const inLoop = entries.find((item) => item.seq === e.seq);
+      if (inLoop) inLoop.payload = e.payload;
     }
     return later;
   }
 
-  /** Önceki envanter işlemi başarılı olunca aynı parçaya ait sonraki işlemlerin `baseVersion` değerini yeni sürüme çeker. */
+  /** Önceki envanter işlemi başarılı olunca IDB'deki güncel kuyrukta aynı parçaya ait sonraki işlemlerin `baseVersion`'ını çeker. */
   async function rebaseInventory(
     entries: OutboxEntry[],
     from: number,
     itemId: string,
     version: number,
   ): Promise<boolean> {
+    const seq = entries[from].seq ?? 0;
+    const fresh = await listOutbox();
     let later = false;
-    for (let i = from + 1; i < entries.length; i++) {
-      const e = entries[i];
+    for (const e of fresh) {
+      if ((e.seq ?? 0) <= seq) continue;
       if (
         e.inventoryId !== itemId ||
         (e.kind !== 'inventory-put' && e.kind !== 'inventory-delete') ||
@@ -297,6 +306,8 @@ export function createSyncEngine(options: SyncOptions = {}) {
       later = true;
       e.payload = { ...e.payload, baseVersion: version };
       await saveOutboxEntry(e);
+      const inLoop = entries.find((item) => item.seq === e.seq);
+      if (inLoop) inLoop.payload = e.payload;
     }
     return later;
   }
@@ -459,6 +470,8 @@ export function createSyncEngine(options: SyncOptions = {}) {
         break;
       }
       let outcome: Outcome;
+      const entrySeq = entry.seq;
+      if (entrySeq !== undefined) markOutboxInFlight(entrySeq);
       try {
         if (entry.kind === 'note-put') outcome = await sendNotePut(entries, i);
         else if (entry.kind === 'note-delete') outcome = await sendNoteDelete(entry);
@@ -473,6 +486,8 @@ export function createSyncEngine(options: SyncOptions = {}) {
         } else continue; // `transcribe` gibi henüz işleyicisi olmayan türler kuyrukta bekler.
       } catch {
         outcome = 'retry';
+      } finally {
+        if (entrySeq !== undefined) unmarkOutboxInFlight(entrySeq);
       }
 
       if (outcome === 'done') {
@@ -617,10 +632,11 @@ export function createSyncEngine(options: SyncOptions = {}) {
         for (const e of entries) {
           if (e.noteId !== noteId || e.seq === undefined) continue;
           if (e.kind === 'media-put' && copyId) {
-            // Kopya, yerel sürümün eklerini taşır: bekleyen yüklemeler yeni nota yönlendirilir.
+            // Kopya, yerel sürümün eklerini taşır: eski düşük seq kaldırılıp kopya nottan SONRA yeniden kuyruklanır (404 olmaz).
             const blob = await localGet<MediaBlobRecord>('media-blobs', String(e.mediaId));
             if (blob) await localPut('media-blobs', { ...blob, noteId: copyId } as unknown as Record<string, unknown>);
-            await saveOutboxEntry({ ...e, noteId: copyId, status: 'pending', attempts: 0, nextAt: 0 });
+            await removeOutboxEntry(e.seq);
+            await enqueueOutbox({ kind: 'media-put', noteId: copyId, mediaId: e.mediaId, payload: e.payload }, now());
           } else if (e.kind === 'media-put') {
             await cancelQueuedMedia(String(e.mediaId));
           } else {
