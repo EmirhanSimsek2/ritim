@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { COURSES, today, type TrackerState, type Entry } from '../lib/model';
-import { METHODS, LEARNING } from '../lib/study';
+import { METHODS, METHOD_KEYS, LEARNING, LEARNING_KEYS } from '../lib/study';
+import { activityLabel } from '../lib/display';
+import { useT } from '../i18n/index.ts';
 import { Field, Score } from './FormFields';
 
 export default function EntryForm({
@@ -18,6 +20,7 @@ export default function EntryForm({
   submit: (form: HTMLFormElement) => void;
   planTitle?: string;
 }) {
+  const t = useT();
   const [kind, setKind] = useState<'study' | 'activity'>(
     entry?.kind ?? 'study',
   );
@@ -37,17 +40,17 @@ export default function EntryForm({
       }}
     >
       <div className="form-grid">
-        <Field label="Kayıt türü">
+        <Field label={t('entry.kind')}>
           <select
             name="kind"
             value={kind}
             onChange={(e) => setKind(e.target.value as 'study' | 'activity')}
           >
-            <option value="study">Ders çalışma</option>
-            <option value="activity">Ders dışı faaliyet</option>
+            <option value="study">{t('entry.kindStudy')}</option>
+            <option value="activity">{t('entry.kindActivity')}</option>
           </select>
         </Field>
-        <Field label="Tarih">
+        <Field label={t('entry.date')}>
           <input
             type="date"
             name="date"
@@ -58,7 +61,7 @@ export default function EntryForm({
         </Field>
       </div>
       <div className="form-grid">
-        <Field label={kind === 'study' ? 'Ders' : 'Faaliyet'}>
+        <Field label={kind === 'study' ? t('entry.course') : t('entry.activity')}>
           <select
             name="subject"
             key={kind}
@@ -81,23 +84,27 @@ export default function EntryForm({
                     ...state.activities,
                     ...(entry?.kind === 'activity' ? [entry.subject] : []),
                   ]),
-                ).map((a) => <option key={a}>{a}</option>)}
+                ).map((a) => (
+                  <option key={a} value={a}>
+                    {activityLabel(a, t)}
+                  </option>
+                ))}
           </select>
         </Field>
         {kind === 'activity' && (
-          <Field label="Süre bilgisi">
+          <Field label={t('entry.durationInfo')}>
             <select
               name="durationMode"
               value={unknownDuration ? 'unknown' : 'known'}
               onChange={(e) => setUnknownDuration(e.target.value === 'unknown')}
             >
-              <option value="known">Süre ekle</option>
-              <option value="unknown">Süresiz kaydet</option>
+              <option value="known">{t('entry.durationKnown')}</option>
+              <option value="unknown">{t('entry.durationUnknown')}</option>
             </select>
           </Field>
         )}
         {(kind === 'study' || !unknownDuration) && (
-          <Field label="Süre · dakika">
+          <Field label={t('entry.minutes')}>
             <input
               type="number"
               name="minutes"
@@ -107,35 +114,34 @@ export default function EntryForm({
               step="0.01"
               value={minutes}
               onChange={(e) => setMinutes(e.target.value)}
-              placeholder="Örn. 45"
+              placeholder={t('entry.minutesPlaceholder')}
             />
           </Field>
         )}
       </div>
       {kind === 'activity' && unknownDuration && (
-        <p className="helper">
-          Yaptığın faaliyet kaydedilir. Süresi bilinmediği için zaman
-          toplamlarına eklenmez; daha sonra süre ekleyebilirsin.
-        </p>
+        <p className="helper">{t('entry.unknownHelp')}</p>
       )}
-      <Field label={kind === 'study' ? 'Konu / oturum hedefi' : 'Ne yaptın?'}>
+      <Field label={kind === 'study' ? t('entry.topic') : t('entry.whatDid')}>
         <input
           name="topic"
           defaultValue={entry?.topic ?? ''}
           maxLength={500}
           placeholder={
             kind === 'study'
-              ? 'Örn. Newton–Raphson alıştırmaları'
-              : 'İstersen kısa bir açıklama ekle'
+              ? t('entry.topicPlaceholder')
+              : t('entry.whatDidPlaceholder')
           }
         />
       </Field>
       {kind === 'study' && (
         <>
-          <Field label="Çalışma biçimi">
+          <Field label={t('entry.method')}>
             <select name="method" defaultValue={entry?.method || METHODS[0]}>
               {METHODS.map((m) => (
-                <option key={m}>{m}</option>
+                <option key={m} value={m}>
+                  {METHOD_KEYS[m] ? t(METHOD_KEYS[m]) : m}
+                </option>
               ))}
             </select>
           </Field>
@@ -147,36 +153,36 @@ export default function EntryForm({
             }
           >
             <summary>
-              Öğrenme & odak <span>isteğe bağlı</span>
+              {t('entry.learningFocus')} <span>{t('entry.optional')}</span>
             </summary>
             <div className="form-grid">
               <Score
                 name="focus"
-                label="Ne kadar odaklanabildin?"
+                label={t('entry.focusQuestion')}
                 value={entry?.focus ?? null}
               />
-              <Field label="Çalışmanın sonunda">
+              <Field label={t('entry.atEnd')}>
                 <select name="learning" defaultValue={entry?.learning ?? ''}>
-                  <option value="">Henüz değerlendirmedim</option>
+                  <option value="">{t('entry.notRated')}</option>
                   {Object.entries(LEARNING).map(([k, v]) => (
                     <option key={k} value={k}>
-                      {v}
+                      {LEARNING_KEYS[k] ? t(LEARNING_KEYS[k]) : v}
                     </option>
                   ))}
                 </select>
               </Field>
             </div>
-            <Field label="Ne öğrendin veya tamamladın?">
+            <Field label={t('entry.result')}>
               <textarea
                 name="result"
                 rows={2}
                 maxLength={2000}
                 defaultValue={entry?.result ?? ''}
-                placeholder="Örn. 3 soruyu notlara bakmadan çözdüm"
+                placeholder={t('entry.resultPlaceholder')}
               />
             </Field>
             <div className="form-grid">
-              <Field label="Denediğin soru">
+              <Field label={t('entry.attempted')}>
                 <input
                   name="attempted"
                   type="number"
@@ -186,7 +192,7 @@ export default function EntryForm({
                   defaultValue={entry?.attempted ?? ''}
                 />
               </Field>
-              <Field label="Yardımsız doğru çözdüğün">
+              <Field label={t('entry.correct')}>
                 <input
                   name="correct"
                   type="number"
@@ -197,43 +203,38 @@ export default function EntryForm({
                 />
               </Field>
             </div>
-            <Field label="Nerede takıldın? Sonraki adımın ne?">
+            <Field label={t('entry.obstacle')}>
               <input
                 name="obstacle"
                 maxLength={500}
                 defaultValue={entry?.obstacle ?? ''}
-                placeholder="Örn. Matris çarpımını tekrar etmeliyim"
+                placeholder={t('entry.obstaclePlaceholder')}
               />
             </Field>
           </details>
         </>
       )}
       {planTitle !== undefined && (
-        <Field label="Planladığın iş tamamlandı mı?">
+        <Field label={t('entry.planDone')}>
           <p className="helper">{planTitle}</p>
           <select name="planOutcome" required defaultValue="">
             <option value="" disabled>
-              İşin sonucunu seç
+              {t('entry.planChoose')}
             </option>
-            <option value="complete">Evet, tamamlandı</option>
-            <option value="continue">Hayır, devam edeceğim</option>
+            <option value="complete">{t('entry.planComplete')}</option>
+            <option value="continue">{t('entry.planContinue')}</option>
           </select>
-          <p className="helper">
-            Çalıştığın süre her iki seçimde de kaydedilir.
-          </p>
+          <p className="helper">{t('entry.planHelp')}</p>
         </Field>
       )}
       <button className="button primary full" disabled={saving}>
         {saving
-          ? 'Kaydediliyor…'
+          ? t('entry.saving')
           : kind === 'activity'
-            ? 'Faaliyeti kaydet'
-            : 'Oturumu kaydet'}
+            ? t('entry.saveActivity')
+            : t('entry.saveSession')}
       </button>
-      <p className="helper">
-        Kısa bir kayıt yeterli. İstersen ayrıntıları daha sonra
-        düzenleyebilirsin.
-      </p>
+      <p className="helper">{t('entry.footer')}</p>
     </form>
   );
 }

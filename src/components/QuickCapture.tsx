@@ -14,7 +14,7 @@ import {
   buildQuickTextNote,
   type QuickCaptureMode,
 } from '../lib/quick-capture';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import { useDialogTrap } from './useDialogTrap';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
 import type { DrawingScene } from '../notes/drawing';
@@ -339,7 +339,7 @@ export default function QuickCapture({
 
                 {error && (
                   <div className="error-banner quick-error" role="alert">
-                    {error}
+                    <LocalText text={error} />
                   </div>
                 )}
 

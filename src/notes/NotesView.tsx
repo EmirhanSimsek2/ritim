@@ -64,7 +64,7 @@ import NoteDocView from './NoteDocView';
 import DrawingPanel, { type DrawingPanelHandle } from './DrawingPanel';
 import { drawingPreviewSrc, type DrawingScene } from './drawing';
 import { noteDisplayTitle, notePreview } from './preview';
-import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
+import { INTL_LOCALES, useLocale, useT, LocalText } from '../i18n/index.ts';
 import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
@@ -1412,7 +1412,7 @@ export default function NotesView({
 
       {error && (
         <div className="error-banner" role="alert">
-          <span>{error}</span>
+          <span><LocalText text={error} /></span>
           <div className="notes-error-actions">
             <button
               type="button"

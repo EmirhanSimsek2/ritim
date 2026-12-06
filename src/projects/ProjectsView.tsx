@@ -38,7 +38,7 @@ import {
   type ProjectStatus,
 } from '../lib/projects';
 import type { ProjectSpace } from '../lib/model';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import '../projects.css';
 
 type Props = {
@@ -456,7 +456,7 @@ export default function ProjectsView({
     <div className="projects-shell" data-testid="projects-view">
       {error && (
         <div className="error-banner" role="alert">
-          <span>{error}</span>
+          <span><LocalText text={error} /></span>
           <button type="button" className="icon-button" aria-label={t('proj.dismissError')} onClick={() => setError('')}>
             <X size={16} />
           </button>

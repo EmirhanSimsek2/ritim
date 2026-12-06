@@ -5,7 +5,7 @@ import '@excalidraw/excalidraw/index.css';
 import { Check, X } from 'lucide-react';
 import { useDialogTrap } from '../components/useDialogTrap';
 import { buildScene, checkDrawingSave, isSceneObject, type DrawingScene } from './drawing';
-import { useLocale, useT } from '../i18n/index.ts';
+import { useLocale, useT, LocalText } from '../i18n/index.ts';
 import '../drawing.css';
 
 // Excalidraw arayüz dili, uygulamanın seçili diline uyar.
@@ -136,7 +136,7 @@ export default function DrawingEditor({ initialScene, onSave, onClose }: Props) 
         </header>
         {error && (
           <div className="error-banner drawing-error" role="alert">
-            {error}
+            <LocalText text={error} />
           </div>
         )}
         <div className="drawing-canvas">

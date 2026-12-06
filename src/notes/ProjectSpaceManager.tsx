@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useT, type MessageKey } from '../i18n/index.ts';
+import { useT, type MessageKey, LocalText } from '../i18n/index.ts';
 import { Archive, ArchiveRestore, Check, Pencil, Plus, X } from 'lucide-react';
 import type { ProjectSpace } from '../lib/model';
 import {
@@ -282,7 +282,7 @@ export default function ProjectSpaceManager({
           </div>
           {formError && (
             <p className="notes-inline-error danger" role="alert">
-              {formError}
+              <LocalText text={formError} />
             </p>
           )}
           <div className="notes-space-form-actions">

@@ -22,7 +22,7 @@ import {
   groupInventory,
   type QuantityBatcher,
 } from './logic';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import '../inventory.css';
 
 const QUANTITY_BATCH_MS = 600;
@@ -503,7 +503,7 @@ export default function InventoryView({
 
       {error && (
         <div className="error-banner" role="alert">
-          <span>{error}</span>
+          <span><LocalText text={error} /></span>
           <div className="inventory-error-actions">
             <button type="button" className="text-button" onClick={() => void loadItems()}>
               <RefreshCw size={14} aria-hidden="true" />

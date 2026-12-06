@@ -2,6 +2,7 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import type { ReactNode } from 'react';
 import tr from './tr.ts';
 import en from './en.ts';
+import { LIB_TEXT_EN } from './lib-text.ts';
 
 export type Locale = 'tr' | 'en';
 export type MessageKey = keyof typeof tr;
@@ -45,7 +46,45 @@ export function translate(locale: Locale, key: MessageKey, params?: Params): str
   );
 }
 
-type LocaleContextValue = { locale: Locale; setLocale: (locale: Locale) => void };
+type TextPattern = { re: RegExp; template: string };
+let textPatterns: TextPattern[] | null = null;
+
+function escapeRegExp(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function lookupText(text: string): string | null {
+  const exact = LIB_TEXT_EN[text];
+  if (exact !== undefined) return exact;
+  textPatterns ??= Object.entries(LIB_TEXT_EN)
+    .filter(([source]) => /\{\d\}/.test(source))
+    .map(([source, template]) => ({
+      re: new RegExp(
+        '^' + source.split(/\{\d\}/).map(escapeRegExp).join('(.+?)') + '$',
+      ),
+      template,
+    }));
+  for (const { re, template } of textPatterns) {
+    const match = re.exec(text);
+    if (match) return template.replace(/\{(\d)\}/g, (_, i: string) => match[Number(i) + 1] ?? '');
+  }
+  return null;
+}
+
+/**
+ * `src/lib` kaynaklı Türkçe hata/doğrulama metnini seçili dile çevirir (bkz. lib-text.ts).
+ * Tam eşleşme yoksa cümle cümle dener; tanınmayan parça olduğu gibi kalır.
+ */
+export function localizeText(locale: Locale, text: string): string {
+  if (locale === 'tr' || !text) return text;
+  const whole = lookupText(text);
+  if (whole !== null) return whole;
+  const sentences = text.split(/(?<=[.!?…])\s+/);
+  if (sentences.length < 2) return text;
+  return sentences.map((sentence) => lookupText(sentence) ?? sentence).join(' ');
+}
+
+type LocaleContextValue ={ locale: Locale; setLocale: (locale: Locale) => void };
 const LocaleContext = createContext<LocaleContextValue>({
   locale: DEFAULT_LOCALE,
   setLocale: () => {},
@@ -77,6 +116,18 @@ export function useLocale() {
 export function useT() {
   const { locale } = useContext(LocaleContext);
   return useCallback((key: MessageKey, params?: Params) => translate(locale, key, params), [locale]);
+}
+
+/** Ekranda gösterilen `src/lib` hata metinleri için: `const lt = useLocalizeText(); lt(error)`. */
+export function useLocalizeText() {
+  const { locale } = useContext(LocaleContext);
+  return useCallback((text: string) => localizeText(locale, text), [locale]);
+}
+
+/** JSX içinde hook gerektirmeden: `<LocalText text={error} />`. */
+export function LocalText({ text }: { text: string | null | undefined }) {
+  const lt = useLocalizeText();
+  return text ? lt(text) : null;
 }
 
 /** Sağlayıcı dışında da çalışan, varsayılanı `tr` olan `t`. */

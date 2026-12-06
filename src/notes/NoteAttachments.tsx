@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import { ExternalLink, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import type { Note } from '../lib/notes';
 import CollapsibleSection from './CollapsibleSection';
@@ -327,7 +327,7 @@ export default function NoteAttachments({
 
       {error && (
         <p className="notes-inline-error danger" role="alert">
-          {error}
+          <LocalText text={error} />
         </p>
       )}
 

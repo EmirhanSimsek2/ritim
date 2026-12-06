@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import { Plus, X } from 'lucide-react';
 import { COURSES, type ProjectSpace } from '../lib/model';
 import { NOTE_PRIORITIES, type Note } from '../lib/notes';
@@ -205,7 +205,7 @@ export default function NoteDetailMeta({
 
       {tagError && (
         <p className="notes-inline-error danger note-meta-error" role="alert">
-          {tagError}
+          <LocalText text={tagError} />
         </p>
       )}
     </div>

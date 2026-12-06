@@ -3,7 +3,7 @@ import { Camera, ListPlus, Sparkles, X } from 'lucide-react';
 import { useDialogTrap } from '../components/useDialogTrap';
 import { MAX_QUANTITY, type InventoryItem } from '../lib/inventory';
 import { loadTranscribeConfig, type TranscribeConfig } from '../lib/transcribe';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import { categoryLabel } from './logic';
 import { parseShoppingList, planBulkAdd, type BulkRow } from './bulk';
 
@@ -211,7 +211,7 @@ export default function InventoryBulkAdd({
 
         {aiError && (
           <p className="inventory-form-error danger" role="alert">
-            {aiError}
+            <LocalText text={aiError} />
           </p>
         )}
 
@@ -282,7 +282,7 @@ export default function InventoryBulkAdd({
 
         {error && (
           <p className="inventory-form-error danger" role="alert">
-            {error}
+            <LocalText text={error} />
           </p>
         )}
 

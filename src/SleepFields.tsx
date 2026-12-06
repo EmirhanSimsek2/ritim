@@ -1,11 +1,17 @@
 import { useState } from 'react';
 import {
-  duration, formatDate, getSleepError, getSleepHours, inferSleepDate,
+  formatDate, getSleepError, getSleepHours, inferSleepDate,
   shiftDate, type Day,
 } from './lib/model';
+import { localizedDuration } from './lib/display';
+import { INTL_LOCALES, useLocale, useLocalizeText, useT } from './i18n/index.ts';
 import './sleep.css';
 
 export default function SleepFields({ day, wakeDate }: { day: Day; wakeDate: string }) {
+  const t = useT();
+  const lt = useLocalizeText();
+  const { locale } = useLocale();
+  const intl = INTL_LOCALES[locale];
   const [bedtime, setBedtime] = useState(day.bedtime);
   const [wake, setWake] = useState(day.wake);
   const [automatic, setAutomatic] = useState(!day.sleepDate || (!day.bedtime && !day.wake));
@@ -27,53 +33,48 @@ export default function SleepFields({ day, wakeDate }: { day: Day; wakeDate: str
     }
   }
   return (
-    <section className="sleep-fields" aria-label="Uyku kaydı">
+    <section className="sleep-fields" aria-label={t('sleepForm.aria')}>
       <p className="helper">
-        Uykunu <strong>kalktığın güne</strong> kaydet. Bu günlüğün kalkış tarihi {formatDate(wakeDate, true)}.
-        Başka bir gün için Günüm ekranındaki tarihi seçebilirsin.
+        {t('sleepForm.introBefore')}<strong>{t('sleepForm.introStrong')}</strong>
+        {t('sleepForm.introAfter', { date: formatDate(wakeDate, true, intl) })}
       </p>
       <div className="form-grid">
         <label className="field">
-          <span>Yatış saati</span>
+          <span>{t('sleepForm.bedtime')}</span>
           <input name="bedtime" type="time" value={bedtime} onChange={(event) => changeTimes(event.target.value, wake)} />
         </label>
         <label className="field">
-          <span>Kalkış saati</span>
+          <span>{t('sleepForm.wake')}</span>
           <input name="wake" type="time" value={wake} onChange={(event) => changeTimes(bedtime, event.target.value)} />
         </label>
       </div>
       <label className="field">
-        <span>Yattığın tarih</span>
+        <span>{t('sleepForm.sleepDate')}</span>
         <input type="date" name="sleepDate" max={wakeDate} value={sleepDate} readOnly={!hasTimes} onChange={(event) => chooseDate(event.target.value)} />
         <small>
           {!hasTimes
-            ? 'Saatlerden en az birini girerek yatış tarihini seçebilirsin.'
+            ? t('sleepForm.dateNeedsTime')
             : automatic
-              ? 'Saatleri doldurduğunda tarih önerilir. Gerekirse değiştirebilirsin.'
-              : 'Seçtiğin yatış tarihi korunur; saat değişince kendiliğinden değişmez.'}
+              ? t('sleepForm.dateSuggested')
+              : t('sleepForm.dateKept')}
         </small>
       </label>
-      <div className="sleep-date-choices" aria-label="Yatış günü seçimi">
-        <button type="button" aria-pressed={automatic} onClick={() => setAutomatic(true)}>Otomatik</button>
-        <button type="button" disabled={!hasTimes} aria-pressed={!automatic && sleepDate === shiftDate(wakeDate, -1)} onClick={() => chooseDate(shiftDate(wakeDate, -1))}>Önceki gün</button>
-        <button type="button" disabled={!hasTimes} aria-pressed={!automatic && sleepDate === wakeDate} onClick={() => chooseDate(wakeDate)}>Aynı gün</button>
+      <div className="sleep-date-choices" aria-label={t('sleepForm.choiceAria')}>
+        <button type="button" aria-pressed={automatic} onClick={() => setAutomatic(true)}>{t('sleepForm.auto')}</button>
+        <button type="button" disabled={!hasTimes} aria-pressed={!automatic && sleepDate === shiftDate(wakeDate, -1)} onClick={() => chooseDate(shiftDate(wakeDate, -1))}>{t('sleepForm.prevDay')}</button>
+        <button type="button" disabled={!hasTimes} aria-pressed={!automatic && sleepDate === wakeDate} onClick={() => chooseDate(wakeDate)}>{t('sleepForm.sameDay')}</button>
       </div>
       <div className="sleep-preview" role="status" aria-live="polite">
-        {error ? <p>{error}</p> : hours !== null ? (
+        {error ? <p>{lt(error)}</p> : hours !== null ? (
           <>
-            <strong>Uyku süren: {duration(hours * 3600)}</strong>
-            <p>{formatDate(sleepDate)} {bedtime} → {formatDate(wakeDate)} {wake}</p>
+            <strong>{t('sleepForm.duration', { duration: localizedDuration(hours * 3600, t) })}</strong>
+            <p>{formatDate(sleepDate, false, intl)} {bedtime} → {formatDate(wakeDate, false, intl)} {wake}</p>
           </>
         ) : (
-          <p>{hasTimes
-            ? 'Bu saati tek başına kaydedebilirsin. Diğer saati eklediğinde süre hesaplanır.'
-            : 'İstersen yalnızca kalkışını kaydet; yatışını daha sonra ekle.'}</p>
+          <p>{hasTimes ? t('sleepForm.oneTime') : t('sleepForm.wakeOnly')}</p>
         )}
       </div>
-      <p className="helper">
-        Örnek: 23.30 → 08.00 için yatış önceki gün; 02.30 → 08.00 için aynı takvim günü olur.
-        Tamamlanmamış uyku kayıtları haftalık ortalamaya katılmaz.
-      </p>
+      <p className="helper">{t('sleepForm.example')}</p>
     </section>
   );
 }

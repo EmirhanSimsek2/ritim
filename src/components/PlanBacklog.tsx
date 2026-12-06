@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, History } from 'lucide-react';
-import { duration, formatDate, today, type TrackerState } from '../lib/model';
+import { formatDate, today, type TrackerState } from '../lib/model';
+import { localizedDuration } from '../lib/display';
+import { INTL_LOCALES, useLocale, useLocalizeText, useT } from '../i18n/index.ts';
 import { movePlanBlock, setPlanOutcome } from '../lib/plan-actions';
 import { pendingPlans } from '../lib/plan-summary';
 
@@ -15,6 +17,9 @@ export default function PlanBacklog({
   disabled: boolean;
   onEditing: (value: boolean) => void;
 }) {
+  const t = useT();
+  const lt = useLocalizeText();
+  const { locale } = useLocale();
   const [moving, setMoving] = useState<string | null>(null);
   const [all, setAll] = useState(false);
   const [error, setError] = useState('');
@@ -35,7 +40,7 @@ export default function PlanBacklog({
     try {
       if (await save(action(), message)) setMoving(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'İşlem tamamlanamadı.');
+      setError(e instanceof Error ? e.message : t('backlog.failed'));
     } finally {
       lock.current = false;
       setBusy(false);
@@ -47,15 +52,13 @@ export default function PlanBacklog({
       <summary>
         <History size={17} />
         <span>
-          Geçmişten kalanlar · {items.length} iş
-          <small>
-            Bugünkü planına eklemek veya sonucunu belirtmek için aç.
-          </small>
+          {t('backlog.title', { count: items.length })}
+          <small>{t('backlog.hint')}</small>
         </span>
       </summary>
       {error && (
         <p className="error-banner" role="alert">
-          {error}
+          {lt(error)}
         </p>
       )}
       {(all ? items : items.slice(0, 5)).map(({ date, block }) => {
@@ -67,13 +70,11 @@ export default function PlanBacklog({
           <article key={key} className="plan-backlog-item">
             <strong>{block.title}</strong>
             <small>
-              {formatDate(date)} · {duration((block.end - block.start) * 60)} ·
-              Sonucu girilmedi
+              {formatDate(date, false, INTL_LOCALES[locale])} ·{' '}
+              {localizedDuration((block.end - block.start) * 60, t)} · {t('backlog.noResult')}
             </small>
             {running && (
-              <p className="helper">
-                Bu işe bağlı oturumu önce Odaklan ekranından bitir.
-              </p>
+              <p className="helper">{t('backlog.running')}</p>
             )}
             <div className="plan-backlog-actions">
               <button
@@ -90,19 +91,19 @@ export default function PlanBacklog({
                         undefined,
                         true,
                       ),
-                    'İş bugüne alındı · Gün içinde',
+                    t('backlog.toastToday'),
                   )
                 }
               >
                 <ArrowRight size={14} />
-                Bugüne al
+                {t('backlog.toToday')}
               </button>
               <button
                 className="text-button"
                 disabled={unavailable}
                 onClick={() => setMoving(moving === key ? null : key)}
               >
-                Tarih seç
+                {t('backlog.pickDate')}
               </button>
               <button
                 className="text-button"
@@ -116,12 +117,12 @@ export default function PlanBacklog({
                         block.id,
                         'happened',
                       ),
-                    'İş tamamlandı',
+                    t('backlog.toastDone'),
                   )
                 }
               >
                 <Check size={14} />
-                Tamamladım
+                {t('backlog.done')}
               </button>
               <button
                 className="text-button"
@@ -130,11 +131,11 @@ export default function PlanBacklog({
                   void act(
                     () =>
                       setPlanOutcome(latest.current, date, block.id, 'missed'),
-                    'İş yapılmadı olarak kaydedildi',
+                    t('backlog.toastMissed'),
                   )
                 }
               >
-                Yapılmadı
+                {t('backlog.missed')}
               </button>
               <button
                 className="text-button"
@@ -148,11 +149,11 @@ export default function PlanBacklog({
                         block.id,
                         'cancelled',
                       ),
-                    'İşten vazgeçildi · Geçmiş kaydı korundu',
+                    t('backlog.toastCancelled'),
                   )
                 }
               >
-                Vazgeç
+                {t('backlog.cancelTask')}
               </button>
             </div>
             {moving === key && (
@@ -171,12 +172,12 @@ export default function PlanBacklog({
                         undefined,
                         true,
                       ),
-                    'İş seçtiğin güne alındı · Gün içinde',
+                    t('backlog.toastMoved'),
                   );
                 }}
               >
                 <label className="field">
-                  <span>Yeni gün · Gün içinde</span>
+                  <span>{t('backlog.newDay')}</span>
                   <input
                     type="date"
                     name="date"
@@ -186,14 +187,14 @@ export default function PlanBacklog({
                   />
                 </label>
                 <button className="button secondary" disabled={unavailable}>
-                  Taşı
+                  {t('backlog.move')}
                 </button>
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => setMoving(null)}
                 >
-                  İptal
+                  {t('backlog.close')}
                 </button>
               </form>
             )}
@@ -202,13 +203,10 @@ export default function PlanBacklog({
       })}
       {items.length > 5 && (
         <button className="text-button" onClick={() => setAll(!all)}>
-          {all ? 'Daha az göster' : `Tümünü göster · ${items.length} iş`}
+          {all ? t('backlog.showLess') : t('backlog.showAll', { count: items.length })}
         </button>
       )}
-      <p className="helper">
-        İşler kendiliğinden bugüne taşınmaz. Sonuçlarını geçmiş günün planından
-        değiştirebilirsin.
-      </p>
+      <p className="helper">{t('backlog.footer')}</p>
     </details>
   );
 }

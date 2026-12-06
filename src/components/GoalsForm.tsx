@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import {
   COURSES,
-  duration,
   dateSchema,
   today,
   weekStart,
@@ -16,6 +15,8 @@ import {
   STUDY_DAYS,
 } from '../lib/goals';
 import { Field } from './FormFields';
+import { localizedDuration } from '../lib/display';
+import { useT, type MessageKey } from '../i18n/index.ts';
 import '../goals.css';
 
 export default function GoalsForm({
@@ -31,6 +32,7 @@ export default function GoalsForm({
   submit: (form: HTMLFormElement) => void;
   onRefreshDraft?: () => void;
 }) {
+  const t = useT();
   const earliest = weekStart(today());
   const [selection, setSelection] = useState(() => {
     const selectedWeek = weekStart(date);
@@ -62,11 +64,8 @@ export default function GoalsForm({
         if (!stale) submit(event.currentTarget);
       }}
     >
-      <p className="helper">
-        Dilediğin ders ve günlük hedefleri doldur. Boş bıraktığın alanlar hedef
-        oluşturmaz.
-      </p>
-      <Field label="Hedeflerin başlayacağı hafta">
+      <p className="helper">{t('goalsForm.intro')}</p>
+      <Field label={t('goalsForm.fromWeek')}>
         <input
           type="date"
           required
@@ -76,19 +75,11 @@ export default function GoalsForm({
           disabled={saving}
           onChange={(event) => changeWeek(event.target.value)}
         />
-        <small>
-          Pazartesi seç. Yeni hedefler bu haftadan itibaren geçerlidir; geçmiş
-          haftalar korunur. Haftayı değiştirdiğinde alanlar o tarihte geçerli
-          hedeflerle yenilenir.
-        </small>
+        <small>{t('goalsForm.fromWeekHelp')}</small>
       </Field>
       {stale && (
         <section className="goal-conflict" role="alert">
-          <p>
-            Bu haftanın hedefleri başka bir sekmede veya cihazda değişti.
-            Kaydetmeden önce güncel hedefleri forma al. Bu işlem aşağıdaki
-            kaydedilmemiş değişikliklerini yeniler; ardından düzenleyebilirsin.
-          </p>
+          <p>{t('goalsForm.conflict')}</p>
           <button
             type="button"
             className="button secondary"
@@ -102,7 +93,7 @@ export default function GoalsForm({
               onRefreshDraft?.();
             }}
           >
-            Güncel hedefleri forma al
+            {t('goalsForm.refresh')}
           </button>
         </section>
       )}
@@ -129,6 +120,8 @@ function goalForForm(state: TrackerState, from: string): Goals {
 
 // Changing the start week reloads every field together, including reading and sleep.
 function GoalFields({ original, saving }: { original: Goals; saving: boolean }) {
+  const t = useT();
+  const dur = (seconds: number) => localizedDuration(seconds, t);
   const [mode, setMode] = useState<'weekly' | 'daily'>(
     original.studyMode ?? 'weekly',
   );
@@ -165,11 +158,11 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
   }
   return (
     <>
-      <h3>Ders çalışma hedefi</h3>
+      <h3>{t('goalsForm.studyTitle')}</h3>
       <div
         className="segmented goal-period"
         role="group"
-        aria-label="Çalışma hedefini belirleme biçimi"
+        aria-label={t('goalsForm.modeAria')}
       >
         <button
           type="button"
@@ -178,7 +171,7 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
           disabled={saving}
           onClick={() => switchMode('weekly')}
         >
-          Haftalık toplam
+          {t('goals.modeWeekly')}
         </button>
         <button
           type="button"
@@ -187,13 +180,13 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
           disabled={saving}
           onClick={() => switchMode('daily')}
         >
-          Günlük süre + günler
+          {t('goalsForm.modeDaily')}
         </button>
       </div>
       <input type="hidden" name="studyMode" value={mode} />
       {mode === 'daily' ? (
         <fieldset className="goal-days" disabled={saving}>
-          <legend>Çalışacağın günler · bütün dersler için ortak</legend>
+          <legend>{t('goalsForm.daysLegend')}</legend>
           {STUDY_DAYS.map((day) => (
             <label key={day.id}>
               <input
@@ -211,19 +204,15 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
                   )
                 }
               />
-              <span>{day.label}</span>
+              <span>{t(`goals.day${day.id}` as MessageKey)}</span>
             </label>
           ))}
         </fieldset>
       ) : (
-        <p className="helper">
-          Haftalık süreyi günlere istediğin gibi dağıtabilirsin.
-        </p>
+        <p className="helper">{t('goalsForm.weeklyHelp')}</p>
       )}
       <p className="helper">
-        {mode === 'daily'
-          ? 'Her ders için saat / çalışma günü gir.'
-          : 'Her ders için saat / hafta gir.'}
+        {mode === 'daily' ? t('goalsForm.enterDaily') : t('goalsForm.enterWeekly')}
       </p>
       <div className="form-grid">
         {COURSES.map((course) => (
@@ -232,8 +221,8 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
               name={course.id}
               aria-label={
                 course.name +
-                ' · saat / ' +
-                (mode === 'daily' ? 'çalışma günü' : 'hafta')
+                ' · ' +
+                (mode === 'daily' ? t('goalsForm.perStudyDay') : t('goalsForm.perWeek'))
               }
               type="number"
               inputMode="decimal"
@@ -243,7 +232,7 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
               value={values[course.id]}
               disabled={saving}
               placeholder={
-                mode === 'daily' ? 'Saat / çalışma günü' : 'Saat / hafta'
+                mode === 'daily' ? t('goalsForm.perStudyDayCap') : t('goalsForm.perWeekCap')
               }
               onChange={(event) =>
                 setValues((current) => ({
@@ -258,29 +247,27 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
       <div className="goal-input-summary" aria-live="polite">
         {mode === 'daily' && (
           <span>
-            Günlük toplam <strong>{duration(inputTotal * 3600)}</strong> ·{' '}
-            {days.length} gün
+            {t('goalsForm.dailyTotal')} <strong>{dur(inputTotal * 3600)}</strong> ·{' '}
+            {t('goalsForm.dayCount', { count: days.length })}
           </span>
         )}
         <span>
-          Haftalık toplam <strong>{duration(weeklyTotal * 3600)}</strong>
+          {t('goals.weeklyTotal')} <strong>{dur(weeklyTotal * 3600)}</strong>
         </span>
       </div>
       <p className="helper">
-        {mode === 'daily'
-          ? 'Her seçili günde aynı süre geçerlidir. Gün sayısı değişirse haftalık toplam da değişir.'
-          : 'Günlük girişe geçersen haftalık toplam seçili günlere bölünür.'}
+        {mode === 'daily' ? t('goalsForm.dailyHelp') : t('goalsForm.switchHelp')}
       </p>
       {invalidTotal && (
         <p className="error-banner" role="alert">
           {mode === 'daily' && inputTotal > 24
-            ? 'Günlük ders hedeflerinin toplamı 24 saati aşamaz.'
-            : 'Haftalık ders hedeflerinin toplamı 168 saati aşamaz.'}
+            ? t('goalsForm.dailyTooMuch')
+            : t('goalsForm.weeklyTooMuch')}
         </p>
       )}
-      <h3>Günlük yaşam hedefleri</h3>
+      <h3>{t('goalsForm.lifeTitle')}</h3>
       <div className="form-grid">
-        <Field label="Kitap · sayfa / gün">
+        <Field label={t('goalsForm.pages')}>
           <input
             name="pages"
             type="number"
@@ -291,7 +278,7 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
             disabled={saving}
           />
         </Field>
-        <Field label="Uyku · saat / gece">
+        <Field label={t('goalsForm.sleep')}>
           <input
             name="sleepHours"
             type="number"
@@ -304,7 +291,7 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
         </Field>
       </div>
       <button className="button primary full" disabled={saving || invalidTotal}>
-        Hedefleri kaydet
+        {t('goalsForm.save')}
       </button>
     </>
   );

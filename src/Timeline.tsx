@@ -60,6 +60,7 @@ import {
   useLocale,
   useT,
   type MessageKey,
+  LocalText
 } from './i18n/index.ts';
 import './timeline.css';
 
@@ -254,7 +255,7 @@ export function BlockDialog({
         >
           {(error || errorMessage) && (
             <p className="error-banner" role="alert">
-              {error || errorMessage}
+              <LocalText text={error || errorMessage} />
             </p>
           )}
           <Field
@@ -1160,7 +1161,7 @@ export default function Timeline({
       <DailyStudyGoal state={state} date={date} />
       {!draft && (localError || error) && (
         <p role="alert" className="error-banner">
-          {localError || error}
+          <LocalText text={localError || error} />
         </p>
       )}
       {preview && (
