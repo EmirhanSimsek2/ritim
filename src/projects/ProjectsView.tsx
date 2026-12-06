@@ -96,6 +96,8 @@ export default function ProjectsView({
   projectsRef.current = projects;
   const clientRef = useRef(inventoryClient);
   clientRef.current = inventoryClient;
+  const workingRef = useRef(false);
+  const pendingCacheRefreshRef = useRef(false);
 
   const busy = readOnly || saving || working;
 
@@ -125,20 +127,48 @@ export default function ProjectsView({
     return () => controller.abort();
   }, [loadItems]);
 
+  const refreshFromCache = useCallback(() => {
+    const reader = clientRef.current.readCache;
+    if (!reader) return;
+    void reader()
+      .then((snap) => {
+        if (workingRef.current) {
+          pendingCacheRefreshRef.current = true;
+          return;
+        }
+        itemsRef.current = snap.items;
+        setItems(snap.items);
+      })
+      .catch(() => {});
+  }, []);
+
   useEffect(() => {
     const sub = inventoryClient.subscribe;
     if (!sub) return;
     return sub(() => {
-      const reader = clientRef.current.readCache;
-      if (!reader) return;
-      void reader()
-        .then((snap) => {
-          itemsRef.current = snap.items;
-          setItems(snap.items);
-        })
-        .catch(() => {});
+      if (workingRef.current) {
+        pendingCacheRefreshRef.current = true;
+        return;
+      }
+      refreshFromCache();
     });
-  }, [inventoryClient]);
+  }, [inventoryClient, refreshFromCache]);
+
+  function beginWork(): boolean {
+    if (readOnly || saving || workingRef.current) return false;
+    workingRef.current = true;
+    setWorking(true);
+    return true;
+  }
+
+  function endWork() {
+    workingRef.current = false;
+    setWorking(false);
+    if (pendingCacheRefreshRef.current) {
+      pendingCacheRefreshRef.current = false;
+      refreshFromCache();
+    }
+  }
 
   const sorted = useMemo(() => sortProjects(projects), [projects]);
   const selected = projects.find((p) => p.id === selectedId) ?? null;
@@ -152,32 +182,39 @@ export default function ProjectsView({
     setItems(next);
   }
 
-  // Envanter adedini kaydeder (sürüm kilidiyle). Başarısızsa null döner ve hatayı gösterir.
-  async function adjustInventory(itemId: string, delta: number): Promise<boolean> {
+  // Envanter adedini kaydeder (sürüm kilidiyle). Başarılıysa gerçek uygulanan değişimi (delta), başarısızsa null döner.
+  async function adjustInventory(itemId: string, delta: number): Promise<number | null> {
     const current = itemsRef.current.find((entry) => entry.id === itemId);
-    if (!current) return false;
+    if (!current) return null;
     const quantity = Math.max(0, Math.min(MAX_QUANTITY, current.quantity + delta));
+    const appliedDelta = quantity - current.quantity;
+    if (appliedDelta === 0) return 0;
     const result = await clientRef.current.save({ ...current, quantity, updatedAt: Date.now() }, current.version);
     if (result.ok) {
       upsertItem(result.item);
-      return true;
+      return appliedDelta;
     }
     if (result.conflict && result.serverItem) upsertItem(result.serverItem);
     setError(result.error);
-    return false;
+    return null;
   }
 
   async function revert(adjustments: Adjustment[]) {
-    for (const adj of [...adjustments].reverse()) await adjustInventory(adj.itemId, -adj.delta);
+    let failed = false;
+    for (const adj of [...adjustments].reverse()) {
+      const undone = await adjustInventory(adj.itemId, -adj.delta);
+      if (undone === null) failed = true;
+    }
+    if (failed) setError((prev) => prev || tRef.current('proj.inventoryLoadFailed'));
   }
 
-  async function saveProjects(next: Project[], message: string): Promise<boolean> {
+  async function saveProjects(next: Project[], message: string, preserveError = false): Promise<boolean> {
     const parsed = projectsSchema.safeParse(next);
     if (!parsed.success) {
       setError(parsed.error.issues[0]?.message ?? t('proj.invalid'));
       return false;
     }
-    setError('');
+    if (!preserveError) setError('');
     return onSaveProjects(parsed.data, message);
   }
 
@@ -185,97 +222,161 @@ export default function ProjectsView({
   async function withInventory(
     build: (adjust: (itemId: string, delta: number) => Promise<boolean>) => Promise<Project[] | null>,
     message: string,
-  ) {
-    if (busy) return;
-    setWorking(true);
+    options: { alreadyLocked?: boolean; preserveError?: boolean } = {},
+  ): Promise<boolean> {
+    if (!options.alreadyLocked && !beginWork()) return false;
     const done: Adjustment[] = [];
     try {
       const next = await build(async (itemId, delta) => {
         if (delta === 0) return true;
-        const ok = await adjustInventory(itemId, delta);
-        if (ok) done.push({ itemId, delta });
-        return ok;
+        const applied = await adjustInventory(itemId, delta);
+        if (applied === null) return false;
+        if (applied !== 0) done.push({ itemId, delta: applied });
+        return true;
       });
       if (!next) {
         await revert(done);
-        return;
+        return false;
       }
-      const ok = await saveProjects(next, message);
-      if (!ok) await revert(done);
+      const ok = await saveProjects(next, message, options.preserveError);
+      if (!ok) {
+        await revert(done);
+        return false;
+      }
+      return true;
     } finally {
-      setWorking(false);
+      if (!options.alreadyLocked) endWork();
     }
   }
 
-  function transferParts(project: Project, parts: ProjectPart[], message?: string) {
-    void withInventory(async (adjust) => {
-      let current = project;
-      let changed = false;
-      for (const part of parts) {
-        const item = findInventoryMatch(part, itemsRef.current);
-        const plan = planTransfer(part, item);
-        if (!plan || !item) continue;
-        if (!(await adjust(item.id, -plan.take))) return null;
-        current = applyTransfer(current, part.id, item.id, plan, Date.now());
-        changed = true;
-      }
-      return changed ? upsertProject(projectsRef.current, current) : null;
-    }, message ?? (parts.length === 1 ? t('proj.toastTransferred', { name: parts[0].name }) : t('proj.toastTransferredAll')));
+  function transferParts(
+    project: Project,
+    parts: ProjectPart[],
+    message?: string,
+    options?: { alreadyLocked?: boolean; preserveError?: boolean },
+  ) {
+    return withInventory(
+      async (adjust) => {
+        let current = project;
+        let changed = false;
+        for (const part of parts) {
+          const item = findInventoryMatch(part, itemsRef.current);
+          const plan = planTransfer(part, item);
+          if (!plan || !item) continue;
+          if (!(await adjust(item.id, -plan.take))) return null;
+          current = applyTransfer(current, part.id, item.id, plan, Date.now());
+          changed = true;
+        }
+        return changed ? upsertProject(projectsRef.current, current) : null;
+      },
+      message ?? (parts.length === 1 ? t('proj.toastTransferred', { name: parts[0].name }) : t('proj.toastTransferredAll')),
+      options,
+    );
   }
 
   // "Aldım": eksik adet envantere eklenir (parça yoksa oluşturulur) ve ardından projeye aktarılır.
-  // Envantere ekleme gerçek bir alışverişi yansıttığı için proje kaydı başarısız olsa da geri alınmaz.
-  async function stockUp(part: ProjectPart): Promise<string | null> {
-    const item = findInventoryMatch(part, itemsRef.current);
-    if (item?.reusable) return item.id;
-    const need = remainingQuantity(part) - (item ? item.quantity : 0);
-    if (item) return need <= 0 || (await adjustInventory(item.id, need)) ? item.id : null;
-    const now = Date.now();
-    const parsed = inventoryItemSchema.safeParse({
-      id: newId(),
-      name: part.name,
-      category: guessCategory(part.name),
-      spec: '',
-      quantity: remainingQuantity(part),
-      createdAt: now,
-      updatedAt: now,
-      version: 1,
-    });
-    if (!parsed.success) {
-      setError(parsed.error.issues[0]?.message ?? tRef.current('proj.invalid'));
-      return null;
+  // Aynı envanter parçasına bağlı birden fazla satır varsa toplam ihtiyaç birlikte hesaplanır.
+  async function stockUpParts(project: Project, parts: ProjectPart[]) {
+    let current = project;
+    const bought = new Set<string>();
+    let hadError = false;
+
+    // 1. Mevcut envanter parçasına eşleşen satırları parça kimliği başına gruplayıp tek seferde tamamla.
+    const byExisting = new Map<string, ProjectPart[]>();
+    const unmatched: ProjectPart[] = [];
+    for (const part of parts) {
+      const item = findInventoryMatch(part, itemsRef.current);
+      if (item) {
+        const list = byExisting.get(item.id) ?? [];
+        list.push(part);
+        byExisting.set(item.id, list);
+      } else {
+        unmatched.push(part);
+      }
     }
-    const result = await clientRef.current.save(parsed.data, 0);
-    if (result.ok) {
-      upsertItem(result.item);
-      return result.item.id;
+
+    for (const [itemId, group] of byExisting.entries()) {
+      const item = itemsRef.current.find((entry) => entry.id === itemId);
+      if (!item) continue;
+      if (!item.reusable) {
+        const totalNeed = group.reduce((sum, part) => sum + remainingQuantity(part), 0);
+        const shortage = totalNeed - item.quantity;
+        if (shortage > 0) {
+          const applied = await adjustInventory(item.id, shortage);
+          if (applied === null) {
+            hadError = true;
+            break;
+          }
+        }
+      }
+      for (const part of group) {
+        current = { ...current, parts: current.parts.map((p) => (p.id === part.id ? { ...p, inventoryId: item.id } : p)) };
+        bought.add(part.id);
+      }
     }
-    setError(result.error);
-    return null;
+
+    // 2. Envanterde hiç olmayan parçaları oluştur (aynı ad tekrar ediyorsa toplam adedi ekle).
+    if (!hadError) {
+      for (const part of unmatched) {
+        const existingNow = findInventoryMatch(part, itemsRef.current);
+        if (existingNow) {
+          if (!existingNow.reusable) {
+            const need = remainingQuantity(part);
+            if (need > 0 && (await adjustInventory(existingNow.id, need)) === null) {
+              hadError = true;
+              break;
+            }
+          }
+          current = { ...current, parts: current.parts.map((p) => (p.id === part.id ? { ...p, inventoryId: existingNow.id } : p)) };
+          bought.add(part.id);
+          continue;
+        }
+        const now = Date.now();
+        const parsed = inventoryItemSchema.safeParse({
+          id: newId(),
+          name: part.name,
+          category: guessCategory(part.name),
+          spec: '',
+          quantity: remainingQuantity(part),
+          createdAt: now,
+          updatedAt: now,
+          version: 1,
+        });
+        if (!parsed.success) {
+          setError(parsed.error.issues[0]?.message ?? tRef.current('proj.invalid'));
+          hadError = true;
+          break;
+        }
+        const result = await clientRef.current.save(parsed.data, 0);
+        if (!result.ok) {
+          setError(result.error);
+          hadError = true;
+          break;
+        }
+        upsertItem(result.item);
+        current = { ...current, parts: current.parts.map((p) => (p.id === part.id ? { ...p, inventoryId: result.item.id } : p)) };
+        bought.add(part.id);
+      }
+    }
+
+    return { current, bought, hadError };
   }
 
   function buyParts(project: Project, parts: ProjectPart[]) {
-    if (busy || parts.length === 0) return;
+    if (parts.length === 0 || !beginWork()) return;
     void (async () => {
-      setWorking(true);
-      let current = project;
-      const bought = new Set<string>();
       try {
-        for (const part of parts) {
-          const itemId = await stockUp(part);
-          if (!itemId) break;
-          current = { ...current, parts: current.parts.map((p) => (p.id === part.id ? { ...p, inventoryId: itemId } : p)) };
-          bought.add(part.id);
-        }
+        const { current, bought, hadError } = await stockUpParts(project, parts);
+        if (bought.size === 0) return;
+        await transferParts(
+          current,
+          current.parts.filter((p) => bought.has(p.id)),
+          bought.size === 1 ? t('proj.toastBought', { name: parts[0].name }) : t('proj.toastBoughtAll', { count: bought.size }),
+          { alreadyLocked: true, preserveError: hadError },
+        );
       } finally {
-        setWorking(false);
+        endWork();
       }
-      if (bought.size === 0) return;
-      transferParts(
-        current,
-        current.parts.filter((p) => bought.has(p.id)),
-        bought.size === 1 ? t('proj.toastBought', { name: parts[0].name }) : t('proj.toastBoughtAll', { count: bought.size }),
-      );
     })();
   }
 
@@ -298,9 +399,8 @@ export default function ProjectsView({
   async function handleCreate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = newName.trim();
-    if (!name || busy) return;
+    if (!name || !beginWork()) return;
     const project = createProject(name, Date.now(), newId());
-    setWorking(true);
     try {
       const ok = await saveProjects([project, ...projectsRef.current], t('proj.toastCreated'));
       if (ok) {
@@ -309,17 +409,16 @@ export default function ProjectsView({
         setMobilePane('detail');
       }
     } finally {
-      setWorking(false);
+      endWork();
     }
   }
 
   async function updateProject(project: Project, patch: Partial<Project>, message: string) {
-    if (busy) return;
-    setWorking(true);
+    if (!beginWork()) return;
     try {
       await saveProjects(upsertProject(projectsRef.current, { ...project, ...patch, updatedAt: Date.now() }), message);
     } finally {
-      setWorking(false);
+      endWork();
     }
   }
 
@@ -333,9 +432,9 @@ export default function ProjectsView({
       setError(t('proj.invalidQty'));
       return;
     }
+    if (!beginWork()) return;
     const linked = linkedItemId && items.some((i) => i.id === linkedItemId) ? linkedItemId : null;
     const part = createPart(name, qty, newId(), linked);
-    setWorking(true);
     try {
       const ok = await saveProjects(
         upsertProject(projectsRef.current, { ...selected, parts: [...selected.parts, part], updatedAt: Date.now() }),
@@ -347,12 +446,12 @@ export default function ProjectsView({
         setLinkedItemId(null);
       }
     } finally {
-      setWorking(false);
+      endWork();
     }
   }
 
   function handleDeleteProject(project: Project) {
-    if (busy) return;
+    if (busy || workingRef.current) return;
     if (typeof confirm === 'function' && !confirm(t('proj.deleteConfirm', { name: project.name }))) return;
     const taken = project.parts.filter((p) => p.taken > 0 && p.inventoryId);
     const giveBack =
@@ -365,11 +464,12 @@ export default function ProjectsView({
         }
       }
       return projectsRef.current.filter((p) => p.id !== project.id);
-    }, t('proj.toastDeleted'));
-    if (selectedId === project.id) {
-      setSelectedId(null);
-      setMobilePane('list');
-    }
+    }, t('proj.toastDeleted')).then((ok) => {
+      if (ok && selectedId === project.id) {
+        setSelectedId(null);
+        setMobilePane('list');
+      }
+    });
   }
 
   async function copyMissing(project: Project) {

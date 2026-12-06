@@ -25,7 +25,7 @@ import {
 import { createMemoryInventoryClient } from './lib/inventory-api';
 import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { attachMediaToNote } from './lib/voice';
-import { uploadMedia } from './lib/media';
+import { deleteMedia, uploadMedia } from './lib/media';
 import { getSyncEngine } from './lib/sync';
 import { countPendingOutbox, deleteLocalDb, unsealLocalDb } from './lib/local-db';
 import {
@@ -791,9 +791,15 @@ export default function Tracker({
       if (!uploaded.ok) return { ok: false as const, error: uploaded.error };
     }
     const next = attachMediaToNote(note, media);
-    if (!next) return { ok: false as const, error: t('quick.audioAttachFailed') };
+    if (!next) {
+      if (!demo) void deleteMedia(media.id);
+      return { ok: false as const, error: t('quick.audioAttachFailed') };
+    }
     const result = await notesClient.save(next, note.version);
-    if (!result.ok) return { ok: false as const, error: result.error };
+    if (!result.ok) {
+      if (!demo) void deleteMedia(media.id);
+      return { ok: false as const, error: result.error };
+    }
     setNotesRefreshKey((n) => n + 1);
     setPaletteNotes((prev) => [
       result.note,

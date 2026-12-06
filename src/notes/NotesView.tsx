@@ -37,6 +37,7 @@ import {
 import type { ProjectSpace } from '../lib/model';
 import { isBlankNote, isTrashed, type Note } from '../lib/notes';
 import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from '../lib/media';
+import { enqueueMediaDelete, enqueueNotePut } from '../lib/outbox';
 import { downloadNoteMarkdown } from '../lib/note-export';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
 import type { TranscribeResult } from '../lib/transcribe';
@@ -443,7 +444,16 @@ export default function NotesView({
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pagehide', flushNow);
       activeSaver.setSilent(true);
-      flushNow();
+      void activeSaver.flush().then((res) => {
+        // Sökülme anında ağ/5xx yüzünden kaydı düşen taslağı kaybetme: çevrimdışı kuyruğa bırak.
+        if (!demo && !res.ok && !res.conflict && saverNoteId) {
+          const draft = activeSaver.getDraft();
+          const base = notesRef.current.find((item) => item.id === saverNoteId);
+          if (draft && base) {
+            void enqueueNotePut({ ...base, ...draft }, base.version);
+          }
+        }
+      });
       if (saverNoteId) void discardIfBlank(saverNoteId, activeSaver);
     };
   }, [activeSaver]);
@@ -467,7 +477,7 @@ export default function NotesView({
    * (sürüm kilidi) dokunulmaz.
    */
   async function discardIfBlank(noteId: string, saver: NoteSaver | null) {
-    if (discardingRef.current.has(noteId)) return;
+    if (discardingRef.current.has(noteId) || busyRef.current) return;
     let note = notesRef.current.find((item) => item.id === noteId);
     if (!note || !isBlankNote(note)) {
       if (!saver?.hasPending()) return;
@@ -477,17 +487,22 @@ export default function NotesView({
       if (!flushed.ok) return;
       if (!note || flushed.note.version >= note.version) note = flushed.note;
     }
-    if (!note || !isBlankNote(note)) return;
-    const view = viewRef.current;
-    const stillOpen =
-      mountedRef.current &&
-      activeSaverNoteIdRef.current === noteId &&
-      !(view.phone && view.mobilePane === 'list');
-    if (stillOpen || discardingRef.current.has(noteId)) return;
+    if (!note || !isBlankNote(note) || busyRef.current) return;
+    const isStillOpen = () => {
+      const view = viewRef.current;
+      return (
+        mountedRef.current &&
+        activeSaverNoteIdRef.current === noteId &&
+        !(view.phone && view.mobilePane === 'list')
+      );
+    };
+    if (isStillOpen() || saver?.hasPending() || discardingRef.current.has(noteId)) return;
     discardingRef.current.add(noteId);
     try {
       const result = await client.remove(note.id, note.version);
       if (!result.ok) return;
+      // Silme sürerken kullanıcı telefonda aynı notu geri açıp yazmaya başladıysa taslağı silme.
+      if (isStillOpen() || saver?.hasPending()) return;
       saver?.discard();
       if (!mountedRef.current) return;
       setNotes((current) => current.filter((item) => item.id !== noteId));
@@ -886,7 +901,13 @@ export default function NotesView({
       (media) => media.filter((m) => m.id !== item.id),
       TEXT.toastAttachmentRemoved,
     );
-    if (ok) void deleteMedia(item.id);
+    if (ok && !demo) {
+      void deleteMedia(item.id).then((res) => {
+        if (!res.ok && (res.retryable || res.status === 401)) {
+          void enqueueMediaDelete(item.id, target.id);
+        }
+      });
+    }
     return ok;
   }
 
