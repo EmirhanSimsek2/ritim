@@ -12,6 +12,7 @@ import {
   InventoryAiError,
   MAX_PDF_BYTES,
   normalizeProductUrl,
+  inventoryPrompt,
   parseAiItems,
   recognizeInventory,
   urlRetrievalFailed,
@@ -433,4 +434,35 @@ test('guessCategory: tek çipler Entegre; çip taşıyan kart Modül, soket Kabl
   assert.equal(guessCategory('DIP8 entegre soketi'), 'Kablo / Konnektör');
   assert.equal(guessCategory('LM35 sıcaklık sensörü'), 'Sensör');
   assert.equal(guessCategory('ATmega328P mikrodenetleyici'), 'Mikrodenetleyici');
+});
+
+test('Hız: AI kısa biçimde ([ad, özellik, kategori, adet]) yanıt verir; nesne biçimi de okunur', async () => {
+  assert.match(inventoryPrompt('image'), /\[ad, özellik, kategori, adet\]/);
+  assert.doesNotMatch(inventoryPrompt('image'), /"name":""/);
+  const rows = parseAiItems('{"items":[["Arduino Mega 2560 R3","","Mikrodenetleyici",1],["Direnç","220 Ω","Direnç","10"],["74HC595N","","",1],["",""],[null],{"name":"LED","quantity":5}]}');
+  assert.deepEqual(rows.map((r) => [r.name, r.spec, r.category, r.quantity]), [
+    ['Arduino Mega 2560 R3', '', 'Mikrodenetleyici', 1],
+    ['Direnç', '220 Ω', 'Direnç', 10],
+    ['74HC595N', '', 'Entegre', 1],
+    ['LED', '', 'LED', 5],
+  ]);
+});
+
+test('Hız: hazır metinde (sayfa, liste) Gemini en düşük düşünme düzeyiyle başlar; tanımazsa low, sonra ayarsız dener', async () => {
+  const { calls, fetchFn } = recorder(geminiReply('{"items":[["LED","5 mm","LED",5]]}'));
+  await recognizeInventory({ text: 'LED 5 adet', pageUrl: 'https://a.example.com/kit' }, { provider: 'gemini', key: 'k' }, fetchFn);
+  await recognizeInventory({ text: '5 LED' }, { provider: 'gemini', key: 'k' }, fetchFn);
+  for (const call of calls) assert.deepEqual(JSON.parse(call.init.body).generationConfig.thinkingConfig, { thinkingLevel: 'minimal' });
+
+  const seen = [];
+  const picky = async (url, init) => {
+    const body = JSON.parse(init.body);
+    seen.push(body.generationConfig.thinkingConfig?.thinkingLevel ?? 'yok');
+    if (seen.length < 3)
+      return new Response(JSON.stringify({ error: { code: 400, message: 'thinking_level is not supported for this model.' } }), { status: 400 });
+    return new Response(JSON.stringify(geminiReply('{"items":[["LED","","LED",2]]}')), { status: 200 });
+  };
+  const rows = await recognizeInventory({ text: '2 LED' }, { provider: 'gemini', key: 'k' }, picky);
+  assert.equal(rows[0].quantity, 2);
+  assert.deepEqual(seen, ['minimal', 'low', 'yok']);
 });

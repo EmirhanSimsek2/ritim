@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
 import worker from '../worker/index.ts';
-import { allowedLinkTarget, linkPageRequest, LINK_PAGE_MAX_BYTES } from '../worker/link-page.ts';
+import { allowedLinkTarget, linkPageRequest, LINK_PAGE_MAX_BYTES, stripPage } from '../worker/link-page.ts';
 import { decodeHtml, extractPageText, fetchLinkPage, hasUsefulText } from '../src/lib/link-page.ts';
 import { recognizeFromLink } from '../src/lib/inventory-ai.ts';
 
@@ -73,7 +73,7 @@ test('linkPageRequest: HTML ham bayt olarak, indirilecek dosya gibi döner (nosn
   });
   assert.ok(response instanceof Response);
   assert.equal(response.status, 200);
-  assert.equal(response.headers.get('content-type'), 'application/octet-stream');
+  assert.equal(response.headers.get('content-type'), 'text/plain');
   assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
   assert.match(response.headers.get('content-security-policy'), /sandbox/);
   assert.equal(response.headers.get('x-link-charset'), 'windows-1254');
@@ -123,6 +123,11 @@ test('linkPageRequest: yönlendirme her adımda denetlenir; iç adrese yönlendi
   assert.deepEqual([internal.status, internal.code, fetched], [400, 'invalid_url', false]);
   const get = await linkPageRequest(new Request(`${OWN}/api/link-page?url=https://a.example.com`));
   assert.equal(get.status, 405);
+});
+
+test('stripPage: HTMLRewriter olmayan ortamda (Node) yanıt olduğu gibi geçer', async () => {
+  const original = html('<h1>Ürün</h1><script>x()</script>');
+  assert.equal(stripPage(original), original);
 });
 
 test('linkPageRequest: büyük sayfanın yalnızca ilk 3 MB\'ı okunur', async () => {

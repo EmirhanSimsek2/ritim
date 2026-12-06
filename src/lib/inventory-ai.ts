@@ -112,11 +112,13 @@ export function inventoryPrompt(kind: AiKind, url = ''): string {
   }[kind];
   return [
     source,
-    'Her ürün için: name (kısa Türkçe ad, ör. "Arduino Nano", "Direnç"), spec (değer/özellik, ör. "10 kΩ ¼W", "100 nF", "5 mm kırmızı"; yoksa ""),',
-    `category (yalnızca şunlardan biri: ${DEFAULT_CATEGORIES.join(', ')}), quantity (tam sayı adet; görünmüyorsa 1).`,
+    'Her ürün için: ad (kısa Türkçe, ör. "Arduino Nano", "Direnç"), özellik (değer, ör. "10 kΩ ¼W", "100 nF", "5 mm kırmızı"; yoksa ""),',
+    `kategori (yalnızca şunlardan biri: ${DEFAULT_CATEGORIES.join(', ')}), adet (tam sayı; görünmüyorsa 1).`,
     'Entegre: 555, LM358, 74HC595, L7805 gibi tek tümleşik devre çipleri; aynı çip bir kart üzerindeyse Modül.',
     'Fiyat, kargo, indirim ve toplam satırlarını atla. Emin olmadığın ürünü uydurma.',
-    'Yalnızca JSON döndür: {"items":[{"name":"","spec":"","category":"","quantity":1}]}',
+    // Kısa biçim: anahtar adları her üründe tekrar etmez; 40 kalemlik kitte yanıt ~%40 kısalır, o kadar erken biter.
+    'Yalnızca JSON döndür; her ürün [ad, özellik, kategori, adet] dizisidir:',
+    '{"items":[["Arduino Nano","","Mikrodenetleyici",2],["Direnç","10 kΩ ¼W","Direnç",10]]}',
   ].join('\n');
 }
 
@@ -252,8 +254,10 @@ export async function recognizeInventory(
     for (const file of files ?? []) parts.push({ inline_data: { mime_type: file.type, data: await toBase64(file) } });
     const tools = kind === 'url' ? [{ url_context: {} }] : undefined;
     // Gemini 3 ailesinde sıcaklığı düşürmek döngüye/kalite kaybına yol açabildiği için varsayılan değer kalır.
-    // Liste çıkarmak derin akıl yürütme istemez: düşük düşünme düzeyi yanıtı belirgin hızlandırır.
-    const generationConfig: Record<string, unknown> = { thinkingConfig: { thinkingLevel: 'low' } };
+    // Liste çıkarmak derin akıl yürütme istemez: düşük düşünme düzeyi yanıtı belirgin hızlandırır. Hazır metinde
+    // (sayfa, liste) görsel yorumlama da yoktur; en düşük düzey ("minimal") yeterlidir.
+    const levels = withText ? ['minimal', 'low'] : ['low'];
+    const generationConfig: Record<string, unknown> = { thinkingConfig: { thinkingLevel: levels[0] } };
     // Araç (url_context) kullanılırken JSON yanıt türü güvenilir değil; o durumda parseAiItems metinden ayıklar.
     if (!tools) generationConfig.responseMimeType = 'application/json';
     const request = (generation: Record<string, unknown>) => ({
@@ -261,15 +265,19 @@ export async function recognizeInventory(
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.key },
       body: JSON.stringify({ contents: [{ parts }], ...(tools ? { tools } : {}), generationConfig: generation }),
     });
-    let data: GeminiResponse;
-    try {
-      data = (await send(fetchFn, GEMINI_URL, request(generationConfig))) as GeminiResponse;
-    } catch (cause) {
-      // Model düşünme ayarını tanımazsa (400, "thinking") ayarsız bir kez daha denenir; özellik bozulmaz, yalnızca yavaşlar.
-      if (!(cause instanceof InventoryAiError) || !cause.thinkingRejected) throw cause;
-      const { thinkingConfig: _drop, ...plain } = generationConfig;
-      data = (await send(fetchFn, GEMINI_URL, request(plain))) as GeminiResponse;
+    // Model bir düzeyi tanımazsa (400, "thinking") sıradaki, en sonda ayarsız denenir; özellik bozulmaz, yalnızca yavaşlar.
+    const { thinkingConfig: _drop, ...plain } = generationConfig;
+    const attempts = [...levels.map((level) => ({ ...plain, thinkingConfig: { thinkingLevel: level } })), plain];
+    let data: GeminiResponse | null = null;
+    for (const [index, generation] of attempts.entries()) {
+      try {
+        data = (await send(fetchFn, GEMINI_URL, request(generation))) as GeminiResponse;
+        break;
+      } catch (cause) {
+        if (!(cause instanceof InventoryAiError) || !cause.thinkingRejected || index === attempts.length - 1) throw cause;
+      }
     }
+    if (!data) throw new InventoryAiError('failed', 'Sağlayıcı yanıtı okunamadı.');
     if (tools && urlRetrievalFailed(data))
       throw new InventoryAiError(
         'failed',
