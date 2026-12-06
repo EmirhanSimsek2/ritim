@@ -95,7 +95,7 @@ test('/onizleme?bolum=notlar tembel TipTap editörünü ağ çağrısız mount e
       [...root.querySelectorAll('[data-testid="note-add-menu"] [role="menuitem"]')].map((i) =>
         i.textContent?.trim(),
       ),
-      ['Fotoğraf / PDF', 'Çizim', 'Ses kaydı'],
+      ['Fotoğraf / PDF', 'Panodan yapıştır', 'Çizim', 'Ses kaydı'],
     );
     session.win.document.activeElement?.dispatchEvent(
       new session.win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
