@@ -109,6 +109,14 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Ürünler tanınamadı.': 'No products could be recognized.',
   'Fotoğraf çok büyük (en fazla ~3,5 MB).': 'The photo is too large (at most ~3.5 MB).',
   'Bu fotoğraf biçimi desteklenmiyor (JPEG, PNG veya WebP).': 'This photo format is not supported (JPEG, PNG or WebP).',
+  'PDF okuma yalnızca Gemini anahtarıyla çalışır; faturanın ekran görüntüsünü dene.':
+    'Reading PDFs only works with a Gemini key; try a screenshot of the invoice.',
+  'Bu dosya PDF değil.': 'This file is not a PDF.',
+  'PDF çok büyük (en fazla ~14 MB).': 'The PDF is too large (at most ~14 MB).',
+  'Bağlantıdan ekleme yalnızca Gemini anahtarıyla çalışır.': 'Adding from a link only works with a Gemini key.',
+  'Geçerli bir bağlantı gir (https://…).': 'Enter a valid link (https://…).',
+  'Sayfa açılamadı; giriş isteyen ya da botları engelleyen bir site olabilir. Ekran görüntüsü veya PDF dene.':
+    'The page could not be opened; the site may require sign-in or block bots. Try a screenshot or a PDF.',
   // notes/detail.ts, notes.ts, drawing.ts
   'Geçerli bir alan seç.': 'Choose a valid space.',
   'Bilinmeyen ders alanı.': 'Unknown course space.',

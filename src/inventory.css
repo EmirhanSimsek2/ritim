@@ -424,6 +424,38 @@
   object-fit: contain;
 }
 
+.inventory-bulk-pdf {
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  max-width: 100%;
+  color: var(--ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.inventory-bulk-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inventory-bulk-link input {
+  flex: 1 1 220px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+}
+
+.inventory-bulk-link .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .inventory-bulk-preview {
   margin-top: 14px;
 }
@@ -500,7 +532,8 @@
   }
   .inventory-bulk-fields input,
   .inventory-bulk-fields select,
-  .inventory-bulk-source textarea {
+  .inventory-bulk-source textarea,
+  .inventory-bulk-link input {
     font-size: 16px;
   }
   .inventory-bulk-preview li {

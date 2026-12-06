@@ -56,6 +56,12 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   Doğrulama: 437/437 test, smoke (aşağıdaki kararsızlık notu), build; tarayıcıda telefon/masaüstü gözle kontrol.
   Masaüstü yardımcısı incelemesi: Run kaydı etkin, eşleme geçerli (`--flush` başarılı); kullanıcının gördüğü eşleme penceresi
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
+- [x] Hızlı ekle: **PDF fatura** ve **ürün sayfası bağlantısı** (kullanıcı isteği, şartname dışı, 2026-12-06).
+  `inventory-ai.ts`: `{ pdf }` (Gemini satır içi `application/pdf`, ≤14 MB) ve `{ url }` (Gemini `url_context` aracı; araçla
+  JSON yanıt türü kullanılamadığı için yanıt `parseAiItems` ile metinden ayıklanır; `urlContextMetadata` başarısızsa
+  "Sayfa açılamadı" hatası). İkisi de yalnızca Gemini; Groq'ta istek atılmadan `unsupported`. Sayfayı Google açtığı için CSP
+  değişmedi. Arayüz: "Fotoğraf / PDF (AI)" ve yeni "Bağlantı (AI)" sekmesi. Doğrulama: 460/460 test, 13/13 smoke, build;
+  tarayıcıda sekmeler görsel olarak kontrol edildi, gerçek Gemini çağrısı yapılmadı.
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
@@ -116,6 +122,8 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - TipTap paketleri `3.0.0` ile sabitlendi (elle, kurulum yapılmadan); `npm install` sonrası sürüm/API uyumu (`setContent(…, { emitUpdate })`, `useEditorState`, StarterKit'te `link`/`underline` kapatma) build ile doğrulanmalı.
 - `Permissions-Policy: microphone=()` ses kaydını engelliyor (Faz 3'te `microphone=(self)`).
 - §5.1 doğrulanmadı (terminal yok): `@excalidraw/excalidraw@0.18.0` kurulumundan sonra `dist/prod/fonts` yolu, `exportToSvg` `skipInliningFonts` seçeneği ve `index.css` import'u build/tsc ile teyit edilmeli; `dist/excalidraw-assets/` yerel `wrangler dev` ile sunuluyor mu bakılmalı.
+- Bağlantı/PDF tanıma gerçek Gemini anahtarıyla denenmedi. `url_context` yanıt alanı adları (`urlContextMetadata` /
+  `url_context_metadata`) dokümantasyondan; giriş isteyen veya bot engelleyen mağazalarda sayfa açılmayabilir.
 - Medya ikili dosyaları JSON yedeğine girmeyecek (§3.1); kullanıcıya uyarı gösterilecek.
 - §0.8 değişiklik sonrası `index-*.js` gzip boyutu: Bu oturumda terminal çalıştırma izni olmadığından kesin değer Tier 0 `npm run build` çıktısından okunup yukarıya işlenmeli (değişiklik öncesi: `153.97 kB` gzip).
 

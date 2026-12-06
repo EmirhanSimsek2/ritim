@@ -8,7 +8,14 @@ import {
   parseShoppingList,
   planBulkAdd,
 } from '../src/inventory/bulk.ts';
-import { InventoryAiError, parseAiItems, recognizeInventory } from '../src/lib/inventory-ai.ts';
+import {
+  InventoryAiError,
+  MAX_PDF_BYTES,
+  normalizeProductUrl,
+  parseAiItems,
+  recognizeInventory,
+  urlRetrievalFailed,
+} from '../src/lib/inventory-ai.ts';
 import { demoInventory } from '../src/lib/demo.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
 
@@ -167,4 +174,110 @@ test('InventoryBulkAdd: yapıştırılan liste önizlenir, mevcut parça birleş
   );
   assert.doesNotMatch(noKey, /data-testid="bulk-ai-text"/);
   assert.match(noKey, /data-testid="bulk-submit" disabled=""|disabled="" data-testid="bulk-submit"/);
+});
+
+const geminiReply = (text, extra = {}) => ({ candidates: [{ content: { parts: [{ text }] }, ...extra }] });
+function recorder(body) {
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url, init });
+    return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+  return { calls, fetchFn };
+}
+
+test('normalizeProductUrl: şemasız bağlantıya https eklenir; http(s) dışı, boşluklu ve alan adsız reddedilir', () => {
+  assert.equal(normalizeProductUrl('  robotistan.com/arduino-nano '), 'https://robotistan.com/arduino-nano');
+  assert.equal(normalizeProductUrl('http://ornek.com.tr/urun?id=5'), 'http://ornek.com.tr/urun?id=5');
+  assert.equal(normalizeProductUrl('javascript:alert(1)'), null);
+  assert.equal(normalizeProductUrl('ftp://ornek.com/x'), null);
+  assert.equal(normalizeProductUrl('iki kelime.com'), null);
+  assert.equal(normalizeProductUrl('localhost'), null);
+  assert.equal(normalizeProductUrl(''), null);
+  assert.equal(normalizeProductUrl('https://a.com/' + 'x'.repeat(2100)), null);
+});
+
+test('recognizeInventory PDF: Gemini\'ye application/pdf satır içi gider; Groq ve büyük dosya istek atmadan reddedilir', async () => {
+  const { calls, fetchFn } = recorder(geminiReply('{"items":[{"name":"ESP32","spec":"DevKit","category":"Mikrodenetleyici","quantity":3}]}'));
+  const pdf = new Blob(['%PDF-1.4 fatura'], { type: 'application/pdf' });
+  const rows = await recognizeInventory({ pdf }, { provider: 'gemini', key: 'g-key' }, fetchFn);
+  assert.deepEqual(rows, [{ name: 'ESP32', spec: 'DevKit', category: 'Mikrodenetleyici', quantity: 3 }]);
+  const body = JSON.parse(calls[0].init.body);
+  assert.equal(body.contents[0].parts[1].inline_data.mime_type, 'application/pdf');
+  assert.match(body.contents[0].parts[0].text, /PDF belgesindeki/);
+  assert.equal(body.generationConfig.responseMimeType, 'application/json');
+  assert.equal(body.tools, undefined);
+  assert.equal(calls[0].init.headers['x-goog-api-key'], 'g-key');
+
+  await assert.rejects(recognizeInventory({ pdf }, { provider: 'groq', key: 'k' }, fetchFn), { code: 'unsupported' });
+  const big = new Blob([new Uint8Array(MAX_PDF_BYTES + 1)], { type: 'application/pdf' });
+  await assert.rejects(recognizeInventory({ pdf: big }, { provider: 'gemini', key: 'k' }, fetchFn), { code: 'too_large' });
+  await assert.rejects(
+    recognizeInventory({ pdf: new Blob(['x'], { type: 'text/plain' }) }, { provider: 'gemini', key: 'k' }, fetchFn),
+    { code: 'unsupported' },
+  );
+  assert.equal(calls.length, 1, 'reddedilen girdiler sağlayıcıya gitmez');
+});
+
+test('recognizeInventory bağlantı: url_context aracı, JSON yanıt türü yok, metindeki JSON ayıklanır; açılamayan sayfa anlaşılır hata', async () => {
+  const ok = recorder(
+    geminiReply('Sayfadaki ürün:\n```json\n{"items":[{"name":"HC-SR04","spec":"","category":"Sensör","quantity":1}]}\n```', {
+      urlContextMetadata: { urlMetadata: [{ retrievedUrl: 'https://ornek.com/hc', urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_SUCCESS' }] },
+    }),
+  );
+  const rows = await recognizeInventory({ url: 'ornek.com/hc-sr04' }, { provider: 'gemini', key: 'g-key' }, ok.fetchFn);
+  assert.equal(rows[0].name, 'HC-SR04');
+  const body = JSON.parse(ok.calls[0].init.body);
+  assert.deepEqual(body.tools, [{ url_context: {} }]);
+  assert.equal(body.generationConfig.responseMimeType, undefined);
+  assert.match(body.contents[0].parts[0].text, /https:\/\/ornek\.com\/hc-sr04/);
+  assert.doesNotMatch(ok.calls[0].url, /g-key/);
+
+  const blocked = recorder(
+    geminiReply('{"items":[]}', { url_context_metadata: { url_metadata: [{ url_retrieval_status: 'URL_RETRIEVAL_STATUS_ERROR' }] } }),
+  );
+  await assert.rejects(recognizeInventory({ url: 'https://ornek.com/sepet' }, { provider: 'gemini', key: 'k' }, blocked.fetchFn), (err) => {
+    assert.equal(err.code, 'failed');
+    assert.match(err.message, /Sayfa açılamadı/);
+    return true;
+  });
+
+  const none = recorder({});
+  await assert.rejects(recognizeInventory({ url: 'https://ornek.com' }, { provider: 'groq', key: 'k' }, none.fetchFn), { code: 'unsupported' });
+  await assert.rejects(recognizeInventory({ url: 'bu bir link değil' }, { provider: 'gemini', key: 'k' }, none.fetchFn), { code: 'unsupported' });
+  assert.equal(none.calls.length, 0);
+
+  assert.equal(urlRetrievalFailed(geminiReply('x')), false, 'meta veri yoksa engel sayılmaz');
+  assert.equal(
+    urlRetrievalFailed(geminiReply('x', { urlContextMetadata: { urlMetadata: [{ urlRetrievalStatus: 'URL_RETRIEVAL_STATUS_UNSAFE' }] } })),
+    true,
+  );
+});
+
+test('InventoryBulkAdd: Gemini ile PDF kabul edilir ve bağlantı sekmesi çalışır; Groq ile yalnızca görsel, bağlantı yönlendirmesi', () => {
+  const { default: InventoryBulkAdd } = loadComponent('../src/inventory/InventoryBulkAdd.tsx', import.meta.url);
+  const render = (provider, initialTab) =>
+    renderToStaticMarkup(
+      createElement(InventoryBulkAdd, {
+        items: [],
+        categories: ['Diğer'],
+        busy: false,
+        error: '',
+        aiConfig: provider ? { provider, key: 'k' } : null,
+        initialTab,
+        onSubmit: () => {},
+        onClose: () => {},
+      }),
+    );
+  assert.match(render('gemini', 'photo'), /accept="image\/\*,application\/pdf"/);
+  assert.match(render('gemini', 'photo'), /Fotoğraf ya da PDF fatura seç/);
+  assert.match(render('groq', 'photo'), /accept="image\/\*"/);
+  assert.match(render('gemini', 'list'), /data-bulk-tab="link"/);
+
+  const link = render('gemini', 'link');
+  assert.match(link, /data-testid="bulk-link-input"/);
+  assert.match(link, /type="url"/);
+  assert.match(link, /data-testid="bulk-link-run"[^>]*disabled=""|disabled=""[^>]*data-testid="bulk-link-run"/, 'boş bağlantıda düğme kapalı');
+  assert.match(render('groq', 'link'), /data-testid="bulk-link-gemini-only"/);
+  assert.match(render(null, 'link'), /data-testid="bulk-no-key"/);
 });
