@@ -633,3 +633,106 @@
   color: var(--danger-text);
   font-weight: 700;
 }
+
+/* Entegre önerisi ve toplu kategori değiştirme */
+.inventory-suggest {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--accent-line);
+  background: var(--light);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.inventory-suggest-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.inventory-catmove-target {
+  display: grid;
+  gap: 8px;
+}
+
+.inventory-catmove-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--muted);
+}
+
+.inventory-catmove-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+}
+
+.inventory-catmove-list {
+  display: grid;
+  gap: 4px;
+  max-height: min(48vh, 420px);
+  margin: 10px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.inventory-catmove-list label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  cursor: pointer;
+}
+
+.inventory-catmove-name {
+  display: grid;
+  min-width: 0;
+  color: var(--ink);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.inventory-catmove-name small,
+.inventory-catmove-from {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.inventory-catmove-from {
+  display: grid;
+  justify-items: end;
+  text-align: right;
+}
+
+.inventory-catmove-from em {
+  color: var(--green);
+  font-style: normal;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .inventory-catmove-search input {
+    font-size: 16px;
+  }
+}

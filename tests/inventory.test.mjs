@@ -34,7 +34,7 @@ test('Şema: sınırlar (ad 1–120, kategori ≤40, spec ≤200, adet 0–1 000
 
 test('Varsayılan kategoriler şartnameyle aynı ve ≤40 karakter', () => {
   assert.deepEqual([...DEFAULT_CATEGORIES], [
-    'Mikrodenetleyici', 'Sensör', 'Transistör / MOSFET', 'Direnç', 'Kondansatör',
+    'Mikrodenetleyici', 'Sensör', 'Transistör / MOSFET', 'Entegre', 'Direnç', 'Kondansatör',
     'LED', 'Modül', 'Kablo / Konnektör', 'Diğer',
   ]);
   for (const category of DEFAULT_CATEGORIES) assert.equal(inventoryItemSchema.safeParse(item({ category })).success, true);

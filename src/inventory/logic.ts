@@ -5,6 +5,7 @@ import {
   type InventoryItem,
 } from '../lib/inventory.ts';
 import type { MessageKey } from '../i18n/index.ts';
+import { isIntegratedCircuit } from './bulk.ts';
 
 // Envanter arayüzünün saf mantığı (§9.2): filtre, kategoriye gruplama ve hızlı dokunuş birleştirme.
 export type InventoryGroup = { category: string; items: InventoryItem[] };
@@ -21,6 +22,7 @@ const CATEGORY_KEYS: Record<string, MessageKey> = {
   LED: 'inv.cat.led',
   Modül: 'inv.cat.module',
   'Kablo / Konnektör': 'inv.cat.cable',
+  Entegre: 'inv.cat.ic',
   Diğer: 'inv.cat.other',
 };
 
@@ -51,6 +53,16 @@ export function categoryChoices(items: readonly InventoryItem[], extra?: string)
   for (const item of items) set.add(item.category);
   if (extra?.trim()) set.add(extra.trim());
   return Array.from(set).sort(compareCategories);
+}
+
+export const IC_CATEGORY = 'Entegre';
+
+// "Entegre" kategorisi eklenmeden önce başka kategoriye kaydedilmiş çipler (LM555 → Diğer, L7805 → Modül…).
+// Otomatik taşınmaz; kullanıcı öneriyi gözden geçirip onaylar.
+export function integratedCandidates(items: readonly InventoryItem[], dismissed: ReadonlySet<string> = new Set()): InventoryItem[] {
+  return items.filter(
+    (item) => item.category !== IC_CATEGORY && !dismissed.has(item.id) && isIntegratedCircuit(`${item.name} ${item.spec}`),
+  );
 }
 
 // Kategori filtresi: yalnızca parçası olan kategoriler, parça sayısıyla.
