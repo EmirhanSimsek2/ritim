@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createNoteSaver } from '../src/notes/note-saver.ts';
 import { applyNoteTemplate } from '../src/lib/note-templates.ts';
 import { createEmptyNote, createMemoryNotesClient } from '../src/lib/notes-api.ts';
@@ -299,4 +300,12 @@ test('§9.1 409 çakışmasında yerel başlık ve gövde taslağı birlikte kor
     doc: docOf('Yerel gövde'),
     text: 'Yerel gövde',
   });
+});
+
+test('§4.4 NoteEditor lowlight common (37 dil) yerine yalnızca desteklenen 6 dili yükler', () => {
+  const src = readFileSync(new URL('../src/notes/NoteEditor.tsx', import.meta.url), 'utf8');
+  assert.ok(!/import\s*\{[^}]*\bcommon\b[^}]*\}\s*from\s*['"]lowlight['"]/.test(src), 'lowlight common 37 dili birden yüklememeli');
+  for (const lang of ['c', 'cpp', 'python', 'arduino', 'bash', 'matlab']) {
+    assert.ok(src.includes(`highlight.js/lib/languages/${lang}`), `dil içe aktarımı eksik: ${lang}`);
+  }
 });

@@ -4,7 +4,13 @@ import StarterKit from '@tiptap/starter-kit';
 import TaskList from '@tiptap/extension-task-list';
 import TaskItem from '@tiptap/extension-task-item';
 import CodeBlockLowlight from '@tiptap/extension-code-block-lowlight';
-import { common, createLowlight } from 'lowlight';
+import { createLowlight } from 'lowlight';
+// highlight.js@11 exports haritası `lib/languages/*` import'unu ESM (`./es/languages/*.js`) olarak çözer.
+import c from 'highlight.js/lib/languages/c';
+import cpp from 'highlight.js/lib/languages/cpp';
+import python from 'highlight.js/lib/languages/python';
+import arduino from 'highlight.js/lib/languages/arduino';
+import bash from 'highlight.js/lib/languages/bash';
 import matlab from 'highlight.js/lib/languages/matlab';
 import {
   Bold,
@@ -62,9 +68,8 @@ function useText() {
   );
 }
 
-// §4.4: yalnızca ESM yolları. `common` içinde c/cpp/python/arduino/bash var; MATLAB ayrıca kaydedilir.
-const lowlight = createLowlight(common);
-lowlight.register({ matlab });
+// §4.4: yalnızca desteklenen 6 dil ve ESM yolları (lowlight `common` içindeki 37 dil paketi şişirmesin).
+const lowlight = createLowlight({ c, cpp, python, arduino, bash, matlab });
 
 const LANGUAGES: ReadonlyArray<{ id: string; label: string }> = [
   { id: 'c', label: 'C' },
