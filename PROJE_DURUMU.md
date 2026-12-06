@@ -58,7 +58,11 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
-- Yeniden adlandırma (2026-12-06, kullanıcı isteği "İkisini birlikte uygula"; henüz commit/yayın yok): görünen ad **PID**
+- Yeniden adlandırma canlıda (2026-12-06 16:07, kullanıcının "Commit + yayınla" izniyle ajan yayınladı; commit `3027233`,
+  Version `8c2a8e84-7fd2-42b1-8193-93e40101e67f`, geri dönüş `b2847c16`, yedek `ritim-yedek-PID-ONCESI-2026-12-06.sql`,
+  migration yok; girişsiz canlı kontrol: ana sayfa 200 ve başlık "PID · Kişisel takip", `/api/state` 401, yabancı köken 403,
+  `/api/quick-notes` aynı kökenden anahtarsız 401, manifest PID/Kıvılcım, `icon-192.png?v=pid-1` 200, ana paket yerel build ile
+  aynı `index-CblUErjo.js`, 179,4 kB gzip): görünen ad **PID**
   (EEM'deki PID denetleyici: ölç · karşılaştır · düzelt), Hızlı Not özelliği **Kıvılcım** (EN **Spark**). Değişenler yalnızca
   görünen yerler: `index.html` başlığı, manifest `name`/`short_name` + kısayol adı, giriş ekranı (başlık + "ÖLÇ · KARŞILAŞTIR ·
   DÜZELT"), marka işareti `r.` → `p.` (Tracker, main, ErrorBoundary, `favicon.svg` → `generate-app-icons.mjs` ile PNG'ler yeniden
