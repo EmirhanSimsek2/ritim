@@ -4,7 +4,7 @@ import { COURSES, formatDate, type Learning, type TrackerState } from '../lib/mo
 import { learningTagName, weekLearnings, type LearningAction } from '../lib/learnings';
 import '../learnings.css';
 
-function LearningText({ item }: { item: Learning }) {
+export function LearningText({ item }: { item: Learning }) {
   return (
     <div className="learning-content">
       <p>{item.text}</p>
@@ -218,3 +218,4 @@ export function WeekLearningsCard({
     </section>
   );
 }
+

@@ -39,6 +39,8 @@ export const projectSchema = z.object({
   name: z.string().trim().min(1, 'Proje adı boş olamaz.').max(60),
   note: z.string().max(1000),
   status: z.enum(PROJECT_STATUSES),
+  // Notlar & Fikirler'deki bağlı proje alanı (ProjectSpace.id); eski kayıtlarda yok.
+  spaceId: idSchema.optional(),
   parts: z
     .array(projectPartSchema)
     .max(MAX_PARTS_PER_PROJECT)

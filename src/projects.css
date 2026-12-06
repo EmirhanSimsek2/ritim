@@ -376,7 +376,8 @@
   gap: 6px;
 }
 
-.projects-transfer {
+.projects-transfer,
+.projects-buy {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -434,7 +435,8 @@
     flex: 1 1 100%;
     justify-content: flex-start;
   }
-  .projects-transfer {
+  .projects-transfer,
+  .projects-buy {
     min-height: 38px;
   }
 }
@@ -443,6 +445,7 @@
   .projects-new,
   .projects-add-part,
   .projects-transfer,
+  .projects-buy,
   .projects-detail-foot {
     display: none !important;
   }

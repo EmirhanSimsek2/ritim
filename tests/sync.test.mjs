@@ -451,3 +451,27 @@ test('kalıcı hata alan not kaydı atılamaz (yerel değişiklik kaybolmasın),
   assert.equal(await engine.discardFailed(failure.seq), false);
   assert.equal((await outbox.listOutbox()).length, 1);
 });
+
+test('yükleme sürerken silinen medya sunucuda yetim kalmaz ve yerel kaydı geri yazılmaz', async () => {
+  const server = fakeServer();
+  // Yükleme isteği sürerken kullanıcı medyayı siler (deleteMedia → cancelQueuedMedia).
+  let cancelled = null;
+  const baseFetch = server.fetch;
+  server.fetch = async (input, init = {}) => {
+    const url = new URL(input, 'http://x');
+    if (url.pathname === '/api/media/media-race' && (init.method ?? 'GET') === 'PUT' && cancelled === null) {
+      cancelled = await deleteMedia('media-race', { fetch: baseFetch });
+    }
+    return baseFetch(input, init);
+  };
+  const { engine } = setup(server);
+  await outbox.enqueueMediaPut({
+    id: 'media-race', noteId: 'note-race', kind: 'audio', blob: audio(), mime: 'audio/webm', name: 'ses.webm', createdAt: 1,
+  });
+
+  await engine.flush({ force: true });
+  assert.deepEqual(cancelled, { ok: true }, 'kuyruktaki medya yerelde iptal edilmeli');
+  assert.equal(server.media.has('media-race'), false, 'uçuştaki yükleme bitince sunucudan da silinmeli');
+  assert.equal(await localDb.localGet('media-blobs', 'media-race'), undefined, 'silinen yerel kayıt geri yazılmamalı');
+  assert.equal((await outbox.listOutbox()).length, 0);
+});

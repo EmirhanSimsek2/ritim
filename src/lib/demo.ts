@@ -295,6 +295,7 @@ export function demoProjects(now = Date.now()): Project[] {
       name: 'Akıllı Sera v2',
       note: 'Toprak nemine göre pompa çalıştıran ESP32 kontrolcüsü.',
       status: 'active',
+      spaceId: DEMO_PROJECT_SPACE_ID,
       parts: [
         { id: 'demo-part-1', name: 'ESP32 DevKit V1', quantity: 1, inventoryId: 'demo-inv-2', allocated: 1, taken: 1 },
         { id: 'demo-part-2', name: 'Kapasitif toprak nemi sensörü', quantity: 2, inventoryId: null, allocated: 0, taken: 0 },
@@ -331,6 +332,8 @@ export function demoInventory(now = Date.now()): InventoryItem[] {
     createdAt: Math.max(0, Math.trunc(now - (index + 2) * 86_400_000)),
     updatedAt: Math.max(0, Math.trunc(now - (index + 1) * 3_600_000)),
     version: 1,
+    // Azalma uyarısını önizlemede göstermek için: tek motor sürücü var, en az iki tane istenir.
+    ...(name === 'L298N motor sürücü' ? { minQuantity: 2 } : {}),
   }));
 }
 

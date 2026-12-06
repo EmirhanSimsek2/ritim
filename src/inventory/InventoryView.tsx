@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ListPlus, Minus, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { ClipboardCopy, ListPlus, Minus, Plus, RefreshCw, Search, X } from 'lucide-react';
 import Empty from '../components/Empty';
 import {
   DEFAULT_CATEGORIES,
   inventoryItemSchema,
+  isLowStock,
+  lowStockShoppingList,
   type InventoryItem,
 } from '../lib/inventory';
 import type { InventoryClient, InventoryConflict } from '../lib/inventory-api';
@@ -24,6 +26,8 @@ import { useT } from '../i18n/index.ts';
 import '../inventory.css';
 
 const QUANTITY_BATCH_MS = 600;
+// Kategori seçicisindeki "Azalanlar" filtresi (gerçek kategori adlarıyla çakışmaz).
+export const LOW_STOCK_FILTER = '__low__';
 
 type FormState = { mode: 'add' } | { mode: 'edit'; id: string } | null;
 
@@ -372,11 +376,25 @@ export default function InventoryView({
   const counts = useMemo(() => categoryCounts(items), [items]);
   // Filtre seçili kategori artık boşsa (son parçası silindi) otomatik "tümü"ne düşer.
   const activeCategory = category !== null && counts.some((entry) => entry.category === category) ? category : null;
+  const lowCount = useMemo(() => items.filter(isLowStock).length, [items]);
+  // "Azalanlar" seçiliyken azalan parça kalmazsa filtre kendiliğinden "tümü"ne döner.
+  const lowOnly = category === LOW_STOCK_FILTER && lowCount > 0;
   const groups = useMemo(
-    () => groupInventory(filterInventory(items, query, activeCategory)),
-    [items, query, activeCategory],
+    () => groupInventory(filterInventory(lowOnly ? items.filter(isLowStock) : items, query, activeCategory)),
+    [items, query, activeCategory, lowOnly],
   );
   const totalUnits = useMemo(() => items.reduce((sum, item) => sum + item.quantity, 0), [items]);
+
+  async function copyLowStock() {
+    const lines = lowStockShoppingList(itemsRef.current);
+    if (lines.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      onNotice?.(t('inv.toastCopiedLow', { count: lines.length }));
+    } catch {
+      setError(t('inv.copyFailed'));
+    }
+  }
   const editing = form?.mode === 'edit' ? (items.find((entry) => entry.id === form.id) ?? null) : null;
   const formCategories = useMemo(
     () => categoryChoices(items, editing?.category),
@@ -390,6 +408,18 @@ export default function InventoryView({
           {t('inv.summary', { parts: items.length, units: totalUnits })}
         </p>
         <div className="inventory-header-actions">
+          {lowCount > 0 && (
+            <button
+              type="button"
+              className="text-button"
+              data-testid="inventory-copy-low"
+              title={t('inv.copyLowHint')}
+              onClick={() => void copyLowStock()}
+            >
+              <ClipboardCopy size={15} aria-hidden="true" />
+              {t('inv.copyLow', { count: lowCount })}
+            </button>
+          )}
           <button
             type="button"
             className="button secondary"
@@ -522,10 +552,11 @@ export default function InventoryView({
               className="inventory-category-filter"
               data-testid="inventory-category-filter"
               aria-label={t('inv.categoryFilter')}
-              value={activeCategory ?? ''}
+              value={lowOnly ? LOW_STOCK_FILTER : (activeCategory ?? '')}
               onChange={(event) => setCategory(event.target.value || null)}
             >
               <option value="">{t('inv.allCategories')}</option>
+              {lowCount > 0 && <option value={LOW_STOCK_FILTER}>{t('inv.lowFilter', { count: lowCount })}</option>}
               {counts.map((entry) => (
                 <option key={entry.category} value={entry.category}>
                   {categoryLabel(entry.category, t)} ({entry.count})
@@ -552,7 +583,12 @@ export default function InventoryView({
                   </h3>
                   <ul className="inventory-list">
                     {group.items.map((item) => (
-                      <li key={item.id} className="inventory-row" data-item-id={item.id}>
+                      <li
+                        key={item.id}
+                        className="inventory-row"
+                        data-item-id={item.id}
+                        data-low={isLowStock(item) ? 'true' : undefined}
+                      >
                         <button
                           type="button"
                           className="inventory-row-main"
@@ -566,6 +602,11 @@ export default function InventoryView({
                             {item.name}
                             {item.reusable && (
                               <span className="inventory-reusable-badge">{t('inv.reusableBadge')}</span>
+                            )}
+                            {isLowStock(item) && (
+                              <span className="inventory-low-badge" title={t('inv.lowHint', { min: item.minQuantity ?? 0 })}>
+                                {t('inv.lowBadge')}
+                              </span>
                             )}
                           </span>
                           {item.spec && <span className="inventory-spec">{item.spec}</span>}

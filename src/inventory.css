@@ -511,3 +511,21 @@
     justify-self: start;
   }
 }
+
+/* Azalma uyarısı: eşiğin altına düşen parça (yalnızca palet değişkenleri). */
+.inventory-low-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--danger-text);
+  color: var(--danger-text);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+.inventory-row[data-low] .inventory-qty {
+  color: var(--danger-text);
+  font-weight: 700;
+}

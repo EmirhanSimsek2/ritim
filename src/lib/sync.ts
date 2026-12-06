@@ -11,6 +11,7 @@ import {
   cancelQueuedMedia,
   enqueueInventoryDelete,
   enqueueInventoryPut,
+  enqueueMediaDelete,
   enqueueNotePut,
   getInventorySyncedAt,
   listOutbox,
@@ -360,6 +361,13 @@ export function createSyncEngine(options: SyncOptions = {}) {
       fetch: fetcher,
     });
     if (res.ok) {
+      // Yükleme sürerken medya silindiyse (deleteMedia → cancelQueuedMedia yerel kaydı kaldırır ve sunucuya
+      // gitmez) dosya R2'de yetim kalmasın: sunucudan da silinir, yerel kayıt geri yazılmaz.
+      if (!(await localGet<MediaBlobRecord>('media-blobs', rec.id))) {
+        const removed = await deleteMedia(rec.id, { fetch: fetcher });
+        if (!removed.ok) await enqueueMediaDelete(rec.id, rec.noteId);
+        return 'done';
+      }
       // Yerel kopya çevrimdışı oynatma için kalır; artık yüklendi, iptal edilemez.
       await localPut('media-blobs', { ...rec, uploaded: true } as unknown as Record<string, unknown>);
       return 'done';

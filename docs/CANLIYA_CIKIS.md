@@ -103,15 +103,9 @@ gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedek
 | 2026-12-05 22:45 | Faz 5: TR/EN dil desteği, Worker hata kodları (`code` alanı); yeni migration yok. Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-FAZ5-ONCESI-2026-12-05.sql` | `1f374289-7f78-405e-ae47-f925f0962441` | `c5d5dcc2-ee45-4654-827b-73d18ca20dd8` |
 | 2026-12-06 00:25 | Faz 6: Masaüstü Hızlı Not (`/api/devices`, `POST /api/quick-notes`), migration `0007_device_tokens.sql`. Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-FAZ6-ONCESI-2026-12-06.sql`. Commit `29f5d01` | `d4e6fade-f46c-49e2-8f8d-f08567e09d61` | `1f374289-7f78-405e-ae47-f925f0962441` |
 | 2026-12-06 01:10 | Faz 7 (§11): senkron hataları kartı, Gelen Kutusu ayıklama, yedek hatırlatıcısı; yeni migration yok. Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-FAZ7-ONCESI-2026-12-06.sql`. Commit `3044507` | `be3621a3-7935-4928-bae4-eb25dbcb79ba` | `d4e6fade-f46c-49e2-8f8d-f08567e09d61` |
-| 2026-12-06 02:05 | Yeni arayüz: Cam/Klasik arayüz stili, Gece paleti (yalnızca istemci; Worker ve şema değişmedi, migration yok). Yedek: `C:\Projects
-itim-yedekler
-itim-yedek-CAM-ONCESI-2026-12-06.sql`. Commit `d3a4fb8` | `cf8b3430-c199-4a98-9879-64a5f3469e7c` | `be3621a3-7935-4928-bae4-eb25dbcb79ba` |
-| 2026-12-06 02:15 | Arayüz sadeleştirme: gereksiz sekme/kart açıklamaları kaldırıldı (yalnızca istemci, migration yok). Yedek: `C:\Projects
-itim-yedekler
-itim-yedek-SADELESTIRME-ONCESI-2026-12-06.sql`. Commit `31b6d06` | `1b3add57-a3bf-4899-ac76-28a4a03fe8f7` | `cf8b3430-c199-4a98-9879-64a5f3469e7c` |
+| 2026-12-06 02:05 | Yeni arayüz: Cam/Klasik arayüz stili, Gece paleti (yalnızca istemci; Worker ve şema değişmedi, migration yok). Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-CAM-ONCESI-2026-12-06.sql`. Commit `d3a4fb8` | `cf8b3430-c199-4a98-9879-64a5f3469e7c` | `be3621a3-7935-4928-bae4-eb25dbcb79ba` |
+| 2026-12-06 02:15 | Arayüz sadeleştirme: gereksiz sekme/kart açıklamaları kaldırıldı (yalnızca istemci, migration yok). Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-SADELESTIRME-ONCESI-2026-12-06.sql`. Commit `31b6d06` | `1b3add57-a3bf-4899-ac76-28a4a03fe8f7` | `cf8b3430-c199-4a98-9879-64a5f3469e7c` |
 
 Sorun olursa: `npx wrangler rollback cf8b3430-c199-4a98-9879-64a5f3469e7c` (sadeleştirmeden önceki Cam arayüze döner; şema aynı, veri kaybı yok; Cam'dan önceye `be3621a3-7935-4928-bae4-eb25dbcb79ba`; daha eskileri `d4e6fade-f46c-49e2-8f8d-f08567e09d61`, `1f374289-7f78-405e-ae47-f925f0962441`, `c5d5dcc2-ee45-4654-827b-73d18ca20dd8`, `4bb74fe6-85e0-4ba2-9347-445995c1668c`)
-| 2026-12-06 13:50 | Not çöp kutusu + kaydırma, telefonda çizim kapalı, Projeler sekmesi, eksilmeyen parça, envanter Hızlı ekle (liste + AI); Worker `projects` alanını eski istemciye karşı korur, migration yok. Yedek: `C:\Projects
-itim-yedekler
-itim-yedek-PROJELER-ONCESI-2026-12-06.sql`. Commit `70f984c` | `06166ec8-d4da-42fb-9a5b-f15f0b791427` | `1b3add57-a3bf-4899-ac76-28a4a03fe8f7` |
+| 2026-12-06 13:50 | Not çöp kutusu + kaydırma, telefonda çizim kapalı, Projeler sekmesi, eksilmeyen parça, envanter Hızlı ekle (liste + AI); Worker `projects` alanını eski istemciye karşı korur, migration yok. Yedek: `C:\Projects\ritim-yedekler\ritim-yedek-PROJELER-ONCESI-2026-12-06.sql`. Commit `70f984c` | `06166ec8-d4da-42fb-9a5b-f15f0b791427` | `1b3add57-a3bf-4899-ac76-28a4a03fe8f7` |
 | 2026-12-06 14:05 | Not seçenek menüsüne cam stili damla animasyonu (yalnızca istemci, migration yok). Yedek: `C:\Projectsitim-yedekleritim-yedek-DAMLA-ONCESI-2026-12-06.sql`. Commit `a10a04e` | `2bc76887-b80c-4cf5-8990-a16a2660d134` | `06166ec8-d4da-42fb-9a5b-f15f0b791427` |

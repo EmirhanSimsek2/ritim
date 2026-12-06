@@ -92,3 +92,36 @@ test('Dışa aktarım: collectBackupInventory /api/inventory listesini döner', 
   assert.deepEqual(items, [item()]);
   assert.deepEqual(await collectBackupInventory(async () => ({})), []);
 });
+
+test('Azalma uyarısı: eşik altı azalan; eşik yok/0, eşiğe eşit ve eksilmeyen parça azalan değil', async () => {
+  const { isLowStock, lowStockShortage, lowStockItems, lowStockShoppingList } = await import('../src/lib/inventory.ts');
+  assert.equal(inventoryItemSchema.safeParse(item({ minQuantity: 5 })).success, true);
+  assert.equal(inventoryItemSchema.safeParse(item({ minQuantity: -1 })).success, false);
+  assert.equal(inventoryItemSchema.safeParse(item({ minQuantity: 1.5 })).success, false);
+  assert.equal(inventoryItemSchema.safeParse(item()).success, true, 'eşiksiz eski kayıt geçerli kalır');
+
+  assert.equal(isLowStock(item({ quantity: 2, minQuantity: 5 })), true);
+  assert.equal(lowStockShortage(item({ quantity: 2, minQuantity: 5 })), 3);
+  assert.equal(isLowStock(item({ quantity: 5, minQuantity: 5 })), false);
+  assert.equal(isLowStock(item({ quantity: 0 })), false);
+  assert.equal(isLowStock(item({ quantity: 0, minQuantity: 0 })), false);
+  assert.equal(isLowStock(item({ quantity: 0, minQuantity: 3, reusable: true })), false);
+
+  const list = [
+    item({ id: 'a', name: 'LED', spec: 'kırmızı', quantity: 4, minQuantity: 5 }),
+    item({ id: 'b', name: 'Direnç', spec: '10k', quantity: 0, minQuantity: 20 }),
+    item({ id: 'c', name: 'Kablo', spec: '', quantity: 50, minQuantity: 10 }),
+  ];
+  assert.deepEqual(lowStockItems(list).map((i) => i.id), ['b', 'a'], 'en çok eksik olan önce');
+  assert.deepEqual(lowStockShoppingList(list), ['20 × Direnç 10k', '1 × LED kırmızı']);
+});
+
+test('Azalanlar alışveriş listesi Hızlı ekle ayrıştırıcısıyla geri okunur', async () => {
+  const { lowStockShoppingList } = await import('../src/lib/inventory.ts');
+  const { parseShoppingList } = await import('../src/inventory/bulk.ts');
+  const lines = lowStockShoppingList([item({ name: 'Direnç', spec: '10k', quantity: 0, minQuantity: 20 })]);
+  const [row] = parseShoppingList(lines.join('\n'));
+  assert.equal(row.quantity, 20);
+  assert.equal(row.name, 'Direnç');
+  assert.equal(row.spec, '10k');
+});

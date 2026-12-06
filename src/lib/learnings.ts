@@ -49,3 +49,22 @@ export function weekLearnings(state: TrackerState, week: string) {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, day]) => ({ date, items: day.learnings }));
 }
+
+// ---- Aralıklı tekrar ----
+// Öğrenilen bir madde 1, 3, 7 ve 30 gün sonra yeniden gösterilir. Ek veri saklanmaz: tekrar günü
+// maddenin kaydedildiği tarihten hesaplanır, böylece eski istemciler ve yedekler etkilenmez.
+export const REVIEW_INTERVALS = [1, 3, 7, 30] as const;
+
+export type DueLearnings = { date: string; daysAgo: number; items: Learning[] };
+
+/** `date` günü tekrar edilecek öğrenmeler (en yeni önce). Gelecek gün için boş döner. */
+export function dueLearnings(state: TrackerState, date: string, todayDate = today()): DueLearnings[] {
+  if (date > todayDate) return [];
+  const due: DueLearnings[] = [];
+  for (const daysAgo of REVIEW_INTERVALS) {
+    const source = shiftDate(date, -daysAgo);
+    const items = state.days[source]?.learnings ?? [];
+    if (items.length) due.push({ date: source, daysAgo, items });
+  }
+  return due;
+}

@@ -47,6 +47,12 @@ test('/onizleme?bolum=projeler Projeler sekmesini mount eder: proje aç, envante
     setInput(root.querySelector('.projects-part-input'), 'kuantum akı kondansatörü');
     await waitFor(() => root.querySelector('[data-testid="project-not-in-inventory"]'), '"Envanterde yok" ipucu görünmedi');
 
+    // "Aldım": envanterde olmayan parça envantere eklenir ve projeye aktarılır.
+    assert.ok(root.querySelector('[data-testid="project-buy-all"]'), '"Hepsini aldım" görünmeli');
+    root.querySelector('[data-buy="demo-part-5"]').click();
+    await waitFor(() => root.querySelector('[data-part-id="demo-part-5"][data-part-status="ready"]'), '"Aldım" parçayı hazır yapmadı');
+    assert.equal(root.querySelector('[data-buy="demo-part-5"]'), null, 'hazır parçada "Aldım" kalmamalı');
+
     // İade: hazır parça yeniden aktarılabilir olur.
     root.querySelector('[data-part-id="demo-part-2"] button[aria-label^="“Kapasitif"]')?.click();
     await waitFor(

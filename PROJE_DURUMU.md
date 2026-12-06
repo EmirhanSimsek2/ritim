@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 440 birim + 13 smoke, ilk paket ~198 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 453 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -58,6 +58,17 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
+- Geliştirme turu (2026-12-06, kullanıcı isteği "tüm önerileri yap, yayımla, GitHub'a gönder"; migration yok):
+  sekmeler tembel yükleniyor (Gün planı, Alışkanlıklar, Dersler, Hedefler, Ayarlar, plan sonuçları; `LazyTab`) → ilk paket
+  197,9 → 179,4 kB gzip; `sync.ts` yükleme sürerken silinen medyayı sunucudan da siliyor (yetim R2 nesnesi yok);
+  `src/lib/load-status.ts` (yükleme kararları saf fonksiyon + test, Tracker'da tekrarlanan önbellek kodu `showCached`);
+  envanterde isteğe bağlı `minQuantity` (azalma uyarısı: rozet, "Azalanlar" filtresi, "Azalanları kopyala", Günüm'de
+  `LowStockCard`); Projeler'de "Aldım / Hepsini aldım" (eksik adet envantere eklenir ya da parça oluşturulur, sonra aktarılır)
+  ve `spaceId` ile Notlar proje alanına bağlantı ("… notlarını aç" → Notlar o alana süzülü); Günüm'de aralıklı tekrar
+  (`LearningReviewCard`, 1/3/7/30 gün, ek veri saklanmaz); Haftalık bakışta uyku–odak içgörüsü (`src/lib/insights.ts`,
+  `SleepFocusCard`, her grupta ≥3 gün). Yeni alanlar isteğe bağlı: eski kayıtlar geçerli; eski önbellekli istemci kaydederse
+  `minQuantity`/`spaceId` düşebilir (zararsız). `sw.js` yönlendirme bulgusu geçersiz (tüm gezinmeler `/` kabuğuna gider).
+  Doğrulama: 453/453 test, 13/13 smoke, build; `/onizleme` tarayıcıda Günüm/Projeler/Envanter/Notlar geçişi denendi.
 - Genel kontrol (2026-12-06, yerel, commit/yayın yok): başlangıçta tsc, 438 test, 12 smoke, build temizdi. Düzeltmeler:
   `local-db.ts` yükseltmeyi başka sekme engelleyince hemen bellek moduna düşmüyor, `OPEN_BLOCKED_TIMEOUT_MS` (5 sn) bekliyor
   (geç gelen bağlantı kapatılıyor); tarayıcı çevrimiçiyken sunucu 5xx/zaman aşımında durum etiketi ve bant "Sunucuya
@@ -81,8 +92,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 
 Bunlar TASKS.md'ye bilerek eklenmedi; kullanıcı isterse ayrı bir düzeltme görevi açılır. Kaynak: `.agent/review_history/` (2026-12-05 09:37 ve 09:41) ve c5f71d0 incelemesi.
 - (Üç öncelikli öneri Faz 7 / §11.1'de düzeltildi; `local-db` `onblocked` ve 5xx'te "Çevrimdışı" 2026-12-06 genel kontrolde
-  düzeltildi; envanter silme-çakışması yeniden üretilemedi, koruyucu test eklendi.)
-- `src/lib/media.ts`: `deleteMedia` içindeki `cancelQueuedMedia` uçuştaki yüklemeyle yarışıp yetim medya bırakabilir.
+  düzeltildi; envanter silme-çakışması yeniden üretilemedi, koruyucu test eklendi; `deleteMedia` yarışı ve `sw.js` maddesi
+  2026-12-06 geliştirme turunda kapandı.)
 - `src/main.tsx`: 401'de yalnızca `state-cache` siliniyor; not/envanter yerel verisinin kalması (outbox koruması) belgelenmeli.
-- `public/sw.js`: yönlendirme temizliği yalnızca kabuk anahtarında; başka bir navigasyon URL'si yönlendirilirse temizlenmeden iletiliyor.
-- İlk paket 158 kB gzip; 163 kB uyarı eşiğine yakın (Faz 5 i18n eklerken izlenmeli).
+- İlk paket 179 kB gzip (sekmeler tembel yüklendikten sonra); kalan büyük kısım react-dom.

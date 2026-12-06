@@ -204,6 +204,8 @@ type Props = {
   resetKey?: number;
   refreshKey?: number;
   focusNote?: { id: string; archived: boolean; nonce: number } | null;
+  /** Projeler sekmesinden "Notları aç": listeyi bu alana (`project:<id>`) süzerek açar. */
+  focusSpace?: { key: string; nonce: number } | null;
   client?: NotesClient;
   initialNotes?: readonly Note[];
   initialSection?: NotesSection;
@@ -237,6 +239,7 @@ export default function NotesView({
   resetKey = 0,
   refreshKey = 0,
   focusNote = null,
+  focusSpace = null,
   client: providedClient,
   initialNotes,
   initialSection = 'all',
@@ -363,6 +366,12 @@ export default function NotesView({
     setFilter(defaultNotesFilter(focusNote.archived ? 'archive' : 'all'));
     setMobilePane('detail');
   }, [focusNote]);
+
+  useEffect(() => {
+    if (!focusSpace) return;
+    setFilter({ ...defaultNotesFilter('all'), spaceKey: focusSpace.key });
+    setMobilePane('list');
+  }, [focusSpace]);
 
   const sectionCounts = useMemo(() => countBySection(notes), [notes]);
   const spaceCounts = useMemo(() => countBySpace(notes), [notes]);

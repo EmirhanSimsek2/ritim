@@ -4,3 +4,6 @@
 .sleep-preview{background:var(--light);border:1px solid var(--line);border-radius:10px;padding:13px 15px;margin-bottom:12px;font-size:12px;color:var(--ink);line-height:1.7}
 .sleep-preview strong{font-weight:600}.sleep-preview p{margin:0}.sleep-preview strong+p{margin-top:4px}
 .sleep-fields input[type=date]{min-width:0;max-width:100%}
+
+/* Haftalık bakış › Uyku ve odak içgörüsü */
+.sleep-focus-message{font-size:13px;line-height:1.7;color:var(--ink)}
