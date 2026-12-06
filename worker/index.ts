@@ -10,6 +10,7 @@ import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest } from './devices.ts';
+import { linkPageRequest } from './link-page.ts';
 import { digest } from './crypto.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
 
@@ -185,6 +186,12 @@ export default {
           const { status, ...data } = result;
           return reply(data, status);
         }
+      }
+      if (path === '/api/link-page') {
+        const result = await linkPageRequest(request);
+        if (result instanceof Response) return result;
+        const { status, ...data } = result;
+        return reply(data, status);
       }
       if (path === '/api/state' && request.method === 'GET') {
         const { entries, days, habitDays, ...config } = initialState();

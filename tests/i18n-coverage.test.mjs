@@ -10,7 +10,7 @@ const LIB_FILES = [
   'lib/model.ts', 'lib/goals.ts', 'lib/timeline.ts', 'lib/learnings.ts', 'lib/plan-actions.ts', 'lib/media.ts',
   'notes/detail.ts', 'lib/inventory.ts', 'lib/project-spaces.ts', 'lib/notes-api.ts', 'lib/inventory-api.ts',
   'lib/import-backup.ts', 'lib/notes.ts', 'lib/projects.ts', 'lib/inventory-offline.ts', 'lib/sync.ts',
-  'lib/export-backup.ts', 'lib/legacy-progress.ts', 'lib/import-chunks.ts', 'lib/patch.ts',
+  'lib/export-backup.ts', 'lib/legacy-progress.ts', 'lib/import-chunks.ts', 'lib/patch.ts', 'lib/link-page.ts',
 ];
 // Kullanıcı verisi / içerik (ders notları, varsayılan faaliyet adları, gün kısaltmaları) — çeviri sözlüğünün işi değil.
 const CONTENT = /^(Syllabus|Vize ·|Sosyalleşme$|Kişisel proje$|Diğer$|Çrş$|Sensör$|Transistör|Direnç$|Kondansatör$|Modül$|Kablo|Adaçayı$|Gök$|Çivit$|Gül$|Tarçın$)/;

@@ -278,7 +278,9 @@ test('InventoryBulkAdd: Gemini ile PDF kabul edilir ve bağlantı sekmesi çalı
   assert.match(link, /data-testid="bulk-link-input"/);
   assert.match(link, /type="url"/);
   assert.match(link, /data-testid="bulk-link-run"[^>]*disabled=""|disabled=""[^>]*data-testid="bulk-link-run"/, 'boş bağlantıda düğme kapalı');
-  assert.match(render('groq', 'link'), /data-testid="bulk-link-gemini-only"/);
+  // Sayfayı Worker getirdiği için bağlantı artık Groq anahtarıyla da çalışır.
+  assert.match(render('groq', 'link'), /data-testid="bulk-link-input"/);
+  assert.match(render('groq', 'link'), /sayfayı PID getirir/);
   assert.match(render(null, 'link'), /data-testid="bulk-no-key"/);
 });
 
