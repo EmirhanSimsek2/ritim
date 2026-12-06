@@ -39,6 +39,10 @@ type Track = {
 export default function SwipeNoteCard({ className, noteId, left, right, onMenu, disabled = false, children }: Props) {
   const [offset, setOffset] = useState(0);
   const [settling, setSettling] = useState(false);
+  // Basılı tutarken kart yavaşça sıkışır; menü açılınca su damlası gibi esneyerek geri yaylanır.
+  const [pressing, setPressing] = useState(false);
+  const [popped, setPopped] = useState(false);
+  const popTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const track = useRef<Track | null>(null);
   const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const longPressed = useRef(false);
@@ -50,6 +54,7 @@ export default function SwipeNoteCard({ className, noteId, left, right, onMenu, 
     () => () => {
       if (pressTimer.current) clearTimeout(pressTimer.current);
       if (outTimer.current) clearTimeout(outTimer.current);
+      if (popTimer.current) clearTimeout(popTimer.current);
     },
     [],
   );
@@ -57,6 +62,17 @@ export default function SwipeNoteCard({ className, noteId, left, right, onMenu, 
   function clearPress() {
     if (pressTimer.current) clearTimeout(pressTimer.current);
     pressTimer.current = null;
+    setPressing(false);
+  }
+
+  function pop() {
+    setPopped(true);
+    if (popTimer.current) clearTimeout(popTimer.current);
+    // animationend gelmezse (ör. hareket azaltma açık) yine de temizlenir.
+    popTimer.current = setTimeout(() => {
+      popTimer.current = null;
+      setPopped(false);
+    }, 700);
   }
 
   function reset() {
@@ -82,8 +98,11 @@ export default function SwipeNoteCard({ className, noteId, left, right, onMenu, 
     if (event.pointerType === 'mouse') return;
     const { clientX, clientY } = event;
     clearPress();
+    setPopped(false);
+    setPressing(true);
     pressTimer.current = setTimeout(() => {
       pressTimer.current = null;
+      setPressing(false);
       if (!track.current || track.current.swiping) return;
       longPressed.current = true;
       suppressClick.current = true;
@@ -93,6 +112,7 @@ export default function SwipeNoteCard({ className, noteId, left, right, onMenu, 
       } catch {
         // Titreşim desteklenmiyorsa sessizce geç.
       }
+      pop();
       onMenu({ x: clientX, y: clientY });
     }, LONG_PRESS_MS);
   }
@@ -160,7 +180,15 @@ export default function SwipeNoteCard({ className, noteId, left, right, onMenu, 
 
   const reveal = offset < 0 ? left : offset > 0 ? right : null;
   return (
-    <div className="note-swipe" data-swipe-active={offset !== 0 ? 'true' : undefined}>
+    <div
+      className="note-swipe"
+      data-swipe-active={offset !== 0 ? 'true' : undefined}
+      data-pressing={pressing && offset === 0 ? 'true' : undefined}
+      data-popped={popped ? 'true' : undefined}
+      onAnimationEnd={(event) => {
+        if (event.target === event.currentTarget) setPopped(false);
+      }}
+    >
       {reveal && (
         <div
           className={`note-swipe-bg ${offset < 0 ? 'to-left' : 'to-right'}`}
