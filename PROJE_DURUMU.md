@@ -66,6 +66,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] AI modeli: `gemini-2.5-flash` 2026-12-01'de kapatıldı (kullanıcı "fotoğrafı tanımıyor" dedi) → `gemini-3.6-flash`
   (`transcribe.ts` `GEMINI_MODEL`, tek sabit). Gemini için `temperature` kaldırıldı; 403 SERVICE_DISABLED / 404 / HTTP kodlu
   hata mesajları. Yayın: Version `c00ebc14`, geri dönüş `069eee57` (commit `739a4c8`, migration yok).
+- [x] Yeni anahtarla da "Anahtar reddedildi" (iPhone) → Ayarlar'a "Anahtarı dene" (kaydedince otomatik; Gemini
+  `GET models/<model>`, Groq `GET /models`, kota harcamaz), ret/HTTP hatalarına sağlayıcının kendi mesajı eklenir
+  (`withProviderDetail`, anahtar maskelenir), `cleanApiKey` görünmez karakterleri siler. Yayın: Version `2bc5cfd0`,
+  geri dönüş `c00ebc14` (commit `f64e05c`, migration yok). Ret nedeni kullanıcıdan bekleniyor.
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
