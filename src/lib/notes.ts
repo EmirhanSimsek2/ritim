@@ -107,6 +107,8 @@ export const noteSchema = z
     links: z.array(noteLinkSchema).max(50),
     media: z.array(noteMediaSchema).max(50),
     drawing: noteDrawingSchema.nullable(),
+    // Çöp kutusu: silinen not burada bekler, geri yüklenebilir. Eski kayıtlarda alan yoktur (= çöpte değil).
+    trashedAt: timestamp.nullable().optional(),
   })
   .refine((note) => note.kind === 'idea' || note.stage === null, {
     message: 'Aşama yalnızca fikir notlarında olabilir.',
@@ -114,6 +116,10 @@ export const noteSchema = z
   });
 
 export type Note = z.infer<typeof noteSchema>;
+
+export function isTrashed(note: Pick<Note, 'trashedAt'>): boolean {
+  return typeof note.trashedAt === 'number';
+}
 export type NoteKind = (typeof NOTE_KINDS)[number];
 
 // "#etiket" — letters (incl. Turkish), digits, "_" and "-". Must not follow a word

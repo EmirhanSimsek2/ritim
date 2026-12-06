@@ -7,7 +7,7 @@ import { categoryLabel } from './logic';
 
 const CUSTOM = '__custom__';
 
-export type InventoryDraft = { name: string; category: string; spec: string; quantity: number };
+export type InventoryDraft = { name: string; category: string; spec: string; quantity: number; reusable: boolean };
 
 type Props = {
   item: InventoryItem | null; // null → yeni parça
@@ -39,6 +39,7 @@ export default function InventoryItemForm({
   const [custom, setCustom] = useState('');
   const [spec, setSpec] = useState(item?.spec ?? '');
   const [quantity, setQuantity] = useState(String(item?.quantity ?? 1));
+  const [reusable, setReusable] = useState(item?.reusable ?? false);
   const [localError, setLocalError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -60,6 +61,7 @@ export default function InventoryItemForm({
       category: choice === CUSTOM ? custom : choice,
       spec,
       quantity: amount,
+      reusable,
     });
   }
 
@@ -157,6 +159,19 @@ export default function InventoryItemForm({
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
             />
+          </label>
+
+          <label className="inventory-reusable">
+            <input
+              type="checkbox"
+              name="reusable"
+              checked={reusable}
+              onChange={(event) => setReusable(event.target.checked)}
+            />
+            <span>
+              <strong>{t('invForm.reusable')}</strong>
+              <small>{t('invForm.reusableHint')}</small>
+            </span>
           </label>
 
           {shownError && (

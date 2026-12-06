@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { projectsSchema } from './projects.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
@@ -256,6 +257,8 @@ export const stateSchema = z.object({
       'Proje alanı kimlikleri tekrarlanamaz.',
     )
     .default([]),
+  // Projeler sekmesi (gerekli parçalar + envanterden aktarılanlar); eski kayıtlarda yok.
+  projects: projectsSchema.default([]),
   activities: z.array(z.string().trim().min(1).max(100)).min(1).max(50),
   goals: goalSchema,
   goalHistory: goalHistorySchema.optional(),
@@ -373,6 +376,7 @@ export function initialState(): TrackerState {
     habitDays: {},
     jars: [],
     projectSpaces: [],
+    projects: [],
     activities: [
       'Spor',
       'Sosyalleşme',

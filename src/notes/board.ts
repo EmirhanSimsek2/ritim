@@ -1,4 +1,4 @@
-import { NOTE_STAGES, type Note } from '../lib/notes.ts';
+import { NOTE_STAGES, isTrashed, type Note } from '../lib/notes.ts';
 import { sortNotes } from './filter.ts';
 
 export type NoteStage = (typeof NOTE_STAGES)[number];
@@ -29,7 +29,7 @@ export function groupIdeasByStage(notes: readonly Note[]): Record<NoteStage, Not
     done: [],
   };
   for (const note of sortNotes(notes)) {
-    if (note.archived || note.kind !== 'idea') continue;
+    if (note.archived || isTrashed(note) || note.kind !== 'idea') continue;
     columns[resolveIdeaStage(note.stage)].push(note);
   }
   return columns;

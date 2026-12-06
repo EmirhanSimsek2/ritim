@@ -267,6 +267,8 @@ export default {
               )
             )
               patch.config.projectSpaces = oldConfig.projectSpaces ?? [];
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projects'))
+              patch.config.projects = oldConfig.projects ?? [];
             if (
               !Object.prototype.hasOwnProperty.call(
                 rawPatch.config,

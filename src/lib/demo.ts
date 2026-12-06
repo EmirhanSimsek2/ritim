@@ -11,6 +11,7 @@ import { scheduleGoals } from './goals.ts';
 import { movePlanBlock } from './plan-actions.ts';
 import { noteText, type Note } from './notes.ts';
 import type { InventoryItem } from './inventory.ts';
+import type { Project } from './projects.ts';
 
 export const DEMO_PROJECT_SPACE_ID = 'demo-space-sera';
 
@@ -29,6 +30,7 @@ export function demoProjectSpaces(): ProjectSpace[] {
 export function demoState(planner = false, goals = false): TrackerState {
   let state = initialState();
   state.projectSpaces = demoProjectSpaces();
+  state.projects = demoProjects();
   state.days[today()] = {
     ...blankDay(),
     pages: 3,
@@ -283,6 +285,28 @@ const taskList = (items: readonly (readonly [boolean, string])[]) => ({
     content: [paragraph(text)],
   })),
 });
+
+// /onizleme örnek projesi: bir parça projede, bazıları envanterde var, bazıları eksik.
+export function demoProjects(now = Date.now()): Project[] {
+  const t = Math.max(0, Math.trunc(now - 2 * 86_400_000));
+  return [
+    {
+      id: 'demo-project-sera',
+      name: 'Akıllı Sera v2',
+      note: 'Toprak nemine göre pompa çalıştıran ESP32 kontrolcüsü.',
+      status: 'active',
+      parts: [
+        { id: 'demo-part-1', name: 'ESP32 DevKit V1', quantity: 1, inventoryId: 'demo-inv-2', allocated: 1, taken: 1 },
+        { id: 'demo-part-2', name: 'Kapasitif toprak nemi sensörü', quantity: 2, inventoryId: null, allocated: 0, taken: 0 },
+        { id: 'demo-part-3', name: 'IRLZ44N', quantity: 1, inventoryId: null, allocated: 0, taken: 0 },
+        { id: 'demo-part-4', name: 'Breadboard', quantity: 1, inventoryId: null, allocated: 0, taken: 0 },
+        { id: 'demo-part-5', name: '12 V dalgıç pompa', quantity: 1, inventoryId: null, allocated: 0, taken: 0 },
+      ],
+      createdAt: t,
+      updatedAt: t,
+    },
+  ];
+}
 
 // /onizleme bellek-içi örnek envanteri (§9.2): ağ çağrısı yapılmaz.
 export function demoInventory(now = Date.now()): InventoryItem[] {

@@ -299,7 +299,10 @@ test('Envanter: sade bağlama — tembel yükleme, NAV_ITEMS sırası, ?bolum=en
   assert.match(tracker, /const\s+InventoryView\s*=\s*lazy\(\(\)\s*=>\s*import\(['"]\.\/inventory\/InventoryView['"]\)\)/);
   assert.doesNotMatch(tracker, /^import\s+(?!type\b).*from\s+['"]\.\/inventory\//m);
   assert.match(tracker, /<ErrorBoundary\s+scope="inventory">\s*<Suspense\s+fallback=\{<TabLoading\b/);
-  assert.match(tracker, /id: 'notes'[^\n]*\n\s*\{ id: 'inventory', label: 'Envanter'[^\n]*\n\s*\{ id: 'settings'/);
+  assert.match(
+    tracker,
+    /id: 'notes'[^\n]*\n\s*\{ id: 'inventory', label: 'Envanter'[^\n]*\n\s*\{ id: 'projects', label: 'Projeler'[^\n]*\n\s*\{ id: 'settings'/,
+  );
   assert.match(tracker, /const SECONDARY_TABS = \[[^\]]*'inventory'[^\]]*\]/);
   assert.match(tracker, /section === 'envanter'\) return 'inventory'/);
 

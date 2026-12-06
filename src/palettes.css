@@ -66,6 +66,9 @@
 :root[data-palette] button:focus-visible,:root[data-palette] a:focus-visible,:root[data-palette] input:focus-visible,:root[data-palette] select:focus-visible,:root[data-palette] textarea:focus-visible,:root[data-palette] summary:focus-visible{outline-color:var(--ring)}
 :root[data-palette] .danger,:root[data-palette] .import-error{color:#a13e30}
 :root[data-palette][data-theme=dark] .danger,:root[data-palette][data-theme=dark] .import-error{color:#f2b4a6}
+/* Silme/tehlike tonu değişken olarak (not kaydırma arka planı, menüdeki "Çöpe taşı"): .danger ile aynı renkler. */
+:root{--danger:#a13e30;--on-danger:#fff;--danger-text:#a13e30}
+:root[data-theme=dark]{--danger-text:#f2b4a6}
 
 .appearance-controls{display:flex;align-items:center;gap:7px;flex-shrink:0}
 .login-page{grid-template-columns:minmax(0,1fr)}

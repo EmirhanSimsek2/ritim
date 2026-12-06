@@ -72,6 +72,8 @@ type Props = {
     blob: Blob,
   ) => Promise<VoiceSaveResult>;
   onSaveDrawing: (scene: DrawingScene, svg: string) => Promise<QuickSaveResult>;
+  // Telefonda çizim seçeneği gizlenir (bkz. src/lib/device.ts).
+  allowDrawing?: boolean;
 };
 
 export default function QuickCapture({
@@ -82,6 +84,7 @@ export default function QuickCapture({
   onSaveTextNote,
   onAttachAudio,
   onSaveDrawing,
+  allowDrawing = true,
 }: Props) {
   const TEXT = useText();
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
@@ -234,16 +237,18 @@ export default function QuickCapture({
               <Mic size={16} aria-hidden="true" />
               <span>{TEXT.optionVoice}</span>
             </button>
-            <button
-              type="button"
-              role="menuitem"
-              className="quick-fab-item"
-              data-quick-mode="drawing"
-              onClick={() => openMode('drawing')}
-            >
-              <PenTool size={16} aria-hidden="true" />
-              <span>{TEXT.optionDrawing}</span>
-            </button>
+            {allowDrawing && (
+              <button
+                type="button"
+                role="menuitem"
+                className="quick-fab-item"
+                data-quick-mode="drawing"
+                onClick={() => openMode('drawing')}
+              >
+                <PenTool size={16} aria-hidden="true" />
+                <span>{TEXT.optionDrawing}</span>
+              </button>
+            )}
           </div>
         )}
         <button
@@ -261,7 +266,7 @@ export default function QuickCapture({
         </button>
       </div>
 
-      {mode === 'drawing' && (
+      {mode === 'drawing' && allowDrawing && (
         <Suspense fallback={null}>
           <DrawingEditorHost initialScene={null} onSave={saveDrawing} onClose={onClose} />
         </Suspense>

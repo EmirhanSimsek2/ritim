@@ -18,11 +18,11 @@ test('/onizleme?bolum=notlar sade Notlar listesini, açılır filtreleri ve dar 
       'ErrorBoundary yedek ekranı göründü',
     );
 
-    // Tek segment: Tümü · Gelen Kutusu · Arşiv; Alanlar ve Fikir Panosu yok.
+    // Tek segment: Tümü · Gelen Kutusu · Arşiv · Çöp; Alanlar ve Fikir Panosu yok.
     const sections = [...session.root.querySelectorAll('[data-section]')].map((el) =>
       el.getAttribute('data-section'),
     );
-    assert.deepEqual(sections, ['all', 'inbox', 'archive']);
+    assert.deepEqual(sections, ['all', 'inbox', 'archive', 'trash']);
     assert.equal(session.root.querySelector('[data-testid="idea-board"]'), null);
     assert.equal(session.root.querySelector('[data-template-create]'), null);
     assert.equal(session.root.querySelector('.notes-tag-bar'), null);

@@ -93,6 +93,8 @@ type Props = {
   // §9.2: Envanter komutları; verilmezse paletten gizlenir.
   onOpenInventory?: () => void;
   onAddInventoryItem?: () => void;
+  // Telefonda "Yeni çizim" komutu gizlenir.
+  allowDrawing?: boolean;
 };
 
 function EntryIcon({ icon }: { icon: PaletteEntry['icon'] }) {
@@ -118,6 +120,7 @@ export default function CommandPalette({
   onSelectNote,
   onOpenInventory,
   onAddInventoryItem,
+  allowDrawing = true,
 }: Props) {
   const TEXT = useText();
   const [query, setQuery] = useState(initialQuery);
@@ -179,6 +182,7 @@ export default function CommandPalette({
     ];
 
     for (const action of actions) {
+      if (action.mode === 'drawing' && !allowDrawing) continue;
       if (matchesCommandText(action.label, action.keywords, query)) {
         list.push({
           id: action.id,
@@ -267,6 +271,7 @@ export default function CommandPalette({
     onSelectNote,
     onOpenInventory,
     onAddInventoryItem,
+    allowDrawing,
     query,
     TEXT,
   ]);

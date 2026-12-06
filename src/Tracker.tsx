@@ -19,6 +19,7 @@ import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import type { DrawingScene } from './notes/drawing';
 import CommandPalette from './components/CommandPalette';
+import { usePhoneViewport } from './lib/device';
 import {
   createApiNotesClient,
   createEmptyNote,
@@ -79,6 +80,7 @@ import {
 } from 'react';
 import {
   Boxes,
+  FolderKanban,
   LayoutDashboard,
   Timer,
   ChartNoAxesCombined,
@@ -159,6 +161,7 @@ const NAV_DEFS: { id: string; label: string; key: MessageKey; icon: typeof Layou
   { id: 'goals', label: 'Hedeflerim', key: 'nav.goals', icon: Target },
   { id: 'notes', label: 'Notlar & Fikirler', key: 'nav.notes', icon: NotebookPen },
   { id: 'inventory', label: 'Envanter', key: 'nav.inventory', icon: Boxes },
+  { id: 'projects', label: 'Projeler', key: 'nav.projects', icon: FolderKanban },
   { id: 'settings', label: 'Hesap ve ayarlar', key: 'nav.settings', icon: Settings },
 ];
 const HEAD_KEYS: Record<string, MessageKey> = {
@@ -177,8 +180,10 @@ type StateResponse = { data: TrackerState; revision: number; error?: string };
 const NotesView = lazy(() => import('./notes/NotesView'));
 // §9.2: Envanter sekmesi de sekme açılınca yüklenir.
 const InventoryView = lazy(() => import('./inventory/InventoryView'));
+// Projeler sekmesi (envanterden parça aktarma) de sekme açılınca yüklenir.
+const ProjectsView = lazy(() => import('./projects/ProjectsView'));
 // Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
-const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'settings'];
+const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'projects', 'settings'];
 
 const numberOrNull = (s: string) => (s === '' ? null : Number(s));
 
@@ -197,6 +202,8 @@ export default function Tracker({
   // `load` kararlı kalmalı (dil değişince yeniden yükleme tetiklenmesin); güncel t ref'ten okunur.
   const tRef = useRef(t);
   tRef.current = t;
+  // Telefonda çizim modu yok: ?hizli=cizim ve kısayollar metin notuna düşer.
+  const phone = usePhoneViewport();
   const NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon }));
   const [data, setData] = useState<TrackerState | null>(null),
     [revision, setRevision] = useState(0),
@@ -221,6 +228,7 @@ export default function Tracker({
       if (section === 'hedefler') return 'goals';
       if (section === 'notlar') return 'notes';
       if (section === 'envanter') return 'inventory';
+      if (section === 'projeler') return 'projects';
       return 'today';
     }),
     [demoResetKey, setDemoResetKey] = useState(0),
@@ -2304,6 +2312,22 @@ export default function Tracker({
               </Suspense>
             </ErrorBoundary>
           )}
+          {tab === 'projects' && (
+            <ErrorBoundary scope="projects">
+              <Suspense fallback={<TabLoading label={t('tabLoading.projects')} />}>
+                <ProjectsView
+                  key={demoResetKey}
+                  projects={state.projects}
+                  inventoryClient={inventoryClient}
+                  readOnly={isOffline}
+                  saving={saving}
+                  onSaveProjects={(next, message) => save({ ...latest.current.data!, projects: next }, message)}
+                  onOpenInventory={() => navigate('inventory')}
+                  onNotice={setToast}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          )}
           {tab === 'settings' && (
             <SettingsView
               state={state}
@@ -2376,7 +2400,14 @@ export default function Tracker({
         </div>
       )}
       <QuickCapture
-        mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}
+        mode={
+          quickOverlay?.type === 'capture'
+            ? phone && quickOverlay.mode === 'drawing'
+              ? 'note'
+              : quickOverlay.mode
+            : null
+        }
+        allowDrawing={!phone}
         onOpenMode={(mode) => {
           setModal(null);
           setQuickOverlay({ type: 'capture', mode });
@@ -2401,6 +2432,7 @@ export default function Tracker({
         onSelectNote={openNoteFromPalette}
         onOpenInventory={() => openInventoryFromPalette(false)}
         onAddInventoryItem={() => openInventoryFromPalette(true)}
+        allowDrawing={!phone}
       />
       {modal && (
         <div

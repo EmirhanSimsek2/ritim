@@ -1,4 +1,4 @@
-import type { Note } from './notes.ts';
+import { isTrashed, type Note } from './notes.ts';
 import { foldTr, matchesQuery } from './search.ts';
 
 export type QuickCaptureMode = 'note' | 'voice' | 'drawing';
@@ -216,7 +216,7 @@ export function searchPaletteNotes(
   query: string,
   limit = 8,
 ): Note[] {
-  const sorted = [...notes].sort((a, b) => {
+  const sorted = notes.filter((note) => !isTrashed(note)).sort((a, b) => {
     if (a.archived !== b.archived) return a.archived ? 1 : -1;
     if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
     if (a.updatedAt !== b.updatedAt) return b.updatedAt - a.updatedAt;

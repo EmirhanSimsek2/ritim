@@ -145,6 +145,7 @@
   flex: 1;
   min-width: 0;
   display: grid;
+  align-content: center;
   gap: 2px;
   min-height: 48px;
   padding: 6px 8px;
@@ -275,4 +276,238 @@
   display: inline-flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+/* Eksilmeyen parça: formda onay kutusu, listede küçük rozet. */
+.inventory-reusable {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  cursor: pointer;
+}
+
+.inventory-reusable input {
+  margin-top: 3px;
+  accent-color: var(--green);
+}
+
+.inventory-reusable span {
+  display: grid;
+  gap: 2px;
+}
+
+.inventory-reusable small {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.inventory-reusable-badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--light);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+
+/* Hızlı ekle (liste yapıştır / fotoğraftan AI) */
+.inventory-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.inventory-header-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inventory-bulk {
+  width: min(680px, calc(100vw - 24px));
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+}
+
+.inventory-bulk-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 12px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--progress-track);
+}
+
+.inventory-bulk-tabs button {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.inventory-bulk-tabs button.selected {
+  background: var(--paper);
+  color: var(--green);
+  font-weight: 600;
+}
+
+.inventory-bulk-source {
+  display: grid;
+  gap: 8px;
+}
+
+.inventory-bulk-source textarea {
+  width: 100%;
+  min-height: 120px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.inventory-bulk-source small,
+.inventory-bulk-nokey {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.inventory-bulk-source-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.inventory-bulk-source-foot .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.inventory-bulk-photo {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 140px;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1.5px dashed var(--accent-line);
+  background: var(--field-bg);
+  color: var(--green);
+  font-weight: 600;
+}
+
+.inventory-bulk-photo img {
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.inventory-bulk-preview {
+  margin-top: 14px;
+}
+
+.inventory-bulk-preview-head {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.inventory-bulk-preview ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-bulk-preview li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+}
+
+.inventory-bulk-preview li.is-off {
+  opacity: .5;
+}
+
+.inventory-bulk-preview li > input[type='checkbox'] {
+  accent-color: var(--green);
+  width: 18px;
+  height: 18px;
+}
+
+.inventory-bulk-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr) 64px;
+  gap: 6px;
+}
+
+.inventory-bulk-fields input,
+.inventory-bulk-fields select {
+  min-height: 34px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.inventory-bulk-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.inventory-bulk-badge[data-kind='merge'] {
+  border-color: var(--accent-line);
+  background: var(--light);
+  color: var(--green);
+}
+
+@media (max-width: 720px) {
+  .inventory-bulk-fields {
+    grid-template-columns: minmax(0, 1fr) 64px;
+  }
+  .inventory-bulk-fields input,
+  .inventory-bulk-fields select,
+  .inventory-bulk-source textarea {
+    font-size: 16px;
+  }
+  .inventory-bulk-preview li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .inventory-bulk-badge {
+    grid-column: 2;
+    justify-self: start;
+  }
 }

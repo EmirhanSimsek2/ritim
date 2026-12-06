@@ -1,6 +1,6 @@
 // §11.3 Gelen Kutusu ayıklama: saf mantık (sıra, tuş eşlemesi, not yaması). Arayüz `InboxTriage.tsx`.
 import type { ProjectSpace } from '../lib/model.ts';
-import type { Note } from '../lib/notes.ts';
+import { isTrashed, type Note } from '../lib/notes.ts';
 import { listSpaces, type ResolvedSpace } from './filter.ts';
 
 export type TriageAction =
@@ -15,7 +15,7 @@ export type TriageAction =
 /** Ayıklanacak notlar: arşivde olmayan Gelen Kutusu notları, en eskiden yeniye (yakalandığı sırayla). */
 export function triageQueue(notes: readonly Note[]): string[] {
   return notes
-    .filter((note) => note.inbox && !note.archived)
+    .filter((note) => note.inbox && !note.archived && !isTrashed(note))
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id))
     .map((note) => note.id);
 }
@@ -76,7 +76,7 @@ export function nextTriageIndex(queue: readonly string[], from: number, notes: r
   const live = new Map(notes.map((note) => [note.id, note]));
   for (let i = from; i < queue.length; i++) {
     const note = live.get(queue[i]);
-    if (note && note.inbox && !note.archived) return i;
+    if (note && note.inbox && !note.archived && !isTrashed(note)) return i;
   }
   return -1;
 }

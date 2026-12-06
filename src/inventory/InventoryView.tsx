@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Minus, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { ListPlus, Minus, Plus, RefreshCw, Search, X } from 'lucide-react';
 import Empty from '../components/Empty';
 import {
   DEFAULT_CATEGORIES,
@@ -8,6 +8,8 @@ import {
 } from '../lib/inventory';
 import type { InventoryClient, InventoryConflict } from '../lib/inventory-api';
 import InventoryItemForm, { type InventoryDraft } from './InventoryItemForm';
+import InventoryBulkAdd from './InventoryBulkAdd';
+import { planBulkAdd, type BulkRow } from './bulk';
 import {
   categoryChoices,
   categoryCounts,
@@ -65,6 +67,9 @@ export default function InventoryView({
   const [form, setForm] = useState<FormState>(null);
   const [formBusy, setFormBusy] = useState(false);
   const [formError, setFormError] = useState('');
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const [bulkError, setBulkError] = useState('');
 
   // Tek doğruluk kaynağı ref'tir: hızlı dokunuşlar ve kaydediciler render beklemeden güncel sürümü okur.
   const itemsRef = useRef<InventoryItem[]>(items);
@@ -301,6 +306,54 @@ export default function InventoryView({
     }
   }
 
+  // Toplu ekleme: aynı ad + değerdeki parçanın adedi artırılır, diğerleri yeni parça olarak eklenir.
+  // Sırayla gönderilir (her kayıt kendi sürüm kilidiyle); hata olursa kalanlar listede kalır.
+  async function submitBulk(rows: BulkRow[]) {
+    if (bulkBusy) return;
+    setBulkBusy(true);
+    setBulkError('');
+    let added = 0;
+    let merged = 0;
+    try {
+      await batcher.flush();
+      for (const row of planBulkAdd(rows, itemsRef.current)) {
+        const now = Date.now();
+        const existing = row.existing ? itemsRef.current.find((entry) => entry.id === row.existing!.id) : null;
+        const next: InventoryItem = existing
+          ? { ...existing, quantity: clampQuantity(existing.quantity + row.quantity), updatedAt: now }
+          : {
+              id: crypto.randomUUID(),
+              name: row.name,
+              category: row.category,
+              spec: row.spec,
+              quantity: row.quantity,
+              createdAt: now,
+              updatedAt: now,
+              version: 1,
+            };
+        const parsed = inventoryItemSchema.safeParse(next);
+        if (!parsed.success) {
+          setBulkError(`${row.name}: ${parsed.error.issues[0]?.message ?? t('inv.checkItem')}`);
+          return;
+        }
+        const result = await client.save(parsed.data, existing ? existing.version : 0);
+        if (!result.ok) {
+          if (result.conflict && result.serverItem) upsert(result.serverItem);
+          setBulkError(`${row.name}: ${result.error}`);
+          return;
+        }
+        upsert(result.item);
+        if (existing) merged++;
+        else added++;
+      }
+      setBulkOpen(false);
+      onNotice?.(t('bulk.toastDone', { added, merged }));
+    } finally {
+      setBulkBusy(false);
+      if (added + merged > 0) void syncFromCache(false);
+    }
+  }
+
   async function handleResolveConflict(seq: number, choice: 'server' | 'local') {
     const resolver = clientRef.current.resolveConflict;
     if (!resolver || resolvingSeq !== null) return;
@@ -336,15 +389,29 @@ export default function InventoryView({
         <p className="inventory-summary" data-testid="inventory-summary">
           {t('inv.summary', { parts: items.length, units: totalUnits })}
         </p>
-        <button
-          type="button"
-          className="button primary"
-          data-testid="inventory-add-btn"
-          onClick={openAdd}
-        >
-          <Plus size={16} aria-hidden="true" />
-          {t('inv.addItem')}
-        </button>
+        <div className="inventory-header-actions">
+          <button
+            type="button"
+            className="button secondary"
+            data-testid="inventory-bulk-btn"
+            onClick={() => {
+              setBulkError('');
+              setBulkOpen(true);
+            }}
+          >
+            <ListPlus size={16} aria-hidden="true" />
+            {t('bulk.open')}
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            data-testid="inventory-add-btn"
+            onClick={openAdd}
+          >
+            <Plus size={16} aria-hidden="true" />
+            {t('inv.addItem')}
+          </button>
+        </div>
       </div>
 
       {(fromCache || pendingCount > 0) && (
@@ -495,8 +562,13 @@ export default function InventoryView({
                             setForm({ mode: 'edit', id: item.id });
                           }}
                         >
-                          <span className="inventory-name">{item.name}</span>
-                          <span className="inventory-spec">{item.spec || t('inv.noSpec')}</span>
+                          <span className="inventory-name">
+                            {item.name}
+                            {item.reusable && (
+                              <span className="inventory-reusable-badge">{t('inv.reusableBadge')}</span>
+                            )}
+                          </span>
+                          {item.spec && <span className="inventory-spec">{item.spec}</span>}
                         </button>
                         <div className="inventory-stepper">
                           <button
@@ -530,6 +602,19 @@ export default function InventoryView({
             </div>
           )}
         </section>
+      )}
+
+      {bulkOpen && (
+        <InventoryBulkAdd
+          items={items}
+          categories={formCategories}
+          busy={bulkBusy}
+          error={bulkError}
+          onSubmit={(rows) => void submitBulk(rows)}
+          onClose={() => {
+            if (!bulkBusy) setBulkOpen(false);
+          }}
+        />
       )}
 
       {form && (form.mode === 'add' || editing) && (
