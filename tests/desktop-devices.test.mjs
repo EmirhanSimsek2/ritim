@@ -268,7 +268,7 @@ test('Ayarlar kartı: önizlemede kapalı, hesapta bağlantı formu ve boş ciha
   const { default: DesktopQuickNoteSettings } = loadComponent('../src/components/DesktopQuickNoteSettings.tsx', import.meta.url);
   const client = { list: async () => [], create: async () => { throw Error('x'); }, remove: async () => {} };
   const demo = renderToStaticMarkup(createElement(DesktopQuickNoteSettings, { demo: true, client }));
-  assert.match(demo, /Masaüstü Hızlı Not/);
+  assert.match(demo, /Masaüstü Kıvılcım/);
   assert.match(demo, /önizlemede kapalıdır/);
   assert.doesNotMatch(demo, /Bağlantı kodu oluştur/);
 

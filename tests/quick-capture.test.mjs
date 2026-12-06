@@ -171,7 +171,7 @@ test('Komut paleti arama ve odak tuzağı yardımcıları doğru çalışır', (
   assert.equal(quickLib.nextFocusTrapTarget(list, null, true), c);
 });
 
-test('QuickCapture sabit "+ Hızlı Not" düğmesini, menüyü ve erişilebilir diyalogları render eder', () => {
+test('QuickCapture sabit "+ Kıvılcım" düğmesini, menüyü ve erişilebilir diyalogları render eder', () => {
   const closedWithMenu = renderToStaticMarkup(
     createElement(QuickCapture, {
       mode: null,
@@ -181,8 +181,8 @@ test('QuickCapture sabit "+ Hızlı Not" düğmesini, menüyü ve erişilebilir 
       onSaveTextNote: async () => ({ ok: false, error: '' }),
     }),
   );
-  assert.match(closedWithMenu, /aria-label="\+ Hızlı Not"/);
-  assert.match(closedWithMenu, /Hızlı Not/);
+  assert.match(closedWithMenu, /aria-label="\+ Kıvılcım"/);
+  assert.match(closedWithMenu, /Kıvılcım/);
   assert.match(closedWithMenu, /role="menu"/);
   assert.match(closedWithMenu, /Metin/);
   assert.match(closedWithMenu, /Ses/);
@@ -245,7 +245,7 @@ test('CommandPalette sekmeleri, hızlı işlemleri, not aramasını ve XSS kaç�
   );
   assert.match(html, /role="dialog"/);
   assert.match(html, /aria-modal="true"/);
-  assert.match(html, /Yeni hızlı metin notu/);
+  assert.match(html, /Yeni kıvılcım \(metin notu\)/);
   assert.match(html, /Yeni sesli not/);
   assert.match(html, /Yeni çizim/);
   assert.match(html, /Günüm/);

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mountPreview } from './harness.mjs';
 
-// §10: Hesap ve ayarlar sekmesindeki Masaüstü Hızlı Not kartı derlenmiş uygulamada mount olur.
-test('/onizleme Hesap ve ayarlar: Masaüstü Hızlı Not kartı görünür, önizlemede ağ çağrısı yapmaz', async () => {
+// §10: Hesap ve ayarlar sekmesindeki Masaüstü Kıvılcım kartı derlenmiş uygulamada mount olur.
+test('/onizleme Hesap ve ayarlar: Masaüstü Kıvılcım kartı görünür, önizlemede ağ çağrısı yapmaz', async () => {
   const session = await mountPreview('http://localhost/onizleme', '.nav-item');
   try {
     const { root } = session;
@@ -13,8 +13,8 @@ test('/onizleme Hesap ve ayarlar: Masaüstü Hızlı Not kartı görünür, öni
     while (Date.now() < deadline && !(card = root.querySelector('[data-testid="desktop-quick-note-settings"]'))) {
       await new Promise((r) => setTimeout(r, 25));
     }
-    assert.ok(card, 'Masaüstü Hızlı Not kartı mount olmadı');
-    assert.match(card.textContent ?? '', /Masaüstü Hızlı Not/);
+    assert.ok(card, 'Masaüstü Kıvılcım kartı mount olmadı');
+    assert.match(card.textContent ?? '', /Masaüstü Kıvılcım/);
     assert.match(card.textContent ?? '', /önizlemede kapalıdır/);
     assert.equal(root.querySelector('[data-testid="error-boundary"]'), null, 'ErrorBoundary yedek ekranı göründü');
     assert.deepEqual(session.fetchCalls, [], 'önizlemede /api/devices çağrılmamalı');
