@@ -5,6 +5,7 @@
 // Yeni bir Türkçe hata metni eklediğinde buraya İngilizcesini de ekle: tests/i18n-coverage.test.mjs denetler.
 export const LIB_TEXT_EN: Record<string, string> = {
   // model.ts
+  'Geçersiz not kimliği.': 'Invalid note ID.',
   'Geçerli bir tarih gir.': 'Enter a valid date.',
   'Gün planları tarih sırasıyla gelmeli.': 'Day plans must be in date order.',
   'Ders çalışması için süre gir. Süresiz kayıt ders dışı faaliyetlerde kullanılabilir.':

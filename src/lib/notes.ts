@@ -12,6 +12,12 @@ export const NOTE_STAGES = ['idea', 'research', 'design', 'prototype', 'done'] a
 export const NOTE_PRIORITIES = ['low', 'medium', 'high'] as const;
 
 const id = z.string().min(1).max(100);
+// Not kimliği URL yolunda (/api/notes/:id) kullanıldığı için Worker rotasıyla aynı karakter kümesiyle sınırlı.
+const noteId = z
+  .string()
+  .min(1)
+  .max(100)
+  .regex(/^[A-Za-z0-9_-]+$/, 'Geçersiz not kimliği.');
 const timestamp = z.number().finite().nonnegative();
 
 // TipTap JSON is opaque to the server; only its serialized size is bounded.
@@ -85,7 +91,7 @@ export const noteDrawingSchema = z.object({
 
 export const noteSchema = z
   .object({
-    id,
+    id: noteId,
     version: z.number().int().min(1),
     createdAt: timestamp,
     updatedAt: timestamp,
