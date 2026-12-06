@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 453 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 475 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -77,6 +77,12 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   Gemini ≤10 dosya/14 MB, Groq ≤5 görsel/3,5 MB). Notlar: "+ Ekle → Panodan yapıştır" ve Ctrl+V ile ek.
   Hız: Gemini `thinkingConfig.thinkingLevel: 'low'`; 400 "thinking" dönerse ayarsız bir kez yeniden dener.
   Yayın: Version `b0a0ece1`, geri dönüş `2bc5cfd0` (commit `6be20d7`, migration yok).
+- [x] Entegre kategorisi + toplu kategori değiştirme (kullanıcı isteği; şartname §9 varsayılan listesi güncellendi):
+  `DEFAULT_CATEGORIES`'e `Entegre` (EN "Integrated circuit"), `guessCategory`/`isIntegratedCircuit` (555, LM358, 74HC,
+  78xx, ULN, PC817, AMS1117…; kart/modül/soket hariç) ve AI istemine kural. `InventoryCategoryMove` diyalogu: hedef ya da
+  yeni kategori + çoklu seçim, her parça kendi sürüm kilidiyle sırayla kaydedilir. Canlı veriye otomatik dokunulmaz:
+  "Entegre olabilecek N parça" bandı → kullanıcı gözden geçirip onaylar ("Gizle" cihazda `ritim-inv-ic-dismissed`).
+  Doğrulama: 475/475 test, 13/13 smoke, build; önizlemede taşıma ve bant tarayıcıda denendi. Yayınlanmadı.
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):

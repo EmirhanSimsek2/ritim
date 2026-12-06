@@ -13,6 +13,7 @@ import {
   createQuantityBatcher,
   filterInventory,
   groupInventory,
+  integratedCandidates,
 } from '../src/inventory/logic.ts';
 import { translate } from '../src/i18n/index.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
@@ -20,6 +21,7 @@ import { loadComponent } from './helpers/load-tsx.mjs';
 const { default: InventoryView } = loadComponent('../src/inventory/InventoryView.tsx', import.meta.url);
 const { default: InventoryItemForm } = loadComponent('../src/inventory/InventoryItemForm.tsx', import.meta.url);
 const { default: CommandPalette } = loadComponent('../src/components/CommandPalette.tsx', import.meta.url);
+const { default: InventoryCategoryMove } = loadComponent('../src/inventory/InventoryCategoryMove.tsx', import.meta.url);
 
 const items = demoInventory(1_700_000_000_000);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -340,4 +342,60 @@ test('InventoryView: azalan parçada rozet, "Azalanlar" filtresi ve "Azalanları
   );
   assert.match(form, /name="minQuantity"[^>]*value="5"/);
   assert.match(form, /Azalma uyarısı \(en az\)/);
+});
+
+const chip = (id, name, category, spec = '') => ({ ...items[0], id, name, category, spec });
+
+test('integratedCandidates: başka kategorideki çipler bulunur; Entegre olanlar ve gizlenenler atlanır', () => {
+  const list = [
+    ...items,
+    chip('ic-1', 'NE555', 'Diğer', 'DIP-8'),
+    chip('ic-2', 'LM358', 'Modül'),
+    chip('ic-3', '74HC595', 'Entegre'),
+    chip('ic-4', 'LM2596 buck', 'Modül', 'Ayarlı kart'),
+  ];
+  assert.deepEqual(integratedCandidates(list).map((item) => item.id), ['ic-1', 'ic-2']);
+  assert.deepEqual(integratedCandidates(list, new Set(['ic-2'])).map((item) => item.id), ['ic-1']);
+  assert.deepEqual(integratedCandidates(items), []);
+  assert.equal(categoryLabel('Entegre', (key) => translate('en', key)), 'Integrated circuit');
+});
+
+test('InventoryView: Kategori değiştir düğmesi her zaman, Entegre önerisi yalnızca aday çip varken görünür', () => {
+  const plain = renderView();
+  assert.match(plain, /data-testid="inventory-catmove-btn"/);
+  assert.doesNotMatch(plain, /data-testid="inventory-ic-suggest"/);
+  const html = renderView({ initialItems: [...items, chip('ic-1', 'NE555', 'Diğer'), chip('ic-2', 'LM358', 'Modül')] });
+  assert.match(html, /data-testid="inventory-ic-suggest"/);
+  assert.match(html, /Entegre olabilecek 2 parça/);
+  assert.match(html, /data-testid="inventory-ic-review"/);
+  assert.match(html, /data-testid="inventory-ic-dismiss"/);
+});
+
+test('InventoryCategoryMove: önerilenler başta ve işaretli, hedefteki parçalar gizli, düğme sayıyı ve hedefi söyler', () => {
+  const list = [...items, chip('ic-1', 'NE555', 'Diğer'), chip('ic-2', 'LM358', 'Modül'), chip('ic-3', '74HC595', 'Entegre')];
+  const html = renderToStaticMarkup(createElement(InventoryCategoryMove, {
+    items: list,
+    categories: ['Mikrodenetleyici', 'Entegre', 'Diğer'],
+    initialTarget: 'Entegre',
+    suggestedIds: ['ic-1', 'ic-2'],
+    busy: false,
+    error: '',
+    onSubmit: noop,
+    onClose: noop,
+  }));
+  assert.match(html, /data-testid="inventory-catmove"/);
+  assert.match(html, /aria-modal="true"/);
+  const order = [...html.matchAll(/data-catmove-item="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(order.slice(0, 2), ['ic-2', 'ic-1']);
+  assert.ok(!order.includes('ic-3'), 'zaten Entegre olan listelenmez');
+  assert.equal(order.length, items.length + 2);
+  assert.equal((html.match(/checked=""/g) ?? []).length, 2);
+  assert.match(html, /2 parçayı “Entegre” kategorisine taşı/);
+  assert.doesNotMatch(html, /data-testid="catmove-custom"/);
+
+  const custom = renderToStaticMarkup(createElement(InventoryCategoryMove, {
+    items: list, categories: ['Diğer'], initialTarget: 'Step motor', busy: false, error: '', onSubmit: noop, onClose: noop,
+  }));
+  assert.match(custom, /data-testid="catmove-custom"[^>]*value="Step motor"|value="Step motor"[^>]*data-testid="catmove-custom"/);
+  assert.match(custom, /data-testid="catmove-submit"[^>]*disabled=""|disabled=""[^>]*data-testid="catmove-submit"/);
 });

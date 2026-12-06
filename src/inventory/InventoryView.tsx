@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardCopy, ListPlus, Minus, Plus, RefreshCw, Search, X } from 'lucide-react';
+import { ClipboardCopy, ListPlus, Minus, Plus, RefreshCw, Search, Tags, X } from 'lucide-react';
 import Empty from '../components/Empty';
 import {
   DEFAULT_CATEGORIES,
@@ -11,6 +11,7 @@ import {
 import type { InventoryClient, InventoryConflict } from '../lib/inventory-api';
 import InventoryItemForm, { type InventoryDraft } from './InventoryItemForm';
 import InventoryBulkAdd from './InventoryBulkAdd';
+import InventoryCategoryMove from './InventoryCategoryMove';
 import { planBulkAdd, type BulkRow } from './bulk';
 import {
   categoryChoices,
@@ -20,6 +21,8 @@ import {
   createQuantityBatcher,
   filterInventory,
   groupInventory,
+  IC_CATEGORY,
+  integratedCandidates,
   type QuantityBatcher,
 } from './logic';
 import { useT, LocalText } from '../i18n/index.ts';
@@ -30,6 +33,27 @@ const QUANTITY_BATCH_MS = 600;
 export const LOW_STOCK_FILTER = '__low__';
 
 type FormState = { mode: 'add' } | { mode: 'edit'; id: string } | null;
+
+// "Entegre önerisi"nde gizlenen parçalar cihazda hatırlanır (öneri bir daha aynı parçalar için çıkmaz).
+const IC_DISMISSED_KEY = 'ritim-inv-ic-dismissed';
+
+function readIcDismissed(): Set<string> {
+  try {
+    const raw = typeof localStorage === 'undefined' ? null : localStorage.getItem(IC_DISMISSED_KEY);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function writeIcDismissed(ids: ReadonlySet<string>) {
+  try {
+    localStorage.setItem(IC_DISMISSED_KEY, JSON.stringify([...ids].slice(-2000)));
+  } catch {
+    // Depolama kapalıysa öneri yalnızca bu oturumda gizli kalır.
+  }
+}
 
 type Props = {
   client: InventoryClient;
@@ -74,6 +98,10 @@ export default function InventoryView({
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [bulkError, setBulkError] = useState('');
+  const [catMove, setCatMove] = useState<{ target: string; suggested: string[] } | null>(null);
+  const [catMoveBusy, setCatMoveBusy] = useState(false);
+  const [catMoveError, setCatMoveError] = useState('');
+  const [icDismissed, setIcDismissed] = useState<Set<string>>(readIcDismissed);
 
   // Tek doğruluk kaynağı ref'tir: hızlı dokunuşlar ve kaydediciler render beklemeden güncel sürümü okur.
   const itemsRef = useRef<InventoryItem[]>(items);
@@ -358,6 +386,46 @@ export default function InventoryView({
     }
   }
 
+  // Toplu kategori değiştirme: her parça kendi sürüm kilidiyle sırayla kaydedilir; çakışmada durur.
+  async function submitCategoryMove(target: string, ids: string[]) {
+    if (catMoveBusy) return;
+    setCatMoveBusy(true);
+    setCatMoveError('');
+    let moved = 0;
+    try {
+      await batcher.flush();
+      for (const id of ids) {
+        const current = itemsRef.current.find((entry) => entry.id === id);
+        if (!current || current.category === target) continue;
+        const parsed = inventoryItemSchema.safeParse({ ...current, category: target, updatedAt: Date.now() });
+        if (!parsed.success) {
+          setCatMoveError(`${current.name}: ${parsed.error.issues[0]?.message ?? t('inv.checkItem')}`);
+          return;
+        }
+        const result = await client.save(parsed.data, current.version);
+        if (!result.ok) {
+          if (result.conflict && result.serverItem) upsert(result.serverItem);
+          setCatMoveError(`${current.name}: ${result.error}`);
+          return;
+        }
+        upsert(result.item);
+        moved++;
+      }
+      setCatMove(null);
+      onNotice?.(t('catMove.toastDone', { count: moved, category: categoryLabel(target, t) }));
+    } finally {
+      setCatMoveBusy(false);
+      if (moved > 0) void syncFromCache(false);
+    }
+  }
+
+  function dismissIcSuggestion(ids: readonly string[]) {
+    const next = new Set(icDismissed);
+    for (const id of ids) next.add(id);
+    setIcDismissed(next);
+    writeIcDismissed(next);
+  }
+
   async function handleResolveConflict(seq: number, choice: 'server' | 'local') {
     const resolver = clientRef.current.resolveConflict;
     if (!resolver || resolvingSeq !== null) return;
@@ -384,6 +452,7 @@ export default function InventoryView({
     [items, query, activeCategory, lowOnly],
   );
   const totalUnits = useMemo(() => items.reduce((sum, item) => sum + item.quantity, 0), [items]);
+  const icCandidates = useMemo(() => integratedCandidates(items, icDismissed), [items, icDismissed]);
 
   async function copyLowStock() {
     const lines = lowStockShoppingList(itemsRef.current);
@@ -420,6 +489,20 @@ export default function InventoryView({
               {t('inv.copyLow', { count: lowCount })}
             </button>
           )}
+          {items.length > 0 && (
+            <button
+              type="button"
+              className="text-button"
+              data-testid="inventory-catmove-btn"
+              onClick={() => {
+                setCatMoveError('');
+                setCatMove({ target: activeCategory ?? IC_CATEGORY, suggested: [] });
+              }}
+            >
+              <Tags size={15} aria-hidden="true" />
+              {t('catMove.open')}
+            </button>
+          )}
           <button
             type="button"
             className="button secondary"
@@ -443,6 +526,33 @@ export default function InventoryView({
           </button>
         </div>
       </div>
+
+      {icCandidates.length > 0 && (
+        <div className="inventory-suggest" role="status" data-testid="inventory-ic-suggest">
+          <span>{t('catMove.icSuggest', { count: icCandidates.length })}</span>
+          <div className="inventory-suggest-actions">
+            <button
+              type="button"
+              className="button secondary"
+              data-testid="inventory-ic-review"
+              onClick={() => {
+                setCatMoveError('');
+                setCatMove({ target: IC_CATEGORY, suggested: icCandidates.map((item) => item.id) });
+              }}
+            >
+              {t('catMove.review')}
+            </button>
+            <button
+              type="button"
+              className="text-button"
+              data-testid="inventory-ic-dismiss"
+              onClick={() => dismissIcSuggestion(icCandidates.map((item) => item.id))}
+            >
+              {t('catMove.dismiss')}
+            </button>
+          </div>
+        </div>
+      )}
 
       {(fromCache || pendingCount > 0) && (
         <div className="inventory-sync-banner" data-testid="inventory-offline-banner" role="status">
@@ -654,6 +764,21 @@ export default function InventoryView({
           onSubmit={(rows) => void submitBulk(rows)}
           onClose={() => {
             if (!bulkBusy) setBulkOpen(false);
+          }}
+        />
+      )}
+
+      {catMove && (
+        <InventoryCategoryMove
+          items={items}
+          categories={formCategories}
+          initialTarget={catMove.target}
+          suggestedIds={catMove.suggested}
+          busy={catMoveBusy}
+          error={catMoveError}
+          onSubmit={(target, ids) => void submitCategoryMove(target, ids)}
+          onClose={() => {
+            if (!catMoveBusy) setCatMove(null);
           }}
         />
       )}

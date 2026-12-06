@@ -421,3 +421,14 @@ test('InventoryBulkAdd fotoğraf sekmesi: çoklu seçim ve "Panodan yapıştır"
   assert.match(html, /en çok 10/);
   assert.doesNotMatch(html, /data-testid="bulk-recognize"/, 'dosya yokken Tanı düğmesi yok');
 });
+
+test('guessCategory: tek çipler Entegre; çip taşıyan kart Modül, soket Kablo / Konnektör, sıcaklık çipi Sensör kalır', () => {
+  for (const name of ['L7805CV regülatör', 'LM555', 'NE555 zamanlayıcı', '74HC595 kaydırma yazmacı', 'LM358 op-amp',
+    'ULN2003', 'PC817 optokuplör', 'AMS1117 3.3V', 'CD4017', 'TL431']) {
+    assert.equal(guessCategory(name), 'Entegre', name);
+  }
+  assert.equal(guessCategory('LM2596 Buck Modül'), 'Modül');
+  assert.equal(guessCategory('DIP8 entegre soketi'), 'Kablo / Konnektör');
+  assert.equal(guessCategory('LM35 sıcaklık sensörü'), 'Sensör');
+  assert.equal(guessCategory('ATmega328P mikrodenetleyici'), 'Mikrodenetleyici');
+});

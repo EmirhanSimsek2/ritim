@@ -9,6 +9,7 @@ export const DEFAULT_CATEGORIES = [
   'Mikrodenetleyici',
   'Sensör',
   'Transistör / MOSFET',
+  'Entegre',
   'Direnç',
   'Kondansatör',
   'LED',

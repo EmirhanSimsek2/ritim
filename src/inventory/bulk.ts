@@ -24,6 +24,16 @@ const SPEC_RES = [
   /\b\d+(?:[.,]\d+)?\s?(?:MHz|GHz|kHz)\b/gi,
 ];
 
+// Tümleşik devre çipleri: zamanlayıcı, op-amp, lojik, regülatör, sürücü, optokuplör. Modül/kart/soket değilse.
+const IC_RE =
+  /entegre|\bic\b|op-?amp|\bop amp|\b(?:ne|lm|na)\d{3,4}|\b(?:l|lm|ka|mc|ua)?7[89](?:m|l)?(?:05|06|08|09|10|12|15|18|24)\w*|\bams1117|\b(?:sn)?74(?:hc|hct|ls|lvc|ac|act|f)\d{2,4}|\bcd4\d{3}|\buln\d{4}|\bl293|\bmax\d{3,5}|\bpc817|\b4n\d{2}\b|\btlp\d{3}|\btl\d{3}\b|\bua741|\bmcp\d{4}|\bpcf\d{4}|\bdip-?(?:8|14|16|18|20|28|40)\b|\bsoic/;
+const NOT_IC_RE = /modul|module|\bkart|board|shield|soket|socket|adapt[oe]r/;
+
+export function isIntegratedCircuit(text: string): boolean {
+  const folded = foldTr(text);
+  return IC_RE.test(folded) && !NOT_IC_RE.test(folded);
+}
+
 const CATEGORY_RULES: [string, RegExp][] = [
   ['Mikrodenetleyici', /arduino|esp32|esp8266|esp-?01|stm32|attiny|atmega|rp2040|raspberry|pico\b|teensy|xiao|nodemcu|wemos|mikrodenetleyici|microcontroller|gelistirme karti/],
   ['Sensör', /sensor|dht\d|hc-?sr0?4|bme\d|bmp\d|mpu-?\d|ldr|pir\b|ds18b20|ultrasonik|ivme|jiroskop|hall|nem olcer|load cell|yuk hucresi/],
@@ -35,9 +45,16 @@ const CATEGORY_RULES: [string, RegExp][] = [
   ['LED', /\bled\b|ledler|\brgb\b/],
 ];
 
+// Sıra önemli: mikrodenetleyici ve sensör (ATtiny, LM35 sensörü) entegreden önce, entegre de transistör/modülden önce
+// (L7805 regülatör "Modül" değil, "Entegre").
+const EARLY_CATEGORIES = new Set(['Mikrodenetleyici', 'Sensör']);
+
 export function guessCategory(text: string): string {
   const folded = foldTr(text);
-  for (const [category, re] of CATEGORY_RULES) if (re.test(folded) || re.test(text.toLowerCase())) return category;
+  const matches = (re: RegExp) => re.test(folded) || re.test(text.toLowerCase());
+  for (const [category, re] of CATEGORY_RULES) if (EARLY_CATEGORIES.has(category) && matches(re)) return category;
+  if (isIntegratedCircuit(text)) return 'Entegre';
+  for (const [category, re] of CATEGORY_RULES) if (!EARLY_CATEGORIES.has(category) && matches(re)) return category;
   // Yalnızca "10k" gibi bir değer varsa büyük olasılıkla dirençtir.
   if (/^\s*\d+(?:[.,]\d+)?\s?[kKM]?\s?(?:Ω|ohm)?\s*$/.test(text)) return 'Direnç';
   return 'Diğer';

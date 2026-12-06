@@ -100,6 +100,7 @@ export function inventoryPrompt(kind: AiKind, url = ''): string {
     source,
     'Her ürün için: name (kısa Türkçe ad, ör. "Arduino Nano", "Direnç"), spec (değer/özellik, ör. "10 kΩ ¼W", "100 nF", "5 mm kırmızı"; yoksa ""),',
     `category (yalnızca şunlardan biri: ${DEFAULT_CATEGORIES.join(', ')}), quantity (tam sayı adet; görünmüyorsa 1).`,
+    'Entegre: 555, LM358, 74HC595, L7805 gibi tek tümleşik devre çipleri; aynı çip bir kart üzerindeyse Modül.',
     'Fiyat, kargo, indirim ve toplam satırlarını atla. Emin olmadığın ürünü uydurma.',
     'Yalnızca JSON döndür: {"items":[{"name":"","spec":"","category":"","quantity":1}]}',
   ].join('\n');

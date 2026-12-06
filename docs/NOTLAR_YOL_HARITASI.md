@@ -294,7 +294,7 @@ Kullanıcı geri bildirimi: Notlar sekmesi "çok karmaşık, neyin ne olduğu an
 ### §9.2 Envanter sekmesi (`src/inventory/`)
 - Amaç: elindeki komponentlerin (Arduino, ESP32, MOSFET, LED, direnç…) envanteri. **Notlar/projelerle bağlantısız** (ileride eklenebilir).
 - **Kayıt:** `{ id, name (1–120), category (≤40), spec (≤200, isteğe bağlı: "10 kΩ ¼W", "5 mm kırmızı", "IRLZ44N"), quantity (tam sayı 0–1 000 000), createdAt, updatedAt, version }`.
-  Varsayılan kategoriler: Mikrodenetleyici, Sensör, Transistör / MOSFET, Direnç, Kondansatör, LED, Modül, Kablo / Konnektör, Diğer;
+  Varsayılan kategoriler: Mikrodenetleyici, Sensör, Transistör / MOSFET, Entegre (kullanıcı isteği, 2026-12-06), Direnç, Kondansatör, LED, Modül, Kablo / Konnektör, Diğer;
   kullanıcı kendi kategorisini yazabilir. Konum, link ve azaldı uyarısı **yok** (kullanıcı seçmedi).
 - **Depolama:** yeni `migrations/0004_inventory.sql` (mevcut migration'lara dokunulmaz); `worker/inventory.ts`:
   `GET /api/inventory` (tümü, en fazla 5000), `PUT /api/inventory/:id` `{ baseVersion, item }` (baseVersion=0 → yalnız yoksa ekle;
