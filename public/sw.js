@@ -61,6 +61,32 @@ async function precacheAsset(cache, cacheKey) {
   await cache.put(cacheKey, clean);
 }
 
+async function serveAppShell() {
+  // Sürümlü önbellekteki kabuk ("/") ağdaki yeni index.html ile ezilmez: aksi hâlde eski SW yeni JS hash'lerini
+  // önbellekte bulamayıp çevrimdışı beyaz ekrana düşer. Güncelleme yeni sw.js + yeni CACHE_NAME ile geçer.
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(APP_SHELL_URL);
+  if (cached) {
+    return cached.redirected ? cleanRedirectedResponse(cached) : cached;
+  }
+  try {
+    const response = await fetch(new Request(APP_SHELL_URL));
+    const cacheable = isCacheableStaticResponse(response, APP_SHELL_URL, true);
+    const clean = response && response.redirected ? await cleanRedirectedResponse(response) : response;
+    if (cacheable) {
+      await cache.put(APP_SHELL_URL, clean.clone()).catch(() => {});
+    }
+    if (clean) return clean;
+  } catch {
+    // Çevrimdışı
+  }
+  return new Response('Çevrimdışı', {
+    status: 503,
+    statusText: 'Service Unavailable',
+    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+  });
+}
+
 async function staleWhileRevalidate(cacheKey, networkRequest, event) {
   const cache = await caches.open(CACHE_NAME);
   const cached = await cache.match(cacheKey);
@@ -132,9 +158,7 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/sw.js') return;
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      staleWhileRevalidate(APP_SHELL_URL, new Request(APP_SHELL_URL), event),
-    );
+    event.respondWith(serveAppShell());
     return;
   }
 

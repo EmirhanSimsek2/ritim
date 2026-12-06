@@ -114,14 +114,21 @@ export function registerServiceWorker(
   const cleanups: Array<() => void> = [];
   let disposed = false;
   let userRequestedReload = false;
+  let controllerChanged = false;
   let reloaded = false;
   let notifiedWorker: SwWorkerLike | null = null;
 
-  const onControllerChange = () => {
-    // Yalnızca kullanıcı "Yenile"yi onayladıysa sayfayı yenile: açık düzenleme kaybolmaz.
-    if (!userRequestedReload || reloaded || disposed) return;
+  const reloadOnce = () => {
+    if (reloaded || disposed) return;
     reloaded = true;
     env.reload?.();
+  };
+
+  const onControllerChange = () => {
+    controllerChanged = true;
+    // Yalnızca kullanıcı "Yenile"yi onayladıysa sayfayı yenile: açık düzenleme kaybolmaz.
+    if (!userRequestedReload) return;
+    reloadOnce();
   };
 
   sw.addEventListener('controllerchange', onControllerChange);
@@ -132,15 +139,31 @@ export function registerServiceWorker(
     // İlk kurulumda (aktif controller yokken) "Yeni sürüm hazır" gösterilmez.
     if (!sw.controller) return;
     notifiedWorker = worker;
+    controllerChanged = false;
     options.onUpdateReady(() => {
       if (disposed) return;
       userRequestedReload = true;
+      // Başka bir sekme aynı sürümü zaten etkinleştirdiyse controllerchange tekrar gelmez; doğrudan yenile.
+      if (
+        controllerChanged ||
+        worker.state === 'activated' ||
+        worker.state === 'redundant' ||
+        sw.controller === worker
+      ) {
+        reloadOnce();
+        return;
+      }
       worker.postMessage({ type: 'SKIP_WAITING' });
     });
   };
 
   const trackInstalling = (installing: SwWorkerLike | null | undefined) => {
-    if (!installing || !installing.addEventListener) return;
+    if (!installing) return;
+    if (installing.state === 'installed') {
+      notifyWaiting(installing);
+      return;
+    }
+    if (!installing.addEventListener) return;
     const onStateChange = () => {
       if (installing.state === 'installed') {
         notifyWaiting(installing);

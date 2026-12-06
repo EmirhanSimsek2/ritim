@@ -43,11 +43,71 @@ function shouldPrecache(urlPath) {
   return PRECACHE_EXTENSIONS.has(extname(urlPath).toLowerCase());
 }
 
+const HEAVY_LAZY_ENTRY_RE = /(?:^|[/\\])DrawingEditor(?:\.[tj]sx?|-[^/\\]+\.(?:js|css))$/i;
+
+/**
+ * Vite bundle grafiğinden yalnızca DrawingEditor (Excalidraw/Mermaid/KaTeX/yabancı dil paketleri)
+ * üzerinden erişilen ağır tembel parça ve CSS yollarını toplar. Bu dosyalar precache dışı kalır,
+ * kullanıcı Çizim açtığında isteğe bağlı (runtime) olarak indirilir ve önbelleklenir.
+ */
+export function collectHeavyLazyPaths(bundle) {
+  const excluded = new Set();
+  if (!bundle || typeof bundle !== 'object') return excluded;
+
+  const chunks = new Map();
+  for (const [fileName, item] of Object.entries(bundle)) {
+    if (item && item.type === 'chunk') chunks.set(fileName, item);
+  }
+  const isHeavyRoot = (fileName, chunk) =>
+    HEAVY_LAZY_ENTRY_RE.test(fileName) ||
+    (typeof chunk?.facadeModuleId === 'string' && HEAVY_LAZY_ENTRY_RE.test(chunk.facadeModuleId));
+
+  const reachableCore = new Set();
+  const queue = [];
+  for (const [fileName, chunk] of chunks.entries()) {
+    if (chunk.isEntry && !isHeavyRoot(fileName, chunk)) {
+      reachableCore.add(fileName);
+      queue.push(fileName);
+    }
+  }
+  if (queue.length === 0) return excluded;
+
+  const coreCss = new Set();
+  while (queue.length > 0) {
+    const fileName = queue.shift();
+    const chunk = chunks.get(fileName);
+    if (!chunk) continue;
+    for (const css of chunk.viteMetadata?.importedCss ?? []) coreCss.add(css);
+    for (const dep of [...(chunk.imports ?? []), ...(chunk.dynamicImports ?? [])]) {
+      if (reachableCore.has(dep)) continue;
+      const depChunk = chunks.get(dep);
+      if (depChunk && isHeavyRoot(dep, depChunk)) continue;
+      reachableCore.add(dep);
+      queue.push(dep);
+    }
+  }
+
+  for (const [fileName, chunk] of chunks.entries()) {
+    if (!reachableCore.has(fileName)) {
+      excluded.add(toPosixUrl(fileName));
+      for (const css of chunk.viteMetadata?.importedCss ?? []) {
+        if (!coreCss.has(css)) excluded.add(toPosixUrl(css));
+      }
+    }
+  }
+  for (const [fileName, item] of Object.entries(bundle)) {
+    if (item && item.type === 'asset' && HEAVY_LAZY_ENTRY_RE.test(fileName) && !coreCss.has(fileName)) {
+      excluded.add(toPosixUrl(fileName));
+    }
+  }
+  return excluded;
+}
+
 /**
  * Verilen derleme dizinindeki (`dist/`) önbelleklenecek statik varlık yollarını
  * deterministik (alfabetik) sırada toplar.
  */
-export function collectPrecacheAssets(outDir) {
+export function collectPrecacheAssets(outDir, { exclude = null } = {}) {
   const root = resolve(outDir);
   if (!existsSync(root)) return [];
 
@@ -62,7 +122,7 @@ export function collectPrecacheAssets(outDir) {
         walk(fullPath);
       } else if (entry.isFile()) {
         const urlPath = toPosixUrl(relative(root, fullPath));
-        if (shouldPrecache(urlPath)) found.push(urlPath);
+        if (shouldPrecache(urlPath) && !exclude?.has(urlPath)) found.push(urlPath);
       }
     }
   }
@@ -111,11 +171,12 @@ export function generateServiceWorker({
   outDir,
   templatePath,
   outFile = 'sw.js',
+  exclude = null,
 }) {
   const resolvedOutDir = resolve(outDir);
   const resolvedTemplate = resolve(templatePath);
   const templateSource = readFileSync(resolvedTemplate, 'utf8');
-  const assets = collectPrecacheAssets(resolvedOutDir);
+  const assets = collectPrecacheAssets(resolvedOutDir, { exclude });
   const buildHash = computeBuildHash(resolvedOutDir, assets, templateSource);
   const cacheName = `${SW_CACHE_PREFIX}${buildHash}`;
   const outputSource = buildServiceWorkerSource(templateSource, cacheName, assets);
@@ -132,6 +193,7 @@ export function serviceWorkerPlugin(options = {}) {
   let active = false;
   let rootDir = process.cwd();
   let outDir = 'dist';
+  let excludedPaths = new Set();
 
   return {
     name: 'ritim-service-worker',
@@ -139,6 +201,11 @@ export function serviceWorkerPlugin(options = {}) {
       active = config.command === 'build' && !config.build?.ssr;
       rootDir = config.root || process.cwd();
       outDir = config.build?.outDir || 'dist';
+      excludedPaths = new Set();
+    },
+    generateBundle(_options, bundle) {
+      if (!active) return;
+      excludedPaths = collectHeavyLazyPaths(bundle);
     },
     closeBundle() {
       if (!active) return;
@@ -153,6 +220,7 @@ export function serviceWorkerPlugin(options = {}) {
         outDir: resolvedOutDir,
         templatePath,
         outFile: options.outFile || 'sw.js',
+        exclude: excludedPaths,
       });
     },
   };
