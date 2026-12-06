@@ -14,6 +14,7 @@ import {
 } from '../lib/media';
 import { acceptImagesAndPdf, readClipboardFiles } from '../lib/clipboard-files';
 import { usePasteFiles } from '../components/usePasteFiles';
+import { useDialogTrap } from '../components/useDialogTrap';
 import '../note-attachments.css';
 
 // Metinler i18n anahtarlarından (noteAtt.*) seçili dilde üretilir.
@@ -79,6 +80,8 @@ export default function NoteAttachments({
   const lt = useLocalizeText();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const lightboxRef = useRef<HTMLDivElement | null>(null);
+  const lightboxCloseRef = useRef<HTMLButtonElement | null>(null);
   const pasteFromClipboardRef = useRef<() => Promise<void>>(async () => {});
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -97,17 +100,15 @@ export default function NoteAttachments({
     };
   }, []);
 
-  useEffect(() => {
-    if (!previewItem) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        setPreviewItem(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [previewItem]);
+  const previewUrl = previewItem && !demo ? mediaUrl(previewItem.id) : null;
+
+  useDialogTrap({
+    active: Boolean(previewItem && previewUrl),
+    dialogRef: lightboxRef,
+    initialFocusRef: lightboxCloseRef,
+    focusKey: previewItem?.id ?? null,
+    onClose: () => setPreviewItem(null),
+  });
 
   const attachments = note.media.filter(
     (item) => item.kind === 'image' || item.kind === 'pdf',
@@ -214,8 +215,6 @@ export default function NoteAttachments({
       if (mountedRef.current) setRemovingId(null);
     }
   }
-
-  const previewUrl = previewItem && !demo ? mediaUrl(previewItem.id) : null;
 
   async function pasteFromClipboard() {
     if (addDisabled) return;
@@ -364,6 +363,7 @@ export default function NoteAttachments({
 
       {previewItem && previewUrl && (
         <div
+          ref={lightboxRef}
           className="note-lightbox-backdrop"
           role="dialog"
           aria-modal="true"
@@ -389,6 +389,7 @@ export default function NoteAttachments({
                   <ExternalLink size={14} aria-hidden="true" />
                 </a>
                 <button
+                  ref={lightboxCloseRef}
                   type="button"
                   className="icon-button"
                   aria-label={TEXT.closePreview}

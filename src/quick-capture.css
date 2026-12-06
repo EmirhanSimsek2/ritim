@@ -252,6 +252,11 @@
   color: var(--muted);
 }
 
+.command-search-row:focus-within {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
 .command-search-row input {
   flex: 1;
   min-height: 40px;

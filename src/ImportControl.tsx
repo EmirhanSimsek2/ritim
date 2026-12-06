@@ -138,6 +138,8 @@ export default function ImportControl({ revision, disabled = false, onImported }
         type="file"
         accept=".json,application/json"
         className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
         onChange={(event) => {
           if (event.target.files?.[0]) restore(event.target.files[0]);
         }}
