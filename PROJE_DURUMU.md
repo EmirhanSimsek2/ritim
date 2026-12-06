@@ -100,7 +100,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   ad+değerden türüyordu (`planBulkAdd` `key`), her harfte satır yeniden kuruluyordu. Düzeltme: düzenlenebilir satıra
   sabit `uid`. Gerileme testi `tests/inventory-bulk-edit.test.mjs` (happy-dom + gerçek React; eski anahtarla
   başarısız olduğu doğrulandı; react-dom `window` kurulduktan sonra yüklenmeli). 490/490 test, 13/13 smoke, build;
-  tarayıcıda harf harf yazma denendi. Yayınlanmadı.
+  tarayıcıda harf harf yazma denendi. Yayın: Version `87376803`, geri dönüş `94b6d108` (commit `abfd52a`, migration yok).
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
