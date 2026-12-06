@@ -1,6 +1,7 @@
 // Envantere AI ile ekleme: fotoğraftaki (parça, fatura, sepet ekranı), PDF faturadaki, ürün sayfası bağlantısındaki
-// ya da dağınık metindeki ürünleri tanır. PDF ve bağlantı yalnızca Gemini ile çalışır (Groq PDF okumaz, sayfa açamaz);
-// bağlantıyı tarayıcı değil Gemini'nin "URL context" aracı açar, bu yüzden CSP'ye yeni kaynak gerekmez.
+// ya da dağınık metindeki ürünleri tanır. PDF yalnızca Gemini ile çalışır (Groq PDF okumaz). Bağlantıda önce sayfayı
+// Worker getirir ve metni `link-page.ts` çıkarır ({ text, pageUrl } → iki sağlayıcı da); olmazsa Gemini'nin
+// "URL context" aracı ({ url }) yedek yoldur. Bu yüzden CSP'ye yeni kaynak gerekmez.
 // Ses yazıya dökme ile aynı kullanıcı anahtarını (Ayarlar → AI yazıya dökme) kullanır; istek tarayıcıdan
 // doğrudan Gemini/Groq'a gider (CSP connect-src zaten izinli), anahtar Worker'a veya yedeğe gitmez.
 import { DEFAULT_CATEGORIES } from './inventory.ts';
@@ -13,6 +14,7 @@ import {
   type TranscribeConfig,
 } from './transcribe.ts';
 import { normalizeRows, type BulkRow } from '../inventory/bulk.ts';
+import { extractPageText, fetchLinkPage, hasUsefulText, type LinkPageResult } from './link-page.ts';
 
 export type InventoryAiErrorCode = 'invalid_key' | 'quota' | 'too_large' | 'network' | 'failed' | 'unsupported';
 
@@ -77,8 +79,13 @@ export const MAX_FILES_GEMINI = 10;
 // Groq Llama 4 Scout istek başına en çok 5 görsel kabul eder.
 export const MAX_FILES_GROQ = 5;
 
-export type AiInput = { image: Blob } | { pdf: Blob } | { files: Blob[] } | { url: string } | { text: string };
-type AiKind = 'image' | 'pdf' | 'files' | 'url' | 'text';
+export type AiInput =
+  | { image: Blob }
+  | { pdf: Blob }
+  | { files: Blob[] }
+  | { url: string }
+  | { text: string; pageUrl?: string };
+type AiKind = 'image' | 'pdf' | 'files' | 'url' | 'page' | 'text';
 
 export function inventoryPrompt(kind: AiKind, url = ''): string {
   const source = {
@@ -93,6 +100,13 @@ export function inventoryPrompt(kind: AiKind, url = ''): string {
       `Şu bağlantıdaki sayfayı aç ve satılan ürünü/ürünleri listele: ${url}`,
       'Set ya da kit ise içindeki parçaları ayrı ayrı yaz. quantity olarak paket adedini kullan (ör. "10\'lu paket" → 10).',
       'Sayfa açılamazsa ya da ürün yoksa {"items":[]} döndür.',
+    ].join('\n'),
+    page: [
+      `Aşağıdaki metin şu ürün sayfasından alındı: ${url}`,
+      'Satılan ürünü listele. Set ya da kit ise ürünün kendisini değil, paket içeriğindeki parçaları ayrı ayrı yaz.',
+      'Satırdaki adedi kullan ("5 Adet 5mm led" → 5). Bir satırda birden çok değer ya da renk varsa',
+      '(ör. "10 Adet 220R, 1K ve 10K Direnç") her değeri ayrı satır yap ve adedi her birine ver.',
+      'Menü, kategori, benzer ürün, yorum, kargo ve kampanya metinlerini atla.',
     ].join('\n'),
     text: 'Aşağıdaki metindeki ürünleri (alışveriş listesi, sipariş, sepet) listele.',
   }[kind];
@@ -226,11 +240,15 @@ export async function recognizeInventory(
     kind = 'url';
   } else if (!('text' in input) || !input.text.trim()) {
     return [];
+  } else if (input.pageUrl) {
+    url = input.pageUrl;
+    kind = 'page';
   }
   const text = 'text' in input ? input.text.slice(0, 12000) : '';
+  const withText = kind === 'text' || kind === 'page';
 
   if (gemini) {
-    const parts: unknown[] = [{ text: kind === 'text' ? `${inventoryPrompt('text')}\n\n---\n${text}` : inventoryPrompt(kind, url) }];
+    const parts: unknown[] = [{ text: withText ? `${inventoryPrompt(kind, url)}\n\n---\n${text}` : inventoryPrompt(kind, url) }];
     for (const file of files ?? []) parts.push({ inline_data: { mime_type: file.type, data: await toBase64(file) } });
     const tools = kind === 'url' ? [{ url_context: {} }] : undefined;
     // Gemini 3 ailesinde sıcaklığı düşürmek döngüye/kalite kaybına yol açabildiği için varsayılan değer kalır.
@@ -272,7 +290,7 @@ export async function recognizeInventory(
           })),
         )),
       ]
-    : `${inventoryPrompt('text')}\n\n---\n${text}`;
+    : `${inventoryPrompt(kind, url)}\n\n---\n${text}`;
   const data = (await send(fetchFn, GROQ_CHAT_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.key}`, 'Content-Type': 'application/json' },
@@ -284,6 +302,42 @@ export async function recognizeInventory(
     }),
   })) as { choices?: { message?: { content?: string } }[] };
   return parseAiItems(data.choices?.[0]?.message?.content ?? '');
+}
+
+/**
+ * Bağlantıdan tanıma: önce sayfayı Worker getirir ve metni AI okur (Gemini ve Groq). Sayfa alınamaz ya da
+ * okunabilir metin çıkmazsa (içerik betikle yükleniyor) Gemini'de "URL context" aracı yedek olarak denenir.
+ */
+export async function recognizeFromLink(
+  input: string,
+  config: TranscribeConfig,
+  fetchFn: FetchLike = (url, init) => fetch(url, init),
+  fetchPage: (url: string) => Promise<LinkPageResult> = (url) => fetchLinkPage(url),
+): Promise<BulkRow[]> {
+  const url = normalizeProductUrl(input);
+  if (!url) throw new InventoryAiError('unsupported', 'Geçerli bir bağlantı gir (https://…).');
+  const gemini = config.provider === 'gemini';
+  let pageError = '';
+  const page = await fetchPage(url);
+  if (page.ok) {
+    const text = extractPageText(page.html, page.url);
+    if (hasUsefulText(text)) {
+      return recognizeInventory({ text, pageUrl: page.url }, config, fetchFn);
+    } else {
+      pageError = 'Sayfada okunabilir ürün metni yok.';
+    }
+  } else {
+    pageError = page.error;
+  }
+  if (!gemini) throw new InventoryAiError('failed', `${pageError || 'Sayfa okunamadı.'} Ekran görüntüsü dene.`);
+  try {
+    return await recognizeInventory({ url }, config, fetchFn);
+  } catch (cause) {
+    // Google da açamadıysa asıl neden (sitenin yanıtı) daha açıklayıcıdır.
+    if (pageError && cause instanceof InventoryAiError && cause.code === 'failed')
+      throw new InventoryAiError('failed', `${pageError} Ekran görüntüsü veya PDF dene.`);
+    throw cause;
+  }
 }
 
 /** Tarayıcıda fotoğrafı en uzun kenarı 1600 px olan JPEG'e küçültür; olmazsa dosyayı olduğu gibi döner. */

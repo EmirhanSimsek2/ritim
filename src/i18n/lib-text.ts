@@ -131,6 +131,20 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Groq ile fotoğrafların toplamı en fazla ~3,5 MB olabilir.': 'With Groq the photos can total at most ~3.5 MB.',
   'Bağlantıdan ekleme yalnızca Gemini anahtarıyla çalışır.': 'Adding from a link only works with a Gemini key.',
   'Geçerli bir bağlantı gir (https://…).': 'Enter a valid link (https://…).',
+  'Sayfada okunabilir ürün metni yok.': 'The page has no readable product text.',
+  'Sayfa okunamadı.': 'The page could not be read.',
+  'Ekran görüntüsü dene.': 'Try a screenshot.',
+  'Ekran görüntüsü veya PDF dene.': 'Try a screenshot or a PDF.',
+  // link-page.ts + worker/link-page.ts
+  'Sunucuya ulaşılamadı; bağlantını kontrol et.': 'Could not reach the server; check your connection.',
+  'Sayfa getirilemedi (HTTP {0}).': 'The page could not be fetched (HTTP {0}).',
+  'Bu bağlantı açılamaz; herkese açık bir ürün sayfası bağlantısı gir.':
+    'This link cannot be opened; enter the link of a public product page.',
+  'Sayfa izin verilmeyen bir adrese yönlendiriyor.': 'The page redirects to an address that is not allowed.',
+  'Sayfa zamanında yanıt vermedi.': 'The page did not respond in time.',
+  'Sayfaya ulaşılamadı.': 'The page could not be reached.',
+  'Site sayfayı vermedi (HTTP {0}).': 'The site did not return the page (HTTP {0}).',
+  'Bağlantı bir web sayfası değil.': 'The link is not a web page.',
   'Sayfa açılamadı; giriş isteyen ya da botları engelleyen bir site olabilir. Ekran görüntüsü veya PDF dene.':
     'The page could not be opened; the site may require sign-in or block bots. Try a screenshot or a PDF.',
   // notes/detail.ts, notes.ts, drawing.ts

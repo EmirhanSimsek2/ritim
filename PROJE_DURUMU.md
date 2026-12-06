@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 475 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 486 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -84,6 +84,13 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   "Entegre olabilecek N parça" bandı → kullanıcı gözden geçirip onaylar ("Gizle" cihazda `ritim-inv-ic-dismissed`).
   Doğrulama: 475/475 test, 13/13 smoke, build; önizlemede taşıma ve bant tarayıcıda denendi.
   Yayın: Version `8a192fb2`, geri dönüş `b0a0ece1` (commit `d32b7e0`, migration yok).
+- [x] Bağlantıdan ekleme direnc.net kit sayfasında çalışmadı (Cloudflare korumalı mağaza; Gemini `url_context` sayfayı
+  açamıyor). Yeni yol: `POST /api/link-page` (`worker/link-page.ts`, oturum + aynı köken; yalnızca herkese açık http(s)
+  alan adı, IP/port/localhost/iç ad/kendi adımız yasak, yönlendirmeler tek tek denetlenir, yalnızca HTML, ≤3 MB, 12 sn;
+  ham bayt `octet-stream` + nosniff + sandbox CSP döner) → `src/lib/link-page.ts` DOMParser ile menü/alt bilgi/betik
+  atar, metni h1'den başlatır, JSON-LD açıklamasını yedek kullanır → `recognizeFromLink` metni AI'ya verir (artık
+  Groq da çalışır); sayfa alınamazsa Gemini'de eski `url_context` yolu yedek. Gerçek sayfada 38 kalemin hepsi ≈2 KB
+  metinde çıktı. Doğrulama: 486/486 test, 13/13 smoke, build. Canlı Worker'dan direnc.net'e erişim yayında görülecek.
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):

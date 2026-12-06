@@ -119,6 +119,22 @@ export default function InventoryBulkAdd({
     replaceRows(parseShoppingList(value));
   }
 
+  async function runLink(value: string) {
+    if (!config || aiBusy) return;
+    setAiBusy(true);
+    setAiError('');
+    try {
+      const { recognizeFromLink } = await import('../lib/inventory-ai');
+      const found = await recognizeFromLink(value, config);
+      if (found.length === 0) setAiError(t('bulk.linkNothing'));
+      else replaceRows(found);
+    } catch (cause) {
+      setAiError(cause instanceof Error && cause.message ? cause.message : t('bulk.aiFailed'));
+    } finally {
+      setAiBusy(false);
+    }
+  }
+
   async function runAi(input: AiInput) {
     if (!config || aiBusy) return;
     setAiBusy(true);
@@ -135,7 +151,7 @@ export default function InventoryBulkAdd({
             }
           : input;
       const found = await recognizeInventory(prepared, config);
-      if (found.length === 0) setAiError('url' in input ? t('bulk.linkNothing') : t('bulk.aiNothing'));
+      if (found.length === 0) setAiError(t('bulk.aiNothing'));
       else replaceRows(found);
     } catch (cause) {
       setAiError(cause instanceof Error && cause.message ? cause.message : t('bulk.aiFailed'));
@@ -256,17 +272,13 @@ export default function InventoryBulkAdd({
               <p className="inventory-bulk-nokey" data-testid="bulk-no-key">
                 {t('bulk.noKey')}
               </p>
-            ) : !gemini ? (
-              <p className="inventory-bulk-nokey" data-testid="bulk-link-gemini-only">
-                {t('bulk.linkGeminiOnly')}
-              </p>
             ) : (
               <>
                 <form
                   className="inventory-bulk-link"
                   onSubmit={(event) => {
                     event.preventDefault();
-                    if (link.trim()) void runAi({ url: link });
+                    if (link.trim()) void runLink(link);
                   }}
                 >
                   <input
