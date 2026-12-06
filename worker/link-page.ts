@@ -35,6 +35,21 @@ export function allowedLinkTarget(raw: string, ownHost: string): string | null {
   return url.href;
 }
 
+// Metin çıkarmaya katkısı olmayan bölümler Worker'da atılır (direnc.net: 915 KB → ~515 KB). HTMLRewriter yerel ve
+// akışlıdır; JS geri çağrısı yalnızca eşleşen birkaç yüz öğe için çalışır, ücretsiz planın CPU süresine sığar.
+// JSON-LD (ürün adı/açıklaması) korunur. Node testlerinde HTMLRewriter yoktur; sayfa olduğu gibi geçer.
+const STRIP =
+  'script:not([type="application/ld+json"]),style,svg,noscript,iframe,template,object,canvas,video,audio,picture,header,nav,footer';
+
+export function stripPage(response: Response): Response {
+  const Rewriter = (globalThis as { HTMLRewriter?: typeof HTMLRewriter }).HTMLRewriter;
+  if (!Rewriter) return response;
+  return new Rewriter()
+    .on(STRIP, { element: (element) => void element.remove() })
+    .onDocument({ comments: (comment) => void comment.remove() })
+    .transform(response);
+}
+
 async function readLimited(response: Response): Promise<Uint8Array<ArrayBuffer>> {
   const reader = response.body?.getReader();
   if (!reader) return new Uint8Array();
@@ -116,16 +131,17 @@ export async function linkPageRequest(
   }
   let bytes: Uint8Array<ArrayBuffer>;
   try {
-    bytes = await readLimited(response);
+    bytes = await readLimited(stripPage(response));
   } catch {
     return fail(502, 'fetch_failed', 'Sayfa okunamadı.');
   }
   const charset = /charset=["']?([\w-]+)/i.exec(type)?.[1] ?? '';
   // Ham baytlar indirilecek dosya gibi döner: tarayıcı asla HTML olarak yorumlamaz (nosniff + sandbox CSP).
+  // text/plain, Cloudflare'in yanıtı sıkıştırması içindir (~515 KB → ~40 KB); çözme tarayıcıda X-Link-Charset ile yapılır.
   return new Response(bytes, {
     status: 200,
     headers: {
-      'Content-Type': 'application/octet-stream',
+      'Content-Type': 'text/plain',
       'Content-Disposition': 'attachment',
       'Content-Security-Policy': "sandbox; default-src 'none'",
       'X-Content-Type-Options': 'nosniff',

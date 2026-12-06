@@ -170,7 +170,11 @@ export function normalizeRows(input: unknown): BulkRow[] {
   if (!Array.isArray(input)) return [];
   const rows: BulkRow[] = [];
   const known = new Set<string>(DEFAULT_CATEGORIES);
-  for (const raw of input.slice(0, MAX_BULK_ROWS)) {
+  for (const entry of input.slice(0, MAX_BULK_ROWS)) {
+    // AI kısa biçimi: [ad, özellik, kategori, adet]; nesne biçimi ({ name, spec, … }) de kabul edilir.
+    const raw = Array.isArray(entry)
+      ? { name: entry[0], spec: entry[1], category: entry[2], quantity: entry[3] }
+      : entry;
     if (!raw || typeof raw !== 'object') continue;
     const r = raw as Record<string, unknown>;
     const name = typeof r.name === 'string' ? r.name.replace(/\s+/g, ' ').trim().slice(0, 120) : '';
