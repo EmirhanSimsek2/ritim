@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 490 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 491 birim + 13 smoke, ilk paket ~179 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -101,6 +101,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   sabit `uid`. Gerileme testi `tests/inventory-bulk-edit.test.mjs` (happy-dom + gerçek React; eski anahtarla
   başarısız olduğu doğrulandı; react-dom `window` kurulduktan sonra yüklenmeli). 490/490 test, 13/13 smoke, build;
   tarayıcıda harf harf yazma denendi. Yayın: Version `87376803`, geri dönüş `94b6d108` (commit `abfd52a`, migration yok).
+- [x] Ana sayfadaki "Gün planı" kartı ilk açılışta stilsiz (ikon, metin ve ok alt alta) görünüyordu: `.habit-home-link`
+  kuralları yalnızca tembel yüklenen `src/habits.css`'teydi. Kurallar ilk açılışta yüklenen `src/workspace.css`'e taşındı;
+  gerileme testi `tests/home-link-style.test.mjs`. 491/491 test, 13/13 smoke, build; tarayıcıda sıfırdan açılışta denendi.
+  Yayın: Version `39ea530e`, geri dönüş `87376803` (commit `8e504b9`, migration yok).
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
