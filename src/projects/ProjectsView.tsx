@@ -6,14 +6,17 @@ import {
   Check,
   ClipboardCopy,
   FolderPlus,
+  NotebookText,
   PackageCheck,
   Plus,
   RotateCcw,
+  ShoppingCart,
   Trash2,
   X,
 } from 'lucide-react';
 import Empty from '../components/Empty';
-import { MAX_QUANTITY, type InventoryItem } from '../lib/inventory';
+import { MAX_QUANTITY, inventoryItemSchema, type InventoryItem } from '../lib/inventory';
+import { guessCategory } from '../inventory/bulk';
 import type { InventoryClient } from '../lib/inventory-api';
 import {
   MAX_PART_QUANTITY,
@@ -34,11 +37,15 @@ import {
   type ProjectPart,
   type ProjectStatus,
 } from '../lib/projects';
+import type { ProjectSpace } from '../lib/model';
 import { useT } from '../i18n/index.ts';
 import '../projects.css';
 
 type Props = {
   projects: readonly Project[];
+  /** Notlar & Fikirler proje alanları: projeye bağlanıp notları açmak için. */
+  projectSpaces?: readonly ProjectSpace[];
+  onOpenNotes?: (spaceId: string) => void;
   inventoryClient: InventoryClient;
   readOnly?: boolean;
   saving?: boolean;
@@ -58,6 +65,8 @@ const newId = () =>
 
 export default function ProjectsView({
   projects,
+  projectSpaces = [],
+  onOpenNotes,
   inventoryClient,
   readOnly = false,
   saving = false,
@@ -198,7 +207,7 @@ export default function ProjectsView({
     }
   }
 
-  function transferParts(project: Project, parts: ProjectPart[]) {
+  function transferParts(project: Project, parts: ProjectPart[], message?: string) {
     void withInventory(async (adjust) => {
       let current = project;
       let changed = false;
@@ -211,7 +220,63 @@ export default function ProjectsView({
         changed = true;
       }
       return changed ? upsertProject(projectsRef.current, current) : null;
-    }, parts.length === 1 ? t('proj.toastTransferred', { name: parts[0].name }) : t('proj.toastTransferredAll'));
+    }, message ?? (parts.length === 1 ? t('proj.toastTransferred', { name: parts[0].name }) : t('proj.toastTransferredAll')));
+  }
+
+  // "Aldım": eksik adet envantere eklenir (parça yoksa oluşturulur) ve ardından projeye aktarılır.
+  // Envantere ekleme gerçek bir alışverişi yansıttığı için proje kaydı başarısız olsa da geri alınmaz.
+  async function stockUp(part: ProjectPart): Promise<string | null> {
+    const item = findInventoryMatch(part, itemsRef.current);
+    if (item?.reusable) return item.id;
+    const need = remainingQuantity(part) - (item ? item.quantity : 0);
+    if (item) return need <= 0 || (await adjustInventory(item.id, need)) ? item.id : null;
+    const now = Date.now();
+    const parsed = inventoryItemSchema.safeParse({
+      id: newId(),
+      name: part.name,
+      category: guessCategory(part.name),
+      spec: '',
+      quantity: remainingQuantity(part),
+      createdAt: now,
+      updatedAt: now,
+      version: 1,
+    });
+    if (!parsed.success) {
+      setError(parsed.error.issues[0]?.message ?? tRef.current('proj.invalid'));
+      return null;
+    }
+    const result = await clientRef.current.save(parsed.data, 0);
+    if (result.ok) {
+      upsertItem(result.item);
+      return result.item.id;
+    }
+    setError(result.error);
+    return null;
+  }
+
+  function buyParts(project: Project, parts: ProjectPart[]) {
+    if (busy || parts.length === 0) return;
+    void (async () => {
+      setWorking(true);
+      let current = project;
+      const bought = new Set<string>();
+      try {
+        for (const part of parts) {
+          const itemId = await stockUp(part);
+          if (!itemId) break;
+          current = { ...current, parts: current.parts.map((p) => (p.id === part.id ? { ...p, inventoryId: itemId } : p)) };
+          bought.add(part.id);
+        }
+      } finally {
+        setWorking(false);
+      }
+      if (bought.size === 0) return;
+      transferParts(
+        current,
+        current.parts.filter((p) => bought.has(p.id)),
+        bought.size === 1 ? t('proj.toastBought', { name: parts[0].name }) : t('proj.toastBoughtAll', { count: bought.size }),
+      );
+    })();
   }
 
   function returnPart(project: Project, part: ProjectPart, remove = false) {
@@ -359,6 +424,9 @@ export default function ProjectsView({
         if (note !== selected.note) void updateProject(selected, { note }, t('proj.toastSaved'));
       }}
       onStatus={(status) => void updateProject(selected, { status }, t('proj.toastSaved'))}
+      spaces={projectSpaces}
+      onSpace={(spaceId) => void updateProject(selected, { spaceId: spaceId ?? undefined }, t('proj.toastSaved'))}
+      onOpenNotes={onOpenNotes}
       onPartName={(value) => {
         setPartName(value);
         setLinkedItemId(null);
@@ -371,6 +439,7 @@ export default function ProjectsView({
       onClearLink={() => setLinkedItemId(null)}
       onAddPart={handleAddPart}
       onTransfer={(parts) => transferParts(selected, parts)}
+      onBuy={(parts) => buyParts(selected, parts)}
       onReturn={(part) => returnPart(selected, part)}
       onRemovePart={(part) => returnPart(selected, part, true)}
       onCopyMissing={() => void copyMissing(selected)}
@@ -482,12 +551,16 @@ type DetailProps = {
   onRename: (name: string) => void;
   onNote: (note: string) => void;
   onStatus: (status: ProjectStatus) => void;
+  spaces: readonly ProjectSpace[];
+  onSpace: (spaceId: string | null) => void;
+  onOpenNotes?: (spaceId: string) => void;
   onPartName: (value: string) => void;
   onPartQty: (value: string) => void;
   onPickSuggestion: (item: InventoryItem) => void;
   onClearLink: () => void;
   onAddPart: (event: FormEvent<HTMLFormElement>) => void;
   onTransfer: (parts: ProjectPart[]) => void;
+  onBuy: (parts: ProjectPart[]) => void;
   onReturn: (part: ProjectPart) => void;
   onRemovePart: (part: ProjectPart) => void;
   onCopyMissing: () => void;
@@ -509,12 +582,16 @@ function ProjectDetail({
   onRename,
   onNote,
   onStatus,
+  spaces,
+  onSpace,
+  onOpenNotes,
   onPartName,
   onPartQty,
   onPickSuggestion,
   onClearLink,
   onAddPart,
   onTransfer,
+  onBuy,
   onReturn,
   onRemovePart,
   onCopyMissing,
@@ -532,8 +609,14 @@ function ProjectDetail({
     return { part, item, status: partStatus(part, item), plan: planTransfer(part, item) };
   });
   const transferable = rows.filter((row) => row.plan).map((row) => row.part);
-  const missingCount = rows.filter((row) => row.status === 'missing' || row.status === 'empty' || row.status === 'partial').length;
+  const missingParts = rows
+    .filter((row) => row.status === 'missing' || row.status === 'empty' || row.status === 'partial')
+    .map((row) => row.part);
+  const missingCount = missingParts.length;
   const { ready, total } = projectProgress(project);
+  // Arşivlenmiş alan yalnızca zaten bağlıysa listede kalır.
+  const visibleSpaces = spaces.filter((space) => !space.archived || space.id === project.spaceId);
+  const linkedSpace = project.spaceId ? (spaces.find((space) => space.id === project.spaceId) ?? null) : null;
   const typed = partName.trim();
 
   return (
@@ -580,6 +663,37 @@ function ProjectDetail({
         onChange={(event) => setNote(event.target.value)}
         onBlur={() => onNote(note)}
       />
+      {visibleSpaces.length > 0 && (
+        <div className="projects-space-row">
+          <label className="projects-space-label">
+            <span>{t('proj.spaceLabel')}</span>
+            <select
+              value={project.spaceId ?? ''}
+              disabled={busy}
+              data-testid="project-space-select"
+              onChange={(event) => onSpace(event.target.value || null)}
+            >
+              <option value="">{t('proj.spaceNone')}</option>
+              {visibleSpaces.map((space) => (
+                <option key={space.id} value={space.id}>
+                  {space.code} · {space.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {linkedSpace && onOpenNotes && (
+            <button
+              type="button"
+              className="text-button"
+              data-testid="project-open-notes"
+              onClick={() => onOpenNotes(linkedSpace.id)}
+            >
+              <NotebookText size={14} aria-hidden="true" />
+              {t('proj.openNotes', { name: linkedSpace.name })}
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="projects-parts-head">
         <h3>
@@ -591,6 +705,19 @@ function ProjectDetail({
             <button type="button" className="text-button" onClick={onCopyMissing} title={t('proj.copyMissingHint')}>
               <ClipboardCopy size={14} aria-hidden="true" />
               {t('proj.copyMissing')}
+            </button>
+          )}
+          {missingCount > 1 && (
+            <button
+              type="button"
+              className="button secondary"
+              data-testid="project-buy-all"
+              title={t('proj.buyHint')}
+              disabled={busy}
+              onClick={() => onBuy(missingParts)}
+            >
+              <ShoppingCart size={15} aria-hidden="true" />
+              {t('proj.buyAll', { count: missingCount })}
             </button>
           )}
           {transferable.length > 1 && (
@@ -712,6 +839,19 @@ function ProjectDetail({
                   >
                     <ArrowRightLeft size={14} aria-hidden="true" />
                     {status === 'partial' ? t('proj.transferSome', { count: plan.allocate }) : t('proj.transfer')}
+                  </button>
+                )}
+                {(status === 'missing' || status === 'empty' || status === 'partial') && (
+                  <button
+                    type="button"
+                    className="button secondary projects-buy"
+                    data-buy={part.id}
+                    title={t('proj.buyHint')}
+                    disabled={busy}
+                    onClick={() => onBuy([part])}
+                  >
+                    <ShoppingCart size={14} aria-hidden="true" />
+                    {t('proj.buy')}
                   </button>
                 )}
                 {part.allocated > 0 && status !== 'ready' && (

@@ -1,8 +1,6 @@
 import { course, subjectName, decimal } from './lib/display';
 import Empty from './components/Empty';
 import FocusView from './components/FocusView';
-import GoalsView from './components/GoalsView';
-import CoursesView from './components/CoursesView';
 import { LEARNING_KEYS } from './lib/study';
 import { Field } from './components/FormFields';
 import EntryForm from './components/EntryForm';
@@ -10,7 +8,6 @@ import DayForm from './components/DayForm';
 import ReadingForm from './components/ReadingForm';
 import GoalsForm from './components/GoalsForm';
 import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
-import SettingsView from './components/SettingsView';
 import OfflineBanner from './components/OfflineBanner';
 import BackupReminder from './components/BackupReminder';
 import { markBackup, readBackupInfo, shouldRemindBackup, snoozeBackup, type BackupInfo } from './lib/backup-reminder';
@@ -36,6 +33,7 @@ import {
   isBrowserOnline,
   isReadOnlyOfflineTab,
   readStateCache,
+  type CachedTrackerState,
   writeStateCache,
 } from './lib/state-cache';
 import {
@@ -55,17 +53,18 @@ import { clearReadingDay } from './lib/reading';
 import { version as appVersion } from '../package.json';
 import { demoState } from './lib/demo';
 import { INTL_LOCALES, useLocale, useT, type MessageKey } from './i18n/index.ts';
-import Timeline from './Timeline';
 import { recordPlanSession, startPlanTimer } from './lib/plan-actions';
-import PlanWeekResults from './components/PlanResults';
 import LearningsCard, { WeekLearningsCard } from './components/LearningsCard';
+import LearningReviewCard from './components/LearningReviewCard';
+import LowStockCard from './components/LowStockCard';
+import SleepFocusCard from './components/SleepFocusCard';
 import { updateLearnings, type LearningAction } from './lib/learnings';
 import type { ProjectSpaceAction } from './lib/project-spaces';
 import type { TimeBlock } from './lib/timeline';
 
-import Habits, { HabitWeekOverview } from './Habits';
 import { getPatch } from './lib/patch';
 import { fetchJson } from './lib/api';
+import { isTransientFailure, keepShownDataSilently, syncStatusKey } from './lib/load-status';
 import { collectBackupNotes, collectBackupInventory } from './lib/export-backup';
 
 import {
@@ -182,6 +181,24 @@ const NotesView = lazy(() => import('./notes/NotesView'));
 const InventoryView = lazy(() => import('./inventory/InventoryView'));
 // Projeler sekmesi (envanterden parça aktarma) de sekme açılınca yüklenir.
 const ProjectsView = lazy(() => import('./projects/ProjectsView'));
+// Sekmeye özel görünümler de ilk açılış paketinden çıkarıldı (Gün planı ~28 kB, Alışkanlıklar ~21 kB küçültülmüş).
+// Service Worker dist/ altındaki tüm parçaları önceden önbelleğe aldığı için çevrimdışı da açılırlar.
+const Timeline = lazy(() => import('./Timeline'));
+const Habits = lazy(() => import('./Habits'));
+const HabitWeekOverview = lazy(() => import('./Habits').then((m) => ({ default: m.HabitWeekOverview })));
+const PlanWeekResults = lazy(() => import('./components/PlanResults'));
+const CoursesView = lazy(() => import('./components/CoursesView'));
+const GoalsView = lazy(() => import('./components/GoalsView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+
+/** Tembel sekme: yüklenirken palet uyumlu gösterge, çalışma hatasında yalnızca o bölümün hata ekranı. */
+function LazyTab({ scope, children }: { scope: string; children: ReactNode }) {
+  return (
+    <ErrorBoundary scope={scope}>
+      <Suspense fallback={<TabLoading />}>{children}</Suspense>
+    </ErrorBoundary>
+  );
+}
 // Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
 const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'projects', 'settings'];
 
@@ -267,6 +284,8 @@ export default function Tracker({
     archived: boolean;
     nonce: number;
   } | null>(null);
+  // Projeler › "Notları aç": Notlar sekmesi bu alana süzülerek açılır.
+  const [focusSpace, setFocusSpace] = useState<{ key: string; nonce: number } | null>(null);
   const [paletteNotes, setPaletteNotes] = useState<Note[]>([]);
   const [paletteLoading, setPaletteLoading] = useState(false);
   const [paletteError, setPaletteError] = useState('');
@@ -352,19 +371,23 @@ export default function Tracker({
       if (!silent) setLoading(true);
       setCheckingConnection(true);
       let httpStatus: number | undefined;
+      // Yerel önbellekteki son durumu salt-okunur olarak gösterir (çevrimdışı ya da sunucuya ulaşılamıyor).
+      const showCached = (cached: CachedTrackerState) => {
+        setData(cached.data);
+        setRevision(cached.revision);
+        latest.current = { data: cached.data, revision: cached.revision };
+        setLastSyncedAt(cached.syncedAt);
+        setFromCache(true);
+        setError('');
+        setSyncError('');
+      };
       try {
         if (!isBrowserOnline() && !restart) {
           if (latest.current.data) return false;
           const cached = await readStateCache();
           if (seq !== stateSeq.current) return false;
           if (cached) {
-            setData(cached.data);
-            setRevision(cached.revision);
-            latest.current = { data: cached.data, revision: cached.revision };
-            setLastSyncedAt(cached.syncedAt);
-            setFromCache(true);
-            setError('');
-            setSyncError('');
+            showCached(cached);
             return true;
           }
           setSyncError(tRef.current('sync.offline'));
@@ -405,30 +428,20 @@ export default function Tracker({
         const message =
           e instanceof Error ? e.message : tRef.current('shell.recordsLoadFail');
         if (seq === stateSeq.current) {
-          const offlineOrTransient =
-            !isBrowserOnline() ||
-            httpStatus === undefined ||
-            httpStatus === 408 ||
-            httpStatus === 429 ||
-            httpStatus >= 500;
+          const failure = { online: isBrowserOnline(), httpStatus };
+          const offlineOrTransient = isTransientFailure(failure);
           if (offlineOrTransient && !latest.current.data) {
             const cached = await readStateCache();
             if (seq !== stateSeq.current) return false;
             if (cached) {
-              setData(cached.data);
-              setRevision(cached.revision);
-              latest.current = { data: cached.data, revision: cached.revision };
-              setLastSyncedAt(cached.syncedAt);
-              setFromCache(true);
-              setError('');
-              setSyncError('');
+              showCached(cached);
               return true;
             }
           }
           if (
             offlineOrTransient &&
             latest.current.data &&
-            (!isBrowserOnline() || httpStatus === undefined)
+            keepShownDataSilently(failure)
           ) {
             setFromCache(true);
             setSyncError('');
@@ -724,16 +737,7 @@ export default function Tracker({
     weekEnd = shiftDate(week, 6),
     report = summarise(state, week, weekEnd),
     previous = summarise(state, shiftDate(week, -7), shiftDate(week, -1));
-  const syncLabel = demo
-    ? t('sync.demo')
-    : isOffline
-      ? // Tarayıcı çevrimiçiyken önbelleğe düşüldüyse sorun ağda değil sunucudadır (5xx / zaman aşımı).
-        t(browserOnline ? 'sync.serverUnreachable' : 'sync.offline')
-      : saving
-        ? t('sync.saving')
-        : syncError
-          ? t('sync.error')
-          : t('sync.ok');
+  const syncLabel = t(syncStatusKey({ demo, isOffline, browserOnline, saving, syncError }));
   const timer = state.timer,
     elapsedMs = elapsed(timer, now),
     timerReady = !!timer && timer.mode === 'pomo' && elapsedMs >= 1500000;
@@ -1548,29 +1552,33 @@ export default function Tracker({
             </div>
           </div>
           {tab === 'planner' && (
-            <Timeline
-              state={state}
-              date={date}
-              onDate={changeDate}
-              save={save}
-              saving={saving}
-              readOnly={isOffline}
-              onEditing={setHabitEditing}
-              error={error}
-              onStart={startPlannedBlock}
-            />
+            <LazyTab scope="planner">
+              <Timeline
+                state={state}
+                date={date}
+                onDate={changeDate}
+                save={save}
+                saving={saving}
+                readOnly={isOffline}
+                onEditing={setHabitEditing}
+                error={error}
+                onStart={startPlannedBlock}
+              />
+            </LazyTab>
           )}
           {tab === 'habits' && (
-            <Habits
-              state={state}
-              date={date}
-              onDate={changeDate}
-              save={save}
-              saving={saving}
-              readOnly={isOffline}
-              error={error}
-              onEditing={setHabitEditing}
-            />
+            <LazyTab scope="habits">
+              <Habits
+                state={state}
+                date={date}
+                onDate={changeDate}
+                save={save}
+                saving={saving}
+                readOnly={isOffline}
+                error={error}
+                onEditing={setHabitEditing}
+              />
+            </LazyTab>
           )}
           {tab === 'today' && (
             <>
@@ -1895,6 +1903,8 @@ export default function Tracker({
                 readOnly={isOffline}
                 onChange={changeLearning}
               />
+              <LearningReviewCard state={state} date={date} />
+              <LowStockCard client={inventoryClient} onOpenInventory={() => navigate('inventory')} />
             </>
           )}
           {tab === 'focus' && (
@@ -1956,6 +1966,7 @@ export default function Tracker({
                 </div>
               </div>
               <WeekLearningsCard state={state} week={week} />
+              <SleepFocusCard state={state} endDate={weekEnd < today() ? weekEnd : today()} />
               <section className="stats-grid">
                 <Stat
                   label={t('review.statStudy')}
@@ -2035,14 +2046,16 @@ export default function Tracker({
                   </span>
                 </div>
               </section>
-              <PlanWeekResults
-                state={state}
-                week={week}
-                onDate={(next) => {
-                  changeDate(next);
-                  navigate('planner');
-                }}
-              />
+              <LazyTab scope="plan-results">
+                <PlanWeekResults
+                  state={state}
+                  week={week}
+                  onDate={(next) => {
+                    changeDate(next);
+                    navigate('planner');
+                  }}
+                />
+              </LazyTab>
               <section className="card report-table-card">
                 <div className="card-heading">
                   <div>
@@ -2244,7 +2257,9 @@ export default function Tracker({
                   )}
                 </section>
               </div>
-              <HabitWeekOverview state={state} week={week} />
+              <LazyTab scope="habit-week">
+                <HabitWeekOverview state={state} week={week} />
+              </LazyTab>
               <section className="reflection">
                 <CircleHelp size={24} />
                 <div>
@@ -2260,27 +2275,31 @@ export default function Tracker({
             </>
           )}
           {tab === 'courses' && (
-            <CoursesView
-              state={state}
-              exams={exams}
-              examCard={examCard}
-              readOnly={isOffline}
-              onAddExam={() => setModal({ type: 'exam' })}
-              onStudyCourse={(id) => {
-                setTimerKind('study');
-                setTimerSubject(id);
-                navigate('focus');
-              }}
-            />
+            <LazyTab scope="courses">
+              <CoursesView
+                state={state}
+                exams={exams}
+                examCard={examCard}
+                readOnly={isOffline}
+                onAddExam={() => setModal({ type: 'exam' })}
+                onStudyCourse={(id) => {
+                  setTimerKind('study');
+                  setTimerSubject(id);
+                  navigate('focus');
+                }}
+              />
+            </LazyTab>
           )}
           {tab === 'goals' && (
-            <GoalsView
-              state={state}
-              day={day}
-              date={date}
-              readOnly={isOffline}
-              onEditGoals={() => setModal({ type: 'goals' })}
-            />
+            <LazyTab scope="goals">
+              <GoalsView
+                state={state}
+                day={day}
+                date={date}
+                readOnly={isOffline}
+                onEditGoals={() => setModal({ type: 'goals' })}
+              />
+            </LazyTab>
           )}
           {tab === 'notes' && (
             <ErrorBoundary scope="notes">
@@ -2293,6 +2312,7 @@ export default function Tracker({
                   resetKey={demoResetKey}
                   refreshKey={notesRefreshKey}
                   focusNote={focusNote}
+                  focusSpace={focusSpace}
                   onProjectSpaceAction={isOffline ? undefined : changeProjectSpace}
                   onEditingChange={setHabitEditing}
                   onNotice={setToast}
@@ -2320,6 +2340,11 @@ export default function Tracker({
                 <ProjectsView
                   key={demoResetKey}
                   projects={state.projects}
+                  projectSpaces={state.projectSpaces}
+                  onOpenNotes={(spaceId) => {
+                    setFocusSpace((prev) => ({ key: `project:${spaceId}`, nonce: (prev?.nonce ?? 0) + 1 }));
+                    navigate('notes');
+                  }}
                   inventoryClient={inventoryClient}
                   readOnly={isOffline}
                   saving={saving}
@@ -2331,6 +2356,7 @@ export default function Tracker({
             </ErrorBoundary>
           )}
           {tab === 'settings' && (
+            <LazyTab scope="settings">
             <SettingsView
               state={state}
               revision={revision}
@@ -2351,6 +2377,7 @@ export default function Tracker({
                   : undefined
               }
             />
+            </LazyTab>
           )}
           <footer>
             Ritim <span className="app-version">v{appVersion}</span>{' '}

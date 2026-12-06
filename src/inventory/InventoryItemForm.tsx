@@ -7,7 +7,15 @@ import { categoryLabel } from './logic';
 
 const CUSTOM = '__custom__';
 
-export type InventoryDraft = { name: string; category: string; spec: string; quantity: number; reusable: boolean };
+export type InventoryDraft = {
+  name: string;
+  category: string;
+  spec: string;
+  quantity: number;
+  reusable: boolean;
+  /** Azalma uyarısı eşiği; boş bırakılırsa undefined (uyarı yok). */
+  minQuantity: number | undefined;
+};
 
 type Props = {
   item: InventoryItem | null; // null → yeni parça
@@ -40,6 +48,7 @@ export default function InventoryItemForm({
   const [spec, setSpec] = useState(item?.spec ?? '');
   const [quantity, setQuantity] = useState(String(item?.quantity ?? 1));
   const [reusable, setReusable] = useState(item?.reusable ?? false);
+  const [minQuantity, setMinQuantity] = useState(item?.minQuantity ? String(item.minQuantity) : '');
   const [localError, setLocalError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
@@ -55,6 +64,12 @@ export default function InventoryItemForm({
       setLocalError(t('invForm.invalidQuantity'));
       return;
     }
+    const minText = minQuantity.trim();
+    const min = minText === '' ? 0 : Number(minText);
+    if (!Number.isInteger(min) || min < 0 || min > MAX_QUANTITY) {
+      setLocalError(t('invForm.invalidMin'));
+      return;
+    }
     setLocalError('');
     onSubmit({
       name,
@@ -62,6 +77,7 @@ export default function InventoryItemForm({
       spec,
       quantity: amount,
       reusable,
+      minQuantity: min > 0 && !reusable ? min : undefined,
     });
   }
 
@@ -160,6 +176,24 @@ export default function InventoryItemForm({
               onChange={(event) => setQuantity(event.target.value)}
             />
           </label>
+
+          {!reusable && (
+            <label className="field">
+              <span>{t('invForm.minQuantity')}</span>
+              <input
+                name="minQuantity"
+                type="number"
+                inputMode="numeric"
+                min={0}
+                max={MAX_QUANTITY}
+                step={1}
+                value={minQuantity}
+                placeholder={t('invForm.minPlaceholder')}
+                onChange={(event) => setMinQuantity(event.target.value)}
+              />
+              <small className="inventory-field-hint">{t('invForm.minHint')}</small>
+            </label>
+          )}
 
           <label className="inventory-reusable">
             <input

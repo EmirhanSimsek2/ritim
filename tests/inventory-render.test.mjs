@@ -319,3 +319,25 @@ test('Envanter: sade bağlama — tembel yükleme, NAV_ITEMS sırası, ?bolum=en
     assert.ok(css.includes(token), `inventory.css içinde ${token} kullanılmalı`);
   }
 });
+
+test('InventoryView: azalan parçada rozet, "Azalanlar" filtresi ve "Azalanları kopyala"; form eşik alanını gösterir', () => {
+  const plain = items.map(({ minQuantity, ...rest }) => rest);
+  const low = { ...plain[0], id: 'low-1', quantity: 1, minQuantity: 5 };
+  const html = renderView({ initialItems: [low, ...plain.slice(1)] });
+  assert.match(html, /data-item-id="low-1" data-low="true"/);
+  assert.match(html, /class="inventory-low-badge"/);
+  assert.match(html, /<option value="__low__">Azalanlar \(1\)<\/option>/);
+  assert.match(html, /data-testid="inventory-copy-low"/);
+
+  const none = renderView({ initialItems: plain });
+  assert.doesNotMatch(none, /inventory-low-badge|inventory-copy-low|__low__/, 'eşik yoksa uyarı görünmez');
+
+  const form = renderToStaticMarkup(
+    createElement(InventoryItemForm, {
+      item: low, categories: ['Diğer'], defaultCategory: 'Diğer', busy: false, error: '',
+      onSubmit: noop, onDelete: noop, onClose: noop,
+    }),
+  );
+  assert.match(form, /name="minQuantity"[^>]*value="5"/);
+  assert.match(form, /Azalma uyarısı \(en az\)/);
+});

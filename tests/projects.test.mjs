@@ -157,3 +157,20 @@ test('ProjectsView: boş durumda yönlendirme metni ve salt okunur kipte düğme
   assert.match(html, /disabled="" data-testid="project-create-btn"/);
   assert.equal(html.match(/Henüz proje yok/g).length, 1, "boş durum metni bir kez görünür");
 });
+
+test('ProjectsView: eksik parçalarda "Aldım", birden fazlaysa "Hepsini aldım"; hazır parçada yok', () => {
+  const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
+  const items = demoInventory(NOW);
+  const html = renderToStaticMarkup(
+    createElement(ProjectsView, {
+      projects: demoProjects(NOW),
+      inventoryClient: createMemoryInventoryClient(() => items),
+      initialInventory: items,
+      initialSelectedId: 'demo-project-sera',
+      onSaveProjects: async () => true,
+    }),
+  );
+  assert.match(html, /data-buy="demo-part-5"/, 'envanterde olmayan parça satın alınabilir');
+  assert.doesNotMatch(html, /data-buy="demo-part-1"/, 'hazır parçada "Aldım" olmamalı');
+  assert.doesNotMatch(html, /data-buy="demo-part-2"/, 'stokta yeterli parçada "Aldım" olmamalı');
+});
