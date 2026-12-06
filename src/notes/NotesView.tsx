@@ -5,6 +5,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   ListChecks,
   ChevronDown,
   Download,
+  FileText,
   Image as ImageIcon,
   Mic,
   MoreHorizontal,
@@ -16,6 +17,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   RefreshCw,
   Search,
   Trash2,
+  Undo2,
   X,
 } from 'lucide-react';
 import Empty from '../components/Empty';
@@ -32,7 +34,7 @@ import {
   type SaverState,
 } from './note-saver';
 import type { ProjectSpace } from '../lib/model';
-import type { Note } from '../lib/notes';
+import { isTrashed, type Note } from '../lib/notes';
 import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from '../lib/media';
 import { downloadNoteMarkdown } from '../lib/note-export';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
@@ -67,16 +69,20 @@ import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
 import InboxTriage from './InboxTriage';
+import { usePhoneViewport } from '../lib/device';
+import SwipeNoteCard from './SwipeNoteCard';
+import NoteActionSheet from './NoteActionSheet';
 import '../notes.css';
 import '../note-detail.css';
+import '../note-gestures.css';
 
 // §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
 const NoteEditor = lazy(() => import('./NoteEditor'));
 
-const VISIBLE_SECTIONS: readonly SimpleNotesSection[] = ['all', 'inbox', 'archive'];
+const VISIBLE_SECTIONS: readonly SimpleNotesSection[] = ['all', 'inbox', 'archive', 'trash'];
 
 function normalizeSimpleSection(section: NotesSection): SimpleNotesSection {
-  return section === 'inbox' || section === 'archive' ? section : 'all';
+  return section === 'inbox' || section === 'archive' || section === 'trash' ? section : 'all';
 }
 
 // Metinler i18n anahtarlarından (notes.*) seçili dilde üretilir.
@@ -93,6 +99,7 @@ function useText() {
         all: t('notes.sectionAll'),
         inbox: t('notes.sectionInbox'),
         archive: t('notes.sectionArchive'),
+        trash: t('notes.sectionTrash'),
       } as Record<SimpleNotesSection, string>,
       newNote: t('notes.newNote'),
       triageOpen: t('notes.triageOpen'),
@@ -158,6 +165,24 @@ function useText() {
       toastArchived: t('notes.toastArchived'),
       toastUnarchived: t('notes.toastUnarchived'),
       toastDeleted: t('notes.toastDeleted'),
+      emptyTrash: t('notes.emptyTrash'),
+      trashHint: t('notes.trashHint'),
+      restore: t('notes.restore'),
+      deleteForever: t('notes.deleteForever'),
+      emptyTrashBtn: t('notes.emptyTrashBtn'),
+      emptyTrashConfirm: (count: number) => t('notes.emptyTrashConfirm', { count }),
+      toastTrashed: t('notes.toastTrashed'),
+      toastRestored: t('notes.toastRestored'),
+      toastTrashEmptied: t('notes.toastTrashEmptied'),
+      undo: t('notes.undo'),
+      trashBanner: t('notes.trashBanner'),
+      cardMore: (title: string) => t('notes.cardMore', { title }),
+      closeMenu: t('notes.closeMenu'),
+      openNote: t('notes.openNote'),
+      swipeTrash: t('notes.swipeTrash'),
+      swipeArchive: t('notes.swipeArchive'),
+      swipeUnarchive: t('notes.swipeUnarchive'),
+      swipeRestore: t('notes.swipeRestore'),
       toastAttachmentAdded: t('notes.toastAttachmentAdded'),
       toastAttachmentRemoved: t('notes.toastAttachmentRemoved'),
       toastTranscribed: t('notes.toastTranscribed'),
@@ -264,6 +289,16 @@ export default function NotesView({
   const spacesDialogRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const busy = creating || savingNote;
+  const phone = usePhoneViewport();
+  const [cardMenu, setCardMenu] = useState<{ noteId: string; anchor: { x: number; y: number } | null } | null>(null);
+  const [undoNoteId, setUndoNoteId] = useState<string | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+    },
+    [],
+  );
   const notesRef = useRef<Note[]>(notes);
   notesRef.current = notes;
   // Asenkron çağrılar (ek yükleme sonrası) eski render kapanımını görmesin diye busy'nin güncel kopyası.
@@ -641,7 +676,7 @@ export default function NotesView({
     setNotes((current) =>
       current.map((item) => (item.id === result.note.id ? result.note : item)),
     );
-    notify(successMessage);
+    if (successMessage) notify(successMessage);
     return true;
   }
 
@@ -931,13 +966,120 @@ export default function NotesView({
     }
   }
 
+  // Çöp kutusu: "Sil" notu kalıcı silmez, trashedAt ile işaretler; birkaç saniye "Geri al" sunulur.
+  async function handleTrashNote(target: Note): Promise<boolean> {
+    // Bildirim yerine "Geri al" çubuğu gösterilir (aynı mesaj iki kez görünmesin).
+    const ok = await handleUpdateNote(target, { trashedAt: Date.now() }, '');
+    if (!ok) return false;
+    if (selectedId === target.id) setMobilePane('list');
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndoNoteId(target.id);
+    undoTimer.current = setTimeout(() => setUndoNoteId(null), 6000);
+    return true;
+  }
+
+  async function handleRestoreNote(target: Note): Promise<boolean> {
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    setUndoNoteId(null);
+    return handleUpdateNote(target, { trashedAt: null }, TEXT.toastRestored);
+  }
+
+  async function handleUndoTrash() {
+    const target = notesRef.current.find((item) => item.id === undoNoteId);
+    if (target) await handleRestoreNote(target);
+  }
+
+  async function handleEmptyTrash() {
+    const trashed = notesRef.current.filter(isTrashed);
+    if (trashed.length === 0 || busyRef.current) return;
+    if (typeof confirm === 'function' && !confirm(TEXT.emptyTrashConfirm(trashed.length))) return;
+    for (const note of trashed) {
+      const ok = await handleDeleteNote(note, true);
+      if (!ok) return;
+    }
+    notify(TEXT.toastTrashEmptied);
+  }
+
+  function noteActions(note: Note): PopupMenuItem[] {
+    if (isTrashed(note)) {
+      return [
+        {
+          id: 'restore',
+          label: TEXT.restore,
+          icon: <Undo2 size={15} aria-hidden="true" />,
+          disabled: busy,
+          onSelect: () => void handleRestoreNote(note),
+        },
+        {
+          id: 'delete-forever',
+          label: TEXT.deleteForever,
+          icon: <Trash2 size={15} aria-hidden="true" />,
+          danger: true,
+          disabled: busy,
+          onSelect: () => void handleDeleteNote(note),
+        },
+      ];
+    }
+    return [
+      {
+        id: 'open',
+        label: TEXT.openNote,
+        icon: <FileText size={15} aria-hidden="true" />,
+        onSelect: () => handleSelectNote(note.id),
+      },
+      {
+        id: 'pin',
+        label: note.pinned ? TEXT.unpin : TEXT.pin,
+        icon: note.pinned ? <PinOff size={15} aria-hidden="true" /> : <Pin size={15} aria-hidden="true" />,
+        disabled: busy,
+        onSelect: () =>
+          void handleUpdateNote(
+            note,
+            { pinned: !note.pinned },
+            note.pinned ? TEXT.toastUnpinned : TEXT.toastPinned,
+          ),
+      },
+      {
+        id: 'archive',
+        label: note.archived ? TEXT.unarchive : TEXT.archive,
+        icon: note.archived ? <ArchiveRestore size={15} aria-hidden="true" /> : <Archive size={15} aria-hidden="true" />,
+        disabled: busy,
+        onSelect: () =>
+          void handleUpdateNote(
+            note,
+            { archived: !note.archived },
+            note.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
+          ),
+      },
+      {
+        id: 'export-md',
+        label: TEXT.exportMarkdown,
+        icon: <Download size={15} aria-hidden="true" />,
+        onSelect: () => handleExportMarkdown(note),
+      },
+      {
+        id: 'trash',
+        label: TEXT.deleteNote,
+        icon: <Trash2 size={15} aria-hidden="true" />,
+        danger: true,
+        disabled: busy,
+        onSelect: () => void handleTrashNote(note),
+      },
+    ];
+  }
+
+  const menuNote = cardMenu ? notes.find((item) => item.id === cardMenu.noteId) ?? null : null;
+  const undoNote = undoNoteId ? notes.find((item) => item.id === undoNoteId && isTrashed(item)) ?? null : null;
+
   const emptyMessage = hasActiveFilters
     ? TEXT.emptySearch
     : activeSection === 'inbox'
       ? TEXT.emptyInbox
       : activeSection === 'archive'
         ? TEXT.emptyArchive
-        : TEXT.emptyAll;
+        : activeSection === 'trash'
+          ? TEXT.emptyTrash
+          : TEXT.emptyAll;
 
   const effectiveMobilePane = selectedNote ? mobilePane : 'list';
 
@@ -988,14 +1130,18 @@ export default function NotesView({
               selectedNote.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
             ),
         },
-        {
-          id: 'delete',
-          label: TEXT.deleteNote,
-          icon: <Trash2 size={15} aria-hidden="true" />,
-          danger: true,
-          disabled: busy,
-          onSelect: () => void handleDeleteNote(selectedNote),
-        },
+        ...(isTrashed(selectedNote)
+          ? noteActions(selectedNote)
+          : [
+              {
+                id: 'delete',
+                label: TEXT.deleteNote,
+                icon: <Trash2 size={15} aria-hidden="true" />,
+                danger: true,
+                disabled: busy,
+                onSelect: () => void handleTrashNote(selectedNote),
+              },
+            ]),
       ]
     : [];
 
@@ -1007,12 +1153,16 @@ export default function NotesView({
       disabled: attachDisabledReason !== null,
       onSelect: () => handleAddMenuAction('file'),
     },
-    {
-      id: 'add-drawing',
-      label: TEXT.addDrawing,
-      icon: <PenTool size={15} aria-hidden="true" />,
-      onSelect: () => handleAddMenuAction('drawing'),
-    },
+    ...(phone
+      ? []
+      : [
+          {
+            id: 'add-drawing',
+            label: TEXT.addDrawing,
+            icon: <PenTool size={15} aria-hidden="true" />,
+            onSelect: () => handleAddMenuAction('drawing'),
+          },
+        ]),
     {
       id: 'add-voice',
       label: TEXT.addVoice,
@@ -1036,6 +1186,30 @@ export default function NotesView({
               {TEXT.detailBack}
             </button>
           </div>
+          {isTrashed(selectedNote) && (
+            <div className="notes-trash-banner" role="status" data-testid="trash-banner">
+              <span>{TEXT.trashBanner}</span>
+              <div className="notes-trash-banner-actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => void handleRestoreNote(selectedNote)}
+                >
+                  <Undo2 size={14} aria-hidden="true" />
+                  {TEXT.restore}
+                </button>
+                <button
+                  type="button"
+                  className="text-button danger"
+                  disabled={busy}
+                  onClick={() => void handleDeleteNote(selectedNote)}
+                >
+                  {TEXT.deleteForever}
+                </button>
+              </div>
+            </div>
+          )}
           <div className="notes-detail-header">
             <div className="notes-detail-heading">
               <input
@@ -1122,6 +1296,7 @@ export default function NotesView({
                 client={client}
                 busy={busy}
                 controlRef={drawingRef}
+                allowEdit={!phone}
                 onSaveDrawing={handleSaveDrawing}
               />
               <NoteAudioSection
@@ -1186,9 +1361,11 @@ export default function NotesView({
               className={`notes-section-btn ${activeSection === id ? 'selected' : ''}`}
               aria-pressed={activeSection === id}
               data-section={id}
+              aria-label={id === 'trash' ? `${TEXT.sections[id]} (${sectionCounts[id]})` : undefined}
               onClick={() => selectSection(id)}
             >
-              <span>{TEXT.sections[id]}</span>
+              {id === 'trash' && <Trash2 size={14} aria-hidden="true" className="notes-section-icon" />}
+              <span className={id === 'trash' ? 'notes-section-label' : undefined}>{TEXT.sections[id]}</span>
               <span className="notes-count">{sectionCounts[id]}</span>
             </button>
           ))}
@@ -1340,12 +1517,61 @@ export default function NotesView({
                   const hasFooter = Boolean(space || showPriority || note.tags.length > 0);
                   const thumbSrc = drawingPreviewSrc(note);
 
+                  const trashed = isTrashed(note);
                   return (
-                    <article
+                    <SwipeNoteCard
                       key={note.id}
                       className={`note-card ${active ? 'active' : ''}`}
-                      data-note-id={note.id}
+                      noteId={note.id}
+                      disabled={busy}
+                      left={
+                        trashed
+                          ? null
+                          : {
+                              label: TEXT.swipeTrash,
+                              icon: <Trash2 size={18} aria-hidden="true" />,
+                              tone: 'danger',
+                              onTrigger: () => void handleTrashNote(note),
+                            }
+                      }
+                      right={
+                        trashed
+                          ? {
+                              label: TEXT.swipeRestore,
+                              icon: <Undo2 size={18} aria-hidden="true" />,
+                              tone: 'accent',
+                              onTrigger: () => void handleRestoreNote(note),
+                            }
+                          : {
+                              label: note.archived ? TEXT.swipeUnarchive : TEXT.swipeArchive,
+                              icon: note.archived ? (
+                                <ArchiveRestore size={18} aria-hidden="true" />
+                              ) : (
+                                <Archive size={18} aria-hidden="true" />
+                              ),
+                              tone: 'accent',
+                              onTrigger: () =>
+                                void handleUpdateNote(
+                                  note,
+                                  { archived: !note.archived },
+                                  note.archived ? TEXT.toastUnarchived : TEXT.toastArchived,
+                                ),
+                            }
+                      }
+                      onMenu={(anchor) => setCardMenu({ noteId: note.id, anchor })}
                     >
+                      <button
+                        type="button"
+                        className="icon-button note-card-more"
+                        aria-label={TEXT.cardMore(cardTitle)}
+                        aria-haspopup="dialog"
+                        onClick={(event) => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          setCardMenu({ noteId: note.id, anchor: { x: rect.right - 240, y: rect.bottom + 4 } });
+                        }}
+                      >
+                        <MoreHorizontal size={16} aria-hidden="true" />
+                      </button>
                       <button
                         type="button"
                         className="note-card-main"
@@ -1413,14 +1639,50 @@ export default function NotesView({
                           )}
                         </div>
                       )}
-                    </article>
+                    </SwipeNoteCard>
                   );
                 })}
+              </div>
+            )}
+            {activeSection === 'trash' && sectionCounts.trash > 0 && (
+              <div className="notes-trash-footer">
+                <p>{TEXT.trashHint}</p>
+                <button
+                  type="button"
+                  className="text-button notes-empty-trash"
+                  data-testid="empty-trash-btn"
+                  disabled={busy}
+                  onClick={() => void handleEmptyTrash()}
+                >
+                  <Trash2 size={14} aria-hidden="true" />
+                  {TEXT.emptyTrashBtn}
+                </button>
               </div>
             )}
           </section>
 
           {detailPanel}
+        </div>
+      )}
+
+      {menuNote && cardMenu && (
+        <NoteActionSheet
+          title={noteDisplayTitle(menuNote, TEXT.untitled)}
+          items={noteActions(menuNote)}
+          anchor={cardMenu.anchor}
+          sheet={phone}
+          closeLabel={TEXT.closeMenu}
+          onClose={() => setCardMenu(null)}
+        />
+      )}
+
+      {undoNote && (
+        <div className="notes-undo-bar" role="status" data-testid="notes-undo-bar">
+          <span>{TEXT.toastTrashed}</span>
+          <button type="button" className="text-button notes-undo-btn" disabled={busy} onClick={() => void handleUndoTrash()}>
+            <Undo2 size={14} aria-hidden="true" />
+            {TEXT.undo}
+          </button>
         </div>
       )}
 
@@ -1431,7 +1693,7 @@ export default function NotesView({
           busy={busy}
           locale={intl}
           onUpdate={handleUpdateNote}
-          onDelete={(target) => handleDeleteNote(target, true)}
+          onDelete={(target) => handleTrashNote(target)}
           onOpen={(noteId) => {
             const target = notesRef.current.find((item) => item.id === noteId);
             setTriageOpen(false);

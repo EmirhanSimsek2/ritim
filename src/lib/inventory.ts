@@ -24,6 +24,8 @@ export const inventoryItemSchema = z.object({
   category: z.string().trim().min(1, 'Kategori boş olamaz.').max(40),
   spec: z.string().trim().max(200).default(''),
   quantity: z.number().int('Adet tam sayı olmalı.').min(0).max(MAX_QUANTITY),
+  // Eksilmeyen parça (alet, breadboard, multimetre…): projeye aktarılınca stoktan düşmez. Eski kayıtlarda yok.
+  reusable: z.boolean().optional(),
   createdAt: z.number().finite().nonnegative(),
   updatedAt: z.number().finite().nonnegative(),
   version: z.number().int().min(1),

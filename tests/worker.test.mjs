@@ -93,6 +93,31 @@ test('Worker proje alanları: eski istemci eksik alanı korur, açık boş liste
   } finally { db.close(); }
 });
 
+test('Worker projeler: eski istemci eksik alanı korur, geçersiz proje 400, açık boş liste siler', async () => {
+  const db = setup();
+  try {
+    const login = await db.call('/api/login', { method: 'POST', body: { key: VALID_KEY } });
+    const cookie = login.headers.get('Set-Cookie').split(';')[0];
+    const get = async () => (await db.call('/api/state', { cookie })).data;
+    const first = await get();
+    assert.deepEqual(first.data.projects, []);
+    const project = {
+      id: 'proj-1', name: 'Sera', note: '', status: 'active', createdAt: 1, updatedAt: 1,
+      parts: [{ id: 'a', name: 'ESP32', quantity: 1, inventoryId: 'inv-1', allocated: 1, taken: 1 }],
+    };
+    const put = (revision, config) => db.call('/api/state', { method: 'PUT', cookie, body: { revision, patch: { config } } });
+    const { entries, days, habitDays, ...config } = first.data;
+    assert.equal((await put(0, { ...config, projects: [project] })).status, 200);
+    const oldClient = { ...config, activities: [...config.activities, 'Lehim'] };
+    delete oldClient.projects;
+    assert.equal((await put(1, oldClient)).status, 200);
+    assert.deepEqual((await get()).data.projects, [project]);
+    assert.equal((await put(2, { ...config, projects: [{ ...project, parts: [{ ...project.parts[0], taken: 2 }] }] })).status, 400);
+    assert.equal((await put(2, { ...config, projects: [] })).status, 200);
+    assert.deepEqual((await get()).data.projects, []);
+  } finally { db.close(); }
+});
+
 test('Worker öğrenmeler: gelecek güne ekleme/değiştirme/boşaltma/gün silme 400; değişmeyen plan geçer', async () => {
   const db = setup();
   try {

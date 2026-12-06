@@ -1,8 +1,8 @@
 import { COURSES, type ProjectSpace } from '../lib/model.ts';
-import type { Note, NoteKind } from '../lib/notes.ts';
+import { isTrashed, type Note, type NoteKind } from '../lib/notes.ts';
 import { matchesQuery } from '../lib/search.ts';
 
-export type NotesSection = 'inbox' | 'all' | 'spaces' | 'board' | 'archive';
+export type NotesSection = 'inbox' | 'all' | 'spaces' | 'board' | 'archive' | 'trash';
 export type NotePriority = NonNullable<Note['priority']>;
 
 export type NotesFilter = {
@@ -24,7 +24,7 @@ export type ResolvedSpace = {
   archived: boolean;
 };
 
-export type SimpleNotesSection = 'all' | 'inbox' | 'archive';
+export type SimpleNotesSection = 'all' | 'inbox' | 'archive' | 'trash';
 
 export function defaultNotesFilter(section: NotesSection = 'all'): NotesFilter {
   return {
@@ -40,7 +40,9 @@ export function defaultNotesFilter(section: NotesSection = 'all'): NotesFilter {
 // §9.1: Yeni oluşan notu sade görünümlerden (Tümü · Gelen Kutusu · Arşiv) görünür olana taşır.
 export function filterRevealingNoteSimple(note: Note, current: NotesFilter): NotesFilter {
   if (filterNotes([note], current).length > 0) return current;
-  const section: SimpleNotesSection = note.archived
+  const section: SimpleNotesSection = isTrashed(note)
+    ? 'trash'
+    : note.archived
     ? 'archive'
     : note.inbox && !note.space
       ? 'inbox'
@@ -52,7 +54,9 @@ export function filterRevealingNoteSimple(note: Note, current: NotesFilter): Not
 // notun bulunduğu listeye geçen filtreyi döner; zaten görünürse filtre aynen kalır.
 export function filterRevealingNote(note: Note, current: NotesFilter): NotesFilter {
   if (filterNotes([note], current).length > 0) return current;
-  const section: NotesSection = note.archived
+  const section: NotesSection = isTrashed(note)
+    ? 'trash'
+    : note.archived
     ? 'archive'
     : note.space
       ? 'spaces'
@@ -131,8 +135,13 @@ export function countBySection(notes: readonly Note[]): Record<NotesSection, num
     spaces: 0,
     board: 0,
     archive: 0,
+    trash: 0,
   };
   for (const note of notes) {
+    if (isTrashed(note)) {
+      counts.trash++;
+      continue;
+    }
     if (note.archived) {
       counts.archive++;
       continue;
@@ -148,7 +157,7 @@ export function countBySection(notes: readonly Note[]): Record<NotesSection, num
 export function countBySpace(notes: readonly Note[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const note of notes) {
-    if (note.archived || !note.space) continue;
+    if (note.archived || !note.space || isTrashed(note)) continue;
     const key = noteSpaceKey(note.space);
     if (key) counts[key] = (counts[key] ?? 0) + 1;
   }
@@ -158,7 +167,8 @@ export function countBySpace(notes: readonly Note[]): Record<string, number> {
 export function collectTags(notes: readonly Note[], section: NotesSection): string[] {
   const counts = new Map<string, number>();
   for (const note of notes) {
-    if (section === 'archive' ? !note.archived : note.archived) continue;
+    if (section === 'trash' ? !isTrashed(note) : isTrashed(note)) continue;
+    if (section !== 'trash' && (section === 'archive' ? !note.archived : note.archived)) continue;
     if (section === 'board' && note.kind !== 'idea') continue;
     for (const tag of note.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
   }
@@ -178,7 +188,11 @@ export function sortNotes(notes: readonly Note[]): Note[] {
 export function filterNotes(notes: readonly Note[], filter: NotesFilter): Note[] {
   const query = filter.query.trim();
   const matched = notes.filter((note) => {
-    if (filter.section === 'archive') {
+    if (filter.section === 'trash') {
+      if (!isTrashed(note)) return false;
+    } else if (isTrashed(note)) {
+      return false;
+    } else if (filter.section === 'archive') {
       if (!note.archived) return false;
     } else {
       if (note.archived) return false;

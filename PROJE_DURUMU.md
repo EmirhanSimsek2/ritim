@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 416 birim + 11 smoke, ilk paket ~194 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 437 birim + 12 smoke, ilk paket ~198 kB gzip. Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -43,6 +43,20 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
 - [x] Faz 7 (§11 iyileştirme turu, 2026-12-06): 11.1 senkron — kalıcı hatalı ek not kaydını bekletmez, Ayarlar'da "gönderilemeyen işler" (yeniden dene / eki at), zaman aşımı sonrası sahte 409 yok, çıkışta yerel DB mühürleme; 11.2 masaüstü — Esc onayı, tepsiden kısayol değiştirme, Run kaydı koruması, sürüm + `npm run install:desktop` + taslak kalıcılığı; 11.3 Gelen Kutusu klavyeyle ayıklama (`src/notes/triage.ts`, `InboxTriage.tsx`); 11.4 yedek hatırlatıcısı (`src/lib/backup-reminder.ts`, `BackupReminder.tsx`); 11.5 README. Doğrulama: 413/413 test, 11/11 smoke, build (ilk paket 191,42 → 194,33 kB gzip; artış TR/EN metinleri + Ayarlar/Bugün bileşenleri, ayıklama Notlar parçasında), `build:desktop` + öz-test (68 KB). Kurulu yardımcı `install:desktop` ile güncellendi.
 - [x] Yeni arayüz (2026-12-06, kullanıcı isteği; tasarım kanvası: https://claude.ai/artifact/4EBDGVtm2oTe8TRDmV3ZHD): Ayarlar › Görünüm'e "Arayüz stili" (Cam / Klasik) — Klasik önceki tasarımın aynısı; Cam: üstte yüzen ada menü, cam kartlar, ortam ışığı, kademeli giriş + sekme "damla" animasyonu, telefonda yüzen cam sekme kapsülü, `prefers-reduced-motion` / `prefers-reduced-transparency` / backdrop-filter yoksa opak düşüş. Gece paleti (açık/koyu) `theme.tsx`, `public/theme.js`, `desktop-devices.ts`, `gen-desktop-palette.mjs` ve `palette.gen.h`'ye eklendi (kullanıcı Mercan'ı istemedi). Masaüstü Hızlı Not penceresi yeniden çizildi: 620×256, çerçevesiz 19 px yazı alanı, "Gelen Kutusu" hapı, canlı #etiket hapları, klavye tuşu ipuçları, tıklanabilir Kaydet hapı, odakta vurgu renginde kenar, koyu DWM çerçevesi, saydamdan yukarı süzülen açılış (Windows animasyonları kapalıysa yok). Doğrulama: 416/416 test, 11/11 smoke, build, `build:desktop` + öz-test; `/onizleme` tarayıcıda Cam/Klasik × açık/koyu × masaüstü/telefon gözle kontrol edildi. Kurulu yardımcı kullanıcı onayıyla `npm run install:desktop` ile güncellendi (2.8.0+758544b-dirty); GDI şekilleri kenar yumuşatmadığı için hap/işaretler 4× çizilip HALFTONE ile küçültülüyor (`aa_shape`); kullanıcı yeni pencereyi onayladı.
 
+- [x] Telefon notları, Projeler ve kolay envanter (2026-12-06, kullanıcı isteği; commit yok, canlıya çıkmadı):
+  Notlarda çöp kutusu (`trashedAt`, migration yok; Çöp segmenti, Geri yükle / Kalıcı sil / Çöpü boşalt, 6 sn "Geri al" bandı),
+  telefonda basılı tutma → seçenek sayfası ve kaydırma (sola çöp, sağa arşiv/geri yükle) — `src/notes/SwipeNoteCard.tsx`,
+  `gestures.ts`, `NoteActionSheet.tsx`, `src/note-gestures.css`. Telefonda çizim kapalı (`src/lib/device.ts` `usePhoneViewport`;
+  Hızlı Not menüsü, komut paleti, not ekle menüsü, `DrawingPanel allowEdit`). Yeni **Projeler** sekmesi (`?bolum=projeler`,
+  `src/lib/projects.ts` → `state.projects`, Worker eski istemcinin eksik alanını korur; `src/projects/ProjectsView.tsx` tembel):
+  parça yazarken envanter önerisi / "Envanterde yok", tek dokunuşla aktar (envanterden düşer), geri al, "Eksikleri kopyala".
+  Envanterde `reusable` ("eksilmeyen": projeye ayrılır ama adetten düşmez), boş değerde "Değer belirtilmedi" yazısı kalktı,
+  **Hızlı ekle** (`InventoryBulkAdd.tsx`, `bulk.ts`: alışveriş listesi ayrıştırma, mevcut parçaya adet ekleme;
+  `src/lib/inventory-ai.ts`: Ayarlar'daki Gemini/Groq anahtarıyla fotoğraf/metin tanıma, istek tarayıcıdan doğrudan sağlayıcıya).
+  Doğrulama: 437/437 test, smoke (aşağıdaki kararsızlık notu), build; tarayıcıda telefon/masaüstü gözle kontrol.
+  Masaüstü yardımcısı incelemesi: Run kaydı etkin, eşleme geçerli (`--flush` başarılı); kullanıcının gördüğü eşleme penceresi
+  depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
+
 ## Sıradaki Hedef
 - Arayüz sadeleştirme canlıda (2026-12-06 02:15, kullanıcı isteği): sekme alt başlıkları, Odaklan fikir kartı, Alışkanlıklar düzen kartı, başlığı tekrar eden kart ve Ayarlar açıklamaları kaldırıldı (commit `31b6d06`). Version `1b3add57-a3bf-4899-ac76-28a4a03fe8f7` (geri dönüş `cf8b3430`), yedek `ritim-yedek-SADELESTIRME-ONCESI-2026-12-06.sql`; canlı ana paket yerel build ile aynı.
 - Yeni arayüz canlıda (2026-12-06 02:05, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects
@@ -51,6 +65,7 @@ itim-yedek-CAM-ONCESI-2026-12-06.sql`, migration yok, Version `cf8b3430-c199-4a9
 - Faz 7 canlıda (2026-12-06 01:10, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects\ritim-yedekler\ritim-yedek-FAZ7-ONCESI-2026-12-06.sql`, migration yok, Version `be3621a3-7935-4928-bae4-eb25dbcb79ba` (geri dönüş `d4e6fade`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, `/api/quick-notes` anahtarsız 401, ana paket yerel build ile aynı. Kullanıcının canlıda ayıklama / Ayarlar yedek satırı / senkron kartını denemesi bekleniyor.
 
 ## Açık Sorular / Riskler
+- `tests/smoke/quick-shortcuts.smoke.mjs` yoğun paralel yükte kararsız: happy-dom + TipTap DOM çakışması (`removeChild`) hata sınırı döngüsüne girip "Maximum update depth" / bellek hatası veriyor. HEAD'de de 10 paralel kopyada 2/30 düşüyor (önceden var); bu dalda 0/30. Tam pakette 12 süreç birden açılınca tetiklendiği için `test:smoke` artık `--test-concurrency=4` ile koşuyor (test zayıflatılmadı).
 - TipTap paketleri `3.0.0` ile sabitlendi (elle, kurulum yapılmadan); `npm install` sonrası sürüm/API uyumu (`setContent(…, { emitUpdate })`, `useEditorState`, StarterKit'te `link`/`underline` kapatma) build ile doğrulanmalı.
 - `Permissions-Policy: microphone=()` ses kaydını engelliyor (Faz 3'te `microphone=(self)`).
 - §5.1 doğrulanmadı (terminal yok): `@excalidraw/excalidraw@0.18.0` kurulumundan sonra `dist/prod/fonts` yolu, `exportToSvg` `skipInliningFonts` seçeneği ve `index.css` import'u build/tsc ile teyit edilmeli; `dist/excalidraw-assets/` yerel `wrangler dev` ile sunuluyor mu bakılmalı.

@@ -1,0 +1,324 @@
+/* Not kartı hareketleri: kaydırma, basılı tutma menüsü, çöp kutusu ve "Geri al" çubuğu.
+   Renkler yalnızca palet değişkenleriyle; silme tonu --danger (palettes.css, .danger ile aynı). */
+
+.note-swipe {
+  position: relative;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.note-swipe > .note-card {
+  position: relative;
+  z-index: 1;
+  /* Dikey kaydırma tarayıcıda kalır, yatay hareket karta gelir. */
+  touch-action: pan-y;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Kayarken altındaki işlem rengi kartın arkasından görünmesin (Cam stilinde kartlar yarı saydam). */
+.note-swipe[data-swipe-active='true'] > .note-card {
+  background: var(--paper);
+}
+
+.note-swipe[data-swipe-active='true'] > .note-card.active {
+  background: color-mix(in srgb, var(--light) 100%, var(--paper));
+}
+
+.note-swipe > .note-card[data-settling='true'] {
+  transition: transform .18s ease-out, border-color .15s, background .15s;
+}
+
+.note-swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 10px;
+}
+
+.note-swipe-bg.to-left {
+  justify-content: flex-end;
+}
+
+.note-swipe-bg.to-right {
+  justify-content: flex-start;
+}
+
+.note-swipe-bg[data-tone='danger'] {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.note-swipe-bg[data-tone='accent'] {
+  background: var(--green);
+  color: var(--accent-ink, var(--paper));
+}
+
+/* Kart içi "⋯" düğmesi: farelerde üzerine gelince/odakta görünür, dokunmatikte basılı tutma kullanılır. */
+.note-swipe .note-card {
+  position: relative;
+}
+
+.note-card-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  z-index: 2;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .note-card:hover .note-card-more,
+  .note-card:focus-within .note-card-more {
+    display: inline-flex;
+  }
+  .note-card:hover .note-card-flags time,
+  .note-card:focus-within .note-card-flags time {
+    visibility: hidden;
+  }
+}
+
+.note-card-more:focus-visible {
+  display: inline-flex;
+}
+
+/* Seçenekler menüsü */
+.note-action-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.note-action-backdrop.is-sheet {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 12px 10px calc(12px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--ink) 28%, transparent);
+  animation: note-action-fade .14s ease-out;
+}
+
+.note-action-sheet {
+  width: 240px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: 0 14px 40px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+.is-popover .note-action-sheet {
+  position: fixed;
+}
+
+.is-sheet .note-action-sheet {
+  width: min(520px, 100%);
+  padding: 8px;
+  border-radius: 18px;
+  animation: note-action-rise .18s ease-out;
+}
+
+.note-action-title {
+  padding: 8px 10px 6px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.note-action-items {
+  display: grid;
+}
+
+.note-action-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 38px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+
+.is-sheet .note-action-item {
+  min-height: 48px;
+  font-size: 15px;
+}
+
+.note-action-item:hover,
+.note-action-item:focus-visible {
+  background: var(--field-bg);
+}
+
+.note-action-item.is-danger {
+  color: var(--danger-text);
+}
+
+.note-action-cancel {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 6px;
+  border-radius: 12px;
+  background: var(--field-bg);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+@keyframes note-action-fade {
+  from { opacity: 0; }
+}
+
+@keyframes note-action-rise {
+  from { transform: translateY(24px); opacity: 0; }
+}
+
+/* Çöp kutusu */
+.notes-section-icon {
+  margin-right: -2px;
+}
+
+.notes-trash-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.notes-empty-trash {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notes-trash-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px dashed var(--accent-line);
+  background: var(--field-bg);
+  font-size: 13px;
+}
+
+.notes-trash-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notes-trash-banner-actions .button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notes-trash-banner-actions .danger {
+  margin-top: 0;
+}
+
+/* "Geri al" çubuğu: hızlı not düğmesiyle ve alt gezinmeyle çakışmaz. */
+.notes-undo-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 70;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 13px;
+  box-shadow: 0 10px 30px color-mix(in srgb, var(--ink) 25%, transparent);
+  animation: notes-undo-rise .18s ease-out;
+}
+
+@keyframes notes-undo-rise {
+  from { transform: translate(-50%, 24px); opacity: 0; }
+}
+
+/* Palet .text-button rengini (:root[data-palette] .text-button) ezmek için daha özgül seçici. */
+:root .notes-undo-bar .notes-undo-btn.text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--paper);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+@media (max-width: 720px) {
+  .notes-undo-bar {
+    bottom: calc(140px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 32px);
+  }
+}
+
+@media (max-width: 720px) {
+  /* Dört segment tek satırda: Çöp yalnızca simge + sayı, diğerleri kalan genişliği paylaşır. */
+  .notes-sections {
+    flex-wrap: nowrap;
+  }
+  .notes-section-btn {
+    min-width: 0;
+    padding: 6px 8px;
+    gap: 5px;
+  }
+  .notes-section-btn[data-section='trash'] {
+    flex: 0 0 auto;
+  }
+  .notes-section-btn[data-section='trash'] .notes-section-label {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-swipe > .note-card[data-settling='true'],
+  .note-action-backdrop.is-sheet,
+  .is-sheet .note-action-sheet,
+  .notes-undo-bar {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media print {
+  .note-card-more,
+  .notes-undo-bar,
+  .note-action-backdrop {
+    display: none !important;
+  }
+}

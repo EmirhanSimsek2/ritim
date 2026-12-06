@@ -172,7 +172,7 @@ test('filterNotes görünümleri, alanları, sıralamayı ve §1.3 Türkçe aram
   };
   const notes = [...base, archivedNote];
 
-  assert.deepEqual(countBySection(notes), { inbox: 1, all: 4, spaces: 2, board: 2, archive: 1 });
+  assert.deepEqual(countBySection(notes), { inbox: 1, all: 4, spaces: 2, board: 2, archive: 1, trash: 0 });
   assert.deepEqual(countBySpace(notes), {
     [`project:${DEMO_PROJECT_SPACE_ID}`]: 1,
     'course:ss': 1,

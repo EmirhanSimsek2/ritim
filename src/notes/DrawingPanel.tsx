@@ -16,9 +16,11 @@ type Props = {
   onSaveDrawing: (note: Note, scene: DrawingScene, svg: string) => Promise<string | null>;
   // §9.1: "+ Ekle ▾" menüsündeki "Çizim" maddesi editörü buradan açar.
   controlRef?: { current: DrawingPanelHandle | null };
+  // Telefonda çizim editörü açılmaz (Excalidraw dar ekranda kararsız); önizleme görünür kalır.
+  allowEdit?: boolean;
 };
 
-export default function DrawingPanel({ note, client, busy, onSaveDrawing, controlRef }: Props) {
+export default function DrawingPanel({ note, client, busy, onSaveDrawing, controlRef, allowEdit = true }: Props) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -27,7 +29,7 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
   const preview = drawingPreviewSrc(note);
 
   async function openEditor() {
-    if (loading || busy) return;
+    if (loading || busy || !allowEdit) return;
     setError('');
     let loaded: DrawingScene | null = null;
     if (note.drawing) {
@@ -63,15 +65,17 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
       {preview && (
         <CollapsibleSection title={t('drawing.heading')}>
           <img className="note-drawing-preview" src={preview} alt={t('drawing.alt')} />
-          <button
-            type="button"
-            className="text-button note-drawing-edit"
-            disabled={busy || loading}
-            onClick={() => void openEditor()}
-          >
-            <PenTool size={14} aria-hidden="true" />
-            {loading ? t('drawing.opening') : t('drawing.edit')}
-          </button>
+          {allowEdit && (
+            <button
+              type="button"
+              className="text-button note-drawing-edit"
+              disabled={busy || loading}
+              onClick={() => void openEditor()}
+            >
+              <PenTool size={14} aria-hidden="true" />
+              {loading ? t('drawing.opening') : t('drawing.edit')}
+            </button>
+          )}
         </CollapsibleSection>
       )}
       {error && (
@@ -79,7 +83,7 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
           {error}
         </div>
       )}
-      {open && (
+      {open && allowEdit && (
         <DrawingEditorHost
           initialScene={scene}
           onSave={(nextScene, svg) => onSaveDrawing(note, nextScene, svg)}
