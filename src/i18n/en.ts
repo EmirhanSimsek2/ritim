@@ -1614,6 +1614,14 @@ const en = {
   'planRes.pendingLegend': 'Pending / no outcome',
   'planRes.weekHelp': 'Bars show the number of tasks; the numbers above show done / total. Tasks without an outcome are not counted as not done. Tap a day to open its plan.',
   'planRes.weekEmpty': 'No plans added for this week yet. The outcomes of your planned tasks will show up here.',
+
+  'err.method_not_allowed': 'This action is not supported.',
+  'err.invalid_url': 'This link cannot be opened; enter a public product page URL.',
+  'err.redirect_blocked': 'The page redirects to a blocked address.',
+  'err.timeout': 'The page did not respond in time.',
+  'err.fetch_failed': 'Could not reach the page.',
+  'err.upstream_status': 'The site did not return the page.',
+  'err.not_html': 'This link is not a web page.',
 } as const satisfies Record<keyof typeof tr, string>;
 
 export default en;
