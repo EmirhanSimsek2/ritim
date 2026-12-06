@@ -58,7 +58,8 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
-- Not seçenek menüsü damla animasyonu (2026-12-06, commit yok, canlıda değil): Cam stilinde menü dokunulan noktadan su damlası gibi esneyip sıkışarak açılır (telefonda alttan), kapanırken geri çekilir; basılı tutarken kart sıkışır ve yaylanarak döner (`NoteActionSheet.tsx`, `SwipeNoteCard.tsx`, `note-gestures.css`; hareket azaltmada kapalı). Masaüstüne Edge `--app` kısayolu (`Ritim.lnk`, simge `%LOCALAPPDATA%\Programs\Ritimitim.ico`) kondu.
+- Not seçenek menüsü damla animasyonu canlıda (2026-12-06 14:05, commit `a10a04e`, Version `2bc76887-b80c-4cf5-8990-a16a2660d134`, geri dönüş `06166ec8`, yedek `ritim-yedek-DAMLA-ONCESI-2026-12-06.sql`, migration yok): Cam stilinde menü dokunulan noktadan su damlası gibi esneyip sıkışarak açılır (telefonda alttan), kapanırken geri çekilir; basılı tutarken kart sıkışır ve yaylanarak döner (`NoteActionSheet.tsx`, `SwipeNoteCard.tsx`, `note-gestures.css`; hareket azaltmada kapalı). Masaüstüne Edge `--app` kısayolu (`Ritim.lnk`, simge `%LOCALAPPDATA%\Programs\Ritim
+itim.ico`) kondu.
 - Telefon notları / Projeler / kolay envanter canlıda (2026-12-06 13:50, kullanıcının "canlıya çıkar" isteğiyle): SQL yedeği `C:\Projects
 itim-yedekler
 itim-yedek-PROJELER-ONCESI-2026-12-06.sql`, migration yok, Version `06166ec8-d4da-42fb-9a5b-f15f0b791427` (geri dönüş `1b3add57`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401, Projeler parçası 200, ana paket yerel build ile aynı. Kullanıcının telefonda kaydırma/çöp, Projeler ve Hızlı ekle'yi denemesi bekleniyor.
