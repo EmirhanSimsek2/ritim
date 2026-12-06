@@ -36,7 +36,7 @@ export default class ErrorBoundary extends Component<Props, BoundaryState> {
     ) as Record<keyof typeof TEXT_KEYS, string>;
     const content = (
       <>
-        {!scoped && <span className="brand-mark">r.</span>}
+        {!scoped && <span className="brand-mark">p.</span>}
         {scoped ? <h2>{TEXT.title}</h2> : <h1>{TEXT.title}</h1>}
         <p>{scoped ? TEXT.scopedBody : TEXT.body}</p>
         <p className="error-boundary-note">{TEXT.reassure}</p>

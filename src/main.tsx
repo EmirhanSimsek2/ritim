@@ -111,13 +111,13 @@ export default function App() {
     );
   }
   if (status === 'loading') return (
-    <main className="load-screen"><span className="brand-mark">r.</span><p>{t('login.loading')}</p></main>
+    <main className="load-screen"><span className="brand-mark">p.</span><p>{t('login.loading')}</p></main>
   );
   return (
     <main className="login-page">
       <div className="login-theme"><ThemeControl /></div>
       <section className="login-card">
-        <span className="brand-mark">r.</span>
+        <span className="brand-mark">p.</span>
         <span className="eyebrow">{t('login.eyebrow')}</span>
         <h1>{t('login.title')}</h1>
         <p>{t('login.lead')}</p>

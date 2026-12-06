@@ -28,7 +28,7 @@ test('tab-loading.css yalnızca palet değişkenleri kullanır, sabit hex renk i
   }
 });
 
-test('§0.8: Notlar & Fikirler sekmesi ve kendi modülleri tembel yüklenir; Hızlı Not ve Ctrl+K anında kalır', () => {
+test('§0.8: Notlar & Fikirler sekmesi ve kendi modülleri tembel yüklenir; Kıvılcım ve Ctrl+K anında kalır', () => {
   const tracker = readFileSync(new URL('../src/Tracker.tsx', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
   const notesView = readFileSync(new URL('../src/notes/NotesView.tsx', import.meta.url), 'utf8');
@@ -54,7 +54,7 @@ test('§0.8: Notlar & Fikirler sekmesi ve kendi modülleri tembel yüklenir; Hı
   assert.doesNotMatch(main, /import\s+['"]\.\/notes\.css['"]/, 'main.tsx notes.css import etmemeli');
   assert.match(notesView, /import\s+['"]\.\.\/notes\.css['"]/, 'NotesView.tsx notes.css import etmeli');
 
-  // Hızlı Not ve Ctrl+K her sekmede anında çalışmak üzere statik importlu kalmalı.
+  // Kıvılcım ve Ctrl+K her sekmede anında çalışmak üzere statik importlu kalmalı.
   assert.match(tracker, /^import\s+QuickCapture\s+from\s+['"]\.\/components\/QuickCapture['"]/m);
   assert.match(tracker, /^import\s+CommandPalette\s+from\s+['"]\.\/components\/CommandPalette['"]/m);
 });

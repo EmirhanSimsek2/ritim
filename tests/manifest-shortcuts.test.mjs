@@ -53,12 +53,14 @@ function createMemoryStorage(initial = {}) {
 test('manifest.webmanifest §7.4 kısayollarını (Hızlı not / Sesli not / Çizim) ve 96×96 ikonları tanımlar', () => {
   const raw = readFileSync(join(PUBLIC_DIR, 'manifest.webmanifest'), 'utf8');
   const manifest = JSON.parse(raw);
+  assert.equal(manifest.name, 'PID · Kişisel takip');
+  assert.equal(manifest.short_name, 'PID');
 
   assert.ok(Array.isArray(manifest.shortcuts), 'shortcuts dizisi tanımlı olmalı');
   assert.equal(manifest.shortcuts.length, 3);
 
   const expected = [
-    { name: 'Hızlı not', url: '/?hizli=not', mode: 'note', iconPath: '/shortcut-note-96.png' },
+    { name: 'Kıvılcım', url: '/?hizli=not', mode: 'note', iconPath: '/shortcut-note-96.png' },
     { name: 'Sesli not', url: '/?hizli=ses', mode: 'voice', iconPath: '/shortcut-voice-96.png' },
     { name: 'Çizim', url: '/?hizli=cizim', mode: 'drawing', iconPath: '/shortcut-drawing-96.png' },
   ];
@@ -209,7 +211,7 @@ test('?hizli= giriş ekranında sekme oturumunda korunur, geçersiz/temizlenmiş
   // Giriş öncesi URL'deki ?hizli=not sekme oturumuna kaydedilir.
   assert.equal(preserveQuickCaptureOnAuth('?hizli=not', storage), 'note');
   assert.equal(storage.getItem(PENDING_QUICK_CAPTURE_KEY), 'note');
-  assert.equal(QUICK_CAPTURE_LABELS.note, 'Hızlı not');
+  assert.equal(QUICK_CAPTURE_LABELS.note, 'Kıvılcım');
   assert.equal(QUICK_CAPTURE_LABELS.voice, 'Sesli not');
   assert.equal(QUICK_CAPTURE_LABELS.drawing, 'Çizim');
 

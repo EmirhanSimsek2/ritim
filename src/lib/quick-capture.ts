@@ -19,7 +19,7 @@ const QUICK_PARAM_NAME = 'hizli';
 export const PENDING_QUICK_CAPTURE_KEY = 'ritim-pending-quick-capture';
 
 export const QUICK_CAPTURE_LABELS: Record<QuickCaptureMode, string> = {
-  note: 'Hızlı not',
+  note: 'Kıvılcım',
   voice: 'Sesli not',
   drawing: 'Çizim',
 };

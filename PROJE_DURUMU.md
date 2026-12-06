@@ -58,6 +58,16 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
+- Yeniden adlandırma (2026-12-06, kullanıcı isteği "İkisini birlikte uygula"; henüz commit/yayın yok): görünen ad **PID**
+  (EEM'deki PID denetleyici: ölç · karşılaştır · düzelt), Hızlı Not özelliği **Kıvılcım** (EN **Spark**). Değişenler yalnızca
+  görünen yerler: `index.html` başlığı, manifest `name`/`short_name` + kısayol adı, giriş ekranı (başlık + "ÖLÇ · KARŞILAŞTIR ·
+  DÜZELT"), marka işareti `r.` → `p.` (Tracker, main, ErrorBoundary, `favicon.svg` → `generate-app-icons.mjs` ile PNG'ler yeniden
+  üretildi, ikon sürümü `?v=pid-1`), kenar çubuğu/alt bilgi, TR/EN `quick.*`, `cmd.newNote`, `desktopSet.title`, hata metinleri,
+  `QUICK_CAPTURE_LABELS.note`. **Değişmeyenler (bilinçli):** `ritim-*` localStorage/IndexedDB/önbellek anahtarları, paket adı,
+  canlı adres, Worker adı, yedek dosya adı `ritim-yedek-*.json` (eski yedekler geçerli; içe aktarma hatası "PID (Ritim)" diyor),
+  masaüstü yardımcısının kaynağı/kurulu exe'si (yeniden derleme + kurulum ayrı onay ister). Testler yeni adlara güncellendi,
+  manifest testine ad kontrolü eklendi. Doğrulama: tsc, 453/453 test, 13/13 smoke, build; `:5175` tarayıcıda giriş ekranı ve
+  `/onizleme` (sekme başlığı "PID · Kişisel takip", "+ Kıvılcım", alt bilgi "PID v2.8.0", eski ad metinde yok) kontrol edildi.
 - Geliştirme turu canlıda (2026-12-06 15:28, kullanıcının açık izniyle ajan yayınladı; commit `7eab406`, Version `b2847c16-5741-4873-9c01-6700862f2ab2`, geri dönüş `2bc76887`, yedek `ritim-yedek-GELISTIRME-ONCESI-2026-12-06.sql`, migration yok; girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, yabancı köken 403, ana paket yerel build ile aynı, tembel parçalar 200):
   sekmeler tembel yükleniyor (Gün planı, Alışkanlıklar, Dersler, Hedefler, Ayarlar, plan sonuçları; `LazyTab`) → ilk paket
   197,9 → 179,4 kB gzip; `sync.ts` yükleme sürerken silinen medyayı sunucudan da siliyor (yetim R2 nesnesi yok);

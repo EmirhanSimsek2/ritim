@@ -704,8 +704,8 @@ export default function Tracker({
   if (loading && !data)
     return (
       <main className="load-screen">
-        <span className="brand-mark">r.</span>
-        <h1>Ritim</h1>
+        <span className="brand-mark">p.</span>
+        <h1>PID</h1>
         <p>{t('shell.loadingRecords')}</p>
         {error && (
           <>
@@ -1404,9 +1404,9 @@ export default function Tracker({
           href={demo ? '/onizleme' : '/'}
           aria-label={t('shell.homeAria')}
         >
-          <span className="brand-mark">r.</span>
+          <span className="brand-mark">p.</span>
           <span>
-            ritim<small>{t('shell.tagline')}</small>
+            pid<small>{t('shell.tagline')}</small>
           </span>
         </a>
         <span className="nav-label">{t('shell.navLabel')}</span>
@@ -2380,7 +2380,7 @@ export default function Tracker({
             </LazyTab>
           )}
           <footer>
-            Ritim <span className="app-version">v{appVersion}</span>{' '}
+            PID <span className="app-version">v{appVersion}</span>{' '}
             <span>·</span> {t('shell.footerTagline')}{' '}
             <span className="footer-zone">{t('shell.timezone')}</span>
           </footer>

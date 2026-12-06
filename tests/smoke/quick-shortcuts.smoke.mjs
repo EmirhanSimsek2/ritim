@@ -2,13 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mountPreview } from './harness.mjs';
 
-test('Hızlı yakalama: + Hızlı Not düğmesi, Alt+N koruması, Ctrl+K komut paleti ve Esc', async () => {
+test('Hızlı yakalama: + Kıvılcım düğmesi, Alt+N koruması, Ctrl+K komut paleti ve Esc', async () => {
   const session = await mountPreview(
     'http://localhost/onizleme', '.nav-item');
   try {
     const { win, root } = session;
-    const fabBtn = root.querySelector('button[aria-label="+ Hızlı Not"]');
-    assert.ok(fabBtn, 'sabit "+ Hızlı Not" düğmesi görünmüyor');
+    const fabBtn = root.querySelector('button[aria-label="+ Kıvılcım"]');
+    assert.ok(fabBtn, 'sabit "+ Kıvılcım" düğmesi görünmüyor');
 
     // Menü: Metin · Ses · Çizim
     fabBtn.click();
