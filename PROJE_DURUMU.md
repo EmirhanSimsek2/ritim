@@ -58,6 +58,12 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
+- Masaüstü yardımcısı PID Kıvılcım (2026-12-06, kullanıcı onayı "Evet, kur"; commit `49f07c4`): pencere/tepsi/eşleme metinleri
+  PID · Kıvılcım, tepsi ikonu "p" (kuyruklu harf için satır kutusu yukarı kaydırıldı; GDI DrawText ile denendi). Pencereyi bulan
+  iç kimlik `INSTANCE_TITLE` = "Ritim Hızlı Not" görünen addan ayrıldı: yeni exe'nin `--quit`'i eski sürümü buldu; mutex, Run kaydı
+  (`RitimQuickNote`), `%LOCALAPPDATA%\Ritim\` veri klasörü, kurulum klasörü ve `ritim1|` kod biçimi bilinçli olarak aynı. Doğrulama:
+  `build:desktop` + öz-test, 453/453 test; `install:desktop` (2.8.0+49f07c4) eski kopyayı kapatıp kurdu, tek süreç (1,9 MB),
+  `--flush` eşleme geçerli (bekleyen 0), Run kaydı yerinde. Pencere başlığındaki nabız çizgisi işareti değişmedi.
 - Yeniden adlandırma canlıda (2026-12-06 16:07, kullanıcının "Commit + yayınla" izniyle ajan yayınladı; commit `3027233`,
   Version `8c2a8e84-7fd2-42b1-8193-93e40101e67f`, geri dönüş `b2847c16`, yedek `ritim-yedek-PID-ONCESI-2026-12-06.sql`,
   migration yok; girişsiz canlı kontrol: ana sayfa 200 ve başlık "PID · Kişisel takip", `/api/state` 401, yabancı köken 403,
