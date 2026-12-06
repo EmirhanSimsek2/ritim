@@ -25,7 +25,10 @@ type Props = {
 };
 
 type Tab = 'list' | 'photo' | 'link';
-type EditableRow = BulkRow & { include: boolean };
+// uid satırın React anahtarıdır: addan türeyen anahtar her harfte değişip satırı yeniden kurar ve odak kaybolurdu.
+type EditableRow = BulkRow & { include: boolean; uid: number };
+let rowSeq = 0;
+const toEditable = (rows: BulkRow[]): EditableRow[] => rows.map((row) => ({ ...row, include: true, uid: ++rowSeq }));
 type Staged = { id: string; file: File; url: string | null };
 
 // inventory-ai tembel yüklendiği için sınırlar burada da tutulur (MAX_FILES_GEMINI / MAX_FILES_GROQ ile aynı).
@@ -48,7 +51,7 @@ export default function InventoryBulkAdd({
   const [tab, setTab] = useState<Tab>(initialTab);
   const [text, setText] = useState(initialText);
   const [rows, setRows] = useState<EditableRow[]>(() =>
-    parseShoppingList(initialText).map((row) => ({ ...row, include: true })),
+    toEditable(parseShoppingList(initialText)),
   );
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
@@ -110,7 +113,7 @@ export default function InventoryBulkAdd({
   usePasteFiles({ enabled: !!config && !busy && !aiBusy, accept, scopeRef: dialogRef, onFiles: addFiles });
 
   function replaceRows(next: BulkRow[]) {
-    setRows(next.map((row) => ({ ...row, include: true })));
+    setRows(toEditable(next));
   }
 
   function onTextChange(value: string) {
@@ -422,7 +425,7 @@ export default function InventoryBulkAdd({
             <p className="inventory-bulk-preview-head">{t('bulk.previewHead', { count: chosen.length })}</p>
             <ul>
               {plan.map((row, index) => (
-                <li key={row.key} className={rows[index].include ? '' : 'is-off'} data-bulk-row={index}>
+                <li key={rows[index].uid} className={rows[index].include ? '' : 'is-off'} data-bulk-row={index}>
                   <input
                     type="checkbox"
                     checked={rows[index].include}
