@@ -61,6 +61,7 @@ const en = {
   'shell.invalidResponse': 'Could not load records. No valid response was received from the server.',
   'sync.demo': 'Preview',
   'sync.offline': 'Offline',
+  'sync.serverUnreachable': 'Server unreachable',
   'sync.saving': 'Saving…',
   'sync.error': 'Sync error',
   'sync.ok': 'Records up to date',
@@ -845,6 +846,8 @@ const en = {
   // Offline banner, update notice, tab loading
   'offline.titleSince': 'Offline — last synced: {time}',
   'offline.titleReadOnly': 'Offline — read-only view',
+  'offline.serverDownSince': 'Server unreachable — last synced: {time}',
+  'offline.serverDownReadOnly': 'Server unreachable — read-only view',
   'offline.readOnlyHint': 'The current tabs are read-only. Notes and Inventory can be edited offline.',
   'offline.retry': 'Try again',
   'offline.retrying': 'Checking…',

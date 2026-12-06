@@ -162,6 +162,29 @@ test('v1 -> v2 upgrade: mevcut notlar korunur ve inventory deposu uyarısız ekl
   assert.equal(warnings.length, 0, 'temiz sürüm yükseltmesinde uyarı olmamalı');
 });
 
+test('yükseltmeyi başka sekme kısa süre engellerse bellek moduna düşülmez, sekme kapanınca açılır', async () => {
+  const v1 = await rawOpen(1, (d) => {
+    d.createObjectStore('state-cache', { keyPath: 'key' });
+    const notes = d.createObjectStore('notes', { keyPath: 'id' });
+    notes.createIndex('by-updated', 'updatedAt');
+    d.createObjectStore('scenes', { keyPath: 'id' });
+    d.createObjectStore('media-blobs', { keyPath: 'id' });
+    d.createObjectStore('outbox', { keyPath: 'seq', autoIncrement: true });
+  });
+  // Eski sekme: versionchange'i duyar ama bağlantıyı biraz geç kapatır → istek önce "blocked" olur.
+  let sawVersionChange = false;
+  v1.onversionchange = () => {
+    sawVersionChange = true;
+    setTimeout(() => v1.close(), 50);
+  };
+
+  await db.localPut('inventory', { id: 'inv-1', updatedAt: 1, dirty: false });
+  assert.equal(sawVersionChange, true);
+  assert.equal(db.isLocalDbMemoryMode(), false, 'geçici engel kalıcı bellek moduna düşürmemeli');
+  assert.equal((await db.localGet('inventory', 'inv-1')).id, 'inv-1');
+  assert.equal(warnings.length, 0);
+});
+
 test('çıkış: uçuştaki ve geç kalan yazmalar silinen veritabanını önceki kullanıcının verisiyle yeniden oluşturmaz', async () => {
   await db.localPut('notes', { id: 'n1', title: 'eski', updatedAt: 1, dirty: false });
   const inflight = db.localPut('state-cache', { key: 'tracker-state', data: { gizli: true }, revision: 3, syncedAt: 9 });
