@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
-import { useT } from '../i18n/index.ts';
-import { KeyRound, Trash2 } from 'lucide-react';
+import { useLocalizeText, useT } from '../i18n/index.ts';
+import { KeyRound, PlugZap, Trash2 } from 'lucide-react';
 import {
   clearTranscribeConfig,
   isProvider,
   loadTranscribeConfig,
   saveTranscribeConfig,
+  testTranscribeKey,
+  type TranscribeConfig,
   type TranscribeProvider,
 } from '../lib/transcribe';
 
@@ -26,6 +28,9 @@ function useText() {
       failed: t('transcribeSet.failed'),
       active: t('transcribeSet.active'),
       none: t('transcribeSet.none'),
+      test: t('transcribeSet.test'),
+      testing: t('transcribeSet.testing'),
+      savedTesting: t('transcribeSet.savedTesting'),
     }),
     [t],
   );
@@ -41,14 +46,32 @@ export default function TranscribeSettings({ demo = false }: Props) {
   const [provider, setProvider] = useState<TranscribeProvider>(config?.provider ?? 'gemini');
   const [key, setKey] = useState('');
   const [message, setMessage] = useState('');
+  const [testing, setTesting] = useState(false);
+  const t = useT();
+  const lt = useLocalizeText();
+
+  // "Kaydedildi" tek başına anahtarın çalıştığını söylemez; kaydedince ve istenince sağlayıcıya sorulur.
+  async function runTest(target: TranscribeConfig | null) {
+    if (demo || !target || testing) return;
+    setTesting(true);
+    const result = await testTranscribeKey(target);
+    setTesting(false);
+    setMessage(
+      result.ok
+        ? t('transcribeSet.testOk', { provider: target.provider === 'gemini' ? 'Gemini' : 'Groq', model: result.model })
+        : lt(result.error),
+    );
+  }
 
   function save() {
     if (demo) return;
     const ok = saveTranscribeConfig({ provider, key });
-    setMessage(ok ? TEXT.saved : TEXT.failed);
+    setMessage(ok ? TEXT.savedTesting : TEXT.failed);
     if (ok) {
       setKey('');
-      setConfig(loadTranscribeConfig());
+      const saved = loadTranscribeConfig();
+      setConfig(saved);
+      void runTest(saved);
     }
   }
 
@@ -91,7 +114,7 @@ export default function TranscribeSettings({ demo = false }: Props) {
         />
       </label>
       <p className="helper" role="status" aria-live="polite">
-        {demo ? TEXT.demoDisabled : message || (config ? TEXT.active : TEXT.none)}
+        {demo ? TEXT.demoDisabled : testing ? TEXT.testing : message || (config ? TEXT.active : TEXT.none)}
       </p>
       <button
         type="button"
@@ -102,6 +125,18 @@ export default function TranscribeSettings({ demo = false }: Props) {
         <KeyRound size={16} />
         {TEXT.save}
       </button>{' '}
+      {!demo && config && (
+        <button
+          type="button"
+          className="text-button"
+          data-testid="transcribe-test"
+          disabled={testing}
+          onClick={() => void runTest(config)}
+        >
+          <PlugZap size={16} />
+          {testing ? TEXT.testing : TEXT.test}
+        </button>
+      )}{' '}
       {!demo && config && (
         <button type="button" className="text-button" onClick={remove}>
           <Trash2 size={16} />

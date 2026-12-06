@@ -238,8 +238,57 @@ test('TranscribeSettings demo modunda localStorage okumaz ve kontrolleri devre d
     const realHtml = renderToStaticMarkup(createElement(TranscribeSettings, { demo: false }));
     assert.match(realHtml, /Bu cihazda kayıtlı bir anahtar var/);
     assert.match(realHtml, /type="button"[^>]*>.*Anahtarı sil/);
+    assert.match(realHtml, /data-testid="transcribe-test"[^>]*>.*Anahtarı dene/, 'kayıtlı anahtar sınanabilir');
+    assert.doesNotMatch(demoHtml, /transcribe-test/, 'önizlemede ağ çağrısı yapan düğme yok');
   } finally {
     if (prevDescriptor) Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
     else delete globalThis.localStorage;
   }
+});
+
+test('Anahtar sınama: Gemini model bilgisi / Groq model listesi istenir; ret sağlayıcının nedeniyle döner, anahtar maskelenir', async () => {
+  const calls = [];
+  const ok = async (url, init) => {
+    calls.push({ url, init });
+    return new Response('{}', { status: 200 });
+  };
+  const gem = await transcribeMod.testTranscribeKey({ provider: 'gemini', key: 'g-key' }, ok);
+  assert.deepEqual(gem, { ok: true, model: transcribeMod.GEMINI_MODEL });
+  assert.equal(calls[0].url, `https://generativelanguage.googleapis.com/v1beta/models/${transcribeMod.GEMINI_MODEL}`);
+  assert.equal(calls[0].init.method, 'GET');
+  assert.equal(calls[0].init.headers['x-goog-api-key'], 'g-key');
+  assert.doesNotMatch(calls[0].url, /g-key/);
+  const groq = await transcribeMod.testTranscribeKey({ provider: 'groq', key: 'q-key' }, ok);
+  assert.equal(groq.ok, true);
+  assert.equal(calls[1].url, 'https://api.groq.com/openai/v1/models');
+  assert.equal(calls[1].init.headers.Authorization, 'Bearer q-key');
+
+  const denied = async () =>
+    new Response(JSON.stringify({ error: { code: 403, message: "Method doesn't allow unregistered callers. Key AIzaSyABCDEFGHIJKLMNOPQRSTUV", status: 'PERMISSION_DENIED' } }), { status: 403 });
+  const res = await transcribeMod.testTranscribeKey({ provider: 'gemini', key: 'k' }, denied);
+  assert.equal(res.ok, false);
+  assert.equal(res.code, 'invalid_key');
+  assert.match(res.error, /^Anahtar reddedildi; Ayarlar'dan kontrol et\. Gemini: Method doesn't allow unregistered callers\./);
+  assert.doesNotMatch(res.error, /AIzaSy/, 'anahtara benzeyen parça maskelenir');
+
+  const invalid = async () =>
+    new Response(JSON.stringify({ error: { code: 400, message: 'API key not valid.', details: [{ reason: 'API_KEY_INVALID' }] } }), { status: 400 });
+  assert.match((await transcribeMod.testTranscribeKey({ provider: 'gemini', key: 'k' }, invalid)).error, /geçersiz buldu/);
+  const offline = async () => {
+    throw new TypeError('Failed to fetch');
+  };
+  assert.deepEqual(await transcribeMod.testTranscribeKey({ provider: 'gemini', key: 'k' }, offline), {
+    ok: false,
+    code: 'network',
+    error: 'Sağlayıcıya ulaşılamadı.',
+  });
+});
+
+test('cleanApiKey ve providerErrorDetail: görünmez karakterler atılır; JSON olmayan gövde boş ayrıntı verir', () => {
+  assert.equal(transcribeMod.cleanApiKey(' AIza\u200Bab c\n'), 'AIzaabc');
+  const storage = memoryStorage();
+  assert.equal(transcribeMod.saveTranscribeConfig({ provider: 'gemini', key: '\uFEFFkey-1 \n' }, storage), true);
+  assert.equal(storage.getItem(TRANSCRIBE_STORAGE_KEYS.key), 'key-1');
+  assert.equal(transcribeMod.providerErrorDetail('<html>500</html>'), '');
+  assert.equal(transcribeMod.providerErrorDetail(JSON.stringify({ error: { message: '  çok\n  boşluk  ' } })), 'çok boşluk');
 });
