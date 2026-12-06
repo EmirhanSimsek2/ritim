@@ -105,13 +105,14 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   kuralları yalnızca tembel yüklenen `src/habits.css`'teydi. Kurallar ilk açılışta yüklenen `src/workspace.css`'e taşındı;
   gerileme testi `tests/home-link-style.test.mjs`. 491/491 test, 13/13 smoke, build; tarayıcıda sıfırdan açılışta denendi.
   Yayın: Version `39ea530e`, geri dönüş `87376803` (commit `8e504b9`, migration yok).
-- [ ] (kodda, canlıya çıkmadı) "Yeni not"a basıp hiçbir şey yazmadan bırakılan not artık listede kalmıyor: not
+- [x] "Yeni not"a basıp hiçbir şey yazmadan bırakılan not artık listede kalmıyor: not
   bırakılınca (başka nota geçiş, telefonda Geri, Notlar'dan çıkış) bekleyen kayıt gönderilir, not hâlâ boşsa
   (`isBlankNote`, `src/lib/notes.ts`: başlık/metin/etiket/ek/çizim/işaret yok, belgede yalnız boş paragraf/başlık)
   sürüm kilidiyle kalıcı silinir (`NotesView.discardIfBlank`). Sekme açık kalan boş not kapatılırsa sunucuda kalır;
   sonra açılıp bırakılınca silinir. Test `tests/notes-blank-discard.test.mjs` (happy-dom + gerçek React, eski kodla
   2/5 başarısız). 496/496 test, 13/13 smoke (quick-shortcuts.smoke ~1/15 rastgele "Maximum update depth" verir;
   değişiklikten önce de var), build; tarayıcıda boş not silindi, yazılan not korundu.
+  Yayın: Version `236c65c8`, geri dönüş `39ea530e` (commit `a322ac6`, migration yok).
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
