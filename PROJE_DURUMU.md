@@ -58,7 +58,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
-- Geliştirme turu (2026-12-06, kullanıcı isteği "tüm önerileri yap, yayımla, GitHub'a gönder"; migration yok):
+- Geliştirme turu canlıda (2026-12-06 15:28, kullanıcının açık izniyle ajan yayınladı; commit `7eab406`, Version `b2847c16-5741-4873-9c01-6700862f2ab2`, geri dönüş `2bc76887`, yedek `ritim-yedek-GELISTIRME-ONCESI-2026-12-06.sql`, migration yok; girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, yabancı köken 403, ana paket yerel build ile aynı, tembel parçalar 200):
   sekmeler tembel yükleniyor (Gün planı, Alışkanlıklar, Dersler, Hedefler, Ayarlar, plan sonuçları; `LazyTab`) → ilk paket
   197,9 → 179,4 kB gzip; `sync.ts` yükleme sürerken silinen medyayı sunucudan da siliyor (yetim R2 nesnesi yok);
   `src/lib/load-status.ts` (yükleme kararları saf fonksiyon + test, Tracker'da tekrarlanan önbellek kodu `showCached`);
@@ -69,7 +69,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   `SleepFocusCard`, her grupta ≥3 gün). Yeni alanlar isteğe bağlı: eski kayıtlar geçerli; eski önbellekli istemci kaydederse
   `minQuantity`/`spaceId` düşebilir (zararsız). `sw.js` yönlendirme bulgusu geçersiz (tüm gezinmeler `/` kabuğuna gider).
   Doğrulama: 453/453 test, 13/13 smoke, build; `/onizleme` tarayıcıda Günüm/Projeler/Envanter/Notlar geçişi denendi.
-- Genel kontrol (2026-12-06, yerel, commit/yayın yok): başlangıçta tsc, 438 test, 12 smoke, build temizdi. Düzeltmeler:
+- Genel kontrol (2026-12-06, commit `7b4d829`, yukarıdaki yayına dahil): başlangıçta tsc, 438 test, 12 smoke, build temizdi. Düzeltmeler:
   `local-db.ts` yükseltmeyi başka sekme engelleyince hemen bellek moduna düşmüyor, `OPEN_BLOCKED_TIMEOUT_MS` (5 sn) bekliyor
   (geç gelen bağlantı kapatılıyor); tarayıcı çevrimiçiyken sunucu 5xx/zaman aşımında durum etiketi ve bant "Sunucuya
   ulaşılamıyor" diyor (`sync.serverUnreachable`, `offline.serverDown*`, `tests/smoke/server-down.smoke.mjs`); bozuk yedek
