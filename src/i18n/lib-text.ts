@@ -108,8 +108,16 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Fotoğraf çok büyük.': 'The photo is too large.',
   'Ürünler tanınamadı.': 'No products could be recognized.',
   'Ürünler tanınamadı (HTTP {0}).': 'No products could be recognized (HTTP {0}).',
+  'Yazıya dökme başarısız oldu (HTTP {0}).': 'Transcription failed (HTTP {0}).',
+  "Anahtar reddedildi; Ayarlar'dan kontrol et.": 'The key was rejected; check it in Settings.',
   'Bu anahtarda Gemini API açık değil; aistudio.google.com/apikey adresinden yeni anahtar al.':
     'The Gemini API is not enabled for this key; get a new key at aistudio.google.com/apikey.',
+  'Google bu anahtarı sızdırılmış olarak işaretleyip kapattı; aistudio.google.com/apikey adresinden yeni anahtar al.':
+    'Google flagged this key as leaked and disabled it; get a new key at aistudio.google.com/apikey.',
+  'Anahtar başka bir site ya da uygulamayla sınırlandırılmış; bu uygulama için aistudio.google.com/apikey adresinden yeni anahtar al.':
+    'The key is restricted to another site or app; get a new key for this app at aistudio.google.com/apikey.',
+  'Google anahtarı geçersiz buldu (eksik kopyalanmış, silinmiş ya da süresi dolmuş olabilir); aistudio.google.com/apikey adresinden yeni anahtar al.':
+    'Google found the key invalid (it may be incompletely copied, deleted or expired); get a new key at aistudio.google.com/apikey.',
   'AI modeli bulunamadı; uygulamanın güncellenmesi gerekiyor.': 'The AI model was not found; the app needs an update.',
   'Fotoğraf çok büyük (en fazla ~3,5 MB).': 'The photo is too large (at most ~3.5 MB).',
   'Bu fotoğraf biçimi desteklenmiyor (JPEG, PNG veya WebP).': 'This photo format is not supported (JPEG, PNG or WebP).',

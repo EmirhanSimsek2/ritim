@@ -74,6 +74,11 @@ function defaultStorage(): StorageLike | null {
   }
 }
 
+/** Telefonda kopyalarken araya giren boşluk, satır sonu ve görünmez (sıfır genişlikli) karakterleri atar. */
+export function cleanApiKey(key: string): string {
+  return key.replace(/[\s​-‍⁠﻿]/g, '');
+}
+
 export function isProvider(value: unknown): value is TranscribeProvider {
   return value === 'gemini' || value === 'groq';
 }
@@ -95,7 +100,7 @@ export function saveTranscribeConfig(
   config: TranscribeConfig,
   storage: StorageLike | null = defaultStorage(),
 ): boolean {
-  const key = config.key.trim();
+  const key = cleanApiKey(config.key);
   if (!storage || !isProvider(config.provider) || !key) return false;
   try {
     storage.setItem(TRANSCRIBE_STORAGE_KEYS.provider, config.provider);
@@ -125,12 +130,56 @@ export function pickTranscribeSource(
   return workersAiAvailable ? 'workers' : 'none';
 }
 
-function statusError(status: number, body = ''): TranscribeError {
+// Google anahtar hatalarının nedeni yanıt gövdesindeki ErrorInfo.reason / message alanında yazar. "Anahtar reddedildi"
+// yerine nedeni söylemek, kullanıcının ne yapacağını (yeni anahtar, kısıtlamayı kaldır, API'yi aç) belli eder.
+export const NEW_KEY_HINT = 'aistudio.google.com/apikey adresinden yeni anahtar al.';
+export function googleKeyError(status: number, body: string): string | null {
+  if (status !== 400 && status !== 401 && status !== 403) return null;
+  if (/reported as leaked/i.test(body))
+    return `Google bu anahtarı sızdırılmış olarak işaretleyip kapattı; ${NEW_KEY_HINT}`;
+  if (/API_KEY_(HTTP_REFERRER|IP_ADDRESS|ANDROID_APP|IOS_APP)_BLOCKED|referer .* blocked/i.test(body))
+    return `Anahtar başka bir site ya da uygulamayla sınırlandırılmış; bu uygulama için ${NEW_KEY_HINT}`;
+  if (/SERVICE_DISABLED|has not been used|API_KEY_SERVICE_BLOCKED|is disabled/i.test(body))
+    return `Bu anahtarda Gemini API açık değil; ${NEW_KEY_HINT}`;
+  if (/API_KEY_INVALID|API key not valid|API_KEY_EXPIRED|expired/i.test(body))
+    return `Google anahtarı geçersiz buldu (eksik kopyalanmış, silinmiş ya da süresi dolmuş olabilir); ${NEW_KEY_HINT}`;
+  return null;
+}
+
+/** Sağlayıcının kendi hata metni (Gemini/Groq `{error:{message}}`), kısaltılmış; olası anahtar parçaları maskelenir. */
+export function providerErrorDetail(body: string): string {
+  let message: unknown;
+  try {
+    message = (JSON.parse(body) as { error?: { message?: unknown } })?.error?.message;
+  } catch {
+    return '';
+  }
+  if (typeof message !== 'string') return '';
+  return message
+    .replace(/AIza[\w-]{10,}|gsk_[\w-]{10,}/g, '•••')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 200);
+}
+
+export function providerLabel(url: string): string {
+  return url.includes('groq.com') ? 'Groq' : 'Gemini';
+}
+
+/** Genel mesajın arkasına ayrı cümle olarak sağlayıcının yanıtını ekler (çeviri cümle cümle yapıldığı için bozulmaz). */
+export function withProviderDetail(message: string, body: string, label: string): string {
+  const detail = providerErrorDetail(body);
+  return detail ? `${message} ${label}: ${detail}` : message;
+}
+
+function statusError(status: number, body = '', label = 'Gemini'): TranscribeError {
+  const keyProblem = googleKeyError(status, body);
+  if (keyProblem) return new TranscribeError('invalid_key', keyProblem);
   if (status === 401 || status === 403 || (status === 400 && KEY_ERROR_RE.test(body)))
-    return new TranscribeError('invalid_key', 'Anahtar reddedildi; Ayarlar\'dan kontrol et.');
+    return new TranscribeError('invalid_key', withProviderDetail("Anahtar reddedildi; Ayarlar'dan kontrol et.", body, label));
   if (status === 429) return new TranscribeError('quota', 'Sağlayıcının kota sınırı doldu.');
   if (status === 413) return new TranscribeError('too_large', 'Ses dosyası çok büyük.');
-  return new TranscribeError('failed', 'Yazıya dökme başarısız oldu.');
+  return new TranscribeError('failed', withProviderDetail(`Yazıya dökme başarısız oldu (HTTP ${status}).`, body, label));
 }
 
 async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise<unknown> {
@@ -147,7 +196,7 @@ async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise
     } catch {
       // Hata gövdesi okunamazsa yalnızca HTTP durum kodu kullanılır.
     }
-    throw statusError(response.status, body);
+    throw statusError(response.status, body, providerLabel(url));
   }
   try {
     return await response.json();
@@ -259,6 +308,32 @@ async function viaGroq(blob: Blob, key: string, lang: TranscribeLang, fetchFn: F
     }
   }
   return { transcript, summary };
+}
+
+export type KeyTestResult = { ok: true; model: string } | { ok: false; code: TranscribeErrorCode; error: string };
+
+/**
+ * Anahtarı kota harcamadan sınar: Gemini'de kullanılan modelin bilgisini, Groq'ta model listesini ister.
+ * Geçersiz anahtar, kısıtlama ya da modele erişim yoksa sağlayıcının nedeniyle döner.
+ */
+export async function testTranscribeKey(
+  config: TranscribeConfig,
+  fetchFn: FetchLike = (input, init) => fetch(input, init),
+): Promise<KeyTestResult> {
+  const gemini = config.provider === 'gemini';
+  const url = gemini
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}`
+    : 'https://api.groq.com/openai/v1/models';
+  const headers: Record<string, string> = gemini
+    ? { 'x-goog-api-key': config.key }
+    : { Authorization: `Bearer ${config.key}` };
+  try {
+    await send(fetchFn, url, { method: 'GET', headers, cache: 'no-store' });
+    return { ok: true, model: gemini ? GEMINI_MODEL : GROQ_CHAT_MODEL };
+  } catch (cause) {
+    if (cause instanceof TranscribeError) return { ok: false, code: cause.code, error: cause.message };
+    return { ok: false, code: 'failed', error: 'Sağlayıcıya ulaşılamadı.' };
+  }
 }
 
 export async function transcribeWithKey(

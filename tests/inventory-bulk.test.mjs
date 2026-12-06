@@ -306,3 +306,32 @@ test('Gemini: kapatılan 2.5 yerine güncel model, sıcaklık varsayılan; 403 S
   });
   await assert.rejects(recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, reply(403, 'forbidden')), { code: 'invalid_key' });
 });
+
+test('googleKeyError: Google hata nedenine göre (geçersiz, site kısıtı, sızdırılmış, API kapalı) yönlendirir', async () => {
+  const { googleKeyError } = await import('../src/lib/transcribe.ts');
+  const { localizeText } = await import('../src/i18n/index.ts');
+  const g = (status, reason, message = '') =>
+    googleKeyError(status, JSON.stringify({ error: { code: status, message, details: [{ reason }] } }));
+  const cases = [
+    [g(400, 'API_KEY_INVALID', 'API key not valid. Please pass a valid API key.'), /geçersiz buldu/],
+    [g(403, 'API_KEY_HTTP_REFERRER_BLOCKED', 'Requests from referer https://pid.example are blocked.'), /başka bir site/],
+    [g(403, 'API_KEY_IOS_APP_BLOCKED'), /başka bir site/],
+    [g(403, '', 'Your API key was reported as leaked. Please use another API key.'), /sızdırılmış/],
+    [g(403, 'SERVICE_DISABLED'), /Gemini API açık değil/],
+  ];
+  for (const [message, re] of cases) {
+    assert.match(message, re);
+    assert.notEqual(localizeText('en', message), message, `İngilizcesi olmalı: ${message}`);
+  }
+  assert.equal(googleKeyError(403, 'forbidden'), null, 'bilinmeyen neden genel mesaja düşer');
+  assert.equal(googleKeyError(500, 'API_KEY_INVALID'), null);
+
+  const reply = async () =>
+    new Response(JSON.stringify({ error: { code: 400, message: 'API key not valid.', details: [{ reason: 'API_KEY_INVALID' }] } }), { status: 400 });
+  const image = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1])], { type: 'image/jpeg' });
+  await assert.rejects(recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, reply), (err) => {
+    assert.equal(err.code, 'invalid_key');
+    assert.match(err.message, /geçersiz buldu/);
+    return true;
+  });
+});

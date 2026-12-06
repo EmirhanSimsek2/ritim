@@ -4,7 +4,14 @@
 // Ses yazıya dökme ile aynı kullanıcı anahtarını (Ayarlar → AI yazıya dökme) kullanır; istek tarayıcıdan
 // doğrudan Gemini/Groq'a gider (CSP connect-src zaten izinli), anahtar Worker'a veya yedeğe gitmez.
 import { DEFAULT_CATEGORIES } from './inventory.ts';
-import { GEMINI_URL, type FetchLike, type TranscribeConfig } from './transcribe.ts';
+import {
+  GEMINI_URL,
+  googleKeyError,
+  providerLabel,
+  withProviderDetail,
+  type FetchLike,
+  type TranscribeConfig,
+} from './transcribe.ts';
 import { normalizeRows, type BulkRow } from '../inventory/bulk.ts';
 
 export type InventoryAiErrorCode = 'invalid_key' | 'quota' | 'too_large' | 'network' | 'failed' | 'unsupported';
@@ -82,16 +89,18 @@ export function urlRetrievalFailed(data: GeminiResponse): boolean {
   return !list.some((m) => (m.urlRetrievalStatus ?? m.url_retrieval_status) === 'URL_RETRIEVAL_STATUS_SUCCESS');
 }
 
-function statusError(status: number, body: string): InventoryAiError {
-  // Google Cloud Console'dan alınmış ama Generative Language API'si açılmamış anahtar 403 + SERVICE_DISABLED döner.
-  if (status === 403 && /SERVICE_DISABLED|has not been used|API_KEY_SERVICE_BLOCKED|is disabled/i.test(body))
-    return new InventoryAiError('invalid_key', 'Bu anahtarda Gemini API açık değil; aistudio.google.com/apikey adresinden yeni anahtar al.');
+function statusError(status: number, body: string, label: string): InventoryAiError {
+  const keyProblem = googleKeyError(status, body);
+  if (keyProblem) return new InventoryAiError('invalid_key', keyProblem);
   if (status === 404) return new InventoryAiError('failed', 'AI modeli bulunamadı; uygulamanın güncellenmesi gerekiyor.');
   if (status === 401 || status === 403 || (status === 400 && /api[_ -]?key|invalid[_ -]?key|unauthenticated/i.test(body)))
-    return new InventoryAiError('invalid_key', 'Anahtar reddedildi; Ayarlar → AI yazıya dökme bölümünden kontrol et.');
+    return new InventoryAiError(
+      'invalid_key',
+      withProviderDetail('Anahtar reddedildi; Ayarlar → AI yazıya dökme bölümünden kontrol et.', body, label),
+    );
   if (status === 429) return new InventoryAiError('quota', 'Sağlayıcının kota sınırı doldu; biraz sonra tekrar dene.');
   if (status === 413) return new InventoryAiError('too_large', 'Fotoğraf çok büyük.');
-  return new InventoryAiError('failed', `Ürünler tanınamadı (HTTP ${status}).`);
+  return new InventoryAiError('failed', withProviderDetail(`Ürünler tanınamadı (HTTP ${status}).`, body, label));
 }
 
 async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise<unknown> {
@@ -108,7 +117,7 @@ async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise
     } catch {
       // Gövde okunamazsa durum kodu yeter.
     }
-    throw statusError(response.status, body);
+    throw statusError(response.status, body, providerLabel(url));
   }
   try {
     return await response.json();
