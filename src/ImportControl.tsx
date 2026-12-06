@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Upload, LoaderCircle } from 'lucide-react';
 import { stateSchema, type TrackerState } from './lib/model';
 import { prepareImport, parseBackupNotes, parseBackupInventory } from './lib/import-backup';
+import { clearLocalSyncedData } from './lib/outbox.ts';
 import { fetchJson } from './lib/api';
 import { useT } from './i18n/index.ts';
 
@@ -112,6 +113,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
         } catch { /* rapora yazılır */ }
         if (!written) report.push(t('import.sceneFailed', { title: note.title || t('import.untitled') }));
       }
+      await clearLocalSyncedData();
       setMessage([t('import.done'), ...report].join(' '));
       onImported();
     } catch (cause) {

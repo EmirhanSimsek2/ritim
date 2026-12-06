@@ -608,8 +608,10 @@ export default function Tracker({
           revision: latest.current.revision,
         }),
       }, t('trk.saveFailed'));
-      if (r.status === 401)
+      if (r.status === 401) {
+        void clearStateCache();
         window.dispatchEvent(new Event('ritim-session-expired'));
+      }
       if (r.status === 409) {
         const refreshed = await load(true, true);
         if (refreshed) {
@@ -664,6 +666,7 @@ export default function Tracker({
     try {
       const r = await fetch('/api/logout', { method: 'POST' });
       if (!r.ok) throw Error();
+      getSyncEngine().stop();
       clearPendingQuickCapture();
       await deleteLocalDb();
       window.dispatchEvent(new Event('ritim-session-expired'));
