@@ -341,6 +341,28 @@ test('outbox senkronunda 409 "copy" ve silme çakışması veri kaybetmez', asyn
   assert.equal(server.inventory.has('inv-del409'), false, 'silme çakışmasında local seçilince güncel sürüm silinir');
 });
 
+test('çevrimdışı düzenlenip sonra silinen parçanın çakışması "bu cihazda: silindi" olarak gösterilir', async () => {
+  const { server, net, engine, client } = setup();
+  server.inventory.set('inv-ed', mkItem('inv-ed', { name: 'Röle', quantity: 3, version: 1 }));
+  await client.list();
+
+  net.online = false;
+  await client.save(mkItem('inv-ed', { name: 'Röle', quantity: 9, version: 1 }), 1);
+  await client.remove('inv-ed', 1);
+
+  server.inventory.set('inv-ed', mkItem('inv-ed', { name: 'Röle', quantity: 4, version: 2 }));
+  net.online = true;
+  await engine.flush({ force: true });
+
+  const snap = await client.readCache();
+  assert.ok(snap.conflicts.length >= 1, 'çakışma listelenmeli');
+  for (const conflict of snap.conflicts) {
+    assert.equal(conflict.itemId, 'inv-ed');
+    assert.equal(conflict.localItem, null, 'yerelde son işlem silme: eski PUT adedi gösterilmemeli');
+    assert.equal(conflict.serverItem.quantity, 4);
+  }
+});
+
 test('yanıtı kaybolan envanter PUT yeniden denenince 409 aynı içerikte başarı sayılır', async () => {
   const { server, clock, engine } = setup();
   await outbox.enqueueInventoryPut(mkItem('inv-lost', { name: 'OLED', quantity: 2 }), 0);

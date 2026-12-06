@@ -63,6 +63,7 @@ const tr = {
   'shell.invalidResponse': 'Kayıtlar yüklenemedi. Sunucudan geçerli bir yanıt alınamadı.',
   'sync.demo': 'Önizleme',
   'sync.offline': 'Çevrimdışı',
+  'sync.serverUnreachable': 'Sunucuya ulaşılamıyor',
   'sync.saving': 'Kaydediliyor…',
   'sync.error': 'Eşitleme hatası',
   'sync.ok': 'Kayıtlar güncel',
@@ -848,6 +849,8 @@ const tr = {
   // Çevrimdışı bant, güncelleme bildirimi, sekme yükleniyor
   'offline.titleSince': 'Çevrimdışı — son senkron: {time}',
   'offline.titleReadOnly': 'Çevrimdışı — salt okunur görünüm',
+  'offline.serverDownSince': 'Sunucuya ulaşılamıyor — son senkron: {time}',
+  'offline.serverDownReadOnly': 'Sunucuya ulaşılamıyor — salt okunur görünüm',
   'offline.readOnlyHint': 'Mevcut sekmeler yalnızca okunur. Notlar ve Envanter çevrimdışı düzenlenebilir.',
   'offline.retry': 'Yeniden dene',
   'offline.retrying': 'Kontrol ediliyor…',

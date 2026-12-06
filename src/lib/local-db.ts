@@ -134,6 +134,11 @@ function verifySchema(db: IDBDatabase) {
   }
 }
 
+// Yükseltmeyi başka bir sekmenin açık bağlantısı engellerse bu kadar beklenir. Güncel sekmeler
+// `onversionchange` ile bağlantıyı hemen kapattığından engel genelde anlıktır; hemen reddetmek
+// kalıcı bellek moduna (yeniden yüklemede kaybolan yazmalara) düşürürdü.
+export const OPEN_BLOCKED_TIMEOUT_MS = 5000;
+
 function openRaw(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     let req: IDBOpenDBRequest;
@@ -143,14 +148,32 @@ function openRaw(): Promise<IDBDatabase> {
       reject(e);
       return;
     }
+    let settled = false;
+    let blockedTimer: ReturnType<typeof setTimeout> | undefined;
+    const fail = (e: unknown) => {
+      if (blockedTimer) clearTimeout(blockedTimer);
+      if (settled) return;
+      settled = true;
+      reject(e);
+    };
     req.onupgradeneeded = (ev) => {
       const tx = req.transaction!;
       for (let v = ev.oldVersion; v < DB_VERSION; v++) UPGRADES[v](req.result, tx);
     };
-    req.onblocked = () => reject(new DOMException('Açma engellendi', 'InvalidStateError'));
-    req.onerror = () => reject(req.error ?? new DOMException('Açılamadı', 'UnknownError'));
+    req.onblocked = () => {
+      if (blockedTimer || settled) return;
+      blockedTimer = setTimeout(() => fail(new DOMException('Açma engellendi', 'InvalidStateError')), OPEN_BLOCKED_TIMEOUT_MS);
+    };
+    req.onerror = () => fail(req.error ?? new DOMException('Açılamadı', 'UnknownError'));
     req.onsuccess = () => {
+      if (blockedTimer) clearTimeout(blockedTimer);
       const db = req.result;
+      // Zaman aşımından sonra geç gelen bağlantı kullanılmaz; açık kalıp sonraki yükseltmeleri engellemesin.
+      if (settled) {
+        db.close();
+        return;
+      }
+      settled = true;
       db.onversionchange = () => {
         db.close();
         if (dbPromise) dbPromise = null;

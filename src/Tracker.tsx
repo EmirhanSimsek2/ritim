@@ -727,7 +727,8 @@ export default function Tracker({
   const syncLabel = demo
     ? t('sync.demo')
     : isOffline
-      ? t('sync.offline')
+      ? // Tarayıcı çevrimiçiyken önbelleğe düşüldüyse sorun ağda değil sunucudadır (5xx / zaman aşımı).
+        t(browserOnline ? 'sync.serverUnreachable' : 'sync.offline')
       : saving
         ? t('sync.saving')
         : syncError
@@ -1510,6 +1511,7 @@ export default function Tracker({
             <OfflineBanner
               syncedAt={lastSyncedAt}
               checking={checkingConnection}
+              serverDown={browserOnline}
               onRetry={() => void load(true, false, true)}
             />
           )}

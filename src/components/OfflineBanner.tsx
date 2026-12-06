@@ -7,13 +7,21 @@ type Props = {
   syncedAt: number | null;
   checking?: boolean;
   onRetry?: () => void;
+  /** Tarayıcı çevrimiçi ama sunucu yanıt vermiyor (5xx / zaman aşımı): "Çevrimdışı" yerine bunu söyler. */
+  serverDown?: boolean;
 };
 
-export default function OfflineBanner({ syncedAt, checking = false, onRetry }: Props) {
+export default function OfflineBanner({ syncedAt, checking = false, onRetry, serverDown = false }: Props) {
   const t = useT();
   const { locale } = useLocale();
   const time = formatSyncTime(syncedAt, Date.now(), INTL_LOCALES[locale]);
-  const title = time ? t('offline.titleSince', { time }) : t('offline.titleReadOnly');
+  const title = serverDown
+    ? time
+      ? t('offline.serverDownSince', { time })
+      : t('offline.serverDownReadOnly')
+    : time
+      ? t('offline.titleSince', { time })
+      : t('offline.titleReadOnly');
   return (
     <section
       className="offline-banner"
