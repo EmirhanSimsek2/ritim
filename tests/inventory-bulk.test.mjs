@@ -281,3 +281,28 @@ test('InventoryBulkAdd: Gemini ile PDF kabul edilir ve bağlantı sekmesi çalı
   assert.match(render('groq', 'link'), /data-testid="bulk-link-gemini-only"/);
   assert.match(render(null, 'link'), /data-testid="bulk-no-key"/);
 });
+
+test('Gemini: kapatılan 2.5 yerine güncel model, sıcaklık varsayılan; 403 SERVICE_DISABLED, 404 ve diğer kodlar anlaşılır', async () => {
+  const { calls, fetchFn } = recorder(geminiReply('{"items":[{"name":"LED","quantity":2}]}'));
+  const image = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 1])], { type: 'image/jpeg' });
+  await recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, fetchFn);
+  assert.match(calls[0].url, /\/models\/gemini-3\.6-flash:generateContent$/);
+  assert.doesNotMatch(calls[0].url, /gemini-2\.5/);
+  assert.equal(JSON.parse(calls[0].init.body).generationConfig.temperature, undefined);
+
+  const reply = (status, body) => async () => new Response(body, { status });
+  const disabled = JSON.stringify({ error: { code: 403, status: 'PERMISSION_DENIED', details: [{ reason: 'SERVICE_DISABLED' }] } });
+  await assert.rejects(recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, reply(403, disabled)), (err) => {
+    assert.equal(err.code, 'invalid_key');
+    assert.match(err.message, /Gemini API açık değil/);
+    return true;
+  });
+  await assert.rejects(recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, reply(404, 'not found')), (err) => {
+    assert.match(err.message, /AI modeli bulunamadı/);
+    return true;
+  });
+  await assert.rejects(recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, reply(500, 'x')), {
+    message: 'Ürünler tanınamadı (HTTP 500).',
+  });
+  await assert.rejects(recognizeInventory({ image }, { provider: 'gemini', key: 'k' }, reply(403, 'forbidden')), { code: 'invalid_key' });
+});

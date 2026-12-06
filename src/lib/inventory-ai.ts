@@ -4,7 +4,7 @@
 // Ses yazıya dökme ile aynı kullanıcı anahtarını (Ayarlar → AI yazıya dökme) kullanır; istek tarayıcıdan
 // doğrudan Gemini/Groq'a gider (CSP connect-src zaten izinli), anahtar Worker'a veya yedeğe gitmez.
 import { DEFAULT_CATEGORIES } from './inventory.ts';
-import type { FetchLike, TranscribeConfig } from './transcribe.ts';
+import { GEMINI_URL, type FetchLike, type TranscribeConfig } from './transcribe.ts';
 import { normalizeRows, type BulkRow } from '../inventory/bulk.ts';
 
 export type InventoryAiErrorCode = 'invalid_key' | 'quota' | 'too_large' | 'network' | 'failed' | 'unsupported';
@@ -18,7 +18,6 @@ export class InventoryAiError extends Error {
   }
 }
 
-const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_VISION_MODEL = 'meta-llama/llama-4-scout-17b-16e-instruct';
 // Groq görsel isteğinde base64 en çok ~4 MB; küçültülmüş JPEG genelde 300–900 kB olur.
@@ -84,11 +83,15 @@ export function urlRetrievalFailed(data: GeminiResponse): boolean {
 }
 
 function statusError(status: number, body: string): InventoryAiError {
+  // Google Cloud Console'dan alınmış ama Generative Language API'si açılmamış anahtar 403 + SERVICE_DISABLED döner.
+  if (status === 403 && /SERVICE_DISABLED|has not been used|API_KEY_SERVICE_BLOCKED|is disabled/i.test(body))
+    return new InventoryAiError('invalid_key', 'Bu anahtarda Gemini API açık değil; aistudio.google.com/apikey adresinden yeni anahtar al.');
+  if (status === 404) return new InventoryAiError('failed', 'AI modeli bulunamadı; uygulamanın güncellenmesi gerekiyor.');
   if (status === 401 || status === 403 || (status === 400 && /api[_ -]?key|invalid[_ -]?key|unauthenticated/i.test(body)))
     return new InventoryAiError('invalid_key', 'Anahtar reddedildi; Ayarlar → AI yazıya dökme bölümünden kontrol et.');
   if (status === 429) return new InventoryAiError('quota', 'Sağlayıcının kota sınırı doldu; biraz sonra tekrar dene.');
   if (status === 413) return new InventoryAiError('too_large', 'Fotoğraf çok büyük.');
-  return new InventoryAiError('failed', 'Ürünler tanınamadı.');
+  return new InventoryAiError('failed', `Ürünler tanınamadı (HTTP ${status}).`);
 }
 
 async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise<unknown> {
@@ -169,7 +172,8 @@ export async function recognizeInventory(
 
   if (config.provider === 'gemini') {
     const parts: unknown[] = [];
-    const generationConfig: Record<string, unknown> = { temperature: 0.1 };
+    // Gemini 3 ailesinde sıcaklığı düşürmek döngüye/kalite kaybına yol açabildiği için varsayılan değer kalır.
+    const generationConfig: Record<string, unknown> = {};
     let tools: unknown[] | undefined;
     if (isImage) {
       parts.push({ text: inventoryPrompt('image') });
