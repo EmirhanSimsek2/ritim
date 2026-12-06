@@ -37,8 +37,10 @@ export const TRANSCRIBE_SETTINGS_HINT =
 export const GEMINI_MAX_AUDIO_BYTES = 14 * 1024 * 1024;
 export const GROQ_MAX_AUDIO_BYTES = 25 * 1024 * 1024;
 
-const GEMINI_URL =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
+// gemini-2.5-flash 2026-12-01'de kapatıldı. Kararlı, ücretsiz katmanda, görsel/PDF/ses + URL context destekli Flash.
+// Ses yazıya dökme ve envanter tanıma bu tek sabiti paylaşır; model değişince yalnızca burası güncellenir.
+export const GEMINI_MODEL = 'gemini-3.6-flash';
+export const GEMINI_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 const GROQ_STT_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 const GROQ_STT_MODEL = 'whisper-large-v3-turbo';

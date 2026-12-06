@@ -107,6 +107,10 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Sağlayıcının kota sınırı doldu; biraz sonra tekrar dene.': "The provider's quota is used up; try again shortly.",
   'Fotoğraf çok büyük.': 'The photo is too large.',
   'Ürünler tanınamadı.': 'No products could be recognized.',
+  'Ürünler tanınamadı (HTTP {0}).': 'No products could be recognized (HTTP {0}).',
+  'Bu anahtarda Gemini API açık değil; aistudio.google.com/apikey adresinden yeni anahtar al.':
+    'The Gemini API is not enabled for this key; get a new key at aistudio.google.com/apikey.',
+  'AI modeli bulunamadı; uygulamanın güncellenmesi gerekiyor.': 'The AI model was not found; the app needs an update.',
   'Fotoğraf çok büyük (en fazla ~3,5 MB).': 'The photo is too large (at most ~3.5 MB).',
   'Bu fotoğraf biçimi desteklenmiyor (JPEG, PNG veya WebP).': 'This photo format is not supported (JPEG, PNG or WebP).',
   'PDF okuma yalnızca Gemini anahtarıyla çalışır; faturanın ekran görüntüsünü dene.':
