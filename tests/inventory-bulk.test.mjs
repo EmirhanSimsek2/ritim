@@ -335,3 +335,89 @@ test('googleKeyError: Google hata nedenine göre (geçersiz, site kısıtı, sı
     return true;
   });
 });
+
+test('Çoklu dosya: Gemini tek istekte tüm görseller + PDF, düşük düşünme düzeyi; ayar reddedilirse ayarsız yeniden dener', async () => {
+  const { calls, fetchFn } = recorder(geminiReply('{"items":[{"name":"LM555","spec":"DIP8","category":"Diğer","quantity":3}]}'));
+  const jpg = (n) => new Blob([new Uint8Array([0xff, 0xd8, 0xff, n])], { type: 'image/jpeg' });
+  const pdf = new Blob(['%PDF-1.4'], { type: 'application/pdf' });
+  const rows = await recognizeInventory({ files: [jpg(1), jpg(2), pdf] }, { provider: 'gemini', key: 'k' }, fetchFn);
+  assert.equal(rows[0].name, 'LM555');
+  const body = JSON.parse(calls[0].init.body);
+  const parts = body.contents[0].parts;
+  assert.equal(parts.length, 4, 'istem + 3 dosya');
+  assert.match(parts[0].text, /kaydırılmış ekran görüntüleri/);
+  assert.deepEqual(parts.slice(1).map((p) => p.inline_data.mime_type), ['image/jpeg', 'image/jpeg', 'application/pdf']);
+  assert.deepEqual(body.generationConfig.thinkingConfig, { thinkingLevel: 'low' });
+  assert.equal(body.generationConfig.responseMimeType, 'application/json');
+
+  // Tek dosya eski istemleri korur.
+  await recognizeInventory({ files: [jpg(3)] }, { provider: 'gemini', key: 'k' }, fetchFn);
+  assert.match(JSON.parse(calls[1].init.body).contents[0].parts[0].text, /^Bu fotoğraftaki/);
+
+  const seen = [];
+  const thinkingRejected = async (url, init) => {
+    seen.push(JSON.parse(init.body));
+    if (seen.length === 1)
+      return new Response(JSON.stringify({ error: { code: 400, message: 'Invalid JSON payload received. Unknown name "thinkingLevel" at \'generation_config.thinking_config\'' } }), { status: 400 });
+    return new Response(JSON.stringify(geminiReply('{"items":[{"name":"LED"}]}')), { status: 200 });
+  };
+  const retried = await recognizeInventory({ files: [jpg(4)] }, { provider: 'gemini', key: 'k' }, thinkingRejected);
+  assert.equal(retried[0].name, 'LED');
+  assert.equal(seen.length, 2);
+  assert.equal(seen[1].generationConfig.thinkingConfig, undefined);
+  assert.equal(seen[1].generationConfig.responseMimeType, 'application/json');
+
+  const otherBad = async () => new Response(JSON.stringify({ error: { message: 'bad request' } }), { status: 400 });
+  await assert.rejects(recognizeInventory({ files: [jpg(5)] }, { provider: 'gemini', key: 'k' }, otherBad), { code: 'failed' });
+});
+
+test('Çoklu dosya sınırları: Gemini 10 dosya / 14 MB, Groq 5 görsel / 3,5 MB ve PDF yok; Groq tek istekte görselleri gönderir', async () => {
+  const none = recorder({});
+  const jpg = (size = 4) => new Blob([new Uint8Array(size)], { type: 'image/jpeg' });
+  await assert.rejects(recognizeInventory({ files: Array.from({ length: 11 }, () => jpg()) }, { provider: 'gemini', key: 'k' }, none.fetchFn), {
+    code: 'too_large',
+    message: 'Tek seferde en çok 10 dosya tanınabilir.',
+  });
+  await assert.rejects(recognizeInventory({ files: Array.from({ length: 6 }, () => jpg()) }, { provider: 'groq', key: 'k' }, none.fetchFn), {
+    code: 'too_large',
+  });
+  await assert.rejects(
+    recognizeInventory({ files: [jpg(), new Blob(['%PDF'], { type: 'application/pdf' })] }, { provider: 'groq', key: 'k' }, none.fetchFn),
+    { code: 'unsupported' },
+  );
+  await assert.rejects(recognizeInventory({ files: [jpg(2_000_000), jpg(2_000_000)] }, { provider: 'groq', key: 'k' }, none.fetchFn), {
+    message: 'Groq ile fotoğrafların toplamı en fazla ~3,5 MB olabilir.',
+  });
+  await assert.rejects(
+    recognizeInventory({ files: [new Blob(['x'], { type: 'image/heic' }), jpg()] }, { provider: 'gemini', key: 'k' }, none.fetchFn),
+    { code: 'unsupported' },
+  );
+  assert.equal(none.calls.length, 0);
+  assert.deepEqual(await recognizeInventory({ files: [] }, { provider: 'gemini', key: 'k' }, none.fetchFn), []);
+
+  const groq = recorder({ choices: [{ message: { content: '{"items":[{"name":"ESP32","quantity":2}]}' } }] });
+  await recognizeInventory({ files: [jpg(), jpg(), jpg()] }, { provider: 'groq', key: 'q' }, groq.fetchFn);
+  const content = JSON.parse(groq.calls[0].init.body).messages[0].content;
+  assert.equal(content.filter((c) => c.type === 'image_url').length, 3);
+  assert.match(content[0].text, /tek listede topla/);
+});
+
+test('InventoryBulkAdd fotoğraf sekmesi: çoklu seçim ve "Panodan yapıştır" düğmesi', () => {
+  const { default: InventoryBulkAdd } = loadComponent('../src/inventory/InventoryBulkAdd.tsx', import.meta.url);
+  const html = renderToStaticMarkup(
+    createElement(InventoryBulkAdd, {
+      items: [],
+      categories: ['Diğer'],
+      busy: false,
+      error: '',
+      aiConfig: { provider: 'gemini', key: 'k' },
+      initialTab: 'photo',
+      onSubmit: () => {},
+      onClose: () => {},
+    }),
+  );
+  assert.match(html, /<input[^>]*type="file"[^>]*multiple/);
+  assert.match(html, /data-testid="bulk-paste-btn"[^>]*>.*Panodan yapıştır/);
+  assert.match(html, /en çok 10/);
+  assert.doesNotMatch(html, /data-testid="bulk-recognize"/, 'dosya yokken Tanı düğmesi yok');
+});

@@ -125,6 +125,10 @@ export const LIB_TEXT_EN: Record<string, string> = {
     'Reading PDFs only works with a Gemini key; try a screenshot of the invoice.',
   'Bu dosya PDF değil.': 'This file is not a PDF.',
   'PDF çok büyük (en fazla ~14 MB).': 'The PDF is too large (at most ~14 MB).',
+  'Tek seferde en çok 10 dosya tanınabilir.': 'At most 10 files can be recognized at once.',
+  'Groq ile tek seferde en çok 5 fotoğraf tanınabilir.': 'At most 5 photos can be recognized at once with Groq.',
+  'Dosyaların toplamı çok büyük (en fazla ~14 MB).': 'The files are too large in total (at most ~14 MB).',
+  'Groq ile fotoğrafların toplamı en fazla ~3,5 MB olabilir.': 'With Groq the photos can total at most ~3.5 MB.',
   'Bağlantıdan ekleme yalnızca Gemini anahtarıyla çalışır.': 'Adding from a link only works with a Gemini key.',
   'Geçerli bir bağlantı gir (https://…).': 'Enter a valid link (https://…).',
   'Sayfa açılamadı; giriş isteyen ya da botları engelleyen bir site olabilir. Ekran görüntüsü veya PDF dene.':

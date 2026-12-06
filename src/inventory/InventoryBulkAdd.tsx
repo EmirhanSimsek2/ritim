@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Camera, FileText, Link2, ListPlus, Sparkles, X } from 'lucide-react';
+import { Camera, ClipboardPaste, FileText, ImagePlus, Link2, ListPlus, Sparkles, X } from 'lucide-react';
 import { useDialogTrap } from '../components/useDialogTrap';
+import { usePasteFiles } from '../components/usePasteFiles';
+import { acceptImages, acceptImagesAndPdf, readClipboardFiles } from '../lib/clipboard-files';
 import { MAX_QUANTITY, type InventoryItem } from '../lib/inventory';
 import { loadTranscribeConfig, type TranscribeConfig } from '../lib/transcribe';
 import { useT, LocalText } from '../i18n/index.ts';
@@ -24,6 +26,12 @@ type Props = {
 
 type Tab = 'list' | 'photo' | 'link';
 type EditableRow = BulkRow & { include: boolean };
+type Staged = { id: string; file: File; url: string | null };
+
+// inventory-ai tembel yüklendiği için sınırlar burada da tutulur (MAX_FILES_GEMINI / MAX_FILES_GROQ ile aynı).
+const MAX_STAGED_GEMINI = 10;
+const MAX_STAGED_GROQ = 5;
+let stagedSeq = 0;
 
 export default function InventoryBulkAdd({
   items,
@@ -44,21 +52,62 @@ export default function InventoryBulkAdd({
   );
   const [aiBusy, setAiBusy] = useState(false);
   const [aiError, setAiError] = useState('');
-  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
-  const [pdfName, setPdfName] = useState('');
+  const [staged, setStaged] = useState<Staged[]>([]);
   const [link, setLink] = useState('');
   const config = useMemo(() => (aiConfig === undefined ? loadTranscribeConfig() : aiConfig), [aiConfig]);
+  const gemini = config?.provider === 'gemini';
+  const accept = gemini ? acceptImagesAndPdf : acceptImages;
+  const maxStaged = gemini ? MAX_STAGED_GEMINI : MAX_STAGED_GROQ;
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
+  const stagedRef = useRef<Staged[]>([]);
+  stagedRef.current = staged;
   useDialogTrap({ active: true, dialogRef, initialFocusRef: textRef, onClose, disabled: busy || aiBusy });
 
+  // Önizleme adresleri pencere kapanınca bırakılır.
   useEffect(
     () => () => {
-      if (photoUrl) URL.revokeObjectURL(photoUrl);
+      for (const item of stagedRef.current) if (item.url) URL.revokeObjectURL(item.url);
     },
-    [photoUrl],
+    [],
   );
+
+  /** Seçilen/yapıştırılan dosyaları sıraya ekler; sınırı aşanlar alınmaz. Eklenen tam listeyi döner. */
+  function addFiles(incoming: File[]): Staged[] {
+    setTab('photo');
+    setAiError('');
+    const usable = incoming.filter((file) => accept(file.type));
+    if (usable.length < incoming.length) setAiError(t(gemini ? 'bulk.fileUnsupported' : 'bulk.pdfGeminiOnly'));
+    const room = Math.max(0, maxStaged - stagedRef.current.length);
+    if (usable.length > room) setAiError(t('bulk.tooMany', { max: maxStaged }));
+    const added = usable.slice(0, room).map((file) => ({
+      id: `staged-${++stagedSeq}`,
+      file,
+      url: file.type.startsWith('image/') && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : null,
+    }));
+    const next = [...stagedRef.current, ...added];
+    stagedRef.current = next;
+    setStaged(next);
+    return next;
+  }
+
+  function removeStaged(id: string) {
+    const next = stagedRef.current.filter((item) => {
+      if (item.id === id && item.url) URL.revokeObjectURL(item.url);
+      return item.id !== id;
+    });
+    stagedRef.current = next;
+    setStaged(next);
+  }
+
+  async function pasteFromClipboard() {
+    const result = await readClipboardFiles(accept);
+    if (result.ok) addFiles(result.files);
+    else setAiError(t(`bulk.paste_${result.reason}`));
+  }
+
+  usePasteFiles({ enabled: !!config && !busy && !aiBusy, accept, scopeRef: dialogRef, onFiles: addFiles });
 
   function replaceRows(next: BulkRow[]) {
     setRows(next.map((row) => ({ ...row, include: true })));
@@ -76,7 +125,15 @@ export default function InventoryBulkAdd({
     setAiError('');
     try {
       const { recognizeInventory, downscaleImage } = await import('../lib/inventory-ai');
-      const prepared = 'image' in input ? { image: await downscaleImage(input.image) } : input;
+      // Görseller küçültülür (istek boyutu ve hız); PDF olduğu gibi gider.
+      const prepared: AiInput =
+        'files' in input
+          ? {
+              files: await Promise.all(
+                input.files.map((file) => (file.type.startsWith('image/') ? downscaleImage(file) : file)),
+              ),
+            }
+          : input;
       const found = await recognizeInventory(prepared, config);
       if (found.length === 0) setAiError('url' in input ? t('bulk.linkNothing') : t('bulk.aiNothing'));
       else replaceRows(found);
@@ -87,21 +144,13 @@ export default function InventoryBulkAdd({
     }
   }
 
-  function onPhoto(file: File | undefined) {
-    if (!file) return;
-    if (photoUrl) URL.revokeObjectURL(photoUrl);
-    if (file.type === 'application/pdf') {
-      setPhotoUrl(null);
-      setPdfName(file.name);
-      void runAi({ pdf: file });
-      return;
-    }
-    setPdfName('');
-    setPhotoUrl(URL.createObjectURL(file));
-    void runAi({ image: file });
+  // Dosya seçici tek bir bilinçli seçim olduğu için hemen tanınır; yapıştırma tek tek gelebildiği için düğme bekler.
+  function onPicked(list: FileList | null) {
+    const picked = Array.from(list ?? []);
+    if (picked.length === 0) return;
+    const next = addFiles(picked);
+    if (next.length > 0) void runAi({ files: next.map((item) => item.file) });
   }
-
-  const gemini = config?.provider === 'gemini';
 
   const plan = useMemo(() => planBulkAdd(rows, items), [rows, items]);
   const chosen = rows.filter((row) => row.include && row.name.trim());
@@ -258,40 +307,89 @@ export default function InventoryBulkAdd({
                   ref={fileRef}
                   type="file"
                   accept={gemini ? 'image/*,application/pdf' : 'image/*'}
+                  multiple
                   hidden
                   onChange={(event) => {
-                    onPhoto(event.target.files?.[0]);
+                    onPicked(event.target.files);
                     event.target.value = '';
                   }}
                 />
-                <button
-                  type="button"
-                  className="inventory-bulk-photo"
-                  data-testid="bulk-photo-btn"
-                  disabled={busy || aiBusy}
-                  onClick={() => fileRef.current?.click()}
-                >
-                  {photoUrl ? (
-                    <img src={photoUrl} alt="" />
-                  ) : pdfName ? (
-                    <span className="inventory-bulk-pdf">
-                      <FileText size={28} aria-hidden="true" />
-                      <span>{pdfName}</span>
-                    </span>
-                  ) : (
+                {staged.length === 0 ? (
+                  <button
+                    type="button"
+                    className="inventory-bulk-photo"
+                    data-testid="bulk-photo-btn"
+                    disabled={busy || aiBusy}
+                    onClick={() => fileRef.current?.click()}
+                  >
                     <Camera size={28} aria-hidden="true" />
+                    <span>{gemini ? t('bulk.photoPickPdf') : t('bulk.photoPick')}</span>
+                  </button>
+                ) : (
+                  <ul className="inventory-bulk-staged" data-testid="bulk-staged">
+                    {staged.map((item) => (
+                      <li key={item.id}>
+                        {item.url ? (
+                          <img src={item.url} alt="" />
+                        ) : (
+                          <span className="inventory-bulk-pdf">
+                            <FileText size={22} aria-hidden="true" />
+                            <span>{item.file.name}</span>
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          className="inventory-bulk-staged-remove"
+                          aria-label={t('bulk.removeFile', { name: item.file.name })}
+                          disabled={busy || aiBusy}
+                          onClick={() => removeStaged(item.id)}
+                        >
+                          <X size={14} aria-hidden="true" />
+                        </button>
+                      </li>
+                    ))}
+                    {staged.length < maxStaged && (
+                      <li>
+                        <button
+                          type="button"
+                          className="inventory-bulk-staged-add"
+                          aria-label={t('bulk.addMore')}
+                          disabled={busy || aiBusy}
+                          onClick={() => fileRef.current?.click()}
+                        >
+                          <ImagePlus size={22} aria-hidden="true" />
+                        </button>
+                      </li>
+                    )}
+                  </ul>
+                )}
+                <div className="inventory-bulk-photo-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    data-testid="bulk-paste-btn"
+                    disabled={busy || aiBusy}
+                    onClick={() => void pasteFromClipboard()}
+                  >
+                    <ClipboardPaste size={15} aria-hidden="true" />
+                    {t('bulk.pasteButton')}
+                  </button>
+                  {staged.length > 0 && (
+                    <button
+                      type="button"
+                      className="button primary"
+                      data-testid="bulk-recognize"
+                      disabled={busy || aiBusy}
+                      onClick={() => void runAi({ files: staged.map((item) => item.file) })}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                      {aiBusy ? t('bulk.aiWorking') : t('bulk.recognize', { count: staged.length })}
+                    </button>
                   )}
-                  <span>
-                    {aiBusy
-                      ? t('bulk.aiWorking')
-                      : photoUrl || pdfName
-                        ? t('bulk.photoAgain')
-                        : gemini
-                          ? t('bulk.photoPickPdf')
-                          : t('bulk.photoPick')}
-                  </span>
-                </button>
-                <small>{gemini ? t('bulk.photoHintPdf') : t('bulk.photoHint', { provider: 'Groq' })}</small>
+                </div>
+                <small>
+                  {gemini ? t('bulk.photoHintPdf') : t('bulk.photoHint', { provider: 'Groq' })} {t('bulk.pasteHint', { max: maxStaged })}
+                </small>
               </>
             ) : (
               <p className="inventory-bulk-nokey" data-testid="bulk-no-key">

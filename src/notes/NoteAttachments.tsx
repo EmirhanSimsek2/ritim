@@ -12,6 +12,8 @@ import {
   uploadMedia,
   type NoteMediaItem,
 } from '../lib/media';
+import { acceptImagesAndPdf, readClipboardFiles } from '../lib/clipboard-files';
+import { usePasteFiles } from '../components/usePasteFiles';
 import '../note-attachments.css';
 
 // Metinler i18n anahtarlarından (noteAtt.*) seçili dilde üretilir.
@@ -38,6 +40,7 @@ function useText() {
       removeLabel: (name: string) => t('noteAtt.removeLabel', { name }),
       removeConfirm: (name: string) => t('noteAtt.removeConfirm', { name }),
       fileFallback: t('noteAtt.fileFallback'),
+      paste: (reason: 'unsupported' | 'denied' | 'empty') => t(`bulk.paste_${reason}`),
       pdfBadge: 'PDF',
     }),
     [t],
@@ -57,6 +60,8 @@ type Props = {
 
 export type NoteAttachmentsHandle = {
   pick: () => void;
+  /** "Panodan yapıştır": panodaki görsel/PDF'yi nota ekler (telefonda Ctrl+V yerine). */
+  paste: () => void;
   // null → ekleme açık; metin → menü maddesi kapalı olmalı (önizleme / ek sınırı).
   disabledReason: string | null;
 };
@@ -72,6 +77,8 @@ export default function NoteAttachments({
 }: Props) {
   const TEXT = useText();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const pasteFromClipboardRef = useRef<() => Promise<void>>(async () => {});
   const abortRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
 
@@ -112,6 +119,11 @@ export default function NoteAttachments({
   async function handleFileSelection(event: ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(event.target.files ?? []);
     event.target.value = '';
+    await uploadFiles(selected);
+  }
+
+  // Dosya seçici, Ctrl+V ve "Panodan yapıştır" aynı yükleme yolunu kullanır.
+  async function uploadFiles(selected: File[]) {
     if (selected.length === 0 || addDisabled || !onAttachMedia) return;
 
     const controller = new AbortController();
@@ -204,11 +216,29 @@ export default function NoteAttachments({
 
   const previewUrl = previewItem && !demo ? mediaUrl(previewItem.id) : null;
 
+  async function pasteFromClipboard() {
+    if (addDisabled) return;
+    const result = await readClipboardFiles(acceptImagesAndPdf);
+    if (!mountedRef.current) return;
+    if (result.ok) await uploadFiles(result.files);
+    else setError(TEXT.paste(result.reason));
+  }
+
+  pasteFromClipboardRef.current = pasteFromClipboard;
+
+  usePasteFiles({
+    enabled: !addDisabled,
+    accept: acceptImagesAndPdf,
+    scopeRef: rootRef,
+    onFiles: (files) => void uploadFiles(files),
+  });
+
   // §9.1: "+ Ekle ▾" menüsü dosya seçiciyi buradan açar; boş durumda yalnızca gizli girdi kalır.
   useEffect(() => {
     if (!controlRef) return;
     const handle: NoteAttachmentsHandle = {
       pick: () => fileInputRef.current?.click(),
+      paste: () => void pasteFromClipboardRef.current(),
       disabledReason: addDisabled
         ? demo
           ? TEXT.demoDisabled
@@ -225,7 +255,7 @@ export default function NoteAttachments({
   }, [controlRef, addDisabled, demo, limitReached, onDisabledReasonChange, TEXT]);
 
   return (
-    <div className="note-attachments" data-testid="note-attachments">
+    <div ref={rootRef} className="note-attachments" data-testid="note-attachments">
       {attachments.length > 0 && (
         <CollapsibleSection title={TEXT.heading} count={attachments.length}>
         <ul className="note-attachments-list">

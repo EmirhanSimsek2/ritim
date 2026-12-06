@@ -4,6 +4,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   ArrowLeft,
   ListChecks,
   ChevronDown,
+  ClipboardPaste,
   Download,
   FileText,
   Image as ImageIcon,
@@ -109,6 +110,7 @@ function useText() {
       addMenu: t('notes.addMenu'),
       addMenuLabel: t('notes.addMenuLabel'),
       addPhotoPdf: t('notes.addPhotoPdf'),
+      addPaste: t('notes.addPaste'),
       addDrawing: t('notes.addDrawing'),
       addVoice: t('notes.addVoice'),
       voiceTitle: t('notes.voiceTitle'),
@@ -797,16 +799,17 @@ export default function NotesView({
     return { ok: true };
   }
 
-  function handleAddMenuAction(action: 'file' | 'drawing' | 'voice') {
+  function handleAddMenuAction(action: 'file' | 'paste' | 'drawing' | 'voice') {
     if (busyRef.current || !selectedNote) return;
-    if (action === 'file') {
+    if (action === 'file' || action === 'paste') {
       const handle = attachmentsRef.current;
       if (!handle) return;
       if (handle.disabledReason) {
         notify(handle.disabledReason);
         return;
       }
-      handle.pick();
+      if (action === 'paste') handle.paste();
+      else handle.pick();
     } else if (action === 'drawing') {
       drawingRef.current?.open();
     } else {
@@ -1164,6 +1167,13 @@ export default function NotesView({
       icon: <ImageIcon size={15} aria-hidden="true" />,
       disabled: attachDisabledReason !== null,
       onSelect: () => handleAddMenuAction('file'),
+    },
+    {
+      id: 'add-paste',
+      label: TEXT.addPaste,
+      icon: <ClipboardPaste size={15} aria-hidden="true" />,
+      disabled: attachDisabledReason !== null,
+      onSelect: () => handleAddMenuAction('paste'),
     },
     ...(phone
       ? []

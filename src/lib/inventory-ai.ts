@@ -18,11 +18,48 @@ export type InventoryAiErrorCode = 'invalid_key' | 'quota' | 'too_large' | 'netw
 
 export class InventoryAiError extends Error {
   code: InventoryAiErrorCode;
+  /** Gemini düşünme ayarını (thinkingConfig) reddetti; ayarsız yeniden denenebilir. */
+  thinkingRejected = false;
   constructor(code: InventoryAiErrorCode, message: string) {
     super(message);
     this.name = 'InventoryAiError';
     this.code = code;
   }
+}
+
+const IMAGE_TYPE_RE = /^image\/(jpeg|png|webp)$/;
+
+function validateFiles(files: readonly Blob[], gemini: boolean) {
+  const max = gemini ? MAX_FILES_GEMINI : MAX_FILES_GROQ;
+  if (files.length > max)
+    throw new InventoryAiError(
+      'too_large',
+      gemini ? 'Tek seferde en çok 10 dosya tanınabilir.' : 'Groq ile tek seferde en çok 5 fotoğraf tanınabilir.',
+    );
+  let total = 0;
+  for (const file of files) {
+    total += file.size;
+    if (file.type === 'application/pdf') {
+      if (!gemini)
+        throw new InventoryAiError('unsupported', 'PDF okuma yalnızca Gemini anahtarıyla çalışır; faturanın ekran görüntüsünü dene.');
+      if (file.size > MAX_PDF_BYTES) throw new InventoryAiError('too_large', 'PDF çok büyük (en fazla ~14 MB).');
+      continue;
+    }
+    if (!IMAGE_TYPE_RE.test(file.type))
+      throw new InventoryAiError(
+        'unsupported',
+        files.length === 1 && !file.type.startsWith('image/') && gemini
+          ? 'Bu dosya PDF değil.'
+          : 'Bu fotoğraf biçimi desteklenmiyor (JPEG, PNG veya WebP).',
+      );
+    if (file.size > MAX_IMAGE_BYTES) throw new InventoryAiError('too_large', 'Fotoğraf çok büyük (en fazla ~3,5 MB).');
+  }
+  // Gemini satır içi istek ~20 MB; base64 %33 büyütür. Groq görsel isteği base64 ~4 MB.
+  if (total > (gemini ? MAX_PDF_BYTES : MAX_IMAGE_BYTES))
+    throw new InventoryAiError(
+      'too_large',
+      gemini ? 'Dosyaların toplamı çok büyük (en fazla ~14 MB).' : 'Groq ile fotoğrafların toplamı en fazla ~3,5 MB olabilir.',
+    );
 }
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
@@ -34,13 +71,24 @@ export const IMAGE_MAX_EDGE = 1600;
 export const MAX_PDF_BYTES = 14 * 1024 * 1024;
 export const MAX_URL_LENGTH = 2000;
 
-export type AiInput = { image: Blob } | { pdf: Blob } | { url: string } | { text: string };
-type AiKind = 'image' | 'pdf' | 'url' | 'text';
+// Birden çok dosya tek istekte gider: aynı siparişin kaydırılmış ekran görüntülerindeki tekrar eden satırları
+// model bir kez sayabilsin (ayrı isteklerde adetler iki kez toplanırdı).
+export const MAX_FILES_GEMINI = 10;
+// Groq Llama 4 Scout istek başına en çok 5 görsel kabul eder.
+export const MAX_FILES_GROQ = 5;
+
+export type AiInput = { image: Blob } | { pdf: Blob } | { files: Blob[] } | { url: string } | { text: string };
+type AiKind = 'image' | 'pdf' | 'files' | 'url' | 'text';
 
 export function inventoryPrompt(kind: AiKind, url = ''): string {
   const source = {
     image: 'Bu fotoğraftaki elektronik parçaları, ürünleri ya da alışveriş/fatura/sepet satırlarını listele.',
     pdf: 'Bu PDF belgesindeki (fatura, sipariş özeti, irsaliye) ürün satırlarını listele.',
+    files: [
+      'Bu dosyalardaki (fotoğraf, ekran görüntüsü, PDF fatura) elektronik parçaları ve alışveriş/fatura/sepet satırlarını tek listede topla.',
+      'Görseller aynı listenin kaydırılmış ekran görüntüleri olabilir: aynı satır (aynı ad, adet ve fiyat) birden çok görselde görünüyorsa bir kez say.',
+      'Farklı siparişlerde ya da fotoğraflarda gerçekten ayrı duran aynı ürünün adetlerini topla.',
+    ].join('\n'),
     url: [
       `Şu bağlantıdaki sayfayı aç ve satılan ürünü/ürünleri listele: ${url}`,
       'Set ya da kit ise içindeki parçaları ayrı ayrı yaz. quantity olarak paket adedini kullan (ör. "10\'lu paket" → 10).',
@@ -100,7 +148,9 @@ function statusError(status: number, body: string, label: string): InventoryAiEr
     );
   if (status === 429) return new InventoryAiError('quota', 'Sağlayıcının kota sınırı doldu; biraz sonra tekrar dene.');
   if (status === 413) return new InventoryAiError('too_large', 'Fotoğraf çok büyük.');
-  return new InventoryAiError('failed', withProviderDetail(`Ürünler tanınamadı (HTTP ${status}).`, body, label));
+  const error = new InventoryAiError('failed', withProviderDetail(`Ürünler tanınamadı (HTTP ${status}).`, body, label));
+  error.thinkingRejected = status === 400 && /thinking/i.test(body);
+  return error;
 }
 
 async function send(fetchFn: FetchLike, url: string, init: RequestInit): Promise<unknown> {
@@ -158,51 +208,49 @@ export async function recognizeInventory(
   config: TranscribeConfig,
   fetchFn: FetchLike = (url, init) => fetch(url, init),
 ): Promise<BulkRow[]> {
-  const isImage = 'image' in input;
+  const gemini = config.provider === 'gemini';
+  // Tek görsel, tek PDF ve çoklu dosya aynı yoldan gider; istem dosya türüne göre seçilir.
+  const files = 'image' in input ? [input.image] : 'pdf' in input ? [input.pdf] : 'files' in input ? input.files : null;
   let url = '';
-  if (isImage) {
-    if (input.image.size > MAX_IMAGE_BYTES) throw new InventoryAiError('too_large', 'Fotoğraf çok büyük (en fazla ~3,5 MB).');
-    if (!/^image\/(jpeg|png|webp)$/.test(input.image.type))
-      throw new InventoryAiError('unsupported', 'Bu fotoğraf biçimi desteklenmiyor (JPEG, PNG veya WebP).');
-  } else if ('pdf' in input) {
-    if (config.provider !== 'gemini')
-      throw new InventoryAiError('unsupported', 'PDF okuma yalnızca Gemini anahtarıyla çalışır; faturanın ekran görüntüsünü dene.');
-    if (input.pdf.type !== 'application/pdf') throw new InventoryAiError('unsupported', 'Bu dosya PDF değil.');
-    if (input.pdf.size > MAX_PDF_BYTES) throw new InventoryAiError('too_large', 'PDF çok büyük (en fazla ~14 MB).');
+  let kind: AiKind = 'text';
+  if (files) {
+    validateFiles(files, gemini);
+    if (files.length === 0) return [];
+    kind = files.length > 1 ? 'files' : files[0].type === 'application/pdf' ? 'pdf' : 'image';
   } else if ('url' in input) {
-    if (config.provider !== 'gemini')
-      throw new InventoryAiError('unsupported', 'Bağlantıdan ekleme yalnızca Gemini anahtarıyla çalışır.');
+    if (!gemini) throw new InventoryAiError('unsupported', 'Bağlantıdan ekleme yalnızca Gemini anahtarıyla çalışır.');
     const normalized = normalizeProductUrl(input.url);
     if (!normalized) throw new InventoryAiError('unsupported', 'Geçerli bir bağlantı gir (https://…).');
     url = normalized;
-  } else if (!input.text.trim()) {
+    kind = 'url';
+  } else if (!('text' in input) || !input.text.trim()) {
     return [];
   }
+  const text = 'text' in input ? input.text.slice(0, 12000) : '';
 
-  if (config.provider === 'gemini') {
-    const parts: unknown[] = [];
+  if (gemini) {
+    const parts: unknown[] = [{ text: kind === 'text' ? `${inventoryPrompt('text')}\n\n---\n${text}` : inventoryPrompt(kind, url) }];
+    for (const file of files ?? []) parts.push({ inline_data: { mime_type: file.type, data: await toBase64(file) } });
+    const tools = kind === 'url' ? [{ url_context: {} }] : undefined;
     // Gemini 3 ailesinde sıcaklığı düşürmek döngüye/kalite kaybına yol açabildiği için varsayılan değer kalır.
-    const generationConfig: Record<string, unknown> = {};
-    let tools: unknown[] | undefined;
-    if (isImage) {
-      parts.push({ text: inventoryPrompt('image') });
-      parts.push({ inline_data: { mime_type: input.image.type, data: await toBase64(input.image) } });
-    } else if ('pdf' in input) {
-      parts.push({ text: inventoryPrompt('pdf') });
-      parts.push({ inline_data: { mime_type: 'application/pdf', data: await toBase64(input.pdf) } });
-    } else if ('url' in input) {
-      parts.push({ text: inventoryPrompt('url', url) });
-      tools = [{ url_context: {} }];
-    } else {
-      parts.push({ text: `${inventoryPrompt('text')}\n\n---\n${input.text.slice(0, 12000)}` });
-    }
-    // Araç (url_context) kullanılırken Gemini JSON yanıt türünü kabul etmiyor; o durumda parseAiItems metinden ayıklar.
+    // Liste çıkarmak derin akıl yürütme istemez: düşük düşünme düzeyi yanıtı belirgin hızlandırır.
+    const generationConfig: Record<string, unknown> = { thinkingConfig: { thinkingLevel: 'low' } };
+    // Araç (url_context) kullanılırken JSON yanıt türü güvenilir değil; o durumda parseAiItems metinden ayıklar.
     if (!tools) generationConfig.responseMimeType = 'application/json';
-    const data = (await send(fetchFn, GEMINI_URL, {
+    const request = (generation: Record<string, unknown>) => ({
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.key },
-      body: JSON.stringify({ contents: [{ parts }], ...(tools ? { tools } : {}), generationConfig }),
-    })) as GeminiResponse;
+      body: JSON.stringify({ contents: [{ parts }], ...(tools ? { tools } : {}), generationConfig: generation }),
+    });
+    let data: GeminiResponse;
+    try {
+      data = (await send(fetchFn, GEMINI_URL, request(generationConfig))) as GeminiResponse;
+    } catch (cause) {
+      // Model düşünme ayarını tanımazsa (400, "thinking") ayarsız bir kez daha denenir; özellik bozulmaz, yalnızca yavaşlar.
+      if (!(cause instanceof InventoryAiError) || !cause.thinkingRejected) throw cause;
+      const { thinkingConfig: _drop, ...plain } = generationConfig;
+      data = (await send(fetchFn, GEMINI_URL, request(plain))) as GeminiResponse;
+    }
     if (tools && urlRetrievalFailed(data))
       throw new InventoryAiError(
         'failed',
@@ -213,15 +261,17 @@ export async function recognizeInventory(
   }
 
   // Buraya yalnızca Groq + görsel/metin gelir (PDF ve bağlantı yukarıda reddedildi).
-  const prompt = inventoryPrompt(isImage ? 'image' : 'text');
-  const text = isImage ? '' : (input as { text: string }).text.slice(0, 12000);
-
-  const content: unknown = isImage
+  const content: unknown = files
     ? [
-        { type: 'text', text: prompt },
-        { type: 'image_url', image_url: { url: `data:${input.image.type};base64,${await toBase64(input.image)}` } },
+        { type: 'text', text: inventoryPrompt(kind) },
+        ...(await Promise.all(
+          files.map(async (file) => ({
+            type: 'image_url',
+            image_url: { url: `data:${file.type};base64,${await toBase64(file)}` },
+          })),
+        )),
       ]
-    : `${prompt}\n\n---\n${text}`;
+    : `${inventoryPrompt('text')}\n\n---\n${text}`;
   const data = (await send(fetchFn, GROQ_CHAT_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${config.key}`, 'Content-Type': 'application/json' },
