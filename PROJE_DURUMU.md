@@ -82,7 +82,8 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   78xx, ULN, PC817, AMS1117…; kart/modül/soket hariç) ve AI istemine kural. `InventoryCategoryMove` diyalogu: hedef ya da
   yeni kategori + çoklu seçim, her parça kendi sürüm kilidiyle sırayla kaydedilir. Canlı veriye otomatik dokunulmaz:
   "Entegre olabilecek N parça" bandı → kullanıcı gözden geçirip onaylar ("Gizle" cihazda `ritim-inv-ic-dismissed`).
-  Doğrulama: 475/475 test, 13/13 smoke, build; önizlemede taşıma ve bant tarayıcıda denendi. Yayınlanmadı.
+  Doğrulama: 475/475 test, 13/13 smoke, build; önizlemede taşıma ve bant tarayıcıda denendi.
+  Yayın: Version `8a192fb2`, geri dönüş `b0a0ece1` (commit `d32b7e0`, migration yok).
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
