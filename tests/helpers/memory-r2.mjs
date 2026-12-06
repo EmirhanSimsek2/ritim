@@ -44,6 +44,7 @@ export function memoryR2({ maxObjectBytes = Infinity, maxTotalBytes = Infinity }
   const bucket = {
     async put(key, body, options = {}) {
       calls.put++;
+      if (options.onlyIf?.etagDoesNotMatch === '*' && store.has(key)) return null;
       const bytes = await toBytes(body);
       if (bytes.length > maxObjectBytes) throw Error('R2 object too large');
       const previous = store.get(key)?.bytes.length ?? 0;

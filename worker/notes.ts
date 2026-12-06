@@ -155,13 +155,10 @@ async function remove(url: URL, id: string, env: NotesEnv): Promise<NotesResult>
     return fail(400, 'invalid_version', 'Geçersiz not sürümü.');
   const existing = await current(env, id);
   if (!existing) return fail(404, 'not_found', 'Not bulunamadı.');
-  const { results: media } = await env.DB.prepare('SELECT id FROM media WHERE note_id=?')
-    .bind(id)
-    .all<{ id: string }>();
-  // Medya satırları yalnızca sürüm hâlâ tutuyorsa silinir; ikisi aynı atomik batch içinde.
+  // Medya satırları yalnızca sürüm hâlâ tutuyorsa silinir; RETURNING id ile TOCTOU yarışı kalmaz.
   const result = await env.DB.batch([
     env.DB.prepare(
-      'DELETE FROM media WHERE note_id=? AND EXISTS(SELECT 1 FROM notes WHERE id=? AND version=?)',
+      'DELETE FROM media WHERE note_id=? AND EXISTS(SELECT 1 FROM notes WHERE id=? AND version=?) RETURNING id',
     ).bind(id, id, base),
     env.DB.prepare('DELETE FROM notes WHERE id=? AND version=?').bind(id, base),
   ]);
@@ -172,8 +169,17 @@ async function remove(url: URL, id: string, env: NotesEnv): Promise<NotesResult>
       'Not başka bir cihazda değişti. Güncel sürüm yüklendi.',
       { note: await current(env, id) },
     );
-  // D1 başarılı olduktan sonra R2; başarısız olursa yetim nesne kalır ama veri tutarlıdır.
-  if (env.MEDIA && media.length) await env.MEDIA.delete(media.map((m) => m.id));
+  const deletedMedia = ((result[0].results ?? []) as { id: string }[]).map((m) => m.id);
+  // D1 başarılı olduktan sonra R2 (en çok 1000 anahtar/çağrı); R2 hatası yanıtı 503'e düşürmez.
+  if (env.MEDIA && deletedMedia.length) {
+    try {
+      for (let i = 0; i < deletedMedia.length; i += 1000) {
+        await env.MEDIA.delete(deletedMedia.slice(i, i + 1000));
+      }
+    } catch {
+      // D1 zaten tutarlı silindi; geçici R2 hatası 503 döndürmez.
+    }
+  }
   return { status: 200, ok: true };
 }
 

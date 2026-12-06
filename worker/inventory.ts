@@ -62,31 +62,29 @@ async function put(request: Request, id: string, env: InventoryEnv): Promise<Inv
   if (!parsed.success)
     return fail(400, 'invalid_item', parsed.error.issues[0]?.message ?? 'Parçayı kontrol et.');
   if (parsed.data.id !== id) return fail(400, 'id_mismatch', 'Parça kimliği adresle uyuşmuyor.');
-  if (base === 0) {
-    const { count } = (await env.DB.prepare('SELECT COUNT(*) AS count FROM inventory').first<{ count: number }>()) ?? {
-      count: 0,
-    };
-    if (count >= MAX_INVENTORY_ITEMS && !(await current(env, id)))
-      return fail(400, 'inventory_full', `Envanter en fazla ${MAX_INVENTORY_ITEMS} parça tutar.`);
-  }
   const version = base + 1,
     updatedAt = Date.now();
   const item: InventoryItem = { ...parsed.data, version, updatedAt };
   const payload = JSON.stringify(item);
+  // base === 0 için üst sınır ve ekleme tek atomik SQL: eşzamanlı istekler MAX_INVENTORY_ITEMS'i aşamaz.
   const result =
     base === 0
       ? await env.DB.prepare(
-          'INSERT INTO inventory(id,version,updated_at,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING',
+          'INSERT INTO inventory(id,version,updated_at,payload) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM inventory)<? ON CONFLICT(id) DO NOTHING',
         )
-          .bind(id, version, updatedAt, payload)
+          .bind(id, version, updatedAt, payload, MAX_INVENTORY_ITEMS)
           .run()
       : await env.DB.prepare('UPDATE inventory SET version=?,updated_at=?,payload=? WHERE id=? AND version=?')
           .bind(version, updatedAt, payload, id, base)
           .run();
-  if (!result.meta.changes)
+  if (!result.meta.changes) {
+    const existing = await current(env, id);
+    if (base === 0 && !existing)
+      return fail(400, 'inventory_full', `Envanter en fazla ${MAX_INVENTORY_ITEMS} parça tutar.`);
     return fail(409, 'version_conflict', 'Parça başka bir cihazda değişti. Güncel sürüm yüklendi.', {
-      item: await current(env, id),
+      item: existing,
     });
+  }
   return { status: 200, version, updatedAt };
 }
 
