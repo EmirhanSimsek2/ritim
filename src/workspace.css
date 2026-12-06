@@ -64,3 +64,16 @@
   .brand { margin-bottom: 16px; }
   .nav-item { margin-bottom: 2px; padding-block: 10px; }
 }
+
+/* Ana sayfadaki "Gün planı" ve "Alışkanlıklar" kısayol kartları. Alışkanlıklar sayfası tembel yüklendiği için
+   bu kurallar habits.css'te dururken uygulama ilk açıldığında kart stilsiz kalıyordu (ikon, metin ve ok alt alta). */
+.habit-home-link { display: flex; align-items: center; gap: 15px; width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; text-align: left; color: #789665; }
+.habit-home-link > div { flex: 1; min-width: 0; }
+.habit-home-link strong { display: block; font-size: 13px; font-weight: 550; }
+.habit-home-link span { display: block; font-size: 11px; color: #7d9170; margin-top: 6px; }
+[data-theme=dark] .habit-home-link span { color: #a7bba0; }
+@media (max-width: 720px) {
+  .habit-home-link { padding: 16px 15px; }
+  .habit-home-link strong { font-size: 12px; }
+  .habit-home-link span { font-size: 10px; line-height: 1.6; }
+}
