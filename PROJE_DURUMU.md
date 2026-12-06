@@ -58,6 +58,17 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
+- İngilizce eksikleri (2026-12-06, kullanıcı: "İngilizce yapmama rağmen Günüm'de Türkçe var"; henüz commit/yayın yok):
+  `duration()` Türkçe birim (dk/sa) veriyordu → Tracker/GoalsForm/SleepFields/PlanBacklog `localizedDuration`; tarih
+  biçimleri `INTL_LOCALES` ile. i18n'e hiç taşınmamış 6 bileşen (`EntryForm`, `SleepFields`, `LearningsCard`, `GoalsForm`,
+  `PlanBacklog`, `PlanResults`) `entry.* / sleepForm.* / learn.* / goalsForm.* / backlog.* / planRes.*` anahtarlarına geçti;
+  varsayılan faaliyet adları `activity.*` (`display.ts activityLabel`, kayıtlı değer Türkçe kalır). `src/lib` hata metinleri
+  Türkçe kaynak olarak kaldı; ekranda `localizeText` + `src/i18n/lib-text.ts` sözlüğüyle çevriliyor (tam eşleşme, `{0}`
+  yer tutucu, cümle cümle bileşik), uyarı alanlarında `<LocalText>`. `tests/i18n-coverage.test.mjs`: lib'deki her Türkçe
+  hata cümlesinin İngilizcesi var mı + 6 bileşende sabit Türkçe kalmadı mı. Bilinçli olarak çevrilmeyen: ders/sınav notları
+  (`COURSES`), önizleme örnek verisi, not şablonları, Markdown dışa aktarım başlıkları, AI istemleri. Doğrulama: tsc, 456/456
+  test, 13/13 smoke, build (ilk paket 179,4 → 188,3 kB gzip: yeni TR/EN anahtarları + lib sözlüğü); `/onizleme` EN'de Günüm ve
+  Haftalık bakışta yalnızca örnek veri Türkçe kaldı.
 - Masaüstü yardımcısı PID Kıvılcım (2026-12-06, kullanıcı onayı "Evet, kur"; commit `49f07c4`): pencere/tepsi/eşleme metinleri
   PID · Kıvılcım, tepsi ikonu "p" (kuyruklu harf için satır kutusu yukarı kaydırıldı; GDI DrawText ile denendi). Pencereyi bulan
   iç kimlik `INSTANCE_TITLE` = "Ritim Hızlı Not" görünen addan ayrıldı: yeni exe'nin `--quit`'i eski sürümü buldu; mutex, Run kaydı

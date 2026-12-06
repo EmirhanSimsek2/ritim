@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Copy, Laptop, Link2, Trash2 } from 'lucide-react';
-import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
+import { INTL_LOCALES, useLocale, useT, LocalText } from '../i18n/index.ts';
 import {
   buildPairingCode,
   createDevicesClient,
@@ -209,7 +209,7 @@ export default function DesktopQuickNoteSettings({ demo = false, readOnly = fals
           )}
           {error && (
             <p className="helper desktop-error" role="alert">
-              {error}
+              <LocalText text={error} />
             </p>
           )}
           <h3>{TEXT.devices}</h3>

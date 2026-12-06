@@ -1,4 +1,4 @@
-import { course, subjectName, decimal } from './lib/display';
+import { course, decimal, localizedDuration, localizedSubject } from './lib/display';
 import Empty from './components/Empty';
 import FocusView from './components/FocusView';
 import { LEARNING_KEYS } from './lib/study';
@@ -52,7 +52,7 @@ import { sortExams } from './lib/exams';
 import { clearReadingDay } from './lib/reading';
 import { version as appVersion } from '../package.json';
 import { demoState } from './lib/demo';
-import { INTL_LOCALES, useLocale, useT, type MessageKey } from './i18n/index.ts';
+import { INTL_LOCALES, useLocale, useLocalizeText, useT, type MessageKey } from './i18n/index.ts';
 import { recordPlanSession, startPlanTimer } from './lib/plan-actions';
 import LearningsCard, { WeekLearningsCard } from './components/LearningsCard';
 import LearningReviewCard from './components/LearningReviewCard';
@@ -118,7 +118,6 @@ import {
   COURSES,
   blankDay,
   dateSchema,
-  duration,
   elapsed,
   entrySchema,
   daySchema,
@@ -214,8 +213,12 @@ export default function Tracker({
   onQuickCaptureConsumed?: () => void;
 }) {
   const t = useT();
+  const lt = useLocalizeText();
   const { locale } = useLocale();
   const intl = INTL_LOCALES[locale];
+  // Süre ve faaliyet adları seçili dile göre (model.ts'deki duration() Türkçe sabit birim üretir).
+  const dur = (seconds: number) => localizedDuration(seconds, t);
+  const subj = (e: { kind: string; subject: string }) => localizedSubject(e, t);
   // `load` kararlı kalmalı (dil değişince yeniden yükleme tetiklenmesin); güncel t ref'ten okunur.
   const tRef = useRef(t);
   tRef.current = t;
@@ -709,7 +712,7 @@ export default function Tracker({
         <p>{t('shell.loadingRecords')}</p>
         {error && (
           <>
-            <p role="alert">{error}</p>
+            <p role="alert">{lt(error)}</p>
             <button onClick={() => load(false, false, true)}>{t('shell.retry')}</button>
             <button
               onClick={() =>
@@ -726,7 +729,7 @@ export default function Tracker({
     return (
       <main className="load-screen">
         <h1>{t('shell.connectFail')}</h1>
-        <p role="alert">{error}</p>
+        <p role="alert">{lt(error)}</p>
         <button onClick={() => load(false, false, true)}>{t('shell.retry')}</button>
       </main>
     );
@@ -871,7 +874,7 @@ export default function Tracker({
     if (
       !confirm(
         t('trk.entryConfirmDelete', {
-          label: `${formatDate(stored.date, true, intl)} · ${subjectName(stored)}${stored.topic ? ' · ' + stored.topic : ''}`,
+          label: `${formatDate(stored.date, true, intl)} · ${subj(stored)}${stored.topic ? ' · ' + stored.topic : ''}`,
         }),
       )
     )
@@ -1241,7 +1244,7 @@ export default function Tracker({
               )}
             </span>
             <div className="entry-description">
-              <strong>{subjectName(e)}</strong>
+              <strong>{subj(e)}</strong>
               <span>{e.topic || e.method || t('today.activityEntry')}</span>
               {e.result && <small>{e.result}</small>}
               <div className="tags">
@@ -1264,7 +1267,7 @@ export default function Tracker({
               className="entry-time"
               style={{ maxWidth: 90, whiteSpace: 'normal', textAlign: 'right' }}
             >
-              {e.seconds === null ? t('today.noDuration') : duration(e.seconds)}
+              {e.seconds === null ? t('today.noDuration') : dur(e.seconds)}
             </strong>
             <div className="entry-actions">
               <button
@@ -1352,7 +1355,7 @@ export default function Tracker({
             >
               <small>
                 {s.studySeconds + s.activitySeconds
-                  ? duration(s.studySeconds + s.activitySeconds)
+                  ? dur(s.studySeconds + s.activitySeconds)
                   : s.untimedActivities
                     ? t('today.untimedRecord')
                     : '—'}
@@ -1361,8 +1364,8 @@ export default function Tracker({
                 className="bar-track"
                 title={t('today.barTitle', {
                   date: formatDate(d, false, intl),
-                  study: duration(s.studySeconds),
-                  other: duration(s.activitySeconds),
+                  study: dur(s.studySeconds),
+                  other: dur(s.activitySeconds),
                   untimed: s.untimedActivities
                     ? t('today.barUntimed', { count: s.untimedActivities })
                     : '',
@@ -1521,7 +1524,7 @@ export default function Tracker({
           )}
           {!modal && error && (
             <div className="error-banner" role="alert">
-              <span>{error}</span>
+              <span>{lt(error)}</span>
               <button
                 className="icon-button"
                 onClick={() => setError('')}
@@ -1653,7 +1656,7 @@ export default function Tracker({
                 <Stat
                   icon={<BookOpen size={19} />}
                   label={t('today.statStudy')}
-                  value={duration(daily.studySeconds)}
+                  value={dur(daily.studySeconds)}
                   note={t('today.statStudyNote', { count: daily.study.length })}
                   color="green"
                 />
@@ -1664,7 +1667,7 @@ export default function Tracker({
                     daily.activityCount > 0 &&
                     daily.activityCount === daily.untimedActivities
                       ? t('today.durationUnknown')
-                      : duration(daily.activitySeconds)
+                      : dur(daily.activitySeconds)
                   }
                   note={
                     daily.untimedActivities
@@ -1886,7 +1889,7 @@ export default function Tracker({
                   <div>
                     <strong>{t('today.activeSession')}</strong>
                     <span>
-                      {subjectName(timer)} · {duration(elapsedMs / 1000)}
+                      {subj(timer)} · {dur(elapsedMs / 1000)}
                     </span>
                   </div>
                   <span>
@@ -1970,11 +1973,11 @@ export default function Tracker({
               <section className="stats-grid">
                 <Stat
                   label={t('review.statStudy')}
-                  value={duration(report.studySeconds)}
+                  value={dur(report.studySeconds)}
                   note={
                     previous.study.length
                       ? t('review.prevNote', {
-                          value: duration(previous.studySeconds),
+                          value: dur(previous.studySeconds),
                         })
                       : t('review.prevNone')
                   }
@@ -2028,7 +2031,7 @@ export default function Tracker({
                   </div>
                   <span className="pill">
                     {t('review.total', {
-                      value: duration(
+                      value: dur(
                         report.studySeconds + report.activitySeconds,
                       ),
                     })}
@@ -2097,7 +2100,7 @@ export default function Tracker({
                               </small>
                             </td>
                             <td>
-                              {duration(seconds)}
+                              {dur(seconds)}
                               <small>
                                 {go === undefined
                                   ? t('review.noGoal')
@@ -2180,7 +2183,7 @@ export default function Tracker({
                           <strong>
                             {unknown === es.length
                               ? t('today.noDuration')
-                              : duration(secs)}
+                              : dur(secs)}
                           </strong>
                         </div>
                         {unknown > 0 && (
@@ -2394,7 +2397,7 @@ export default function Tracker({
               <div>
                 <strong>{t('notice.deleted')}</strong>
                 <small>
-                  {formatDate(item.entry.date, false, intl)} · {subjectName(item.entry)}
+                  {formatDate(item.entry.date, false, intl)} · {subj(item.entry)}
                   {item.entry.topic ? ' · ' + item.entry.topic : ''}
                 </small>
               </div>
@@ -2508,7 +2511,7 @@ export default function Tracker({
             </header>
             {error && (
               <div className="error-banner" role="alert">
-                {error}
+                {lt(error)}
               </div>
             )}
             {modal.type === 'navigation' && (

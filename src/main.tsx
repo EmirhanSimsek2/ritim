@@ -5,7 +5,7 @@ import Tracker from './Tracker';
 import ErrorBoundary from './components/ErrorBoundary';
 import SwUpdateBanner from './components/SwUpdateBanner';
 import ThemeControl from './theme';
-import { LocaleProvider, useT } from './i18n/index.ts';
+import { LocaleProvider, useT, LocalText } from './i18n/index.ts';
 import { fetchJson } from './lib/api';
 import {
   QUICK_CAPTURE_LABELS,
@@ -138,7 +138,7 @@ export default function App() {
             <span><KeyRound size={14} /> {t('login.keyLabel')}</span>
             <input name="key" type="password" autoComplete="current-password" required minLength={32} maxLength={200} placeholder={t('login.keyPlaceholder')} autoCapitalize="none" spellCheck={false} />
           </label>
-          {error && <div className="error-banner" role="alert">{error}</div>}
+          {error && <div className="error-banner" role="alert"><LocalText text={error} /></div>}
           <button className="button primary full" disabled={busy}>
             <LogIn size={17} />{busy ? t('login.submitting') : t('login.submit')}
           </button>

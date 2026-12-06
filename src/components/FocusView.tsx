@@ -2,7 +2,7 @@ import { ArrowRight, Play, Pause, Square, Clock3 } from 'lucide-react';
 import { COURSES } from '../lib/model';
 import type { TrackerState } from '../lib/model';
 import { METHODS, METHOD_KEYS } from '../lib/study';
-import { subjectName } from '../lib/display';
+import { activityLabel, localizedSubject } from '../lib/display';
 import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 
@@ -79,7 +79,7 @@ export default function FocusView({
         </div>
         <p className="timer-caption">
           {timer
-            ? `${subjectName(timer)}${timer.topic ? ' · ' + timer.topic : ''}`
+            ? `${localizedSubject(timer, t)}${timer.topic ? ' · ' + timer.topic : ''}`
             : t('focus.captionIdle')}
         </p>
         {timer ? (
@@ -151,7 +151,11 @@ export default function FocusView({
                           {c.name}
                         </option>
                       ))
-                    : state.activities.map((a) => <option key={a}>{a}</option>)}
+                    : state.activities.map((a) => (
+                        <option key={a} value={a}>
+                          {activityLabel(a, t)}
+                        </option>
+                      ))}
                 </select>
               </Field>
             </div>

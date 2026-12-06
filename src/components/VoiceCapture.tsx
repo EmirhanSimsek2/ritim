@@ -10,7 +10,7 @@ import {
   pickRecorderMime,
 } from '../lib/voice';
 import AudioPlayer from './AudioPlayer';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 
 // Metinler i18n anahtarlarından (voice.*) seçili dilde üretilir.
 function useText() {
@@ -337,7 +337,7 @@ export default function VoiceCapture({
       )}
       {error && (
         <div className="error-banner quick-error" role="alert">
-          {error}
+          <LocalText text={error} />
         </div>
       )}
 

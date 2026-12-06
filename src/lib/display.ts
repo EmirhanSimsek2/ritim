@@ -10,6 +10,30 @@ export const subjectName = (e: { kind: string; subject: string }) =>
 export const decimal = (n: number, locale = 'tr-TR') =>
   n.toLocaleString(locale, { maximumFractionDigits: 1 });
 
+// Varsayılan faaliyetler Türkçe adla kaydedilir (state.activities, kayıtların `subject` alanı); yalnızca
+// görünen ad çevrilir. Kullanıcının kendi eklediği faaliyet adı olduğu gibi kalır.
+const ACTIVITY_KEYS: Record<string, MessageKey> = {
+  Spor: 'activity.sport',
+  Sosyalleşme: 'activity.social',
+  Oyun: 'activity.games',
+  'Sosyal medya': 'activity.socialMedia',
+  'Kişisel proje': 'activity.project',
+  Dinlenme: 'activity.rest',
+  Diğer: 'activity.other',
+};
+
+export function activityLabel(name: string, t: (key: MessageKey, params?: Params) => string) {
+  const key = ACTIVITY_KEYS[name];
+  return key ? t(key) : name;
+}
+
+export function localizedSubject(
+  e: { kind: string; subject: string },
+  t: (key: MessageKey, params?: Params) => string,
+) {
+  return e.kind === 'study' ? subjectName(e) : activityLabel(e.subject, t);
+}
+
 /** `duration()` (model.ts) ile aynı mantık; birimleri aktif dilin `t` işlevinden alır. */
 export function localizedDuration(
   seconds: number,

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { RefreshCw, Trash2 } from 'lucide-react';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import type { SyncEngine, SyncFailure } from '../lib/sync.ts';
 import '../sync-failures.css';
 
@@ -72,7 +72,7 @@ export default function SyncFailures({ engine, disabled = false, initial = [] }:
               <div>
                 <strong>{kindKey ? t(kindKey) : item.kind}</strong>
                 {item.label && <span className="sync-failures-label"> · {item.label}</span>}
-                {item.error && <span className="sync-failures-error">{item.error}</span>}
+                {item.error && <span className="sync-failures-error"><LocalText text={item.error} /></span>}
               </div>
               {item.discardable &&
                 (confirm === item.seq ? (

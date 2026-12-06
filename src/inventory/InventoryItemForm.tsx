@@ -2,7 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Trash2, X } from 'lucide-react';
 import { useDialogTrap } from '../components/useDialogTrap';
 import { MAX_QUANTITY, type InventoryItem } from '../lib/inventory';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import { categoryLabel } from './logic';
 
 const CUSTOM = '__custom__';
@@ -210,7 +210,7 @@ export default function InventoryItemForm({
 
           {shownError && (
             <p className="inventory-form-error danger" role="alert">
-              {shownError}
+              <LocalText text={shownError} />
             </p>
           )}
 

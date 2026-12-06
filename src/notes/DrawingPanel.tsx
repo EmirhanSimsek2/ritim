@@ -5,7 +5,7 @@ import type { NotesClient } from '../lib/notes-api';
 import CollapsibleSection from './CollapsibleSection';
 import DrawingEditorHost from './DrawingEditorHost';
 import { drawingPreviewSrc, isSceneObject, type DrawingScene } from './drawing';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 
 export type DrawingPanelHandle = { open: () => void };
 
@@ -80,7 +80,7 @@ export default function DrawingPanel({ note, client, busy, onSaveDrawing, contro
       )}
       {error && (
         <div className="error-banner" role="alert">
-          {error}
+          <LocalText text={error} />
         </div>
       )}
       {open && allowEdit && (

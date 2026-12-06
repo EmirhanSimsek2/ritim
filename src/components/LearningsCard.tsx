@@ -2,13 +2,16 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Pencil, Trash2 } from 'lucide-react';
 import { COURSES, formatDate, type Learning, type TrackerState } from '../lib/model';
 import { learningTagName, weekLearnings, type LearningAction } from '../lib/learnings';
+import { activityLabel } from '../lib/display';
+import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import '../learnings.css';
 
 export function LearningText({ item }: { item: Learning }) {
+  const t = useT();
   return (
     <div className="learning-content">
       <p>{item.text}</p>
-      {item.tag && <span className="learning-tag">{learningTagName(item.tag)}</span>}
+      {item.tag && <span className="learning-tag">{activityLabel(learningTagName(item.tag), t)}</span>}
     </div>
   );
 }
@@ -28,6 +31,7 @@ export default function LearningsCard({
   readOnly?: boolean;
   onChange: (action: LearningAction) => Promise<boolean>;
 }) {
+  const t = useT();
   const [text, setText] = useState('');
   const [tag, setTag] = useState('');
   const [editId, setEditId] = useState<string | null>(null);
@@ -68,8 +72,8 @@ export default function LearningsCard({
     <section className="card learnings-card" aria-labelledby={`${formId}-title`}>
       <div className="card-heading">
         <div>
-          <h2 id={`${formId}-title`}>Bugün neler öğrendim?</h2>
-          <p>Öğrendiğin somut bir şeyi tek cümleyle kaydet.</p>
+          <h2 id={`${formId}-title`}>{t('learn.title')}</h2>
+          <p>{t('learn.lead')}</p>
         </div>
         <span className="pill">{items.length}/50</span>
       </div>
@@ -89,33 +93,33 @@ export default function LearningsCard({
         }}
       >
         <label className="field learning-text">
-          <span>{editId ? 'Öğrenme maddesini düzenle' : 'Kısa özet'}</span>
+          <span>{editId ? t('learn.editLabel') : t('learn.summary')}</span>
           <input
             ref={inputRef}
             value={text}
             onChange={(event) => setText(event.target.value)}
-            placeholder="Örn. Fourier serisinin periyodik sinyallerde neden ayrık spektrum verdiğini öğrendim"
+            placeholder={t('learn.placeholder')}
             required
             maxLength={300}
             disabled={locked || full}
           />
         </label>
         <label className="field learning-area">
-          <span>Alan etiketi (isteğe bağlı)</span>
+          <span>{t('learn.tagLabel')}</span>
           <select
             value={tag}
             onChange={(event) => setTag(event.target.value)}
             disabled={locked || full}
           >
-            <option value="">Genel</option>
-            <optgroup label="Dersler">
+            <option value="">{t('learn.general')}</option>
+            <optgroup label={t('learn.courses')}>
               {COURSES.map((course) => (
                 <option key={course.id} value={course.id}>{course.name}</option>
               ))}
             </optgroup>
-            <optgroup label="Faaliyetler">
+            <optgroup label={t('learn.activities')}>
               {activities.map((activity) => (
-                <option key={activity} value={activity}>{activity}</option>
+                <option key={activity} value={activity}>{activityLabel(activity, t)}</option>
               ))}
             </optgroup>
             {!knownTag && <option value={tag}>{learningTagName(tag)}</option>}
@@ -127,7 +131,7 @@ export default function LearningsCard({
             type="submit"
             disabled={locked || full || !text.trim()}
           >
-            {editId ? 'Kaydet' : 'Ekle'}
+            {editId ? t('learn.save') : t('learn.add')}
           </button>
           {editId && (
             <button
@@ -136,16 +140,16 @@ export default function LearningsCard({
               onClick={reset}
               disabled={locked}
             >
-              Vazgeç
+              {t('learn.cancel')}
             </button>
           )}
         </div>
       </form>
       {full && (
-        <p className="helper">Bir güne en fazla 50 öğrenme maddesi ekleyebilirsin.</p>
+        <p className="helper">{t('learn.full')}</p>
       )}
       {isFutureDay && (
-        <p className="helper">Gelecek günlerin öğrenme maddeleri değiştirilemez.</p>
+        <p className="helper">{t('learn.future')}</p>
       )}
       {items.length ? (
         <ul className="learning-list">
@@ -156,7 +160,7 @@ export default function LearningsCard({
                 <button
                   className="icon-button"
                   type="button"
-                  aria-label={`Öğrenme maddesini düzenle: ${item.text}`}
+                  aria-label={t('learn.editAria', { text: item.text })}
                   disabled={locked}
                   onClick={() => {
                     setEditId(item.id);
@@ -169,7 +173,7 @@ export default function LearningsCard({
                 <button
                   className="icon-button"
                   type="button"
-                  aria-label={`Öğrenme maddesini sil: ${item.text}`}
+                  aria-label={t('learn.deleteAria', { text: item.text })}
                   disabled={locked}
                   onClick={() => {
                     void mutate({ type: 'remove', id: item.id });
@@ -182,7 +186,7 @@ export default function LearningsCard({
           ))}
         </ul>
       ) : (
-        <p className="helper">Bu gün için henüz öğrenme maddesi yok.</p>
+        <p className="helper">{t('learn.empty')}</p>
       )}
     </section>
   );
@@ -195,16 +199,18 @@ export function WeekLearningsCard({
   state: TrackerState;
   week: string;
 }) {
+  const t = useT();
+  const { locale } = useLocale();
   const days = weekLearnings(state, week);
   return (
     <section className="card learnings-card">
       <div className="card-heading">
-        <h2>Bu hafta neler öğrendin?</h2>
+        <h2>{t('learn.weekTitle')}</h2>
       </div>
       {days.length ? (
         days.map(({ date, items }) => (
           <div className="learning-day" key={date}>
-            <h3>{formatDate(date, true)}</h3>
+            <h3>{formatDate(date, true, INTL_LOCALES[locale])}</h3>
             <ul className="learning-list">
               {items.map((item) => (
                 <li key={item.id}><LearningText item={item} /></li>
@@ -213,7 +219,7 @@ export function WeekLearningsCard({
           </div>
         ))
       ) : (
-        <p className="helper">Bu hafta henüz öğrenme maddesi kaydetmedin.</p>
+        <p className="helper">{t('learn.weekEmpty')}</p>
       )}
     </section>
   );

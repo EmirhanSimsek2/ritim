@@ -23,7 +23,7 @@ import {
   searchPaletteNotes,
   type QuickCaptureMode,
 } from '../lib/quick-capture';
-import { useT } from '../i18n/index.ts';
+import { useT, LocalText } from '../i18n/index.ts';
 import { useDialogTrap } from './useDialogTrap';
 
 // Metinler i18n anahtarlarından (cmd.*) seçili dilde üretilir; anahtar sözcükler "|" ile ayrılır.
@@ -353,7 +353,7 @@ export default function CommandPalette({
         <div id="command-palette-list" className="command-results">
           {notesError && (
             <p className="command-status command-error" role="alert">
-              {notesError}
+              <LocalText text={notesError} />
             </p>
           )}
           {entries.length === 0 ? (

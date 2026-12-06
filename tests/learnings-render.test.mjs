@@ -1,28 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import ts from 'typescript';
 import * as model from '../src/lib/model.ts';
-import * as learnings from '../src/lib/learnings.ts';
+import { loadComponent } from './helpers/load-tsx.mjs';
 
 // Render the real components in memory. This verifies markup, not browser layout.
-const compiled = ts.transpileModule(
-  readFileSync(new URL('../src/components/LearningsCard.tsx', import.meta.url), 'utf8'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 },
-});
-const require = createRequire(import.meta.url);
-const module = { exports: {} };
-const componentRequire = (name) => {
-  if (name === '../lib/model') return model;
-  if (name === '../lib/learnings') return learnings;
-  if (name.endsWith('.css')) return {};
-  return require(name);
-};
-new Function('require', 'module', 'exports', compiled.outputText)(componentRequire, module, module.exports);
-const { default: LearningsCard, WeekLearningsCard } = module.exports;
+const { default: LearningsCard, WeekLearningsCard } = loadComponent('../src/components/LearningsCard.tsx', import.meta.url);
 const items = [
   { id: 'course', text: 'Ders bilgisi.', tag: 'ss' },
   { id: 'old', text: '<script>alert(1)</script>', tag: 'Kaldırılmış faaliyet' },
