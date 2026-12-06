@@ -38,6 +38,11 @@ const BUDGET_TEXT = {
 const ROUTE = /^\/api\/media\/([^/]*)$/;
 const ID = /^[a-z0-9-]{8,64}$/;
 
+const okJson = (data: unknown) =>
+  Response.json(data, {
+    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' },
+  });
+
 const json = (status: number, code: string, error: string, extra: HeadersInit = {}) =>
   Response.json(
     { error, code },
@@ -116,30 +121,60 @@ async function put(request: Request, id: string, url: URL, env: MediaEnv, bucket
   if (existing) {
     // Yeniden deneme idempotent: aynı not ve boyut → 200; farklıysa üzerine yazma.
     if (existing.note_id === noteId && existing.bytes === buf.byteLength)
-      return Response.json({ ok: true, id, bytes: existing.bytes }, { headers: { 'Cache-Control': 'no-store, private' } });
+      return okJson({ ok: true, id, bytes: existing.bytes });
     return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
   }
+  const now = Date.now();
   // Ücretsiz kota koruması (usage-budget.ts): sınır doluysa R2'ye hiç gidilmez.
   if (!(await storageAllows(env.DB, buf.byteLength)))
     return json(507, 'storage_budget', BUDGET_TEXT.storage);
-  if (!(await reserveR2ClassA(env.DB))) return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+  if (!(await reserveR2ClassA(env.DB, now))) return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+  let putResult: R2Object | null;
   try {
-    await bucket.put(id, buf, {
+    // Koşullu put: eşzamanlı yarışta mevcut R2 nesnesinin üzerine yazılmasını engeller.
+    putResult = await bucket.put(id, buf, {
+      onlyIf: { etagDoesNotMatch: '*' },
       httpMetadata: { contentType: mime, contentDisposition: disposition(url.searchParams.get('name')) },
     });
   } catch (error) {
-    await releaseUsage(env.DB, r2ClassAKey(), 1);
+    await releaseUsage(env.DB, r2ClassAKey(now), 1);
     throw error;
   }
+  if (putResult === null) {
+    const raced = await env.DB.prepare('SELECT id,note_id,kind,mime,bytes FROM media WHERE id=?')
+      .bind(id)
+      .first<Row>();
+    if (raced && raced.note_id === noteId && raced.bytes === buf.byteLength)
+      return okJson({ ok: true, id, bytes: raced.bytes });
+    return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
+  }
+  let insertResult: D1Result;
   try {
-    await env.DB.prepare('INSERT INTO media(id,note_id,kind,mime,bytes,created_at) VALUES(?,?,?,?,?,?)')
-      .bind(id, noteId, kind, mime, buf.byteLength, Date.now())
+    insertResult = await env.DB.prepare(
+      'INSERT INTO media(id,note_id,kind,mime,bytes,created_at) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM notes WHERE id=?) AND (SELECT COALESCE(SUM(bytes),0) FROM media)+?<=? ON CONFLICT(id) DO NOTHING',
+    )
+      .bind(id, noteId, kind, mime, buf.byteLength, now, noteId, buf.byteLength, USAGE_BUDGET.storageBytes)
       .run();
   } catch (error) {
-    await bucket.delete(id); // D1 başarısızsa yetim nesne bırakma
+    const raced = await env.DB.prepare('SELECT 1 AS ok FROM media WHERE id=?').bind(id).first();
+    if (!raced) await bucket.delete(id).catch(() => {}); // Yalnız D1'de kayıtlı değilse yeni yazılanı temizle
     throw error;
   }
-  return Response.json({ ok: true, id, bytes: buf.byteLength }, { headers: { 'Cache-Control': 'no-store, private' } });
+  if (!insertResult.meta.changes) {
+    const raced = await env.DB.prepare('SELECT id,note_id,kind,mime,bytes FROM media WHERE id=?')
+      .bind(id)
+      .first<Row>();
+    if (raced) {
+      if (raced.note_id === noteId && raced.bytes === buf.byteLength)
+        return okJson({ ok: true, id, bytes: raced.bytes });
+      return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
+    }
+    await bucket.delete(id).catch(() => {});
+    const stillNote = await env.DB.prepare('SELECT 1 AS ok FROM notes WHERE id=?').bind(noteId).first();
+    if (!stillNote) return json(404, 'not_found', 'Not bulunamadı.');
+    return json(507, 'storage_budget', BUDGET_TEXT.storage);
+  }
+  return okJson({ ok: true, id, bytes: buf.byteLength });
 }
 
 // `bytes=a-b`, `bytes=a-`, `bytes=-n`; çoklu aralık desteklenmez (tam gövde döner). 'invalid' → 416.
@@ -180,6 +215,8 @@ async function get(request: Request, id: string, env: MediaEnv, bucket: R2Bucket
   headers.set('Content-Type', row.mime);
   headers.set('Cache-Control', 'private, max-age=31536000, immutable');
   headers.set('X-Content-Type-Options', 'nosniff');
+  headers.set('Referrer-Policy', 'no-referrer');
+  headers.set('X-Frame-Options', 'DENY');
   headers.set('Accept-Ranges', 'bytes');
   if (row.kind === 'pdf' || row.mime === 'image/svg+xml')
     headers.set('Content-Security-Policy', 'sandbox');
@@ -195,8 +232,12 @@ async function get(request: Request, id: string, env: MediaEnv, bucket: R2Bucket
 async function remove(id: string, env: MediaEnv, bucket: R2Bucket) {
   const result = await env.DB.prepare('DELETE FROM media WHERE id=?').bind(id).run();
   if (!result.meta.changes) return json(404, 'not_found', 'Medya bulunamadı.');
-  await bucket.delete(id);
-  return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store, private' } });
+  try {
+    await bucket.delete(id);
+  } catch {
+    // D1 silmesi kalıcı oldu; geçici R2 hatasında 503 döndürme.
+  }
+  return okJson({ ok: true });
 }
 
 // §5.4 (A): Workers AI ile yazıya dökme + kısa özet. Sonuç döndürülür; nota yazmayı istemci
@@ -276,29 +317,38 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
   if (row.bytes > WORKERS_AI_MAX_AUDIO_BYTES)
     return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
   // Ücretsiz kota koruması: önce günlük AI payı (kötümser tahmin), sonra R2 okuması.
+  // Tek zaman damgası: UTC gece yarısı / ay geçişinde iade aynı anahtara yazılır.
+  const now = Date.now();
+  const aiBucketKey = aiKey(now);
   const neurons = estimateTranscribeNeurons(row.bytes);
-  if (!(await reserveUsage(env.DB, aiKey(), neurons, USAGE_BUDGET.aiNeuronsPerDay)))
+  if (!(await reserveUsage(env.DB, aiBucketKey, neurons, USAGE_BUDGET.aiNeuronsPerDay)))
     return json(429, 'ai_budget', BUDGET_TEXT.aiDay);
-  if (!(await reserveR2ClassB(env.DB))) {
-    await releaseUsage(env.DB, aiKey(), neurons);
+  if (!(await reserveR2ClassB(env.DB, now))) {
+    await releaseUsage(env.DB, aiBucketKey, neurons);
     return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
   }
-  const object = await bucket.get(id);
-  // AI'ya hiç gidilmeyen erken çıkışlarda AI payı iade edilir (R2 okuması yapıldığı için B payı kalır).
-  // AI çağrısı yapılıp hata dönerse iade edilmez: Cloudflare kotayı harcamış olabilir.
-  if (!object) {
-    await releaseUsage(env.DB, aiKey(), neurons);
-    return json(404, 'not_found', 'Medya bulunamadı.');
-  }
-  if (object.size > WORKERS_AI_MAX_AUDIO_BYTES) {
-    await object.body.cancel();
-    await releaseUsage(env.DB, aiKey(), neurons);
-    return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
-  }
-  const audioBase64 = await readBase64(object, WORKERS_AI_MAX_AUDIO_BYTES);
-  if (audioBase64 === null) {
-    await releaseUsage(env.DB, aiKey(), neurons);
-    return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+  let audioBase64: string | null;
+  try {
+    const object = await bucket.get(id);
+    // AI'ya hiç gidilmeyen erken çıkışlarda AI payı iade edilir (R2 okuması yapıldığı için B payı kalır).
+    // AI çağrısı yapılıp hata dönerse iade edilmez: Cloudflare kotayı harcamış olabilir.
+    if (!object) {
+      await releaseUsage(env.DB, aiBucketKey, neurons);
+      return json(404, 'not_found', 'Medya bulunamadı.');
+    }
+    if (object.size > WORKERS_AI_MAX_AUDIO_BYTES) {
+      await object.body.cancel();
+      await releaseUsage(env.DB, aiBucketKey, neurons);
+      return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+    }
+    audioBase64 = await readBase64(object, WORKERS_AI_MAX_AUDIO_BYTES);
+    if (audioBase64 === null) {
+      await releaseUsage(env.DB, aiBucketKey, neurons);
+      return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+    }
+  } catch (error) {
+    await releaseUsage(env.DB, aiBucketKey, neurons);
+    throw error;
   }
   const lang = new URL(request.url).searchParams.get('lang') === 'en' ? 'en' : 'tr';
   let transcript = '';
@@ -327,10 +377,7 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
       // Özet çağrısı başarısız olsa da başarılı Whisper transkripti korunur.
     }
   }
-  return Response.json(
-    { ok: true, transcript, summary },
-    { headers: { 'Cache-Control': 'no-store, private' } },
-  );
+  return okJson({ ok: true, transcript, summary });
 }
 
 export async function mediaRequest(

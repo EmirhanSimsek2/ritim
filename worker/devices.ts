@@ -20,6 +20,9 @@ const ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
 const BEARER_RE = /^Bearer ([a-f0-9]{64})$/;
 const DEVICE_ROUTE = /^\/api\/devices\/([A-Za-z0-9_-]{1,100})$/;
 
+const MAX_FAILED_AUTH_PER_WINDOW = 20;
+const AUTH_WINDOW_MS = 15 * 60_000;
+
 const duplicate = (id: string): DevicesResult => ({ status: 200, ok: true, id, duplicate: true });
 const fail = (status: number, code: string, error: string): DevicesResult => ({ status, error, code });
 const unauthorized = () =>
@@ -115,12 +118,33 @@ export async function devicesRequest(
  * Aynı `id` ile tekrar gönderim (çevrimdışı kuyruk, zaman aşımı sonrası yeniden deneme) kopya üretmez: 200 + duplicate.
  */
 export async function quickNoteRequest(request: Request, env: DevicesEnv): Promise<DevicesResult> {
+  const now = Date.now();
+  const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+  const authBucket = await digest(`qn:${ip}:${Math.floor(now / AUTH_WINDOW_MS)}`);
+  const recordFailedAuth = async () => {
+    const attempt = await env.DB.prepare(
+      'INSERT INTO login_attempts(bucket,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts',
+    )
+      .bind(authBucket, now + AUTH_WINDOW_MS * 2)
+      .first<{ attempts: number }>();
+    if ((attempt?.attempts ?? 99) > MAX_FAILED_AUTH_PER_WINDOW) {
+      return fail(429, 'too_many_attempts', 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.');
+    }
+    return unauthorized();
+  };
   const bearer = BEARER_RE.exec(request.headers.get('authorization') ?? '');
-  if (!bearer) return unauthorized();
-  const device = await env.DB.prepare('SELECT id FROM device_tokens WHERE token_hash=?')
-    .bind(await digest(bearer[1]))
-    .first<{ id: string }>();
-  if (!device) return unauthorized();
+  if (!bearer) return recordFailedAuth();
+  // Cihaz doğrulama + başarısız deneme sayacı tek D1 sorgusunda: geçerli istek ek sorgu harcamaz.
+  const authRow = await env.DB.prepare(
+    'SELECT (SELECT id FROM device_tokens WHERE token_hash=?) AS device_id, COALESCE((SELECT attempts FROM login_attempts WHERE bucket=?), 0) AS failed_attempts',
+  )
+    .bind(await digest(bearer[1]), authBucket)
+    .first<{ device_id: string | null; failed_attempts: number }>();
+  if ((authRow?.failed_attempts ?? 0) >= MAX_FAILED_AUTH_PER_WINDOW) {
+    return fail(429, 'too_many_attempts', 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.');
+  }
+  if (!authRow?.device_id) return recordFailedAuth();
+  const device = { id: authRow.device_id };
 
   const data = await readJson(request);
   if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
@@ -131,7 +155,6 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
   if (data.text.length > MAX_QUICK_TEXT)
     return fail(413, 'too_large', `Hızlı not en çok ${MAX_QUICK_TEXT} karakter olabilir.`);
 
-  const now = Date.now();
   // Gelecek tarih koruması: yazılma zamanı şimdiden ileri olamaz; geçersizse sunucu saati kullanılır.
   const captured = data.capturedAt;
   const createdAt =

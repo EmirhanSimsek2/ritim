@@ -140,12 +140,17 @@ export default {
             .run();
         return reply({ ok: true }, 200, {
           'Set-Cookie': cookieHeader(request, '', 0),
+          'Clear-Site-Data': '"cache"',
         });
       }
       // §10: Masaüstü yardımcısı oturum çerezi değil, yalnızca not ekleyebilen cihaz anahtarıyla gelir.
       if (path === '/api/quick-notes' && request.method === 'POST') {
         const { status, ...data } = await quickNoteRequest(request, env);
-        return reply(data, status);
+        return reply(
+          data,
+          status,
+          status === 429 && data.code === 'too_many_attempts' ? { 'Retry-After': '900' } : {},
+        );
       }
       if (!(await signedIn(request, env)))
         return reply(
