@@ -58,7 +58,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   depo içi build kopyasından elle açılmıştı. Kurulu kopya `--background` ile yeniden başlatıldı.
 
 ## Sıradaki Hedef
-- Telefon notları / Projeler / kolay envanter canlıda (2026-12-06 13:50, kullanıcının "canlıya çıkar" isteğiyle): SQL yedeği `C:\Projectsitim-yedekleritim-yedek-PROJELER-ONCESI-2026-12-06.sql`, migration yok, Version `06166ec8-d4da-42fb-9a5b-f15f0b791427` (geri dönüş `1b3add57`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401, Projeler parçası 200, ana paket yerel build ile aynı. Kullanıcının telefonda kaydırma/çöp, Projeler ve Hızlı ekle'yi denemesi bekleniyor.
+- Not seçenek menüsü damla animasyonu (2026-12-06, commit yok, canlıda değil): Cam stilinde menü dokunulan noktadan su damlası gibi esneyip sıkışarak açılır (telefonda alttan), kapanırken geri çekilir; basılı tutarken kart sıkışır ve yaylanarak döner (`NoteActionSheet.tsx`, `SwipeNoteCard.tsx`, `note-gestures.css`; hareket azaltmada kapalı). Masaüstüne Edge `--app` kısayolu (`Ritim.lnk`, simge `%LOCALAPPDATA%\Programs\Ritimitim.ico`) kondu.
+- Telefon notları / Projeler / kolay envanter canlıda (2026-12-06 13:50, kullanıcının "canlıya çıkar" isteğiyle): SQL yedeği `C:\Projects
+itim-yedekler
+itim-yedek-PROJELER-ONCESI-2026-12-06.sql`, migration yok, Version `06166ec8-d4da-42fb-9a5b-f15f0b791427` (geri dönüş `1b3add57`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401, Projeler parçası 200, ana paket yerel build ile aynı. Kullanıcının telefonda kaydırma/çöp, Projeler ve Hızlı ekle'yi denemesi bekleniyor.
 - Arayüz sadeleştirme canlıda (2026-12-06 02:15, kullanıcı isteği): sekme alt başlıkları, Odaklan fikir kartı, Alışkanlıklar düzen kartı, başlığı tekrar eden kart ve Ayarlar açıklamaları kaldırıldı (commit `31b6d06`). Version `1b3add57-a3bf-4899-ac76-28a4a03fe8f7` (geri dönüş `cf8b3430`), yedek `ritim-yedek-SADELESTIRME-ONCESI-2026-12-06.sql`; canlı ana paket yerel build ile aynı.
 - Yeni arayüz canlıda (2026-12-06 02:05, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects
 itim-yedekler

@@ -290,7 +290,10 @@ export default function NotesView({
   const mountedRef = useRef(true);
   const busy = creating || savingNote;
   const phone = usePhoneViewport();
-  const [cardMenu, setCardMenu] = useState<{ noteId: string; anchor: { x: number; y: number } | null } | null>(null);
+  const [cardMenu, setCardMenu] = useState<{
+    noteId: string;
+    anchor: { x: number; y: number; align?: 'start' | 'end' } | null;
+  } | null>(null);
   const [undoNoteId, setUndoNoteId] = useState<string | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(
@@ -1567,7 +1570,7 @@ export default function NotesView({
                         aria-haspopup="dialog"
                         onClick={(event) => {
                           const rect = event.currentTarget.getBoundingClientRect();
-                          setCardMenu({ noteId: note.id, anchor: { x: rect.right - 240, y: rect.bottom + 4 } });
+                          setCardMenu({ noteId: note.id, anchor: { x: rect.right, y: rect.bottom + 4, align: 'end' } });
                         }}
                       >
                         <MoreHorizontal size={16} aria-hidden="true" />

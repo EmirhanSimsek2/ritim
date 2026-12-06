@@ -190,6 +190,121 @@
   from { transform: translateY(24px); opacity: 0; }
 }
 
+/* Kapanış (iki stil): menü kısa bir solmayla çekilir; süre NoteActionSheet ACTION_SHEET_EXIT_MS ile aynı. */
+.note-action-backdrop.is-closing.is-sheet {
+  animation: note-action-fade-out .17s ease-in forwards;
+}
+
+.note-action-backdrop.is-closing .note-action-sheet {
+  animation: note-action-out .17s ease-in forwards;
+}
+
+@keyframes note-action-fade-out {
+  to { opacity: 0; }
+}
+
+@keyframes note-action-out {
+  to { opacity: 0; transform: translateY(8px); }
+}
+
+/* Cam stili: menü bir su damlası gibi dokunulan noktadan doğar, esneyip sıkışarak yerine oturur.
+   Basılı tutarken kart yavaşça sıkışır, menü açılınca yaylanarak eski haline döner. */
+:root[data-palette][data-style=glass] .note-action-sheet {
+  border-radius: 20px;
+  background: var(--glass-fill-strong);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--glass-edge);
+  box-shadow: inset 0 1px 0 var(--glass-hi), var(--glass-shadow);
+  will-change: transform, opacity;
+}
+
+:root[data-palette][data-style=glass] .is-popover .note-action-sheet {
+  animation: note-drop-pop .52s var(--glass-ease) both;
+}
+
+:root[data-palette][data-style=glass] .note-action-backdrop.is-sheet {
+  background: color-mix(in srgb, var(--ink) 16%, transparent);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  animation-duration: .24s;
+}
+
+:root[data-palette][data-style=glass] .is-sheet .note-action-sheet {
+  border-radius: 28px;
+  transform-origin: 50% 100%;
+  animation: note-drop-sheet .58s var(--glass-ease) both;
+}
+
+:root[data-palette][data-style=glass] .note-action-item {
+  border-radius: 12px;
+  animation: note-drop-item .34s var(--glass-ease) both;
+  animation-delay: calc(90ms + var(--i, 0) * 30ms);
+}
+
+:root[data-palette][data-style=glass] .note-action-item:hover,
+:root[data-palette][data-style=glass] .note-action-item:focus-visible {
+  background: var(--glass-tint);
+}
+
+:root[data-palette][data-style=glass] .note-action-cancel {
+  border-radius: 18px;
+  background: var(--glass-fill);
+  border: 1px solid var(--glass-edge);
+}
+
+:root[data-palette][data-style=glass] .note-action-backdrop.is-closing .note-action-sheet {
+  animation: note-drop-out .17s cubic-bezier(.5, 0, .75, 0) forwards;
+}
+
+:root[data-palette][data-style=glass] .note-action-backdrop.is-closing.is-sheet .note-action-sheet {
+  animation-name: note-drop-sheet-out;
+}
+
+:root[data-palette][data-style=glass] .note-swipe[data-pressing='true'] {
+  transform: scale(.965, .95);
+  transition: transform .45s cubic-bezier(.3, 0, .6, 1);
+}
+
+:root[data-palette][data-style=glass] .note-swipe[data-popped='true'] {
+  animation: note-drop-release .55s var(--glass-ease);
+}
+
+@keyframes note-drop-pop {
+  0% { opacity: 0; transform: scale(.16, .22); border-radius: 60px; }
+  36% { opacity: 1; transform: scale(1.06, .9); }
+  60% { transform: scale(.975, 1.04); }
+  80% { transform: scale(1.01, .993); }
+  100% { transform: none; }
+}
+
+@keyframes note-drop-sheet {
+  0% { opacity: 0; transform: translateY(65%) scale(.82, 1.14); border-radius: 80px; }
+  42% { opacity: 1; transform: translateY(0) scale(1.04, .92); }
+  66% { transform: scale(.985, 1.03); }
+  84% { transform: scale(1.006, .995); }
+  100% { transform: none; }
+}
+
+@keyframes note-drop-item {
+  from { opacity: 0; transform: translateY(6px) scale(.97); }
+}
+
+@keyframes note-drop-out {
+  to { opacity: 0; transform: scale(.82, .7); border-radius: 60px; }
+}
+
+@keyframes note-drop-sheet-out {
+  to { opacity: 0; transform: translateY(35%) scale(.9, 1.08); border-radius: 80px; }
+}
+
+@keyframes note-drop-release {
+  0% { transform: scale(.965, .95); }
+  40% { transform: scale(1.012, .985); }
+  70% { transform: scale(.996, 1.008); }
+  100% { transform: none; }
+}
+
 /* Çöp kutusu */
 .notes-section-icon {
   margin-right: -2px;
@@ -309,9 +424,18 @@
   .note-swipe > .note-card[data-settling='true'],
   .note-action-backdrop.is-sheet,
   .is-sheet .note-action-sheet,
-  .notes-undo-bar {
-    transition: none;
-    animation: none;
+  .notes-undo-bar,
+  .note-action-backdrop.is-closing .note-action-sheet,
+  :root[data-palette][data-style=glass] .note-action-sheet,
+  :root[data-palette][data-style=glass] .note-action-backdrop.is-sheet,
+  :root[data-palette][data-style=glass] .note-action-item,
+  :root[data-palette][data-style=glass] .note-swipe[data-popped='true'] {
+    /* Cam kuralları daha özgül; hareket azaltma her durumda kazansın. */
+    transition: none !important;
+    animation: none !important;
+  }
+  :root[data-palette][data-style=glass] .note-swipe[data-pressing='true'] {
+    transform: none;
   }
 }
 

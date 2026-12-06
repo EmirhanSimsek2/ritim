@@ -140,3 +140,36 @@ test('Notlar listesi: kartlar kaydırılabilir sarmalayıcıda, Çöp segmenti v
   assert.match(trashHtml, /data-testid="empty-trash-btn"/);
   assert.match(trashHtml, /data-testid="trash-banner"/, 'çöpteki notun ayrıntısında geri yükle bandı');
 });
+
+test('seçenek menüsü: damla tıklanan noktadan açılır ("⋯" sağa hizalı), öğeler sırayla belirir, telefonda alt sayfa', () => {
+  const { default: NoteActionSheet } = loadComponent('../src/notes/NoteActionSheet.tsx', import.meta.url);
+  const items = ['open', 'pin', 'trash'].map((id) => ({ id, label: id, onSelect: () => {}, danger: id === 'trash' }));
+  const hadWindow = 'window' in globalThis;
+  globalThis.window = { innerWidth: 1200, innerHeight: 800, matchMedia: () => ({ matches: false }) };
+  try {
+    const popover = renderToStaticMarkup(
+      createElement(NoteActionSheet, {
+        title: 'Not',
+        items,
+        anchor: { x: 900, y: 300, align: 'end' },
+        sheet: false,
+        closeLabel: 'Vazgeç',
+        onClose: () => {},
+      }),
+    );
+    assert.match(popover, /class="note-action-backdrop is-popover"/);
+    // Sağ kenar 900'e hizalı → left 660; damla kökeni menünün sağ üst köşesi.
+    assert.match(popover, /left:660px;top:300px;transform-origin:240px 0px/);
+    assert.match(popover, /data-action="pin" style="--i:1"/);
+    assert.doesNotMatch(popover, /note-action-cancel/);
+
+    const sheet = renderToStaticMarkup(
+      createElement(NoteActionSheet, { title: 'Not', items, anchor: { x: 10, y: 10 }, sheet: true, closeLabel: 'Vazgeç', onClose: () => {} }),
+    );
+    assert.match(sheet, /class="note-action-backdrop is-sheet"/);
+    assert.match(sheet, /class="note-action-cancel"[^>]*>Vazgeç</);
+    assert.doesNotMatch(sheet, /transform-origin/);
+  } finally {
+    if (!hadWindow) delete globalThis.window;
+  }
+});
