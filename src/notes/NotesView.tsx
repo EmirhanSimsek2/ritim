@@ -35,7 +35,7 @@ import {
   type SaverState,
 } from './note-saver';
 import type { ProjectSpace } from '../lib/model';
-import { isTrashed, type Note } from '../lib/notes';
+import { isBlankNote, isTrashed, type Note } from '../lib/notes';
 import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from '../lib/media';
 import { downloadNoteMarkdown } from '../lib/note-export';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
@@ -293,6 +293,7 @@ export default function NotesView({
   const pendingTitleFocusIdRef = useRef<string | null>(null);
   const spacesDialogRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
+  const discardingRef = useRef(new Set<string>());
   const busy = creating || savingNote;
   const phone = usePhoneViewport();
   const [cardMenu, setCardMenu] = useState<{
@@ -427,6 +428,7 @@ export default function NotesView({
 
   useEffect(() => {
     if (!activeSaver) return;
+    const saverNoteId = activeSaverNoteIdRef.current;
     activeSaver.setSilent(false);
     setEditorPaused(false);
     const flushNow = () => {
@@ -442,8 +444,60 @@ export default function NotesView({
       window.removeEventListener('pagehide', flushNow);
       activeSaver.setSilent(true);
       flushNow();
+      if (saverNoteId) void discardIfBlank(saverNoteId, activeSaver);
     };
   }, [activeSaver]);
+
+  // Telefonda notun içinden "Geri" ile listeye dönmek de notu bırakmaktır (masaüstünde iki bölme yan yanadır).
+  const viewRef = useRef({ phone, mobilePane });
+  viewRef.current = { phone, mobilePane };
+  const prevPaneRef = useRef(mobilePane);
+  useEffect(() => {
+    const previous = prevPaneRef.current;
+    prevPaneRef.current = mobilePane;
+    if (!phone || previous !== 'detail' || mobilePane !== 'list') return;
+    const noteId = activeSaverNoteIdRef.current;
+    if (noteId) void discardIfBlank(noteId, activeSaverRef.current);
+  }, [phone, mobilePane]);
+
+  /**
+   * "Yeni not"a basılıp hiçbir şey yazılmadan bırakılan not listede yer kaplamasın: not bırakılınca (başka nota
+   * geçince, telefonda listeye dönünce, Notlar'dan çıkınca) bekleyen kayıt gönderilir, not hâlâ boşsa sessizce
+   * silinir. Not hâlâ açıksa (ör. çakışma sonrası editör yenilendi) ya da sunucuda başka cihazda değiştiyse
+   * (sürüm kilidi) dokunulmaz.
+   */
+  async function discardIfBlank(noteId: string, saver: NoteSaver | null) {
+    if (discardingRef.current.has(noteId)) return;
+    let note = notesRef.current.find((item) => item.id === noteId);
+    if (!note || !isBlankNote(note)) {
+      if (!saver?.hasPending()) return;
+    }
+    if (saver) {
+      const flushed = await saver.flush();
+      if (!flushed.ok) return;
+      if (!note || flushed.note.version >= note.version) note = flushed.note;
+    }
+    if (!note || !isBlankNote(note)) return;
+    const view = viewRef.current;
+    const stillOpen =
+      mountedRef.current &&
+      activeSaverNoteIdRef.current === noteId &&
+      !(view.phone && view.mobilePane === 'list');
+    if (stillOpen || discardingRef.current.has(noteId)) return;
+    discardingRef.current.add(noteId);
+    try {
+      const result = await client.remove(note.id, note.version);
+      if (!result.ok) return;
+      saver?.discard();
+      if (!mountedRef.current) return;
+      setNotes((current) => current.filter((item) => item.id !== noteId));
+      setSelectedId((current) => (current === noteId ? null : current));
+    } catch {
+      // Ağ hatası: boş not kalır, bir sonraki bırakışta yeniden denenir.
+    } finally {
+      discardingRef.current.delete(noteId);
+    }
+  }
 
   useEffect(() => {
     if (!activeSaver || !selectedNote) return;

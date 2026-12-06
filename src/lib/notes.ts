@@ -182,6 +182,38 @@ export function noteText(doc: unknown, options: { skipCode?: boolean } = {}): st
   return nodeText(doc, options.skipCode === true, 0).trim().slice(0, MAX_TEXT);
 }
 
+const BLANK_BLOCKS = new Set(['paragraph', 'heading']);
+
+/**
+ * "Yeni not"a basılıp hiçbir şey yazılmadan bırakılan not mu? Başlık, metin, etiket, ek, çizim, bağlantı, parça
+ * listesi ve işaret (sabit, arşiv, öncelik) yoksa ve belgede yalnızca boş paragraf/başlık varsa boştur.
+ * Boş görev listesi, kod bloğu, çizgi gibi biçimlendirme de içerik sayılır: emin olunmayan not silinmez.
+ */
+export function isBlankNote(note: Note): boolean {
+  const blocks = (note.doc as { content?: unknown } | null)?.content;
+  const docBlank =
+    blocks === undefined ||
+    (Array.isArray(blocks) &&
+      blocks.every((block) => {
+        const type = block && typeof block === 'object' ? (block as DocNode).type : undefined;
+        return typeof type === 'string' && BLANK_BLOCKS.has(type) && nodeText(block, false, 0).trim() === '';
+      }));
+  return (
+    docBlank &&
+    note.title.trim() === '' &&
+    note.text.trim() === '' &&
+    note.tags.length === 0 &&
+    note.bom.length === 0 &&
+    note.links.length === 0 &&
+    note.media.length === 0 &&
+    note.drawing === null &&
+    !note.pinned &&
+    !note.archived &&
+    note.priority === null &&
+    !isTrashed(note)
+  );
+}
+
 const MAX_QUICK_TITLE_LENGTH = 120;
 
 export function createEmptyNote(
