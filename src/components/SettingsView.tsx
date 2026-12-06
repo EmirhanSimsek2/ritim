@@ -12,7 +12,7 @@ import {
 import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
 import LanguageControl from './LanguageControl';
-import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
+import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
 import { formatSyncTime } from '../lib/state-cache';
 import TranscribeSettings from './TranscribeSettings';
@@ -146,7 +146,7 @@ export default function SettingsView({
         </p>
         {!readOnly && syncError && (
           <p className="helper">
-            {syncError} {t('settings.syncRetry')}
+            <LocalText text={syncError} /> {t('settings.syncRetry')}
           </p>
         )}
         {!demo && sync && <SyncFailures engine={sync} disabled={readOnly} />}

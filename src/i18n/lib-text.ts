@@ -6,6 +6,21 @@
 export const LIB_TEXT_EN: Record<string, string> = {
   // model.ts
   'Geçersiz not kimliği.': 'Invalid note ID.',
+  'Ara tarihlerini kontrol et.': 'Check the pause dates.',
+  'Not kaydedilemedi.': 'Could not save the note.',
+  'Not silinemedi.': 'Could not delete the note.',
+  'Notu kontrol et.': 'Check the note.',
+  'Ek silinemedi.': 'Could not delete the attachment.',
+  'Bu etiket zaten ekli.': 'This tag is already added.',
+  'Bir etiket en fazla {0} karakter olabilir.': 'A tag can be at most {0} characters.',
+  'Bir notta en fazla {0} etiket olabilir.': 'A note can have at most {0} tags.',
+  'Malzeme notu en fazla 200 karakter olabilir.': 'A material note can be at most 200 characters.',
+  'Malzeme bilgisini kontrol et.': 'Check the material details.',
+  'Yedekte tekrar eden oturum kimlikleri var.': 'The backup contains duplicate session IDs.',
+  'Eski oturum kimlikleri tekrarlanamaz.': 'Legacy session IDs cannot repeat.',
+  'Bilinmeyen ders.': 'Unknown course.',
+  'Etiketler tekrar edemez.': 'Tags cannot repeat.',
+  'Proje kimlikleri tekrarlanamaz.': 'Project IDs cannot repeat.',
   'Geçerli bir tarih gir.': 'Enter a valid date.',
   'Gün planları tarih sırasıyla gelmeli.': 'Day plans must be in date order.',
   'Ders çalışması için süre gir. Süresiz kayıt ders dışı faaliyetlerde kullanılabilir.':

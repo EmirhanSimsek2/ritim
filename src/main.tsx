@@ -8,7 +8,6 @@ import ThemeControl from './theme';
 import { LocaleProvider, useT, LocalText } from './i18n/index.ts';
 import { fetchJson } from './lib/api';
 import {
-  QUICK_CAPTURE_LABELS,
   preserveQuickCaptureOnAuth,
   type QuickCaptureMode,
 } from './lib/quick-capture';
@@ -129,7 +128,15 @@ export default function App() {
             data-mode={pendingQuick}
           >
             {t('login.shortcutPrefix')}
-            <strong>{QUICK_CAPTURE_LABELS[pendingQuick]}</strong>
+            <strong>
+              {t(
+                pendingQuick === 'voice'
+                  ? 'quick.titleVoice'
+                  : pendingQuick === 'drawing'
+                    ? 'quick.optDrawing'
+                    : 'quick.fabLabel',
+              )}
+            </strong>
             {t('login.shortcutSuffix')}
           </div>
         )}

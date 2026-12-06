@@ -82,7 +82,9 @@ export function checkDrawingSave(scene: DrawingScene, svg: string): DrawingSaveC
 export function drawingNoteFields(
   svg: string,
   now: number,
+  locale = 'tr-TR',
+  prefix = 'Çizim',
 ): Pick<Note, 'drawing' | 'title' | 'inbox'> {
-  const date = new Date(now).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' });
-  return { drawing: { updatedAt: now, svg }, title: `Çizim · ${date}`, inbox: true };
+  const date = new Date(now).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+  return { drawing: { updatedAt: now, svg }, title: `${prefix} · ${date}`, inbox: true };
 }

@@ -3,7 +3,7 @@ import { FileText, LoaderCircle, Settings } from 'lucide-react';
 import AudioPlayer from '../components/AudioPlayer';
 import CollapsibleSection from './CollapsibleSection';
 import type { Note } from '../lib/notes';
-import { useT } from '../i18n/index.ts';
+import { LocalText, useLocale, useT } from '../i18n/index.ts';
 import {
   loadTranscribeConfig,
   pickTranscribeSource,
@@ -64,6 +64,7 @@ export default function NoteAudioSection({
   onOpenSettings,
 }: Props) {
   const TEXT = useText();
+  const { locale } = useLocale();
   const [activeId, setActiveId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Record<string, ItemFeedback>>({});
   const mountedRef = useRef(true);
@@ -93,7 +94,7 @@ export default function NoteAudioSection({
     try {
       const outcome = await transcribeMedia(item.id, {
         mime: item.mime,
-        lang: 'tr',
+        lang: locale,
         workersAiAvailable,
       });
       if (!mountedRef.current) return;
@@ -184,7 +185,7 @@ export default function NoteAudioSection({
                   className={`notes-audio-feedback${itemFeedback.isHint ? '' : ' is-error'}`}
                   role={itemFeedback.isHint ? 'status' : 'alert'}
                 >
-                  <span>{itemFeedback.message}</span>
+                  <LocalText text={itemFeedback.message} />
                   {itemFeedback.showSettings && onOpenSettings && (
                     <button type="button" className="text-button" onClick={onOpenSettings}>
                       <Settings size={14} aria-hidden="true" />

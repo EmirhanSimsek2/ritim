@@ -812,7 +812,7 @@ export default function Tracker({
     const { drawingNoteFields } = await import('./notes/drawing');
     const draft = {
       ...createEmptyNote({ kind: 'note', space: null, inbox: true }),
-      ...drawingNoteFields(svg, Date.now()),
+      ...drawingNoteFields(svg, Date.now(), INTL_LOCALES[locale], t('quick.optDrawing')),
     };
     const result = await notesClient.save(draft, 0, scene);
     if (!result.ok) {
