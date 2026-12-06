@@ -76,6 +76,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   küçük önizlemeler, "Tanı (n)"; dosyalar tek istekte (kaydırılmış ekran görüntülerinde tekrar eden satır bir kez sayılır;
   Gemini ≤10 dosya/14 MB, Groq ≤5 görsel/3,5 MB). Notlar: "+ Ekle → Panodan yapıştır" ve Ctrl+V ile ek.
   Hız: Gemini `thinkingConfig.thinkingLevel: 'low'`; 400 "thinking" dönerse ayarsız bir kez yeniden dener.
+  Yayın: Version `b0a0ece1`, geri dönüş `2bc5cfd0` (commit `6be20d7`, migration yok).
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
