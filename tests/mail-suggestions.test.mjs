@@ -1079,7 +1079,7 @@ test('gmailSearchUrl: gönderen adresi + konu araması, hesap seçimi ve geçers
   assert.equal(query, 'from:sis@agu.edu.tr subject:"Önemli Duyuru"');
 
   const withAccount = gmailSearchUrl('sis@agu.edu.tr', 'Sınav', 'ogrenci.agu@gmail.com');
-  assert.ok(withAccount.startsWith('https://mail.google.com/mail/u/ogrenci.agu@gmail.com/#search/'));
+  assert.ok(withAccount.startsWith('https://mail.google.com/mail/?authuser=ogrenci.agu%40gmail.com#search/'));
   // Geçersiz hesap (yol/parça enjeksiyonu dahil) yok sayılır.
   assert.ok(gmailSearchUrl('sis@agu.edu.tr', 'Sınav', 'kötü/../#x').includes('/mail/u/0/'));
   assert.equal(isValidMailAccount('a@b.co'), true);
