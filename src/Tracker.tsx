@@ -47,7 +47,9 @@ import {
   stripQuickCaptureParam,
   type QuickCaptureMode,
 } from './lib/quick-capture';
-import type { Note } from './lib/notes';
+import { buildQuickTextNote, type Note } from './lib/notes';
+import type { MailSuggestion } from './lib/mail-suggestions';
+import { resolveMailSuggestionRemote } from './lib/mail-suggestions-api';
 import { sortExams } from './lib/exams';
 import { clearReadingDay } from './lib/reading';
 import { version as appVersion } from '../package.json';
@@ -113,6 +115,7 @@ import {
   Menu,
   CloudAlert,
   CloudOff,
+  Mail,
   NotebookPen,
 } from 'lucide-react';
 import {
@@ -140,7 +143,7 @@ type Modal =
   | { type: 'day' }
   | { type: 'reading' }
   | { type: 'goals' }
-  | { type: 'exam'; exam?: Exam }
+  | { type: 'exam'; exam?: Exam; draft?: Partial<Exam>; fromMailId?: string }
   | { type: 'activities' }
   | { type: 'navigation' }
   | null;
@@ -194,6 +197,7 @@ const HabitWeekOverview = lazy(() => import('./Habits').then((m) => ({ default: 
 const PlanWeekResults = lazy(() => import('./components/PlanResults'));
 const CoursesView = lazy(() => import('./components/CoursesView'));
 const CoursePhotosSection = lazy(() => import('./components/CoursePhotosSection'));
+const MailSuggestionsCard = lazy(() => import('./components/MailSuggestionsCard'));
 const GoalsView = lazy(() => import('./components/GoalsView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 
@@ -306,6 +310,27 @@ export default function Tracker({
   const [paletteNotes, setPaletteNotes] = useState<Note[]>([]);
   const [paletteLoading, setPaletteLoading] = useState(false);
   const [paletteError, setPaletteError] = useState('');
+  const [mailSuggestions, setMailSuggestions] = useState<MailSuggestion[]>([]);
+  const [mailBusyId, setMailBusyId] = useState<string | null>(null);
+  const loadMailSuggestions = useCallback(async () => {
+    if (demo || !isBrowserOnline()) return;
+    try {
+      const { response, data } = await fetchJson<{ suggestions?: MailSuggestion[] }>(
+        '/api/mail-suggestions',
+        { method: 'GET' },
+        '',
+      );
+      if (response.ok && Array.isArray(data.suggestions)) {
+        setMailSuggestions(data.suggestions);
+      }
+    } catch {
+      // Ağ hatası ana akışı bloklamaz
+    }
+  }, [demo]);
+  useEffect(() => {
+    if (demo || isOffline) return;
+    void loadMailSuggestions();
+  }, [demo, isOffline, loadMailSuggestions]);
   // §7.3: Oturum açıkken outbox senkronizasyonu (açılış, online olayı, 30 sn). Önizlemede ağ yok.
   useEffect(() => {
     if (demo) return;
@@ -1122,10 +1147,91 @@ export default function Tracker({
       );
     }
   }
+  /**
+   * `recordSaved`: öneriden sınav/not zaten kaydedildi. Durum güncellenemezse öneri bu oturumda yine de
+   * gizlenir (ikinci kez eklenip kopya kayıt oluşmasın); sonraki açılışta görünürse kullanıcı yoksayabilir.
+   */
+  async function resolveMailSuggestion(
+    id: string,
+    status: 'accepted' | 'dismissed',
+    { recordSaved = false }: { recordSaved?: boolean } = {},
+  ) {
+    if (demo || isOffline) return false;
+    setMailBusyId(id);
+    try {
+      const result = await resolveMailSuggestionRemote(id, status, t('mail.errResolve'));
+      if (!result.ok) {
+        if (recordSaved) {
+          setMailSuggestions((prev) => prev.filter((item) => item.id !== id));
+          setError(t('mail.errResolveSaved'));
+        } else {
+          setError(result.error);
+        }
+        return false;
+      }
+      setMailSuggestions((prev) => prev.filter((item) => item.id !== id));
+      return true;
+    } finally {
+      setMailBusyId((prev) => (prev === id ? null : prev));
+    }
+  }
+  function openExamFromMail(suggestion: MailSuggestion) {
+    if (isOffline) return;
+    const noteParts = [
+      suggestion.summary,
+      [suggestion.sender, suggestion.subject].filter(Boolean).join(' · '),
+    ].filter(Boolean);
+    setError('');
+    setModal({
+      type: 'exam',
+      draft: {
+        course: suggestion.courseId ?? activeCourses(state)[0]?.id ?? 'de',
+        label: suggestion.title.slice(0, 200),
+        start: suggestion.startDate ?? '',
+        end: suggestion.endDate ?? '',
+        note: noteParts.join('\n').slice(0, 2000),
+        source: 'AGÜ Mail',
+      },
+      fromMailId: suggestion.id,
+    });
+  }
+  async function saveNoteFromMail(suggestion: MailSuggestion) {
+    if (isOffline || mailBusyId === suggestion.id) return;
+    const lines = [
+      suggestion.title,
+      suggestion.startDate ? `${t('mail.noteDatePrefix')}: ${suggestion.startDate}${suggestion.endDate ? ` – ${suggestion.endDate}` : ''}` : '',
+      suggestion.summary,
+      [suggestion.sender, suggestion.subject].filter(Boolean).join(' · '),
+    ].filter(Boolean);
+    const note = buildQuickTextNote(lines.join('\n'), {
+      space: suggestion.courseId ? { type: 'course', id: suggestion.courseId } : null,
+    });
+    if (!note) return;
+    setMailBusyId(suggestion.id);
+    try {
+      const saved = await saveQuickTextNote(note);
+      if (!saved.ok) {
+        setError(saved.error || t('mail.errNote'));
+        return;
+      }
+      await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
+      setToast(t('mail.toastNoteAdded'));
+    } finally {
+      setMailBusyId((prev) => (prev === suggestion.id ? null : prev));
+    }
+  }
+  async function dismissMailSuggestion(suggestion: MailSuggestion) {
+    if (isOffline || mailBusyId === suggestion.id) return;
+    if (await resolveMailSuggestion(suggestion.id, 'dismissed')) {
+      setToast(t('mail.toastDismissed'));
+    }
+  }
   async function submitExam(form: HTMLFormElement) {
     if (isOffline) return;
     const f = new FormData(form),
-      old = modal?.type === 'exam' ? modal.exam : undefined;
+      old = modal?.type === 'exam' ? modal.exam : undefined,
+      draft = modal?.type === 'exam' ? modal.draft : undefined,
+      fromMailId = modal?.type === 'exam' ? modal.fromMailId : undefined;
     const parsed = examSchema.safeParse({
       id: old?.id ?? crypto.randomUUID(),
       course: f.get('course'),
@@ -1133,7 +1239,7 @@ export default function Tracker({
       start: f.get('start'),
       end: f.get('end'),
       note: f.get('note'),
-      source: old?.source ?? 'Kişisel kayıt',
+      source: old?.source ?? draft?.source ?? 'Kişisel kayıt',
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
@@ -1147,8 +1253,10 @@ export default function Tracker({
           ? current.exams.map((e) => (e.id === old.id ? parsed.data : e))
           : [...current.exams, parsed.data],
       })
-    )
+    ) {
       setModal(null);
+      if (fromMailId) void resolveMailSuggestion(fromMailId, 'accepted', { recordSaved: true });
+    }
   }
   async function startTimer(form: HTMLFormElement) {
     if (isOffline) return;
@@ -1615,6 +1723,21 @@ export default function Tracker({
           )}
           {tab === 'today' && (
             <>
+              {mailSuggestions.some((s) => s.urgency === 'high') && (
+                <div className="mail-banner" role="status" data-testid="mail-urgent-banner">
+                  <span className="mail-banner-left">
+                    <Mail size={16} aria-hidden="true" />
+                    <span>{t('mail.bannerText', { count: mailSuggestions.length })}</span>
+                  </span>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => navigate('courses')}
+                  >
+                    {t('mail.bannerAction')} <ArrowRight size={15} />
+                  </button>
+                </div>
+              )}
               <section className="card daily-records">
                 <div className="date-toolbar">
                   <div className="date-nav">
@@ -2360,6 +2483,21 @@ export default function Tracker({
                   setTimerSubject(id);
                   navigate('focus');
                 }}
+                mailSection={
+                  mailSuggestions.length > 0 ? (
+                    <Suspense fallback={null}>
+                      <MailSuggestionsCard
+                        suggestions={mailSuggestions}
+                        courses={allCourses}
+                        readOnly={isOffline}
+                        busyId={mailBusyId}
+                        onAddExam={openExamFromMail}
+                        onAddNote={saveNoteFromMail}
+                        onDismiss={dismissMailSuggestion}
+                      />
+                    </Suspense>
+                  ) : null
+                }
                 photosSection={
                   <Suspense fallback={null}>
                     <CoursePhotosSection
@@ -2658,7 +2796,7 @@ export default function Tracker({
                 <Field label={t('trk.examCourse')}>
                   <select
                     name="course"
-                    defaultValue={modal.exam?.course ?? activeCourses(state)[0]?.id ?? 'de'}
+                    defaultValue={modal.exam?.course ?? modal.draft?.course ?? activeCourses(state)[0]?.id ?? 'de'}
                   >
                     {resolveCourses(state).map((c) => (
                       <option key={c.id} value={c.id}>
@@ -2671,7 +2809,7 @@ export default function Tracker({
                   <input
                     required
                     name="label"
-                    defaultValue={modal.exam?.label ?? ''}
+                    defaultValue={modal.exam?.label ?? modal.draft?.label ?? ''}
                     maxLength={200}
                     placeholder={t('trk.examNamePlaceholder')}
                   />
@@ -2681,14 +2819,14 @@ export default function Tracker({
                     <input
                       name="start"
                       type="date"
-                      defaultValue={modal.exam?.start ?? ''}
+                      defaultValue={modal.exam?.start ?? modal.draft?.start ?? ''}
                     />
                   </Field>
                   <Field label={t('trk.examEnd')}>
                     <input
                       name="end"
                       type="date"
-                      defaultValue={modal.exam?.end ?? ''}
+                      defaultValue={modal.exam?.end ?? modal.draft?.end ?? ''}
                     />
                   </Field>
                 </div>
@@ -2698,7 +2836,7 @@ export default function Tracker({
                     name="note"
                     rows={3}
                     maxLength={2000}
-                    defaultValue={modal.exam?.note ?? ''}
+                    defaultValue={modal.exam?.note ?? modal.draft?.note ?? ''}
                   />
                 </Field>
                 <button className="button primary full" disabled={saving || isOffline}>

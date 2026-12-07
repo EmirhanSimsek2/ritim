@@ -25,6 +25,7 @@ const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings')
 const McpSettings = lazy(() => import('./McpSettings'));
 const PushSettings = lazy(() => import('./PushSettings'));
 const SleepSyncSettings = lazy(() => import('./SleepSyncSettings'));
+const MailSyncSettings = lazy(() => import('./MailSyncSettings'));
 const ThemeStudio = lazy(() => import('./ThemeStudio'));
 
 type Props = {
@@ -149,6 +150,9 @@ export default function SettingsView({
       </Suspense>
       <Suspense fallback={null}>
         <SleepSyncSettings demo={demo} readOnly={readOnly} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <MailSyncSettings demo={demo} readOnly={readOnly} />
       </Suspense>
       <section className="card">
         <div className="card-heading">

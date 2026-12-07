@@ -1,0 +1,475 @@
+import { z } from 'zod';
+import { dateSchema, type Course } from './model.ts';
+import { foldTr } from './search.ts';
+
+export const MAIL_SUGGESTION_KINDS = ['exam', 'deadline', 'cancellation', 'announcement'] as const;
+export type MailSuggestionKind = (typeof MAIL_SUGGESTION_KINDS)[number];
+
+export const MAIL_SUGGESTION_URGENCIES = ['high', 'normal'] as const;
+export type MailSuggestionUrgency = (typeof MAIL_SUGGESTION_URGENCIES)[number];
+
+export const MAIL_SUGGESTION_STATUSES = ['pending', 'accepted', 'dismissed'] as const;
+export type MailSuggestionStatus = (typeof MAIL_SUGGESTION_STATUSES)[number];
+
+export const MAX_MAIL_BATCH = 10;
+export const MAX_MAIL_BODY_CHARS = 4_000;
+/** POST /api/mail-ingest gövde sınırı (worker) — Apps Script bunun altında kalacak şekilde keser. */
+export const MAX_MAIL_INGEST_BYTES = 80_000;
+/** Apps Script'te mail başına bayt tavanı: MAX_MAIL_BATCH × bu değer + JSON zarfı < MAX_MAIL_INGEST_BYTES. */
+export const MAX_SCRIPT_ITEM_BYTES = 7_000;
+
+export const mailSuggestionSchema = z.object({
+  id: z.string().min(1).max(100),
+  kind: z.enum(MAIL_SUGGESTION_KINDS),
+  urgency: z.enum(MAIL_SUGGESTION_URGENCIES),
+  courseId: z.string().min(1).max(100).nullable(),
+  title: z.string().trim().min(1).max(160),
+  summary: z.string().trim().max(400),
+  startDate: dateSchema.nullable(),
+  endDate: dateSchema.nullable(),
+  sender: z.string().trim().max(200),
+  subject: z.string().trim().max(300),
+  receivedAt: z.number().int().min(0),
+  status: z.enum(MAIL_SUGGESTION_STATUSES),
+  createdAt: z.number().int().min(0),
+  resolvedAt: z.number().int().min(0).nullable(),
+});
+export type MailSuggestion = z.infer<typeof mailSuggestionSchema>;
+
+const receivedAtSchema = z
+  .union([z.number(), z.string()])
+  .optional()
+  .transform((val) => {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 0) return Math.trunc(val);
+    if (typeof val === 'string' && val.trim()) {
+      const parsed = Date.parse(val);
+      if (Number.isFinite(parsed) && parsed > 0) return Math.trunc(parsed);
+    }
+    return Date.now();
+  });
+
+export const mailIngestItemSchema = z.object({
+  messageId: z.string().trim().min(1).max(200),
+  sender: z.string().trim().max(300).default(''),
+  subject: z.string().trim().max(500).default(''),
+  body: z.string().max(12_000).default(''),
+  receivedAt: receivedAtSchema,
+});
+export type MailIngestItem = z.infer<typeof mailIngestItemSchema>;
+
+export const mailIngestPayloadSchema = z.union([
+  z.object({ emails: z.array(mailIngestItemSchema).min(1).max(MAX_MAIL_BATCH) }),
+  mailIngestItemSchema.transform((item) => ({ emails: [item] })),
+]);
+
+export type ExtractedMailSuggestion = {
+  kind: MailSuggestionKind;
+  urgency: MailSuggestionUrgency;
+  courseId: string | null;
+  title: string;
+  summary: string;
+  startDate: string | null;
+  endDate: string | null;
+};
+
+export type PreFilterResult =
+  | { relevant: false; reason: string }
+  | { relevant: true; strongSignal: boolean; heuristic: ExtractedMailSuggestion };
+
+// Türkçe sondan eklemeli: kökler `\w*` ile ekleri de kapsar (vizeler, finalleri, iptali, ödevlerinizi,
+// ertelenmiştir). Eşleme `foldTr` ile katlanmış (küçük harf, ASCII) metin üzerinde yapılır.
+const EXAM_RE =
+  /\b(sinav\w*|vize\w*|midterm\w*|quiz\w*|butunleme\w*|exam\w*|make-?up\s+(?:exam|quiz)\w*|finaller\w*|final(?:i|in|de|da|den|dan)\b)/i;
+// Yalın "final" İngilizcede sık geçer ("final project", "final decision"); yalnızca ders eşleşmesiyle sınav sayılır.
+const BARE_FINAL_RE =
+  /\bfinal\b(?!\s+(?:project|proje\w*|report|rapor\w*|paper|version|presentation|sunum\w*|decision|karar\w*|showcase))/i;
+const DEADLINE_RE =
+  /\b(odev\w*|homework\w*|assignment\w*|hw\s?\d+|proje\w*|project\w*|teslim\w*|deadline\w*|due\s+(?:date|on|by|tomorrow|today|tonight|\d)|submission\w*|rapor\w*|report\w*|lab\s+(?:rapor|odev|report|teslim)\w*)/i;
+// "moved to" / "due to" gibi genel İngilizce kalıplar bilinçli olarak yok (bülten yanlış pozitifleri).
+const CANCEL_RE =
+  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+class\w*|class\s+(?:is\s+)?moved|room\s+change\w*)/i;
+const ANNOUNCE_RE =
+  /\b(duyuru\w*|announcement\w*|syllabus|ders\s+not\w*|slayt\w*|slides|notlar\s+aciklandi|grades\s+posted|ders\s+program\w*|ofis\s+saat\w*|office\s+hours)\b/i;
+
+const MONTH_MAP: Record<string, number> = {
+  ocak: 1, oca: 1, january: 1, jan: 1,
+  subat: 2, sub: 2, february: 2, feb: 2,
+  mart: 3, mar: 3, march: 3,
+  nisan: 4, nis: 4, april: 4, apr: 4,
+  mayis: 5, may: 5,
+  haziran: 6, haz: 6, june: 6, jun: 6,
+  temmuz: 7, tem: 7, july: 7, jul: 7,
+  agustos: 8, agu: 8, august: 8, aug: 8,
+  eylul: 9, eyl: 9, september: 9, sep: 9, sept: 9,
+  ekim: 10, october: 10, oct: 10,
+  kasim: 11, kas: 11, november: 11, nov: 11,
+  aralik: 12, december: 12, dec: 12,
+};
+// "ara" (ara sınav) ve "eki" (ek + i) yaygın Türkçe sözcükler olduğundan ay kısaltması sayılmaz.
+
+function escapeRe(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function toIsoDate(year: number, month: number, day: number): string | null {
+  if (year < 2020 || year > 2099 || month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const iso = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  return dateSchema.safeParse(iso).success ? iso : null;
+}
+
+function inferYear(month: number, referenceDate: string): number {
+  const refYear = Number(referenceDate.slice(0, 4)) || new Date().getUTCFullYear();
+  const refMonth = Number(referenceDate.slice(5, 7)) || 1;
+  // Örn. Aralık'ta "10 Ocak" yazılıyorsa gelecek yıla geç.
+  return refMonth - month >= 3 ? refYear + 1 : refYear;
+}
+
+/** Metindeki ISO, GG.AA.YYYY ve Türkçe/İngilizce ay adlı tarihleri kronolojik sırada çıkarır. */
+export function extractDatesFromText(text: string, referenceDate: string): string[] {
+  const found = new Set<string>();
+  const add = (iso: string | null) => {
+    if (iso) found.add(iso);
+  };
+
+  for (const m of text.matchAll(/\b(20\d{2})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])\b/g)) {
+    add(toIsoDate(Number(m[1]), Number(m[2]), Number(m[3])));
+  }
+
+  for (const m of text.matchAll(/\b([0-3]?\d)[./]([01]?\d)[./](20\d{2})\b/g)) {
+    add(toIsoDate(Number(m[3]), Number(m[2]), Number(m[1])));
+  }
+
+  const folded = foldTr(text);
+  const monthNames = Object.keys(MONTH_MAP).join('|');
+  const dayFirst = new RegExp(`\\b([0-3]?\\d)\\s+(${monthNames})(?:\\s+(20\\d{2}))?\\b`, 'g');
+  for (const m of folded.matchAll(dayFirst)) {
+    const day = Number(m[1]);
+    const month = MONTH_MAP[m[2]];
+    const year = m[3] ? Number(m[3]) : inferYear(month, referenceDate);
+    add(toIsoDate(year, month, day));
+  }
+
+  const monthFirst = new RegExp(`\\b(${monthNames})\\s+([0-3]?\\d)(?:st|nd|rd|th)?(?:,?\\s+(20\\d{2}))?\\b`, 'g');
+  for (const m of folded.matchAll(monthFirst)) {
+    const month = MONTH_MAP[m[1]];
+    const day = Number(m[2]);
+    const year = m[3] ? Number(m[3]) : inferYear(month, referenceDate);
+    add(toIsoDate(year, month, day));
+  }
+
+  return Array.from(found).sort();
+}
+
+function expandCodeVariants(code: string): string[] {
+  const trimmed = code.trim();
+  if (!trimmed) return [];
+  if (!trimmed.includes('/')) return [trimmed];
+  const parts = trimmed.split('/').map((p) => p.trim()).filter(Boolean);
+  if (parts.length < 2) return [trimmed];
+  const prefixMatch = /^([A-Za-z]+\s*)/.exec(parts[0]);
+  const prefix = prefixMatch ? prefixMatch[1] : '';
+  const out = [trimmed];
+  for (const part of parts) {
+    if (/^\d+$/.test(part) && prefix) out.push(`${prefix}${part}`);
+    else out.push(part);
+  }
+  return out;
+}
+
+function matchesCodeToken(rawText: string, token: string, allowCaseInsensitive: boolean): boolean {
+  const clean = token.trim();
+  if (clean.length < 2) return false;
+  if (clean.length <= 2 || !allowCaseInsensitive) {
+    const upper = clean.toLocaleUpperCase('en-US');
+    return new RegExp(`(?<![A-Za-z0-9])${escapeRe(upper)}(?![A-Za-z0-9])`).test(rawText);
+  }
+  const flexCode = escapeRe(clean).replace(/([A-Za-z])(?:\s+)?(\d)/g, '$1\\s?$2');
+  return new RegExp(`(?<![A-Za-z0-9])${flexCode}(?![A-Za-z0-9])`, 'i').test(rawText);
+}
+
+/**
+ * Mail metnini state'teki derslerle eşleştirir.
+ * - "MATH 103/165" gibi çoklu kodlar hem "MATH 103"/"MATH103" hem "MATH 165" ile eşleşir.
+ * - 2 harfli kısa kod/kimliklerde (DE, LA, NA, SS) Türkçe "de" bağlacı gibi yanlış eşleşmeleri
+ *   önlemek için büyük harf + tam sözcük eşleşmesi aranır.
+ */
+export function matchCourseFromText(rawText: string, courses: readonly Course[]): string | null {
+  const ordered = [
+    ...courses.filter((c) => !c.archived),
+    ...courses.filter((c) => c.archived),
+  ];
+  const foldedText = foldTr(rawText);
+
+  for (const course of ordered) {
+    for (const variant of expandCodeVariants(course.code)) {
+      if (matchesCodeToken(rawText, variant, variant.length >= 3)) {
+        return course.id;
+      }
+    }
+
+    // Kısa ders kimliği (ör. DE, LA) yalnızca büyük harfli tam sözcükse eşleşir.
+    if (course.id.length >= 2 && course.id.length <= 6 && matchesCodeToken(rawText, course.id, /\d/.test(course.id))) {
+      return course.id;
+    }
+
+    const foldedName = foldTr(course.name).trim();
+    if (foldedName.length >= 4 && foldedText.includes(foldedName)) {
+      return course.id;
+    }
+  }
+  return null;
+}
+
+/** Ham mail gövdesinden alıntıları, fazla boşlukları temizler ve güvenli uzunluğa keser. */
+export function cleanEmailBody(raw: string): string {
+  const lines = raw
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .filter((line) => !line.trimStart().startsWith('>'));
+  return lines
+    .join('\n')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+    .slice(0, MAX_MAIL_BODY_CHARS);
+}
+
+function summarizeEmail(subject: string, cleanedBody: string): string {
+  const firstParagraph = cleanedBody
+    .split(/\n+/)
+    .map((s) => s.trim())
+    .find((s) => s.length >= 12);
+  const candidate = (firstParagraph || subject).replace(/\s+/g, ' ').trim();
+  return candidate.length > 240 ? `${candidate.slice(0, 237).trimEnd()}...` : candidate;
+}
+
+function cleanSubjectTitle(subject: string): string {
+  const stripped = subject
+    .replace(/^(?:(?:re|fwd|fw|ynt|ilt)\s*:\s*)+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return (stripped || 'AGÜ Duyurusu').slice(0, 140);
+}
+
+/**
+ * 1. Aşama (0 nöron): Alakasız bülten/reklam maillerini AI'ya gitmeden eler;
+ * aday mailler için kural tabanlı yedek öneri üretir.
+ */
+export function preFilterEmail(
+  item: Pick<MailIngestItem, 'sender' | 'subject' | 'body'>,
+  courses: readonly Course[],
+  referenceDate: string,
+): PreFilterResult {
+  const cleanedBody = cleanEmailBody(item.body);
+  const combinedRaw = `${item.subject}\n${cleanedBody}`;
+  const combinedFolded = foldTr(combinedRaw);
+
+  const courseId = matchCourseFromText(combinedRaw, courses);
+  const hasExam =
+    EXAM_RE.test(combinedFolded) || (Boolean(courseId) && BARE_FINAL_RE.test(combinedFolded));
+  const hasCancel = CANCEL_RE.test(combinedFolded);
+  const hasDeadline = DEADLINE_RE.test(combinedFolded);
+  const hasAnnounce = ANNOUNCE_RE.test(combinedFolded);
+  const dates = extractDatesFromText(combinedRaw, referenceDate);
+  const futureDates = dates.filter((d) => d >= referenceDate);
+
+  const strongSignal = hasExam || hasCancel || (hasDeadline && (Boolean(courseId) || dates.length > 0));
+  const weakSignal = hasDeadline || (hasAnnounce && (Boolean(courseId) || dates.length > 0));
+
+  if (!strongSignal && !weakSignal) {
+    return { relevant: false, reason: 'no_academic_signal' };
+  }
+
+  let kind: MailSuggestionKind = 'announcement';
+  if (hasCancel) kind = 'cancellation';
+  else if (hasExam) kind = 'exam';
+  else if (hasDeadline) kind = 'deadline';
+
+  // Kural tabanlı yedek (AI yok / kota dolu) push tetikleyebildiği için "acil" dar tutulur:
+  // ders eşleşmesi şart; sınav/ödevde gelecek tarih, iptalde tarih yoksa ("bugünkü ders") ya da gelecekse.
+  const urgency: MailSuggestionUrgency =
+    Boolean(courseId) &&
+    (((kind === 'exam' || kind === 'deadline') && futureDates.length > 0) ||
+      (kind === 'cancellation' && (dates.length === 0 || futureDates.length > 0)))
+      ? 'high'
+      : 'normal';
+
+  // Geçmişteki bir tarihe (ör. "12 Kasım'daki vize sonuçları") değil, ilk gelecek tarihe odaklan.
+  const startDate = futureDates[0] ?? dates[0] ?? null;
+  const endDate = startDate ? (dates[dates.indexOf(startDate) + 1] ?? null) : null;
+
+  return {
+    relevant: true,
+    strongSignal,
+    heuristic: {
+      kind,
+      urgency,
+      courseId,
+      title: cleanSubjectTitle(item.subject),
+      summary: summarizeEmail(item.subject, cleanedBody),
+      startDate,
+      endDate,
+    },
+  };
+}
+
+const aiResponseSchema = z.object({
+  relevant: z.boolean().default(true),
+  kind: z.enum(MAIL_SUGGESTION_KINDS).optional(),
+  urgency: z.enum(MAIL_SUGGESTION_URGENCIES).optional(),
+  courseId: z.string().max(100).nullable().optional(),
+  title: z.string().max(160).optional(),
+  summary: z.string().max(400).optional(),
+  startDate: z.string().nullable().optional(),
+  endDate: z.string().nullable().optional(),
+});
+
+function extractJsonObject(text: string): unknown | null {
+  const cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start === -1 || end <= start) return null;
+  try {
+    return JSON.parse(cleaned.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+}
+
+function normalizeOptionalDate(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return dateSchema.safeParse(trimmed).success ? trimmed : null;
+}
+
+/**
+ * Workers AI JSON çıktısını doğrular; bozuksa kural tabanlı `fallback`'a döner.
+ * AI `relevant: false` derse `null` döner (gürültülü mail elenir).
+ */
+export function parseAiSuggestionJson(
+  rawText: string,
+  fallback: ExtractedMailSuggestion,
+  validCourseIds: ReadonlySet<string>,
+): ExtractedMailSuggestion | null {
+  const raw = extractJsonObject(rawText);
+  if (!raw) return fallback;
+  const parsed = aiResponseSchema.safeParse(raw);
+  if (!parsed.success) return fallback;
+  const data = parsed.data;
+  if (data.relevant === false) return null;
+
+  const startDate = normalizeOptionalDate(data.startDate) ?? fallback.startDate;
+  const rawEnd = normalizeOptionalDate(data.endDate);
+  const endDate = rawEnd && startDate && rawEnd >= startDate ? rawEnd : fallback.endDate;
+  const courseId =
+    data.courseId && validCourseIds.has(data.courseId)
+      ? data.courseId
+      : fallback.courseId;
+
+  return {
+    kind: data.kind ?? fallback.kind,
+    urgency: data.urgency ?? fallback.urgency,
+    courseId,
+    title: data.title?.trim().slice(0, 160) || fallback.title,
+    summary: data.summary?.trim().slice(0, 400) || fallback.summary,
+    startDate,
+    endDate,
+  };
+}
+
+/** Tarihi tamamen geçmiş bir öneri (AI "high" dese bile) acil sayılmaz ve push tetiklemez. */
+export function clampPastUrgency(
+  suggestion: ExtractedMailSuggestion,
+  referenceDate: string,
+): ExtractedMailSuggestion {
+  const lastDate = suggestion.endDate ?? suggestion.startDate;
+  if (suggestion.urgency === 'high' && lastDate && lastDate < referenceDate) {
+    return { ...suggestion, urgency: 'normal' };
+  }
+  return suggestion;
+}
+
+/** Ayarlar kartında kullanıcıya sunulan, ₺0 çalışan hazır Google Apps Script şablonu. */
+export function buildAppsScriptSnippet(origin: string, token: string, gmailLabel = 'AGU'): string {
+  const safeOrigin = origin.replace(/\/+$/, '');
+  // Gmail aramasında etiket adındaki boşluklar "-" yazılır (label:AGU Dersler → label:AGU-Dersler).
+  const safeLabel = gmailLabel.replace(/["'\\]/g, '').trim().replace(/\s+/g, '-') || 'AGU';
+  return `// PID — Ücretsiz AGÜ Mail Aktarıcı (Google Apps Script)
+// 1) Gmail'de AGÜ maillerine "${safeLabel}" etiketi basan bir filtre kur (veya altta from:agu.edu.tr kullan).
+// 2) Bu kodu script.google.com'da yeni projeye yapıştır ve kaydet.
+// 3) Tetikleyiciler (Triggers) -> syncAguMailsToPid -> Zaman odaklı -> 15 dakikada bir.
+
+const PID_URL = '${safeOrigin}/api/mail-ingest';
+const PID_TOKEN = '${token}';
+const GMAIL_QUERY = 'label:${safeLabel} newer_than:7d';
+// Etiket yerine doğrudan alan adı kullanmak istersen üstteki satırı şöyle değiştir:
+// const GMAIL_QUERY = 'from:agu.edu.tr newer_than:7d';
+
+// Mail başına en çok ${MAX_SCRIPT_ITEM_BYTES} bayt: 10 mail sunucunun ${MAX_MAIL_INGEST_BYTES} bayt sınırının altında kalır.
+const MAX_ITEM_BYTES = ${MAX_SCRIPT_ITEM_BYTES};
+
+function pidBytes_(value) {
+  return Utilities.newBlob(JSON.stringify(value)).getBytes().length;
+}
+
+function syncAguMailsToPid() {
+  const props = PropertiesService.getScriptProperties();
+  const seenList = JSON.parse(props.getProperty('PID_SEEN_IDS') || '[]');
+  const seen = new Set(seenList);
+
+  const threads = GmailApp.search(GMAIL_QUERY, 0, 15);
+  const emails = [];
+  collect: for (const thread of threads) {
+    for (const msg of thread.getMessages()) {
+      const id = msg.getId();
+      if (seen.has(id)) continue;
+      const item = {
+        messageId: id,
+        sender: msg.getFrom().slice(0, 200),
+        subject: msg.getSubject().slice(0, 300),
+        body: msg.getPlainBody().slice(0, 4000),
+        receivedAt: msg.getDate().getTime(),
+      };
+      // Emoji / Türkçe karakter yoğun gövdeler bayt olarak büyür: sığana kadar kısalt.
+      while (item.body.length > 0 && pidBytes_(item) > MAX_ITEM_BYTES) {
+        item.body = item.body.slice(0, Math.floor(item.body.length * 0.6));
+      }
+      emails.push(item);
+      if (emails.length >= 10) break collect;
+    }
+  }
+  if (!emails.length) return;
+
+  let code = 0;
+  let text = '';
+  try {
+    const res = UrlFetchApp.fetch(PID_URL, {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Bearer ' + PID_TOKEN },
+      payload: JSON.stringify({ emails }),
+      muteHttpExceptions: true,
+    });
+    code = res.getResponseCode();
+    text = res.getContentText();
+  } catch (err) {
+    Logger.log('PID mail-ingest ag hatasi, sonraki calismada yeniden denenecek: ' + err);
+    return;
+  }
+
+  // Kalici istemci hatasi (400, 413...) ayni partiyi sonsuza dek tekrarlatmasin: parti atlanir.
+  // 401/403 (anahtar iptal/yetki), 408 ve 429 (gunluk sinir) ile 5xx sonra yeniden denenir.
+  const skipBatch = code >= 400 && code < 500 && code !== 401 && code !== 403 && code !== 408 && code !== 429;
+  if (code === 200 || skipBatch) {
+    const next = seenList.concat(emails.map((e) => e.messageId)).slice(-200);
+    props.setProperty('PID_SEEN_IDS', JSON.stringify(next));
+  }
+  if (code !== 200) {
+    Logger.log('PID mail-ingest hata ' + code + (skipBatch ? ' (parti atlandi)' : ' (yeniden denenecek)') + ': ' + text.slice(0, 300));
+  }
+}`;
+}

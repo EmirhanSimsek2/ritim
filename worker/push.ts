@@ -42,6 +42,7 @@ export type NotificationPrefs = {
   readingHour: number;
   examEnabled: boolean;
   examDaysBefore: number[];
+  mailEnabled: boolean;
 };
 
 type SubscriptionRow = {
@@ -56,6 +57,8 @@ type PrefsRow = {
   reading_hour: number;
   exam_enabled: number;
   exam_days_before: string;
+  // 0012 migrasyonu gerektirir: Worker yayınından ÖNCE uzak D1'e uygulanmalı (aksi halde SELECT hata verir).
+  mail_enabled: number;
 };
 
 const MAX_SUBSCRIPTIONS = 10;
@@ -65,6 +68,7 @@ const DEFAULT_PREFS: NotificationPrefs = {
   readingHour: 21,
   examEnabled: true,
   examDaysBefore: [3, 1],
+  mailEnabled: true,
 };
 
 const json = (data: unknown, status = 200) =>
@@ -94,7 +98,7 @@ function parseDaysBefore(raw: string): number[] {
 
 async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
   const row = await env.DB.prepare(
-    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before FROM notification_prefs WHERE id='owner'",
+    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled FROM notification_prefs WHERE id='owner'",
   ).first<PrefsRow>();
   if (!row) return { ...DEFAULT_PREFS };
   return {
@@ -102,7 +106,13 @@ async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
     readingHour: Math.max(0, Math.min(23, row.reading_hour)),
     examEnabled: Boolean(row.exam_enabled),
     examDaysBefore: parseDaysBefore(row.exam_days_before),
+    mailEnabled: Boolean(row.mail_enabled),
   };
+}
+
+export async function isMailPushEnabled(env: PushEnv): Promise<boolean> {
+  const prefs = await readPrefs(env);
+  return prefs.mailEnabled;
 }
 
 async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
@@ -314,32 +324,46 @@ export async function pushRequest(
   if (path === '/api/push/prefs' && request.method === 'PUT') {
     const data = await readJsonBody(request);
     if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
-    const readingEnabled = Boolean(data.readingEnabled);
-    const readingHour = Number(data.readingHour);
-    const examEnabled = Boolean(data.examEnabled);
+    const current = await readPrefs(env);
+    const readingEnabled =
+      data.readingEnabled === undefined ? current.readingEnabled : Boolean(data.readingEnabled);
+    const readingHour =
+      data.readingHour === undefined ? current.readingHour : Number(data.readingHour);
+    const examEnabled =
+      data.examEnabled === undefined ? current.examEnabled : Boolean(data.examEnabled);
+    const mailEnabled =
+      data.mailEnabled === undefined ? current.mailEnabled : Boolean(data.mailEnabled);
     if (!Number.isInteger(readingHour) || readingHour < 0 || readingHour > 23) {
       return fail(400, 'invalid_hour', 'Hatırlatma saati 0 ile 23 arasında olmalı.');
     }
     const rawDays = Array.isArray(data.examDaysBefore)
       ? data.examDaysBefore.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30)
-      : [3, 1];
+      : current.examDaysBefore;
     const examDaysBefore = rawDays.length ? Array.from(new Set(rawDays)).sort((a, b) => b - a) : [3, 1];
     const now = Date.now();
     await env.DB.prepare(
-      `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,updated_at)
-       VALUES('owner',?,?,?,?,?)
+      `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,updated_at)
+       VALUES('owner',?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET
          reading_enabled=excluded.reading_enabled,
          reading_hour=excluded.reading_hour,
          exam_enabled=excluded.exam_enabled,
          exam_days_before=excluded.exam_days_before,
+         mail_enabled=excluded.mail_enabled,
          updated_at=excluded.updated_at`,
     )
-      .bind(readingEnabled ? 1 : 0, readingHour, examEnabled ? 1 : 0, examDaysBefore.join(','), now)
+      .bind(
+        readingEnabled ? 1 : 0,
+        readingHour,
+        examEnabled ? 1 : 0,
+        examDaysBefore.join(','),
+        mailEnabled ? 1 : 0,
+        now,
+      )
       .run();
     return json({
       ok: true,
-      prefs: { readingEnabled, readingHour, examEnabled, examDaysBefore },
+      prefs: { readingEnabled, readingHour, examEnabled, examDaysBefore, mailEnabled },
     });
   }
 

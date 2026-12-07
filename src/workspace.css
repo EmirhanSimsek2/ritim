@@ -89,3 +89,28 @@
   .habit-home-link strong { font-size: 12px; }
   .habit-home-link span { font-size: 10px; line-height: 1.6; }
 }
+
+/* v3 Faz 7 (A hattı): Günüm üstündeki acil AGÜ mail önerisi şeridi. */
+.mail-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border: 1px solid var(--accent-line);
+  border-radius: 12px;
+  background: var(--light);
+  color: var(--ink);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.mail-banner-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mail-banner-left svg {
+  color: var(--green);
+  flex-shrink: 0;
+}

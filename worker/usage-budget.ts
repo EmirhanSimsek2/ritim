@@ -8,6 +8,7 @@ export const USAGE_BUDGET = {
   r2ClassAPerMonth: 500_000, // PutObject (yükleme); ücretsiz 1M/ay'ın yarısı
   r2ClassBPerMonth: 5_000_000, // GetObject (görüntüleme, yazıya dökme okuması); ücretsiz 10M/ay'ın yarısı
   aiNeuronsPerDay: 8_000, // ücretsiz 10 000/gün'ün %80'i
+  mailAiNeuronsPerDay: 3_000, // aiNeuronsPerDay içinden AGÜ mail ayrıştırmasına en çok bu kadarı (~20 mail/gün)
 } as const;
 
 // Whisper large-v3-turbo ≈ 47 neuron/dakika (Cloudflare fiyat tablosu). Süre bilinmediği için kötümser tahmin:
@@ -16,6 +17,8 @@ export const USAGE_BUDGET = {
 const WHISPER_NEURONS_PER_MINUTE = 47;
 const ASSUMED_MIN_BYTES_PER_SECOND = 2_000;
 const SUMMARY_NEURONS = 300;
+// Llama 3.1 8B (~4 000 karakterlik tek okul maili sınıflandırma + kısa JSON çıkarım) için temkinli pay.
+export const MAIL_AI_NEURONS = 150;
 
 export function estimateTranscribeNeurons(audioBytes: number): number {
   const minutes = Math.max(1, Math.ceil(audioBytes / ASSUMED_MIN_BYTES_PER_SECOND / 60));
@@ -45,6 +48,8 @@ export async function releaseUsage(db: D1Database, key: string, amount: number):
 export const r2ClassAKey = (now = Date.now()) => `r2a:${monthKey(now)}`;
 export const r2ClassBKey = (now = Date.now()) => `r2b:${monthKey(now)}`;
 export const aiKey = (now = Date.now()) => `ai:${dayKey(now)}`;
+/** AGÜ mail ayrıştırmasının günlük alt tavan sayacı (ortak `ai:` sayacına ek olarak tutulur). */
+export const mailAiKey = (now = Date.now()) => `mai:${dayKey(now)}`;
 
 export const reserveR2ClassA = (db: D1Database, now = Date.now()) =>
   reserveUsage(db, r2ClassAKey(now), 1, USAGE_BUDGET.r2ClassAPerMonth);
