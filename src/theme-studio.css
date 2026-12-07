@@ -503,11 +503,6 @@
   border: 1px solid var(--line);
 }
 
-/* Mesh modunda açı kullanılmaz: kadran pasif görünür */
-.theme-studio-dial.is-disabled {
-  opacity: .4;
-  cursor: not-allowed;
-}
 
 @media (max-width: 780px) {
   .theme-studio-layout {

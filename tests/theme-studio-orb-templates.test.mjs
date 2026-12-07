@@ -125,18 +125,20 @@ test('açı yalnızca Aurora ve Doğrusal modda kullanılır; Mesh çıktısı a
   );
 });
 
-test('ThemeStudio: Mesh modunda açı kadranı pasif, Doğrusal modda etkin; ışık yoğunluğu ve şablon kaydı görünür', () => {
+test('ThemeStudio: kadran Mesh modunda da etkin (ışıkları döndürür), Doğrusal modda açı gösterir; ışık yoğunluğu ve şablon kaydı görünür', () => {
   const { default: ThemeStudio } = loadComponent('../src/components/ThemeStudio.tsx', import.meta.url);
   const store = new Map();
   store.set('ritim-custom-theme', JSON.stringify({ ...STUDIO_PRESETS[0].config, ambientMode: 'mesh' }));
   const meshHtml = withLocalStorage(store, () => renderToStaticMarkup(createElement(ThemeStudio)));
-  assert.match(meshHtml, /data-testid="studio-angle-dial"[^>]*aria-disabled="true"|aria-disabled="true"[^>]*data-testid="studio-angle-dial"/);
+  assert.doesNotMatch(meshHtml, /aria-disabled="true"/, 'Mesh modunda kadran pasif olmamalı');
+  assert.match(meshHtml, /aria-label="Işıkları döndür"/);
+  assert.match(meshHtml, /data-testid="studio-angle-dial"[^>]*tabindex="0"|tabindex="0"[^>]*data-testid="studio-angle-dial"/i);
   assert.match(meshHtml, /data-testid="studio-orb-strength"/);
   assert.match(meshHtml, /data-testid="studio-template-save"/);
 
   store.set('ritim-custom-theme', JSON.stringify({ ...STUDIO_PRESETS[0].config, ambientMode: 'linear', angle: 66 }));
   const linearHtml = withLocalStorage(store, () => renderToStaticMarkup(createElement(ThemeStudio)));
-  assert.match(linearHtml, /aria-disabled="false"/);
+  assert.match(linearHtml, /aria-label="Gradyan açısı"/);
   assert.match(linearHtml, /66°/);
 });
 
@@ -267,4 +269,92 @@ test('ped: ışık noktaları araç çubuklarının üstünde (alt-ortadaki nokt
   assert.ok(orb > z('.theme-studio-pad-actions'), 'nokta > alt araç çubuğu');
   assert.ok(orb > z('.theme-studio-pad-modes'), 'nokta > mod seçici');
   assert.ok(z('.theme-studio-orb.is-selected') > orb, 'seçili nokta en üstte');
+});
+
+test('rotateStops: saat yönünde döndürür, ters açıyla geri döner, ped sınırlarına sıkıştırır', async () => {
+  const { rotateStops } = await import('../src/lib/custom-theme.ts');
+  const stops = [
+    { id: 'a', color: '#10b981', x: 50, y: 20, strength: 40 },
+    { id: 'b', color: '#3b82f6', x: 70, y: 50 },
+  ];
+  const r90 = rotateStops(stops, 90);
+  assert.deepEqual(r90.map(({ x, y }) => [x, y]), [[80, 50], [50, 70]], 'üst → sağ, sağ → alt (saat yönü)');
+  assert.equal(r90[0].strength, 40, 'renk/yoğunluk korunur');
+  assert.deepEqual(rotateStops(r90, -90).map(({ x, y }) => [x, y]), [[50, 20], [70, 50]]);
+  assert.deepEqual(rotateStops(stops, 360).map(({ x, y }) => [x, y]), [[50, 20], [70, 50]]);
+  const corner = rotateStops([{ id: 'c', color: '#ffffff', x: 96, y: 94 }], 45)[0];
+  assert.ok(corner.x >= 4 && corner.x <= 96 && corner.y >= 6 && corner.y <= 94, 'görünür alanda kalır');
+});
+
+test('ThemeStudio: Mesh modunda kadranı çevirmek ışıkları döndürür, aynı açıya dönünce konumlar geri gelir, depoya bırakınca yazılır', async () => {
+  const win = new Window({ url: 'http://localhost/' });
+  const saved = new Map();
+  const setGlobal = (key, value) => {
+    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  };
+  for (const key of ['HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent', 'PointerEvent'])
+    setGlobal(key, win[key]);
+  setGlobal('getComputedStyle', win.getComputedStyle.bind(win));
+  setGlobal('window', win);
+  setGlobal('document', win.document);
+  setGlobal('requestAnimationFrame', win.requestAnimationFrame.bind(win));
+  setGlobal('cancelAnimationFrame', win.cancelAnimationFrame.bind(win));
+  setGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const store = new Map();
+  store.set('ritim-custom-theme', JSON.stringify({
+    ...STUDIO_PRESETS[0].config,
+    ambientMode: 'mesh',
+    angle: 0,
+    stops: [
+      { id: 'a', color: '#10b981', x: 50, y: 20 },
+      { id: 'b', color: '#3b82f6', x: 70, y: 50 },
+    ],
+  }));
+  let writes = 0;
+  setGlobal('localStorage', {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { writes++; store.set(k, String(v)); },
+    removeItem: (k) => store.delete(k),
+  });
+
+  const { createRoot } = await import('react-dom/client');
+  const { default: ThemeStudio } = loadComponent('../src/components/ThemeStudio.tsx', import.meta.url);
+  const host = win.document.createElement('div');
+  win.document.body.appendChild(host);
+  const root = createRoot(host);
+  const orbPos = () => [...host.querySelectorAll('.theme-studio-orb')].map((o) => [o.style.left, o.style.top]);
+  try {
+    await act(async () => root.render(createElement(ThemeStudio)));
+    const dial = host.querySelector('[data-testid="studio-angle-dial"]');
+    dial.getBoundingClientRect = () => ({ left: 0, top: 0, width: 40, height: 40, right: 40, bottom: 40 });
+    const fire = (type, x, y) => dial.dispatchEvent(new win.PointerEvent(type, { bubbles: true, clientX: x, clientY: y, pointerId: 1 }));
+    const flush = () => new Promise((r) => win.requestAnimationFrame(() => r()));
+
+    await act(async () => fire('pointerdown', 20, 0)); // ibre yukarı = 0°
+    const startWrites = writes;
+    await act(async () => { fire('pointermove', 40, 20); await flush(); }); // sağ = 90°
+    assert.deepEqual(orbPos(), [['80%', '50%'], ['50%', '70%']], '90° döndürünce ışıklar saat yönünde döner');
+    assert.match(host.textContent, /90°/);
+    await act(async () => { fire('pointermove', 20, 0); await flush(); }); // tekrar 0°
+    assert.deepEqual(orbPos(), [['50%', '20%'], ['70%', '50%']], 'başlangıç açısına dönünce konumlar aynen geri gelir');
+    await act(async () => { fire('pointermove', 20, 40); await flush(); }); // aşağı = 180°
+    assert.equal(writes, startWrites, 'sürüklerken depoya yazılmaz');
+    await act(async () => fire('pointerup', 20, 40));
+    assert.equal(writes, startWrites + 1, 'bırakınca tek yazım');
+    const stored = JSON.parse(store.get('ritim-custom-theme'));
+    assert.equal(stored.angle, 180);
+    assert.deepEqual(stored.stops.map((st) => [st.x, st.y]), [[50, 80], [30, 50]]);
+
+    // Klavye: Mesh'te ok tuşu 15° döndürür.
+    await act(async () => dial.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })));
+    assert.equal(JSON.parse(store.get('ritim-custom-theme')).angle, 195);
+  } finally {
+    await act(async () => root.unmount());
+    for (const [key, desc] of saved) {
+      if (desc) Object.defineProperty(globalThis, key, desc);
+      else delete globalThis[key];
+    }
+    await win.happyDOM.close();
+  }
 });
