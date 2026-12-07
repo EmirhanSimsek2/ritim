@@ -2,6 +2,7 @@ import { resolveCourses } from '../src/lib/academics.ts';
 import {
   clampPastUrgency,
   cleanEmailBody,
+  mailDuplicateKey,
   mailIngestPayloadSchema,
   MAX_MAIL_INGEST_BYTES,
   parseAiSuggestionJson,
@@ -36,6 +37,10 @@ export const MAIL_INGEST_PER_DAY = 100;
 const MAX_PENDING_LIST = 50;
 const MAX_PUSHES_PER_BATCH = 3;
 const RESOLVED_RETENTION_MS = 30 * 86_400_000;
+/** Aynı gönderen + aynı konu bu süre içinde tekrar gelirse (ör. aynı duyurunun 3 kopyası) yeni öneri açılmaz. */
+const REPEAT_WINDOW_MS = 48 * 3_600_000;
+/** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
+const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
 const RESOLVE_ROUTE = /^\/api\/mail-suggestions\/([A-Za-z0-9_-]{1,100})\/resolve$/;
 
 const json = (data: unknown, status = 200, extra: HeadersInit = {}) =>
@@ -262,6 +267,24 @@ export async function mailIngestRequest(
     .all<{ message_id: string }>();
   const seenHashes = new Set(existingRows.map((row) => row.message_id));
 
+  // Aynı duyurunun farklı message-id'li kopyaları (gönderen + konu, 48 saat içinde). Tek sorgu.
+  const { results: recentRows } = await env.DB.prepare(
+    'SELECT sender,subject,received_at FROM mail_suggestions WHERE received_at>=? ORDER BY received_at DESC LIMIT 500',
+  )
+    .bind(nowMs - REPEAT_LOOKBACK_MS)
+    .all<{ sender: string; subject: string; received_at: number }>();
+  const recentByKey = new Map<string, number[]>();
+  const rememberRepeat = (key: string | null, receivedAt: number) => {
+    if (!key) return;
+    const list = recentByKey.get(key) ?? [];
+    list.push(receivedAt);
+    recentByKey.set(key, list);
+  };
+  for (const row of recentRows) rememberRepeat(mailDuplicateKey(row.sender, row.subject), row.received_at);
+  const isRepeat = (key: string | null, receivedAt: number) =>
+    Boolean(key) &&
+    (recentByKey.get(key as string) ?? []).some((t) => Math.abs(t - receivedAt) <= REPEAT_WINDOW_MS);
+
   for (const [index, item] of emails.entries()) {
     const msgHash = hashes[index];
     // Aynı partide iki kez gelen mail de kopya sayılır.
@@ -270,6 +293,14 @@ export async function mailIngestRequest(
       continue;
     }
     seenHashes.add(msgHash);
+
+    const storedSender = item.sender.slice(0, 200);
+    const storedSubject = item.subject.slice(0, 300);
+    const repeatKey = mailDuplicateKey(storedSender, storedSubject);
+    if (isRepeat(repeatKey, item.receivedAt)) {
+      duplicates++;
+      continue;
+    }
 
     const pre = preFilterEmail(item, courses, referenceDate);
     if (!pre.relevant) {
@@ -309,8 +340,8 @@ export async function mailIngestRequest(
         suggestion.summary,
         suggestion.startDate,
         suggestion.endDate,
-        item.sender.slice(0, 200),
-        item.subject.slice(0, 300),
+        storedSender,
+        storedSubject,
         item.receivedAt,
         nowMs,
       )
@@ -322,6 +353,7 @@ export async function mailIngestRequest(
     }
 
     created++;
+    rememberRepeat(repeatKey, item.receivedAt);
     if (suggestion.urgency === 'high') {
       const course = suggestion.courseId ? courseById.get(suggestion.courseId) : null;
       urgentCreated.push({
@@ -368,12 +400,14 @@ export async function mailIngestRequest(
     }
   }
 
-  // Çözülmüş 30 günden eski önerileri temizle (D1 küçük kalsın).
-  await env.DB.prepare(
-    "DELETE FROM mail_suggestions WHERE status!='pending' AND resolved_at IS NOT NULL AND resolved_at<?",
-  )
-    .bind(nowMs - RESOLVED_RETENTION_MS)
-    .run();
+  // Çözülmüş 30 günden eski önerileri temizle (D1 küçük kalsın) ve Ayarlar'daki "Son aktarım"
+  // için anahtarın son kullanım zamanını yaz; ikisi tek gidiş-dönüşte.
+  await env.DB.batch([
+    env.DB.prepare(
+      "DELETE FROM mail_suggestions WHERE status!='pending' AND resolved_at IS NOT NULL AND resolved_at<?",
+    ).bind(nowMs - RESOLVED_RETENTION_MS),
+    env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(nowMs, auth.deviceId),
+  ]);
 
   return json({
     ok: true,
