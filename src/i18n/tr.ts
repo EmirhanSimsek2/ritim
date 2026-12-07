@@ -694,10 +694,18 @@ const tr = {
   'photos.empty': 'Henüz ders fotoğrafı yok. Telefonda "Fotoğraf çek" ile galeriye düşmeden ekleyebilirsin.',
   'photos.deleteAria': 'Fotoğrafı sil',
   'photos.msgSaved': 'Ders fotoğrafı kaydedildi.',
+  'photos.msgSavedMany': '{count} ders fotoğrafı kaydedildi.',
   'photos.msgDeleted': 'Ders fotoğrafı silindi.',
   'photos.errUpload': 'Fotoğraf yüklenemedi.',
   'photos.errDelete': 'Fotoğraf silinemedi.',
   'photos.errZip': 'ZIP arşivi oluşturulamadı.',
+  'photos.selectedCount': '{count} fotoğraf seçildi',
+  'photos.addMore': 'Daha ekle',
+  'photos.removeStagedAria': 'Seçimden çıkar',
+  'photos.saveCount': '{count} fotoğrafı kaydet',
+  'photos.uploadingProgress': 'Yükleniyor… ({done}/{total})',
+  'photos.errBatchLimit': 'Tek seferde en fazla {max} fotoğraf seçilebilir; ilk {max} fotoğraf alındı.',
+  'photos.errPartialUpload': '{saved} fotoğraf kaydedildi, {failed} fotoğraf yüklenemedi. Kalanları tekrar deneyebilirsin.',
 
   // Hedeflerim
   'goals.forDate': '{date} için geçerli hedefler',

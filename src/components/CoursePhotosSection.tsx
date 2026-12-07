@@ -4,6 +4,7 @@ import { activeCourses, activeTerm, resolveCourses } from '../lib/academics';
 import {
   buildStoreZip,
   coursePhotoFileUrl,
+  MAX_PHOTO_BATCH,
   readJpegExifTimestamp,
   suggestPhotoClassification,
   timestampToIstanbul,
@@ -22,14 +23,21 @@ type Props = {
   onNotice?: (message: string) => void;
 };
 
-type StagedPhoto = {
+type StagedItem = {
+  localId: string;
   file: File;
   previewUrl: string;
+  takenDate: string;
+  takenAt: number;
+};
+
+type StagedBatch = {
+  items: StagedItem[];
   courseId: string;
   termId: string;
   week: number;
   takenDate: string;
-  takenAt: number;
+  dateOverridden: boolean;
   caption: string;
   matchedFromSchedule: boolean;
 };
@@ -51,14 +59,39 @@ export default function CoursePhotosSection({
   const [loading, setLoading] = useState(!demo);
   const [filterCourse, setFilterCourse] = useState('all');
   const [filterWeek, setFilterWeek] = useState('all');
-  const [staged, setStaged] = useState<StagedPhoto | null>(null);
+  const [staged, setStaged] = useState<StagedBatch | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
   const [zipping, setZipping] = useState(false);
   const [error, setError] = useState('');
   const [lightbox, setLightbox] = useState<CoursePhoto | null>(null);
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const pickerInputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlsRef = useRef<Set<string>>(new Set());
+
+  function revokePreviewUrl(url: string) {
+    if (!url) return;
+    previewUrlsRef.current.delete(url);
+    if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+  }
+
+  function clearStaged() {
+    setStaged((prev) => {
+      if (prev) prev.items.forEach((item) => revokePreviewUrl(item.previewUrl));
+      return null;
+    });
+  }
+
+  function removeStagedItem(localId: string) {
+    setStaged((prev) => {
+      if (!prev) return null;
+      const target = prev.items.find((i) => i.localId === localId);
+      if (target) revokePreviewUrl(target.previewUrl);
+      const rest = prev.items.filter((i) => i.localId !== localId);
+      return rest.length > 0 ? { ...prev, items: rest } : null;
+    });
+  }
 
   useEffect(() => {
     if (demo) return;
@@ -79,14 +112,19 @@ export default function CoursePhotosSection({
   }, [demo]);
 
   useEffect(() => {
-    const url = staged?.previewUrl;
+    const urls = previewUrlsRef.current;
     return () => {
-      if (url && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+      urls.forEach((url) => {
+        if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+      });
+      urls.clear();
     };
-  }, [staged?.previewUrl]);
+  }, []);
 
-  async function stageFile(file: File) {
-    setError('');
+  async function readFileItem(file: File): Promise<{
+    item: StagedItem;
+    suggestion: ReturnType<typeof suggestPhotoClassification>;
+  }> {
     // Canvas sıkıştırma EXIF'i sildiği için çekim zamanı önce okunur.
     let ts = timestampToIstanbul(file.lastModified || Date.now());
     try {
@@ -99,66 +137,144 @@ export default function CoursePhotosSection({
     const suggestion = suggestPhotoClassification(state, ts);
     const previewUrl =
       typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : '';
-    setStaged({
-      file,
-      previewUrl,
-      courseId: suggestion.courseId,
-      termId: suggestion.termId,
-      week: suggestion.week,
-      takenDate: suggestion.takenDate,
-      takenAt: suggestion.takenAt,
-      caption: '',
-      matchedFromSchedule: suggestion.matchedFromSchedule,
+    if (previewUrl) previewUrlsRef.current.add(previewUrl);
+    return {
+      item: {
+        localId: crypto.randomUUID(),
+        file,
+        previewUrl,
+        takenDate: suggestion.takenDate,
+        takenAt: suggestion.takenAt,
+      },
+      suggestion,
+    };
+  }
+
+  async function stageFiles(files: File[]) {
+    if (files.length === 0) return;
+    setError('');
+    const existingCount = staged?.items.length ?? 0;
+    const remainingSlots = Math.max(0, MAX_PHOTO_BATCH - existingCount);
+    if (remainingSlots === 0) {
+      setError(t('photos.errBatchLimit', { max: MAX_PHOTO_BATCH }));
+      return;
+    }
+    const trimmed = files.length > remainingSlots;
+    const batchFiles = files.slice(0, remainingSlots);
+    const prepared = await Promise.all(batchFiles.map((file) => readFileItem(file)));
+    if (prepared.length === 0) return;
+    if (trimmed) {
+      setError(t('photos.errBatchLimit', { max: MAX_PHOTO_BATCH }));
+    }
+    const first = prepared[0].suggestion;
+    const newItems = prepared.map((p) => p.item);
+    setStaged((prev) => {
+      if (prev) {
+        return { ...prev, items: [...prev.items, ...newItems] };
+      }
+      return {
+        items: newItems,
+        courseId: first.courseId,
+        termId: first.termId,
+        week: first.week,
+        takenDate: first.takenDate,
+        dateOverridden: false,
+        caption: '',
+        matchedFromSchedule: first.matchedFromSchedule,
+      };
     });
   }
 
   function handleFileInput(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
+    const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (file) void stageFile(file);
+    if (files.length > 0) void stageFiles(files);
   }
 
   async function saveStaged(andCaptureAnother: boolean) {
-    if (!staged || uploading || demo || readOnly) return;
+    if (!staged || staged.items.length === 0 || uploading || demo || readOnly) return;
+    const snapshot = staged;
+    const total = snapshot.items.length;
     setUploading(true);
+    setUploadProgress({ done: 0, total });
     setError('');
+    const failedItems: StagedItem[] = [];
+    const uploadedPhotos: CoursePhoto[] = [];
+    let lastError = '';
+    let stopEarly = false;
+
     try {
-      const prepared = await prepareAttachmentFile(staged.file);
-      if (!prepared.ok) {
-        setError(prepared.error);
-        return;
+      for (let i = 0; i < snapshot.items.length; i++) {
+        const item = snapshot.items[i];
+        if (stopEarly) {
+          failedItems.push(item);
+          continue;
+        }
+        try {
+          const prepared = await prepareAttachmentFile(item.file);
+          if (!prepared.ok) {
+            lastError = prepared.error;
+            failedItems.push(item);
+            continue;
+          }
+          const id = crypto.randomUUID().toLowerCase();
+          const params = new URLSearchParams({
+            id,
+            courseId: snapshot.courseId,
+            termId: snapshot.termId,
+            week: String(snapshot.week),
+            takenDate: snapshot.dateOverridden ? snapshot.takenDate : item.takenDate,
+            takenAt: String(item.takenAt),
+            caption: snapshot.caption.trim(),
+          });
+          const res = await fetch(`/api/course-photos?${params.toString()}`, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': prepared.mime },
+            body: prepared.blob,
+          });
+          const data = (await res.json().catch(() => ({}))) as { photo?: CoursePhoto; error?: string };
+          if (!res.ok || !data.photo) {
+            lastError = data.error || t('photos.errUpload');
+            failedItems.push(item);
+            // Depolama/işlem kotası veya oturum hatasında kalanları boşuna deneme.
+            if (res.status === 401 || res.status === 429 || res.status === 507) {
+              stopEarly = true;
+            }
+            continue;
+          }
+          uploadedPhotos.push(data.photo);
+          revokePreviewUrl(item.previewUrl);
+          setPhotos((prev) => [data.photo!, ...prev]);
+          setUploadProgress({ done: uploadedPhotos.length, total });
+        } catch {
+          lastError = t('photos.errUpload');
+          failedItems.push(item);
+          stopEarly = true;
+        }
       }
-      const id = crypto.randomUUID().toLowerCase();
-      const params = new URLSearchParams({
-        id,
-        courseId: staged.courseId,
-        termId: staged.termId,
-        week: String(staged.week),
-        takenDate: staged.takenDate,
-        takenAt: String(staged.takenAt),
-        caption: staged.caption.trim(),
-      });
-      const res = await fetch(`/api/course-photos?${params.toString()}`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': prepared.mime },
-        body: prepared.blob,
-      });
-      const data = (await res.json().catch(() => ({}))) as { photo?: CoursePhoto; error?: string };
-      if (!res.ok || !data.photo) {
-        setError(data.error || t('photos.errUpload'));
-        return;
+
+      if (failedItems.length === 0) {
+        setStaged(null);
+        onNotice?.(
+          uploadedPhotos.length === 1
+            ? t('photos.msgSaved')
+            : t('photos.msgSavedMany', { count: uploadedPhotos.length }),
+        );
+        if (andCaptureAnother) {
+          setTimeout(() => cameraInputRef.current?.click(), 50);
+        }
+      } else {
+        setStaged({ ...snapshot, items: failedItems });
+        setError(
+          uploadedPhotos.length > 0
+            ? t('photos.errPartialUpload', { saved: uploadedPhotos.length, failed: failedItems.length })
+            : lastError || t('photos.errUpload'),
+        );
       }
-      setPhotos((prev) => [data.photo!, ...prev]);
-      setStaged(null);
-      onNotice?.(t('photos.msgSaved'));
-      if (andCaptureAnother) {
-        setTimeout(() => cameraInputRef.current?.click(), 50);
-      }
-    } catch {
-      setError(t('photos.errUpload'));
     } finally {
       setUploading(false);
+      setUploadProgress(null);
     }
   }
 
@@ -268,6 +384,7 @@ export default function CoursePhotosSection({
             ref={pickerInputRef}
             type="file"
             accept="image/*"
+            multiple
             hidden
             tabIndex={-1}
             onChange={handleFileInput}
@@ -303,14 +420,51 @@ export default function CoursePhotosSection({
         <p className="helper">{t('photos.demoNote')}</p>
       ) : (
         <>
-          {staged && (
+          {staged && staged.items.length > 0 && (
             <div className="course-photo-capture" data-testid="course-photo-staged">
-              {staged.previewUrl && (
-                <img
-                  className="course-photo-preview-img"
-                  src={staged.previewUrl}
-                  alt={t('photos.previewAlt')}
-                />
+              {staged.items.length === 1 ? (
+                staged.items[0].previewUrl && (
+                  <img
+                    className="course-photo-preview-img"
+                    src={staged.items[0].previewUrl}
+                    alt={t('photos.previewAlt')}
+                  />
+                )
+              ) : (
+                <>
+                  <div className="course-photo-staged-head">
+                    <strong>{t('photos.selectedCount', { count: staged.items.length })}</strong>
+                    {staged.items.length < MAX_PHOTO_BATCH && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={uploading}
+                        onClick={() => pickerInputRef.current?.click()}
+                      >
+                        <ImagePlus size={14} />
+                        {t('photos.addMore')}
+                      </button>
+                    )}
+                  </div>
+                  <div className="course-photo-staged-grid">
+                    {staged.items.map((item) => (
+                      <div className="course-photo-staged-item" key={item.localId}>
+                        {item.previewUrl && (
+                          <img src={item.previewUrl} alt={t('photos.previewAlt')} />
+                        )}
+                        <button
+                          type="button"
+                          className="course-photo-staged-remove"
+                          aria-label={t('photos.removeStagedAria')}
+                          disabled={uploading}
+                          onClick={() => removeStagedItem(item.localId)}
+                        >
+                          <X size={13} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </>
               )}
               {staged.matchedFromSchedule && (
                 <small className="helper">{t('photos.autoMatched')}</small>
@@ -348,7 +502,9 @@ export default function CoursePhotosSection({
                     type="date"
                     value={staged.takenDate}
                     disabled={uploading}
-                    onChange={(e) => setStaged({ ...staged, takenDate: e.target.value })}
+                    onChange={(e) =>
+                      setStaged({ ...staged, takenDate: e.target.value, dateOverridden: true })
+                    }
                   />
                 </Field>
                 <Field label={t('photos.captionLabel')}>
@@ -367,7 +523,7 @@ export default function CoursePhotosSection({
                   type="button"
                   className="button secondary"
                   disabled={uploading}
-                  onClick={() => setStaged(null)}
+                  onClick={clearStaged}
                 >
                   {t('quick.cancel')}
                 </button>
@@ -386,7 +542,13 @@ export default function CoursePhotosSection({
                   disabled={uploading}
                   onClick={() => void saveStaged(false)}
                 >
-                  {uploading ? t('quick.saving') : t('quick.save')}
+                  {uploading
+                    ? uploadProgress && uploadProgress.total > 1
+                      ? t('photos.uploadingProgress', uploadProgress)
+                      : t('quick.saving')
+                    : staged.items.length > 1
+                      ? t('photos.saveCount', { count: staged.items.length })
+                      : t('quick.save')}
                 </button>
               </div>
             </div>

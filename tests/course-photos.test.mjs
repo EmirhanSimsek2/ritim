@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildStoreZip,
+  MAX_PHOTO_BATCH,
   parseExifDateString,
   readJpegExifTimestamp,
   suggestPhotoClassification,
 } from '../src/lib/course-photos.ts';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { loadComponent } from './helpers/load-tsx.mjs';
 import { DEFAULT_TERM } from '../src/lib/academics.ts';
 import { initialState } from '../src/lib/model.ts';
 import worker from '../worker/index.ts';
@@ -200,4 +204,17 @@ test('Worker /api/course-photos + iki aşamalı MCP list_course_photos / get_cou
   } finally {
     close();
   }
+});
+
+test('CoursePhotosSection: galeri seçici çoklu (multiple) fotoğraf destekler ve toplu sınır en az 50', async () => {
+  assert.ok(MAX_PHOTO_BATCH >= 50);
+  const { default: CoursePhotosSection } = await loadComponent(
+    '../src/components/CoursePhotosSection.tsx',
+    import.meta.url,
+  );
+  const html = renderToStaticMarkup(
+    React.createElement(CoursePhotosSection, { state: initialState(), demo: true }),
+  );
+  assert.match(html, /type="file"[^>]*accept="image\/\*"[^>]*multiple/);
+  assert.match(html, /type="file"[^>]*accept="image\/\*"[^>]*capture="environment"/);
 });
