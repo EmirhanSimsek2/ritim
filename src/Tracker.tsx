@@ -1857,21 +1857,6 @@ export default function Tracker({
                   color="peach"
                 />
               </section>
-              <button
-                className="habit-home-link planner-home-link"
-                onClick={() => navigate('planner')}
-              >
-                <CalendarRange size={21} />
-                <div>
-                  <strong>{t('today.plannerLink')}</strong>
-                  <span>
-                    {day.blocks?.length
-                      ? t('today.plannerBlocks', { count: day.blocks.length })
-                      : t('today.plannerHint')}
-                  </span>
-                </div>
-                <ArrowRight size={17} />
-              </button>
               <div className="dashboard-grid">
                 <section className="card chart-card">
                   <div className="card-heading">
