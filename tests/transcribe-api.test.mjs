@@ -94,13 +94,13 @@ test('Yazıya dök: başarılı akış — Whisper + Llama, akışla base64 doğ
   assert.equal(ai.calls[0].model, '@cf/openai/whisper-large-v3-turbo');
   assert.equal(typeof ai.calls[0].input.audio, 'string');
   assert.deepEqual(new Uint8Array(Buffer.from(ai.calls[0].input.audio, 'base64')), payload);
-  assert.equal(ai.calls[1].model, '@cf/meta/llama-3.1-8b-instruct');
+  assert.equal(ai.calls[1].model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   assert.match(ai.calls[1].input.messages[0].content, /Türkçe/);
 });
 
 test('Yazıya dök: Llama özet hatası başarılı Whisper transkriptini düşürmez', async () => {
   const ai = fakeAI({
-    '@cf/meta/llama-3.1-8b-instruct': () => {
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast': () => {
       throw new Error('llama transient failure');
     },
   });

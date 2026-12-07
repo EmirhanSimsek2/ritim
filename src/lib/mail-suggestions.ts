@@ -87,7 +87,7 @@ const DEADLINE_RE =
   /\b(odev\w*|homework\w*|assignment\w*|hw\s?\d+|proje\w*|project\w*|teslim\w*|deadline\w*|due\s+(?:date|on|by|tomorrow|today|tonight|\d)|submission\w*|rapor\w*|report\w*|lab\s+(?:rapor|odev|report|teslim)\w*)/i;
 // "moved to" / "due to" gibi genel İngilizce kalıplar bilinçli olarak yok (bülten yanlış pozitifleri).
 const CANCEL_RE =
-  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+class\w*|class\s+(?:is\s+)?moved|room\s+change\w*|online\s+(?:olarak\s+)?(?:\([^)]{0,40}\)\s+)?(?:yapilacak\w*|islenecek\w*)|uzaktan\s+(?:egitim|ogretim)\w*|(?:classes|lectures)\s+will\s+be\s+(?:held\s+)?online)/i;
+  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+class\w*|class\s+(?:is\s+)?moved|room\s+change\w*|(?:yuz\s?yuze\s+)?egitime\s+ara\s+veril\w*|face-to-face\s+(?:education|classes)\s+(?:is\s+|are\s+)?suspended|(?:online|cevrim\s?ici)\s+(?:olarak\s+)?(?:\([^)]{0,40}\)\s+)?(?:yapilacak\w*|islenecek\w*)|uzaktan\s+(?:egitim|ogretim)\w*|(?:classes|lectures)\s+will\s+be\s+(?:held\s+)?online)/i;
 // Kampüs etkinliği / kariyer duyurusu: ders eşleşmesi ve sınav/ödev/iptal sinyali yoksa öneri açılmaz.
 const EVENT_RE =
   /\b(konser\w*|concert\w*|konferans\w*|conference\w*|soylesi\w*|seminer\w*|seminar\w*|panel\w*|webinar\w*|etkinlik\w*|events?\b|festival\w*|turnuva\w*|tournament\w*|kan\s+bagis\w*|blood\s+donation|kariyer\s+(?:gun|merkez|fuar)\w*|career\s+(?:day|center|fair)\w*|kulub\w*|club\w*|sergi\w*|exhibition\w*|tiyatro\w*|theatre\w*)/i;
@@ -237,13 +237,56 @@ export function cleanEmailBody(raw: string): string {
     .slice(0, MAX_MAIL_BODY_CHARS);
 }
 
+const SUMMARY_MAX_CHARS = 300;
+const SUMMARY_TARGET_CHARS = 140;
+// foldTr uygulanmış satıra göre: hitap, kapanış ve antet satırları özete girmez.
+const SALUTATION_RE =
+  /^(?:degerli|sayin|sevgili|kiymetli|merhaba|selam|iyi gunler|dear|hello|hi|greetings)\b/;
+const SIGNOFF_RE =
+  /^(?:saygilarimizla|saygilarimla|saygilar|iyi calismalar|bilgilerinize|best regards|kind regards|regards|sincerely)\b/;
+const LETTERHEAD_RE = /^(?:t\.?\s?c\.?|abdullah gul universitesi|agu|ogrenci isleri|rektorluk)\b/;
+const SHORT_DATE_RE = /\d{1,2}[./-]\d{1,2}[./-]\d{2,4}/;
+
+function isFillerLine(line: string, subjectKey: string): boolean {
+  const folded = foldTr(line);
+  if (!/[\p{L}\d]/u.test(line)) return true; // "-----", "***"
+  if (folded.length < 30 && /[,:]$/.test(line)) return true; // "Değerli Öğrencilerimiz,"
+  if (SALUTATION_RE.test(folded) && folded.length < 60) return true;
+  if (SIGNOFF_RE.test(folded)) return true;
+  if (LETTERHEAD_RE.test(folded) && folded.length < 70) return true;
+  if (SHORT_DATE_RE.test(folded) && folded.length < 40) return true;
+  return Boolean(subjectKey) && folded.replace(/[^a-z0-9]+/g, '') === subjectKey;
+}
+
+/**
+ * Kural tabanlı özet (AI yoksa/başarısızsa kartta görünen metin): antet, tarih, hitap ve
+ * konu tekrarı satırlarını atlayıp ilk anlamlı cümleleri alır. Hitaptan sonra gelen ikinci
+ * hitap/kapanış (ör. iki dilli maillerde "Dear students,") bölüm sonu sayılır.
+ */
 function summarizeEmail(subject: string, cleanedBody: string): string {
-  const firstParagraph = cleanedBody
-    .split(/\n+/)
-    .map((s) => s.trim())
-    .find((s) => s.length >= 12);
-  const candidate = (firstParagraph || subject).replace(/\s+/g, ' ').trim();
-  return candidate.length > 240 ? `${candidate.slice(0, 237).trimEnd()}...` : candidate;
+  const subjectKey = foldTr(subject).replace(/[^a-z0-9]+/g, '');
+  const parts: string[] = [];
+  let length = 0;
+  for (const rawLine of cleanedBody.split(/\n+/)) {
+    const line = rawLine.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    if (isFillerLine(line, subjectKey)) {
+      if (parts.length > 0) break;
+      continue;
+    }
+    // "Değerli AGÜ Ailesi, yarın..." gibi aynı satırdaki hitabı da at.
+    const text = SALUTATION_RE.test(foldTr(line))
+      ? line.replace(/^[^,]{0,45},\s*/u, '')
+      : line;
+    parts.push(text);
+    length += text.length + 1;
+    if (length >= SUMMARY_TARGET_CHARS) break;
+  }
+  const candidate = (parts.join(' ') || cleanSubjectTitle(subject)).trim();
+  if (candidate.length <= SUMMARY_MAX_CHARS) return candidate;
+  const cut = candidate.slice(0, SUMMARY_MAX_CHARS - 3);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > SUMMARY_MAX_CHARS / 2 ? cut.slice(0, lastSpace) : cut).trimEnd()}...`;
 }
 
 function cleanSubjectTitle(subject: string): string {

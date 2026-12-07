@@ -14,6 +14,7 @@ import {
   type MailSuggestionUrgency,
 } from '../src/lib/mail-suggestions.ts';
 import { initialState, type Course, type TrackerState } from '../src/lib/model.ts';
+import { aiResponseText, TEXT_MODEL } from './ai-models.ts';
 import { digest } from './crypto.ts';
 import { authenticateDeviceToken } from './devices.ts';
 import { isMailPushEnabled, sendPushToAll, type PushEnv } from './push.ts';
@@ -31,7 +32,6 @@ export interface MailIngestEnv extends PushEnv {
   AI?: Ai;
 }
 
-const LLAMA = '@cf/meta/llama-3.1-8b-instruct';
 const MAX_RESOLVE_BYTES = 1_000;
 export const MAIL_INGEST_PER_DAY = 100;
 const MAX_PENDING_LIST = 50;
@@ -110,6 +110,7 @@ function buildAiPrompt(courses: readonly Course[], referenceDate: string): strin
     '- Set relevant=false for marketing, newsletters, club ads, surveys, or emails with no academic action/announcement.',
     '- Set urgency="high" ONLY for exams, assignment/project deadlines with dates, or class cancellations/reschedules.',
     '- Write title (<=100 chars) and summary (1-2 concise sentences, <=240 chars) in Turkish.',
+    '- The summary must state what happens, when, and what the student should do; never copy greetings, letterheads or signatures.',
   ].join('\n');
 }
 
@@ -152,16 +153,19 @@ async function refineWithWorkersAi(
   ].join('\n');
 
   try {
-    const out = (await env.AI.run(LLAMA, {
+    const out = await env.AI.run(TEXT_MODEL as Parameters<Ai['run']>[0], {
       messages: [
         { role: 'system', content: buildAiPrompt(courses, referenceDate) },
         { role: 'user', content: userMessage },
       ],
-      max_tokens: 260,
-    })) as { response?: string };
-    const parsed = parseAiSuggestionJson(out.response ?? '', fallback, validCourseIds);
+      // Türkçe başlık + özet + JSON anahtarları 260 jetonu aşabiliyordu; kesik JSON = kural tabanlı özet.
+      max_tokens: 512,
+    });
+    const parsed = parseAiSuggestionJson(aiResponseText(out), fallback, validCourseIds);
     return { usedAi: true, suggestion: parsed };
-  } catch {
+  } catch (error) {
+    // `wrangler tail` ile görülebilsin: model kaldırılması gibi kalıcı hatalar sessizce kaybolmasın.
+    console.warn('mail-ingest: Workers AI failed', error instanceof Error ? error.message : error);
     // AI çağrısı başarısız olsa da mail kaybolmaz; kural tabanlı öneriye düşülür.
     // Çağrı Cloudflare'e ulaşmış olabileceğinden ayrılan nöron payı iade edilmez.
     return { usedAi: true, suggestion: fallback };
