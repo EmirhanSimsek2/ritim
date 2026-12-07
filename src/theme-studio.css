@@ -159,7 +159,8 @@
     inset 0 0 0 2px color-mix(in srgb, var(--paper) 40%, transparent);
   cursor: grab;
   padding: 0;
-  z-index: 2;
+  /* Araç çubuklarının (z-index 2) üstünde: alt-ortadaki nokta (ör. Gece Gülü 3. ışık, y=86) çubuğun altında kalıp tutulamıyordu. */
+  z-index: 3;
   transition: width .15s, height .15s, box-shadow .15s;
 }
 
@@ -171,7 +172,7 @@
   width: 34px;
   height: 34px;
   border-width: 3.5px;
-  z-index: 3;
+  z-index: 4;
   box-shadow:
     0 0 0 4px color-mix(in srgb, var(--orb-color, var(--green)) 30%, transparent),
     0 6px 18px color-mix(in srgb, var(--orb-color, var(--green)) 60%, transparent);
@@ -405,6 +406,107 @@
   width: 100%;
   accent-color: var(--green);
   cursor: pointer;
+}
+
+/* Kullanıcı şablonları */
+.theme-studio-templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: -6px 0 16px;
+}
+
+.theme-studio-templates-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.theme-studio-template {
+  position: relative;
+  display: inline-flex;
+}
+
+.theme-studio-template .theme-studio-preset-btn {
+  padding-right: 28px;
+}
+
+.theme-studio-template-delete {
+  position: absolute;
+  top: 50%;
+  right: 6px;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  color: var(--muted);
+  padding: 0;
+}
+
+.theme-studio-template-delete:hover,
+.theme-studio-template-delete:focus-visible {
+  background: var(--light);
+  color: var(--ink);
+}
+
+.theme-studio-template-add {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.theme-studio-template-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme-studio-template-form input {
+  min-height: 36px;
+  width: 190px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+  background: var(--field-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+}
+
+.theme-studio-template-form .button {
+  min-height: 36px;
+  padding: 6px 14px;
+  font-size: 12.5px;
+}
+
+.theme-studio-template-notice {
+  flex-basis: 100%;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+/* Seçili ışığın kendi yoğunluğu */
+.theme-studio-orb-strength span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.theme-studio-orb-strength-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+}
+
+/* Mesh modunda açı kullanılmaz: kadran pasif görünür */
+.theme-studio-dial.is-disabled {
+  opacity: .4;
+  cursor: not-allowed;
 }
 
 @media (max-width: 780px) {

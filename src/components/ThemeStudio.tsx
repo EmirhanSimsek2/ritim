@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
 import {
+  BookmarkPlus,
   Check,
   Minus,
   Palette,
@@ -7,20 +8,30 @@ import {
   RotateCcw,
   Shuffle,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   applyCustomThemeToRoot,
   buildAmbientBackground,
   DEFAULT_CUSTOM_THEME,
+  deleteUserTemplate,
   generateHarmoniousStops,
   MAX_AMBIENT_STOPS,
+  MAX_TEMPLATE_NAME,
+  MAX_USER_TEMPLATES,
+  modeUsesAngle,
   normalizeCustomTheme,
+  normalizeTemplateName,
   readCustomTheme,
+  readUserTemplates,
   saveCustomTheme,
+  saveUserTemplate,
+  stopStrength,
   STUDIO_PRESETS,
   STUDIO_SWATCHES,
   type AmbientMode,
   type CustomThemeConfig,
+  type UserThemeTemplate,
 } from '../lib/custom-theme.ts';
 import { useLocale, useT } from '../i18n/index.ts';
 import '../theme-studio.css';
@@ -35,8 +46,13 @@ export default function ThemeStudio() {
   const draggingOrbRef = useRef<number | null>(null);
   const draggingDialRef = useRef(false);
 
+  const [templates, setTemplates] = useState<UserThemeTemplate[]>(() => readUserTemplates());
+  const [templateName, setTemplateName] = useState<string | null>(null);
+  const [templateNotice, setTemplateNotice] = useState('');
+
   const safeIdx = Math.min(selectedIdx, Math.max(0, config.stops.length - 1));
   const activeStop = config.stops[safeIdx] ?? config.stops[0];
+  const angleActive = modeUsesAngle(config.ambientMode);
 
   // Sürükleme sırasında her pointermove'da localStorage'a yazmak ve tüm CSS değişkenlerini yeniden basmak
   // (cam bulanıklığıyla tüm sayfanın stilini yeniden hesaplatır) takılmaya yol açıyordu: hareketler kare
@@ -93,7 +109,41 @@ export default function ThemeStudio() {
     applyCustomThemeToRoot(config);
   }, []);
 
-  function updateStop(index: number, patch: Partial<{ color: string; x: number; y: number }>, persist = true) {
+  function applyConfig(next: CustomThemeConfig) {
+    setSelectedIdx(0);
+    commit({ ...next, enabled: true, stops: next.stops.map((s) => ({ ...s })) });
+  }
+
+  function submitTemplate() {
+    const name = templateName ?? '';
+    const result = saveUserTemplate(name, configRef.current);
+    if (!result.ok) {
+      const key =
+        result.reason === 'empty_name'
+          ? 'studio.templateEmptyName'
+          : result.reason === 'limit'
+            ? 'studio.templateLimit'
+            : 'studio.templateStorage';
+      setTemplateNotice(t(key, { max: MAX_USER_TEMPLATES }));
+      return;
+    }
+    setTemplates(result.templates);
+    setTemplateName(null);
+    setTemplateNotice(
+      t(result.replaced ? 'studio.templateReplaced' : 'studio.templateSaved', { name: normalizeTemplateName(name) }),
+    );
+  }
+
+  function removeTemplate(tpl: UserThemeTemplate) {
+    setTemplates(deleteUserTemplate(tpl.id));
+    setTemplateNotice(t('studio.templateDeleted', { name: tpl.name }));
+  }
+
+  function updateStop(
+    index: number,
+    patch: Partial<{ color: string; x: number; y: number; strength: number }>,
+    persist = true,
+  ) {
     const nextStops = configRef.current.stops.map((s, i) => (i === index ? { ...s, ...patch } : s));
     update({ stops: nextStops }, persist);
   }
@@ -186,6 +236,8 @@ export default function ThemeStudio() {
   }
 
   function handleDialPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    // Mesh modunda açı hiçbir katmanda kullanılmaz; kadran oynatılırsa ekranda değişiklik olmuyordu.
+    if (!modeUsesAngle(configRef.current.ambientMode)) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     draggingDialRef.current = true;
     updateAngleFromPointer(event.clientX, event.clientY);
@@ -246,13 +298,7 @@ export default function ThemeStudio() {
             type="button"
             className="theme-studio-preset-btn"
             data-studio-preset={preset.id}
-            onClick={() => {
-              setSelectedIdx(0);
-              commit({
-                ...preset.config,
-                stops: preset.config.stops.map((s) => ({ ...s })),
-              });
-            }}
+            onClick={() => applyConfig(preset.config)}
           >
             <span className="theme-studio-preset-dots" aria-hidden="true">
               {preset.config.stops.map((s) => (
@@ -262,6 +308,89 @@ export default function ThemeStudio() {
             <span>{locale === 'en' ? preset.labelEn : preset.labelTr}</span>
           </button>
         ))}
+      </div>
+
+      {/* Kullanıcının adla kaydettiği şablonlar (bu cihazda) */}
+      <div className="theme-studio-templates" data-testid="studio-templates">
+        <span className="theme-studio-templates-label" title={t('studio.templatesLocal')}>
+          {t('studio.templates')}
+        </span>
+        {templates.map((tpl) => (
+          <span key={tpl.id} className="theme-studio-template" data-studio-template={tpl.id}>
+            <button
+              type="button"
+              className="theme-studio-preset-btn"
+              aria-label={t('studio.templateApply', { name: tpl.name })}
+              onClick={() => applyConfig(tpl.config)}
+            >
+              <span className="theme-studio-preset-dots" aria-hidden="true">
+                {tpl.config.stops.map((s) => (
+                  <i key={s.id} style={{ background: s.color }} />
+                ))}
+              </span>
+              <span>{tpl.name}</span>
+            </button>
+            <button
+              type="button"
+              className="theme-studio-template-delete"
+              aria-label={t('studio.templateDelete', { name: tpl.name })}
+              title={t('studio.templateDelete', { name: tpl.name })}
+              onClick={() => removeTemplate(tpl)}
+            >
+              <X size={12} aria-hidden="true" />
+            </button>
+          </span>
+        ))}
+        {templateName === null ? (
+          <button
+            type="button"
+            className="theme-studio-preset-btn theme-studio-template-add"
+            data-testid="studio-template-save"
+            onClick={() => {
+              setTemplateNotice('');
+              setTemplateName('');
+            }}
+          >
+            <BookmarkPlus size={14} aria-hidden="true" />
+            {t('studio.templateSave')}
+          </button>
+        ) : (
+          <form
+            className="theme-studio-template-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              submitTemplate();
+            }}
+          >
+            <input
+              type="text"
+              data-testid="studio-template-name"
+              aria-label={t('studio.templateName')}
+              placeholder={t('studio.templateName')}
+              maxLength={MAX_TEMPLATE_NAME}
+              value={templateName}
+              autoFocus
+              onChange={(e) => setTemplateName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setTemplateName(null);
+                }
+              }}
+            />
+            <button type="submit" className="button primary">
+              {t('studio.templateSaveConfirm')}
+            </button>
+            <button type="button" className="button secondary" onClick={() => setTemplateName(null)}>
+              {t('studio.templateCancel')}
+            </button>
+          </form>
+        )}
+        {templateNotice && (
+          <small className="theme-studio-template-notice" role="status">
+            {templateNotice}
+          </small>
+        )}
       </div>
 
       <div className="theme-studio-layout">
@@ -387,6 +516,27 @@ export default function ThemeStudio() {
             </label>
           </div>
 
+          {/* Seçili ışığın kendi yoğunluğu (genel yoğunluğun yüzdesi) */}
+          {activeStop && (
+            <label className="theme-studio-slider-field theme-studio-orb-strength">
+              <div>
+                <span>
+                  <i className="theme-studio-orb-strength-dot" style={{ background: activeStop.color }} aria-hidden="true" />
+                  {t('studio.orbStrength', { index: safeIdx + 1 })}
+                </span>
+                <strong>{stopStrength(activeStop)}%</strong>
+              </div>
+              <input
+                type="range"
+                min={0}
+                max={100}
+                data-testid="studio-orb-strength"
+                value={stopStrength(activeStop)}
+                onChange={(e) => updateStop(safeIdx, { strength: Number(e.target.value) })}
+              />
+            </label>
+          )}
+
           {/* Ortam ışığı yoğunluğu + Zen tarzı açı kadranı */}
           <div className="theme-studio-zen-bottom">
             <label className="theme-studio-slider-field">
@@ -405,19 +555,23 @@ export default function ThemeStudio() {
             <div className="theme-studio-dial-wrap">
               <div
                 ref={dialRef}
-                className="theme-studio-dial"
+                className={`theme-studio-dial${angleActive ? '' : ' is-disabled'}`}
+                data-testid="studio-angle-dial"
                 role="slider"
-                tabIndex={0}
+                tabIndex={angleActive ? 0 : -1}
                 aria-label={t('studio.angle')}
+                aria-disabled={!angleActive}
                 aria-valuemin={0}
                 aria-valuemax={360}
                 aria-valuenow={config.angle}
+                title={angleActive ? t('studio.angle') : t('studio.angleMeshHint')}
                 style={{ '--dial-angle': `${config.angle}deg` } as CSSProperties}
                 onPointerDown={handleDialPointerDown}
                 onPointerMove={handleDialPointerMove}
                 onPointerUp={handleDialPointerUp}
                 onPointerCancel={handleDialPointerUp}
                 onKeyDown={(e) => {
+                  if (!angleActive) return;
                   if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
                     e.preventDefault();
                     update({ angle: (config.angle + 15) % 360 });
@@ -429,7 +583,7 @@ export default function ThemeStudio() {
               >
                 <span className="theme-studio-dial-needle" aria-hidden="true" />
               </div>
-              <small>{config.angle}°</small>
+              <small>{angleActive ? `${config.angle}°` : t('studio.angleOff')}</small>
             </div>
           </div>
         </div>

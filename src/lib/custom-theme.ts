@@ -6,6 +6,8 @@ export type AmbientStop = {
   color: string; // #rrggbb
   x: number; // 0..100
   y: number; // 0..100
+  /** Bu ışığın kendi yoğunluğu: genel ortam yoğunluğunun yüzdesi (0..100, yoksa 100). */
+  strength?: number;
 };
 
 export type AmbientMode = 'mesh' | 'aurora' | 'linear';
@@ -236,6 +238,7 @@ export function normalizeCustomTheme(raw: unknown): CustomThemeConfig {
       color: s.color.toLowerCase(),
       x: clamp(Number(s.x), 0, 100, 50),
       y: clamp(Number(s.y), 0, 100, 50),
+      strength: s.strength === undefined || s.strength === null ? 100 : clamp(Number(s.strength), 0, 100, 100),
     });
   }
   const safeStops = stops.length > 0 ? stops : DEFAULT_CUSTOM_THEME.stops.map((s) => ({ ...s }));
@@ -374,10 +377,13 @@ export function generateHarmoniousStops(count: number, seedHue?: number): Ambien
 export function buildAmbientBackground(config: CustomThemeConfig): string {
   if (!config.enabled || config.ambientOpacity <= 0 || config.stops.length === 0) return 'none';
   const strength = Math.round(config.ambientOpacity * 0.62); // 0..62% alpha (cam okunurluğunu korur)
+  // Her ışığın kendi yoğunluğu son alfa değerini ölçekler; 100'de eski çıktıyla birebir aynıdır.
+  // `public/theme.js` aynı hesabı yapar.
+  const scaled = (alpha: number, s: AmbientStop) => Math.round((alpha * stopStrength(s)) / 100);
   if (config.ambientMode === 'linear') {
     const parts = config.stops.map((s, idx) => {
       const pct = config.stops.length === 1 ? 50 : Math.round((idx / (config.stops.length - 1)) * 100);
-      return `color-mix(in srgb, ${s.color} ${strength}%, transparent) ${pct}%`;
+      return `color-mix(in srgb, ${s.color} ${scaled(strength, s)}%, transparent) ${pct}%`;
     });
     if (parts.length === 1) {
       parts.push('transparent 100%');
@@ -387,18 +393,115 @@ export function buildAmbientBackground(config: CustomThemeConfig): string {
   if (config.ambientMode === 'aurora') {
     const rads = config.stops.map(
       (s) =>
-        `radial-gradient(ellipse 68% 44% at ${s.x}% ${s.y}%, color-mix(in srgb, ${s.color} ${Math.min(72, strength + 8)}%, transparent) 0%, transparent 70%)`,
+        `radial-gradient(ellipse 68% 44% at ${s.x}% ${s.y}%, color-mix(in srgb, ${s.color} ${scaled(Math.min(72, strength + 8), s)}%, transparent) 0%, transparent 70%)`,
     );
-    const sweep = `linear-gradient(${config.angle}deg, color-mix(in srgb, ${config.stops[0].color} ${Math.round(strength * 0.35)}%, transparent), transparent 65%)`;
+    const sweep = `linear-gradient(${config.angle}deg, color-mix(in srgb, ${config.stops[0].color} ${scaled(Math.round(strength * 0.35), config.stops[0])}%, transparent), transparent 65%)`;
     return [...rads, sweep].join(', ');
   }
   // 'mesh' (Zen Browser çok noktalı ortam ışığı)
   return config.stops
     .map(
       (s) =>
-        `radial-gradient(circle at ${s.x}% ${s.y}%, color-mix(in srgb, ${s.color} ${Math.min(76, strength + 10)}%, transparent) 0%, transparent 56%)`,
+        `radial-gradient(circle at ${s.x}% ${s.y}%, color-mix(in srgb, ${s.color} ${scaled(Math.min(76, strength + 10), s)}%, transparent) 0%, transparent 56%)`,
     )
     .join(', ');
+}
+
+export function stopStrength(stop: AmbientStop): number {
+  const n = stop.strength;
+  return typeof n === 'number' && Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 100;
+}
+
+/** Gradyan açısı yalnızca Doğrusal (yön) ve Aurora (ilk ışığın süpürmesi) modlarında kullanılır; Mesh'te yoktur. */
+export function modeUsesAngle(mode: AmbientMode): boolean {
+  return mode !== 'mesh';
+}
+
+// --- Kullanıcı şablonları: Tema Stüdyosu ayarlarını adla kaydetme (bu cihazda, localStorage) ---
+export const CUSTOM_THEME_TEMPLATES_KEY = 'ritim-custom-theme-templates';
+export const MAX_USER_TEMPLATES = 12;
+export const MAX_TEMPLATE_NAME = 40;
+
+export type UserThemeTemplate = {
+  id: string;
+  name: string;
+  config: CustomThemeConfig;
+};
+
+export function normalizeTemplateName(raw: unknown): string {
+  return typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_TEMPLATE_NAME) : '';
+}
+
+export function normalizeUserTemplates(raw: unknown): UserThemeTemplate[] {
+  if (!Array.isArray(raw)) return [];
+  const out: UserThemeTemplate[] = [];
+  const seen = new Set<string>();
+  for (const item of raw) {
+    if (out.length >= MAX_USER_TEMPLATES) break;
+    if (!item || typeof item !== 'object') continue;
+    const o = item as Record<string, unknown>;
+    const name = normalizeTemplateName(o.name);
+    const id = typeof o.id === 'string' && o.id.trim() ? o.id.trim().slice(0, 24) : '';
+    if (!name || !id || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, name, config: { ...normalizeCustomTheme(o.config), enabled: true } });
+  }
+  return out;
+}
+
+export function readUserTemplates(): UserThemeTemplate[] {
+  try {
+    if (typeof localStorage === 'undefined') return [];
+    const raw = localStorage.getItem(CUSTOM_THEME_TEMPLATES_KEY);
+    return raw ? normalizeUserTemplates(JSON.parse(raw)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeUserTemplates(list: UserThemeTemplate[]): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    localStorage.setItem(CUSTOM_THEME_TEMPLATES_KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export type SaveTemplateResult =
+  | { ok: true; templates: UserThemeTemplate[]; replaced: boolean }
+  | { ok: false; reason: 'empty_name' | 'limit' | 'storage' };
+
+/** Aynı adda (büyük/küçük harf duyarsız) şablon varsa üzerine yazar; yoksa başa ekler. */
+export function addUserTemplate(
+  list: UserThemeTemplate[],
+  rawName: string,
+  config: CustomThemeConfig,
+  makeId: () => string = () => `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+): SaveTemplateResult {
+  const name = normalizeTemplateName(rawName);
+  if (!name) return { ok: false, reason: 'empty_name' };
+  const snapshot = { ...normalizeCustomTheme(config), enabled: true };
+  const idx = list.findIndex((t) => t.name.toLocaleLowerCase('tr') === name.toLocaleLowerCase('tr'));
+  if (idx >= 0) {
+    const next = list.map((t, i) => (i === idx ? { ...t, name, config: snapshot } : t));
+    return { ok: true, templates: next, replaced: true };
+  }
+  if (list.length >= MAX_USER_TEMPLATES) return { ok: false, reason: 'limit' };
+  return { ok: true, templates: [{ id: makeId(), name, config: snapshot }, ...list], replaced: false };
+}
+
+export function saveUserTemplate(rawName: string, config: CustomThemeConfig): SaveTemplateResult {
+  const result = addUserTemplate(readUserTemplates(), rawName, config);
+  if (!result.ok) return result;
+  return writeUserTemplates(result.templates) ? result : { ok: false, reason: 'storage' };
+}
+
+export function deleteUserTemplate(id: string): UserThemeTemplate[] {
+  const next = readUserTemplates().filter((t) => t.id !== id);
+  writeUserTemplates(next);
+  return next;
 }
 
 export const CUSTOM_CSS_VAR_KEYS = [
