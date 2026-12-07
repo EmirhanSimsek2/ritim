@@ -10,13 +10,13 @@ test('Hızlı yakalama: + Kıvılcım düğmesi, Alt+N koruması, Ctrl+K komut p
     const fabBtn = root.querySelector('button[aria-label="+ Kıvılcım"]');
     assert.ok(fabBtn, 'sabit "+ Kıvılcım" düğmesi görünmüyor');
 
-    // Menü: Metin · Ses · Çizim
+    // Menü: Metin · Ses
     fabBtn.click();
     await new Promise((r) => setTimeout(r, 40));
     const menuItems = [...root.querySelectorAll('#quick-capture-menu [role="menuitem"]')].map(
       (el) => el.getAttribute('data-quick-mode'),
     );
-    assert.deepEqual(menuItems, ['note', 'voice', 'drawing']);
+    assert.deepEqual(menuItems, ['note', 'voice']);
 
     // Esc menüyü kapatır
     win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

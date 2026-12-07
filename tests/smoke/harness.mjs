@@ -9,12 +9,12 @@ export const TABS = [
   'Günüm',
   'Gün planı',
   'Odaklan',
-  'Alışkanlıklar',
   'Haftalık bakış',
   'Dersler & takvim',
   'Hedeflerim',
   'Notlar & Fikirler',
   'Envanter',
+  'Projeler',
   'Hesap ve ayarlar',
 ];
 

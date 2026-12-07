@@ -180,12 +180,6 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
     assert.equal(findButton('Odaklanmaya başla')?.disabled, true);
     assert.equal(findButton('Elle kayıt ekle')?.disabled, true);
 
-    // Alışkanlıklar: ekleme devre dışı.
-    root.querySelector('.nav-item[aria-label="Alışkanlıklar"]').click();
-    await waitFor(() => findButton('Alışkanlık ekle'), 'Alışkanlıklar açılmadı');
-    assert.ok(root.querySelector('[data-testid="offline-banner"]'));
-    assert.equal(findButton('Alışkanlık ekle')?.disabled, true);
-
     // Dersler & takvim: tarih ekle devre dışı.
     root.querySelector('.nav-item[aria-label="Dersler & takvim"]').click();
     await waitFor(() => findButton('Tarih ekle'), 'Dersler & takvim açılmadı');
@@ -205,6 +199,16 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
     assert.equal(findButton('Kategorileri düzenle')?.disabled, true);
     assert.equal(findButton('Yedekten geri yükle')?.disabled, true);
     assert.equal(findButton('Çıkış yap')?.disabled, true);
+
+    // Ayarlar'dan Alışkanlıklar sekmesini açıp çevrimdışı salt-okunur hâlini doğrula.
+    const showHabitsBox = root.querySelector('.settings-toggle input[type="checkbox"]');
+    assert.ok(showHabitsBox, 'Alışkanlıklar göster/gizle anahtarı görünmedi');
+    showHabitsBox.click();
+    await waitFor(() => root.querySelector('.nav-item[aria-label="Alışkanlıklar"]'), 'Alışkanlıklar sekmesi geri açılmadı');
+    root.querySelector('.nav-item[aria-label="Alışkanlıklar"]').click();
+    await waitFor(() => findButton('Alışkanlık ekle'), 'Alışkanlıklar açılmadı');
+    assert.ok(root.querySelector('[data-testid="offline-banner"]'));
+    assert.equal(findButton('Alışkanlık ekle')?.disabled, true);
 
     // Envanter sekmesi çevrimdışı yazılabilir: salt-okunur bandı gizlenir.
     root.querySelector('.nav-item[aria-label="Envanter"]').click();

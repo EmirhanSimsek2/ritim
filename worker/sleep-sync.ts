@@ -1,0 +1,223 @@
+import {
+  blankDay,
+  dateSchema,
+  daySchema,
+  getSleepError,
+  inferSleepDate,
+  today,
+  type Day,
+} from '../src/lib/model.ts';
+import { authenticateDeviceToken } from './devices.ts';
+
+export interface SleepSyncEnv {
+  DB: D1Database;
+}
+
+const MAX_BODY_BYTES = 32_000;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const MAX_NIGHT_GAP_MS = 90 * 60_000; // Gece içinde ≤ 90 dk uyanıklık aynı uyku bloğu sayılır.
+const MIN_MAIN_SLEEP_MS = 60 * 60_000; // 1 saatten kısa tekil kestirmeler ana uyku sayılmaz.
+
+const json = (data: unknown, status = 200, extra: HeadersInit = {}) =>
+  Response.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff', ...extra },
+  });
+
+const fail = (status: number, code: string, error: string, extra: HeadersInit = {}) =>
+  json({ error, code }, status, extra);
+
+function toIstanbulDateTime(ms: number): { date: string; time: string } {
+  const d = new Date(ms);
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(d);
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/Istanbul',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+  return { date, time };
+}
+
+export type SleepSegmentInput = { start: string; end: string };
+
+export type ResolvedSleep = {
+  sleepDate: string;
+  bedtime: string;
+  wakeDate: string;
+  wake: string;
+};
+
+/**
+ * Apple Sağlık uyku segmentlerini (gece içi kısa uyanıklıkları birleştirip kısa gündüz
+ * kestirmelerini eleyerek) tek bir ana uyku kaydına indirger.
+ */
+export function resolveMainSleepFromSegments(
+  segments: readonly SleepSegmentInput[],
+): ResolvedSleep | null {
+  const parsed = segments
+    .map((s) => ({
+      startMs: Date.parse(s.start),
+      endMs: Date.parse(s.end),
+    }))
+    .filter((s) => Number.isFinite(s.startMs) && Number.isFinite(s.endMs) && s.endMs > s.startMs)
+    .sort((a, b) => a.startMs - b.startMs);
+
+  if (parsed.length === 0) return null;
+
+  // ≤ 90 dk aralıklı ardışık segmentleri birleştir (gece uyanıp tekrar uyuma).
+  const merged: { startMs: number; endMs: number; asleepMs: number }[] = [];
+  for (const seg of parsed) {
+    const prev = merged[merged.length - 1];
+    if (prev && seg.startMs - prev.endMs <= MAX_NIGHT_GAP_MS) {
+      prev.endMs = Math.max(prev.endMs, seg.endMs);
+      prev.asleepMs += seg.endMs - seg.startMs;
+    } else {
+      merged.push({ startMs: seg.startMs, endMs: seg.endMs, asleepMs: seg.endMs - seg.startMs });
+    }
+  }
+
+  // En uzun uyku bloğunu ana gece uykusu seç (kısa gündüz kestirmelerini ele).
+  const main = merged
+    .filter((m) => m.asleepMs >= MIN_MAIN_SLEEP_MS && m.endMs - m.startMs <= 24 * 3600_000)
+    .sort((a, b) => b.asleepMs - a.asleepMs || b.endMs - a.endMs)[0];
+
+  if (!main) return null;
+
+  const startLocal = toIstanbulDateTime(main.startMs);
+  const endLocal = toIstanbulDateTime(main.endMs);
+  return {
+    sleepDate: startLocal.date,
+    bedtime: startLocal.time,
+    wakeDate: endLocal.date,
+    wake: endLocal.time,
+  };
+}
+
+export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Promise<Response> {
+  if (request.method !== 'POST') {
+    return fail(405, 'method_not_allowed', 'Yalnızca POST desteklenir.');
+  }
+
+  const auth = await authenticateDeviceToken(request, env, 'sleep-sync', 'sleep');
+  if (!auth.ok) {
+    return fail(
+      auth.status,
+      auth.code,
+      auth.error,
+      auth.status === 429 ? { 'Retry-After': '900' } : {},
+    );
+  }
+
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) {
+    return fail(413, 'too_large', 'İstek çok büyük.');
+  }
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
+    return fail(413, 'too_large', 'İstek çok büyük.');
+  }
+
+  let data: Record<string, unknown>;
+  try {
+    const raw = JSON.parse(text);
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
+    }
+    data = raw as Record<string, unknown>;
+  } catch {
+    return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
+  }
+
+  let resolved: ResolvedSleep | null = null;
+
+  if (Array.isArray(data.segments)) {
+    const segs = data.segments
+      .filter((item): item is { start: string; end: string } => {
+        return (
+          Boolean(item) &&
+          typeof item === 'object' &&
+          typeof (item as { start?: unknown }).start === 'string' &&
+          typeof (item as { end?: unknown }).end === 'string'
+        );
+      })
+      .slice(0, 200);
+    resolved = resolveMainSleepFromSegments(segs);
+    if (!resolved) {
+      // Bileklik takılmayan gece boş kayıt yazılmaz.
+      return json({ ok: true, skipped: 'empty' });
+    }
+  } else {
+    const bedtime = typeof data.bedtime === 'string' ? data.bedtime.trim() : '';
+    const wake = typeof data.wake === 'string' ? data.wake.trim() : '';
+    const wakeDate = typeof data.wakeDate === 'string' ? data.wakeDate.trim() : today();
+    if (!bedtime && !wake) {
+      return json({ ok: true, skipped: 'empty' });
+    }
+    if (!TIME_RE.test(bedtime) || !TIME_RE.test(wake) || !dateSchema.safeParse(wakeDate).success) {
+      return fail(400, 'invalid_sleep', 'Yatış/kalkış saatleri veya tarih geçersiz.');
+    }
+    const rawSleepDate = typeof data.sleepDate === 'string' ? data.sleepDate.trim() : '';
+    const sleepDate =
+      rawSleepDate && dateSchema.safeParse(rawSleepDate).success
+        ? rawSleepDate
+        : inferSleepDate(bedtime, wake, wakeDate);
+    resolved = { sleepDate, bedtime, wakeDate, wake };
+  }
+
+  if (resolved.wakeDate > today()) {
+    return fail(400, 'future_date', 'Gelecek tarihe uyku kaydı yazılamaz.');
+  }
+
+  const existingRow = await env.DB.prepare('SELECT payload FROM tracker_days WHERE day=?')
+    .bind(resolved.wakeDate)
+    .first<{ payload: string }>();
+  const existingDay: Day = existingRow
+    ? { ...blankDay(), ...JSON.parse(existingRow.payload) }
+    : blankDay();
+
+  // Aynı kayıt zaten varsa idempotent 200.
+  if (
+    existingDay.bedtime === resolved.bedtime &&
+    existingDay.wake === resolved.wake &&
+    existingDay.sleepDate === resolved.sleepDate
+  ) {
+    await env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?')
+      .bind(Date.now(), auth.deviceId)
+      .run();
+    return json({ ok: true, unchanged: true, sleep: resolved });
+  }
+
+  // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
+  if (existingDay.bedtime && existingDay.wake && existingDay.sleepDate && data.overwrite !== true) {
+    return json({ ok: true, skipped: 'manual_exists', sleep: resolved });
+  }
+
+  const nextDay: Day = {
+    ...existingDay,
+    bedtime: resolved.bedtime,
+    wake: resolved.wake,
+    sleepDate: resolved.sleepDate,
+  };
+  const sleepErr = getSleepError(nextDay, resolved.wakeDate);
+  if (sleepErr) return fail(400, 'invalid_sleep', sleepErr);
+  const parsedDay = daySchema.safeParse(nextDay);
+  if (!parsedDay.success) {
+    return fail(400, 'invalid_sleep', parsedDay.error.issues[0]?.message ?? 'Uyku kaydı geçersiz.');
+  }
+
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare("UPDATE tracker_meta SET revision=revision+1 WHERE id='owner'"),
+    env.DB.prepare(
+      'INSERT INTO tracker_days(day,payload) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload',
+    ).bind(resolved.wakeDate, JSON.stringify(parsedDay.data)),
+    env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(now, auth.deviceId),
+  ]);
+
+  return json({ ok: true, saved: true, sleep: resolved });
+}

@@ -16,6 +16,7 @@ test('/onizleme gerçekten mount olur', async () => {
       el.getAttribute('aria-label'),
     );
     for (const tab of TABS) assert.ok(labels.includes(tab), `sekme görünmüyor: ${tab}`);
+    assert.ok(!labels.includes('Alışkanlıklar'), 'Alışkanlıklar varsayılan olarak menüde gizli olmalı');
     assert.deepEqual(session.fetchCalls, [], 'önizlemede ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);
   } finally {

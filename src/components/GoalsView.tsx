@@ -1,10 +1,12 @@
 import { BookOpen, Target, Moon, Sun, BookOpenText } from 'lucide-react';
-import { COURSES, formatDate, getSleepHours } from '../lib/model';
+import { resolveCourses } from '../lib/academics';
+import { formatDate, getSleepHours } from '../lib/model';
 import type { TrackerState, Day } from '../lib/model';
 import {
   goalSchedule,
   goalsAt,
   hasGoalValues,
+  readingGoalStatus,
   STUDY_DAYS,
   weeklyGoalHours,
 } from '../lib/goals';
@@ -29,8 +31,10 @@ export default function GoalsView({ state, day, date, readOnly = false, onEditGo
   const schedule = goalSchedule(state);
   const goal = goalsAt(state, date);
   const upcoming = schedule.find((item) => item.from > date);
+  const courses = resolveCourses(state);
   const dailyMode = goal?.studyMode === 'daily';
   const dayCount = goal?.studyDays?.length || 1;
+  const readingStatus = readingGoalStatus(day.pages, goal?.pages, { date });
   return (
     <>
       <div className="goals-toolbar">
@@ -79,7 +83,7 @@ export default function GoalsView({ state, day, date, readOnly = false, onEditGo
                   })}
                 </p>
               )}
-              {COURSES.filter(
+              {courses.filter(
                 (course) => goal.courseHours[course.id] !== undefined,
               ).map((course) => (
                 <div className="goal-row" key={course.id}>
@@ -144,7 +148,16 @@ export default function GoalsView({ state, day, date, readOnly = false, onEditGo
               <div className="daily-targets">
                 <strong>{t('goals.actualTarget', { date: formatDate(date, false, intl) })}</strong>
                 {goal.pages !== null && (
-                  <p>
+                  <p
+                    className={
+                      readingStatus === 'met'
+                        ? 'goal-status-met'
+                        : readingStatus === 'missed'
+                          ? 'goal-status-missed'
+                          : undefined
+                    }
+                    data-reading-status={readingStatus}
+                  >
                     {t('goals.readingProgress', { done: day.pages ?? '—', goal: goal.pages })}
                   </p>
                 )}

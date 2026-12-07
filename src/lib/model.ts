@@ -1,26 +1,21 @@
 import { z } from 'zod';
+import {
+  DEFAULT_COURSES,
+  academicTermsSchema,
+  coursesSchema,
+  scheduleSlotsSchema,
+  scheduleWeekSkipsSchema,
+  type AcademicTerm,
+  type Course,
+  type ScheduleSlot,
+  type ScheduleWeekSkips,
+} from './academics.ts';
 import { projectsSchema } from './projects.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
-export const COURSES = [
-  {
-    id: 'de',
-    name: 'Differential Equations',
-    code: 'MATH 207',
-    color: '#6c7be4',
-  },
-  { id: 'eng', name: 'English 101', code: 'ENG 101', color: '#c98056' },
-  {
-    id: 'prog',
-    name: 'Introduction to Programming',
-    code: 'EE 101',
-    color: '#389789',
-  },
-  { id: 'la', name: 'Linear Algebra', code: 'MATH 103/165', color: '#ae77bd' },
-  { id: 'na', name: 'Numerical Analysis', code: 'MATH 261', color: '#ceab45' },
-  { id: 'ss', name: 'Signals and Systems', code: 'EE 204', color: '#6b9eca' },
-];
+export const COURSES: readonly Course[] = DEFAULT_COURSES;
+export type { Course, AcademicTerm, ScheduleSlot, ScheduleWeekSkips };
 const nullableScore = z.number().int().min(1).max(5).nullable();
 const optionalNumber = z.number().int().min(0).max(100000).nullable();
 export const dateSchema = z
@@ -259,6 +254,11 @@ export const stateSchema = z.object({
     .default([]),
   // Projeler sekmesi (gerekli parçalar + envanterden aktarılanlar); eski kayıtlarda yok.
   projects: projectsSchema.default([]),
+  // v3 Faz 2: dinamik dersler, akademik dönemler ve haftalık ders programı (eski kayıtlarda opsiyonel).
+  courses: coursesSchema.optional(),
+  terms: academicTermsSchema.optional(),
+  scheduleSlots: scheduleSlotsSchema.optional(),
+  scheduleWeekSkips: scheduleWeekSkipsSchema.optional(),
   activities: z.array(z.string().trim().min(1).max(100)).min(1).max(50),
   goals: goalSchema,
   goalHistory: goalHistorySchema.optional(),

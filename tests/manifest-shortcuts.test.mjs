@@ -57,12 +57,11 @@ test('manifest.webmanifest §7.4 kısayollarını (Hızlı not / Sesli not / Çi
   assert.equal(manifest.short_name, 'PID');
 
   assert.ok(Array.isArray(manifest.shortcuts), 'shortcuts dizisi tanımlı olmalı');
-  assert.equal(manifest.shortcuts.length, 3);
+  assert.equal(manifest.shortcuts.length, 2);
 
   const expected = [
     { name: 'Kıvılcım', url: '/?hizli=not', mode: 'note', iconPath: '/shortcut-note-96.png' },
     { name: 'Sesli not', url: '/?hizli=ses', mode: 'voice', iconPath: '/shortcut-voice-96.png' },
-    { name: 'Çizim', url: '/?hizli=cizim', mode: 'drawing', iconPath: '/shortcut-drawing-96.png' },
   ];
 
   manifest.shortcuts.forEach((shortcut, idx) => {
@@ -157,7 +156,6 @@ test('shortcutIconsPlugin: build sırasında dist/ içine 96×96 PNG yazar, SW �
     const assets = JSON.parse(assetsMatch[1]);
     assert.ok(assets.includes('/shortcut-note-96.png'));
     assert.ok(assets.includes('/shortcut-voice-96.png'));
-    assert.ok(assets.includes('/shortcut-drawing-96.png'));
 
     // Dev sunucu middleware'i sorgu dizeli PNG isteğine image/png döner, bilinmeyen yolu next()'e bırakır.
     let middleware = null;
@@ -213,15 +211,14 @@ test('?hizli= giriş ekranında sekme oturumunda korunur, geçersiz/temizlenmiş
   assert.equal(storage.getItem(PENDING_QUICK_CAPTURE_KEY), 'note');
   assert.equal(QUICK_CAPTURE_LABELS.note, 'Kıvılcım');
   assert.equal(QUICK_CAPTURE_LABELS.voice, 'Sesli not');
-  assert.equal(QUICK_CAPTURE_LABELS.drawing, 'Çizim');
 
   // Yönlendirme veya yenileme sırasında sorgu kaybolsa bile bekleyen niyet okunur.
   assert.equal(resolveQuickCaptureIntent('', storage), 'note');
   assert.equal(preserveQuickCaptureOnAuth('', storage), 'note');
 
-  // Yeni bir ?hizli= parametresi önceki saklı değeri ezer.
-  assert.equal(preserveQuickCaptureOnAuth('?hizli=cizim', storage), 'drawing');
-  assert.equal(readPendingQuickCapture(storage), 'drawing');
+  // Eski ana ekran ?hizli=cizim kısayolu metin notuna düşer.
+  assert.equal(preserveQuickCaptureOnAuth('?hizli=cizim', storage), 'note');
+  assert.equal(readPendingQuickCapture(storage), 'note');
 
   // Geçersiz ?hizli= değeri eski bekleyen niyeti açmaz ve temizler.
   assert.equal(preserveQuickCaptureOnAuth('?hizli=gecersiz', storage), null);

@@ -1,4 +1,6 @@
-import { noteSchema, type Note } from '../src/lib/notes.ts';
+import { createNoteSchema, noteSchema, type Note } from '../src/lib/notes.ts';
+import { resolveCourses } from '../src/lib/academics.ts';
+import { COURSES } from '../src/lib/model.ts';
 
 // Not uçları (§2.2). Yanıt biçimi import.ts ile aynı: { status, ...gövde }; index.ts `reply()` ile gönderir.
 export interface NotesEnv {
@@ -107,7 +109,22 @@ async function put(request: Request, id: string, env: NotesEnv): Promise<NotesRe
   const base = data.baseVersion;
   if (typeof base !== 'number' || !Number.isSafeInteger(base) || base < 0)
     return fail(400, 'invalid_version', 'Geçersiz not sürümü.');
-  const parsed = noteSchema.safeParse(data.note);
+  let schema = noteSchema;
+  const candidateSpace = (data.note as { space?: { type?: unknown; id?: unknown } } | null)?.space;
+  if (
+    candidateSpace &&
+    candidateSpace.type === 'course' &&
+    typeof candidateSpace.id === 'string' &&
+    !COURSES.some((course) => course.id === candidateSpace.id)
+  ) {
+    const meta = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'")
+      .first<{ config: string }>();
+    if (meta) {
+      const dynamicIds = resolveCourses(JSON.parse(meta.config)).map((course) => course.id);
+      schema = createNoteSchema(dynamicIds);
+    }
+  }
+  const parsed = schema.safeParse(data.note);
   if (!parsed.success)
     return fail(400, 'invalid_note', parsed.error.issues[0]?.message ?? 'Notu kontrol et.');
   if (parsed.data.id !== id)

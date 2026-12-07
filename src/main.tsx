@@ -129,13 +129,7 @@ export default function App() {
           >
             {t('login.shortcutPrefix')}
             <strong>
-              {t(
-                pendingQuick === 'voice'
-                  ? 'quick.titleVoice'
-                  : pendingQuick === 'drawing'
-                    ? 'quick.optDrawing'
-                    : 'quick.fabLabel',
-              )}
+              {t(pendingQuick === 'voice' ? 'quick.titleVoice' : 'quick.fabLabel')}
             </strong>
             {t('login.shortcutSuffix')}
           </div>

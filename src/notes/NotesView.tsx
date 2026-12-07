@@ -10,7 +10,6 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   Image as ImageIcon,
   Mic,
   MoreHorizontal,
-  PenTool,
   Pin,
   PinOff,
   Plus,
@@ -63,8 +62,8 @@ import NoteAudioSection from './NoteAudioSection';
 import NoteAttachments, { type NoteAttachmentsHandle } from './NoteAttachments';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
-import DrawingPanel, { type DrawingPanelHandle } from './DrawingPanel';
-import { drawingPreviewSrc, type DrawingScene } from './drawing';
+import DrawingPanel from './DrawingPanel';
+import { drawingPreviewSrc } from './drawing';
 import { noteDisplayTitle, notePreview } from './preview';
 import { INTL_LOCALES, useLocale, useT, LocalText } from '../i18n/index.ts';
 import PopupMenu, { type PopupMenuItem } from './PopupMenu';
@@ -112,7 +111,6 @@ function useText() {
       addMenuLabel: t('notes.addMenuLabel'),
       addPhotoPdf: t('notes.addPhotoPdf'),
       addPaste: t('notes.addPaste'),
-      addDrawing: t('notes.addDrawing'),
       addVoice: t('notes.addVoice'),
       voiceTitle: t('notes.voiceTitle'),
       voiceAttachFailed: t('notes.voiceAttachFailed'),
@@ -190,9 +188,6 @@ function useText() {
       toastAttachmentRemoved: t('notes.toastAttachmentRemoved'),
       toastTranscribed: t('notes.toastTranscribed'),
       loadError: t('notes.loadError'),
-      drawingBusy: t('notes.drawingBusy'),
-      drawingSaveError: t('notes.drawingSaveError'),
-      toastDrawingSaved: t('notes.toastDrawingSaved'),
       drawingThumbAlt: t('notes.drawingThumbAlt'),
       demoToast: (message: string) => t('notes.demoToast', { message }),
     }),
@@ -284,7 +279,6 @@ export default function NotesView({
   const [voiceOpenFor, setVoiceOpenFor] = useState<string | null>(null);
   const attachmentsRef = useRef<NoteAttachmentsHandle | null>(null);
   const [attachDisabledReason, setAttachDisabledReason] = useState<string | null>(null);
-  const drawingRef = useRef<DrawingPanelHandle | null>(null);
   const lastResetKey = useRef(resetKey);
   const editorRef = useRef<NoteEditorHandle | null>(null);
   const activeSaverRef = useRef<NoteSaver | null>(null);
@@ -868,7 +862,7 @@ export default function NotesView({
     return { ok: true };
   }
 
-  function handleAddMenuAction(action: 'file' | 'paste' | 'drawing' | 'voice') {
+  function handleAddMenuAction(action: 'file' | 'paste' | 'voice') {
     if (busyRef.current || !selectedNote) return;
     if (action === 'file' || action === 'paste') {
       const handle = attachmentsRef.current;
@@ -879,8 +873,6 @@ export default function NotesView({
       }
       if (action === 'paste') handle.paste();
       else handle.pick();
-    } else if (action === 'drawing') {
-      drawingRef.current?.open();
     } else {
       if (demo) {
         notify(TEXT.voiceDemoDisabled);
@@ -909,45 +901,6 @@ export default function NotesView({
       });
     }
     return ok;
-  }
-
-  // §5.1: çizim = sahne JSON + SVG önizleme; metin/başlık kaydedicisi bekleyen değişikliği önce yazar (409 önlenir).
-  async function handleSaveDrawing(
-    target: Note,
-    scene: DrawingScene,
-    svg: string,
-  ): Promise<string | null> {
-    if (busyRef.current) return TEXT.drawingBusy;
-    busyRef.current = true;
-    setSavingNote(true);
-    setError('');
-    const control = getSaverControl(target.id);
-    control?.pause();
-    try {
-      let current = notesRef.current.find((item) => item.id === target.id) ?? target;
-      if (control) {
-        const flushed = await control.flush();
-        if (!flushed.ok) return flushed.error || TEXT.drawingSaveError;
-        if (flushed.note.version >= current.version) current = flushed.note;
-      }
-      const next: Note = { ...current, drawing: { updatedAt: Date.now(), svg } };
-      const result = await client.save(next, current.version, scene);
-      if (!result.ok) {
-        if (result.conflict && result.serverNote) {
-          setNotes((list) =>
-            list.map((item) => (item.id === result.serverNote!.id ? result.serverNote! : item)),
-          );
-        }
-        return result.error || TEXT.drawingSaveError;
-      }
-      setNotes((list) => list.map((item) => (item.id === result.note.id ? result.note : item)));
-      notify(TEXT.toastDrawingSaved);
-      return null;
-    } finally {
-      control?.resume();
-      busyRef.current = false;
-      setSavingNote(false);
-    }
   }
 
   // §4.4 editör: kendi 800 ms debounce'u ile kaydeder; sonuç yalnızca liste durumuna yansıtılır.
@@ -1250,16 +1203,6 @@ export default function NotesView({
       disabled: attachDisabledReason !== null,
       onSelect: () => handleAddMenuAction('paste'),
     },
-    ...(phone
-      ? []
-      : [
-          {
-            id: 'add-drawing',
-            label: TEXT.addDrawing,
-            icon: <PenTool size={15} aria-hidden="true" />,
-            onSelect: () => handleAddMenuAction('drawing'),
-          },
-        ]),
     {
       id: 'add-voice',
       label: TEXT.addVoice,
@@ -1387,15 +1330,7 @@ export default function NotesView({
                 onAttachMedia={(item) => handleAttachMedia(selectedNote, item)}
                 onRemoveMedia={(item) => handleRemoveMedia(selectedNote, item)}
               />
-              <DrawingPanel
-                key={`drawing:${selectedNote.id}`}
-                note={selectedNote}
-                client={client}
-                busy={busy}
-                controlRef={drawingRef}
-                allowEdit={!phone}
-                onSaveDrawing={handleSaveDrawing}
-              />
+              <DrawingPanel key={`drawing:${selectedNote.id}`} note={selectedNote} />
               <NoteAudioSection
                 note={selectedNote}
                 demo={demo}

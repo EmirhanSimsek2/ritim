@@ -61,14 +61,13 @@ test('readClipboardFiles: desteklenmiyor / izin yok / boş / görsel okunur', as
   ]);
 });
 
-test('Yapıştırma yönlendirmesi: en üstteki modal kazanır, metin kutusundaki metin bozulmaz, Excalidraw\'a karışılmaz', () => {
+test('Yapıştırma yönlendirmesi: en üstteki modal kazanır, metin kutusundaki metin bozulmaz', () => {
   const win = new Window({ url: 'http://localhost/' });
   const prevDocument = globalThis.document;
   globalThis.document = win.document;
   const doc = win.document;
   doc.body.innerHTML = `
-    <section id="note"><div id="note-root"></div><div contenteditable="true" id="editor"></div></section>
-    <div class="excalidraw"><canvas id="canvas"></canvas></div>`;
+    <section id="note"><div id="note-root"></div><div contenteditable="true" id="editor"></div></section>`;
   const received = [];
   const offNote = registerPasteTarget({
     accept: acceptImagesAndPdf,
@@ -93,8 +92,6 @@ test('Yapıştırma yönlendirmesi: en üstteki modal kazanır, metin kutusundak
     assert.equal(paste(doc.getElementById('editor'), { types: ['text/plain', 'Files'] }).handled, false);
     // Panoda dosya yoksa normal yapıştırma sürer.
     assert.equal(paste(doc.body, { files: [], types: ['text/plain'] }).handled, false);
-    // Excalidraw kendi yapıştırmasını yönetir.
-    assert.equal(paste(doc.getElementById('canvas')).handled, false);
 
     // Modal açılınca yalnızca modalın içindeki hedef alır; nota eklenmez.
     const modal = doc.createElement('div');

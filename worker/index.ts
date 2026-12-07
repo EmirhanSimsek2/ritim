@@ -10,6 +10,11 @@ import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest } from './devices.ts';
+import { mcpRequest } from './mcp.ts';
+import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
+import { coursePhotosRequest } from './course-photos.ts';
+import { pushRequest, runScheduledNotifications } from './push.ts';
+import { sleepSyncRequest } from './sleep-sync.ts';
 import { linkPageRequest } from './link-page.ts';
 import { digest } from './crypto.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
@@ -20,6 +25,9 @@ export interface Env {
   AI?: Ai;
   ASSETS: Fetcher;
   LOGIN_KEY_HASH: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
 }
 const COOKIE = 'ritim_session';
 const DAY = 86400000;
@@ -73,6 +81,16 @@ async function body(request: Request, max = 250000) {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const path = new URL(request.url).pathname;
+    if (path === '/mcp') {
+      return mcpRequest(request, env, authenticateOAuthToken);
+    }
+    if (path.startsWith('/.well-known/oauth-') || path.startsWith('/oauth/')) {
+      const oauthRes = await mcpOAuthRequest(request, path, env, () => signedIn(request, env));
+      if (oauthRes) return oauthRes;
+    }
+    if (path === '/api/sleep-sync') {
+      return sleepSyncRequest(request, env);
+    }
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (
       request.method !== 'GET' &&
@@ -169,6 +187,14 @@ export default {
       }
       if (path.startsWith('/api/media/')) {
         const response = await mediaRequest(request, path, env);
+        if (response) return response;
+      }
+      if (path === '/api/course-photos' || path.startsWith('/api/course-photos/')) {
+        const response = await coursePhotosRequest(request, path, env);
+        if (response) return response;
+      }
+      if (path.startsWith('/api/push/')) {
+        const response = await pushRequest(request, path, env);
         if (response) return response;
       }
       if (path === '/api/notes' || path.startsWith('/api/notes/')) {
@@ -281,6 +307,14 @@ export default {
               patch.config.projectSpaces = oldConfig.projectSpaces ?? [];
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projects'))
               patch.config.projects = oldConfig.projects ?? [];
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
+              patch.config.courses = oldConfig.courses;
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))
+              patch.config.terms = oldConfig.terms;
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'scheduleSlots'))
+              patch.config.scheduleSlots = oldConfig.scheduleSlots;
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'scheduleWeekSkips'))
+              patch.config.scheduleWeekSkips = oldConfig.scheduleWeekSkips;
             if (
               !Object.prototype.hasOwnProperty.call(
                 rawPatch.config,
@@ -523,5 +557,8 @@ export default {
         503,
       );
     }
+  },
+  async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(runScheduledNotifications(env));
   },
 };

@@ -1,6 +1,6 @@
+import { resolveCourses } from './academics.ts';
 import {
   blankDay,
-  COURSES,
   dateSchema,
   today,
   type Entry,
@@ -34,7 +34,7 @@ export function startPlanTimer(
         ? activity
         : state.activities[0]
       : '');
-  if (kind === 'study' && !COURSES.some((course) => course.id === subject))
+  if (kind === 'study' && !resolveCourses(state).some((course) => course.id === subject))
     throw Error('Bu işin dersini Düzenle üzerinden bir kez seç.');
   return {
     ...state,

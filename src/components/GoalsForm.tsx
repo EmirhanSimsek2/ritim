@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { activeCourses, resolveCourses } from '../lib/academics';
 import {
-  COURSES,
   dateSchema,
   today,
   weekStart,
+  type Course,
   type Goals,
   type TrackerState,
 } from '../lib/model';
@@ -101,6 +102,7 @@ export default function GoalsForm({
         <GoalFields
           key={selection.generation}
           original={selection.goal}
+          courses={resolveGoalCourses(state, selection.goal)}
           saving={saving || stale}
         />
       </fieldset>
@@ -118,8 +120,25 @@ function goalForForm(state: TrackerState, from: string): Goals {
   };
 }
 
+function resolveGoalCourses(state: TrackerState, goal: Goals): Course[] {
+  const active = activeCourses(state);
+  const all = resolveCourses(state);
+  const extra = all.filter(
+    (c) => c.archived && goal.courseHours[c.id] !== undefined && !active.some((a) => a.id === c.id),
+  );
+  return [...active, ...extra];
+}
+
 // Changing the start week reloads every field together, including reading and sleep.
-function GoalFields({ original, saving }: { original: Goals; saving: boolean }) {
+function GoalFields({
+  original,
+  courses,
+  saving,
+}: {
+  original: Goals;
+  courses: readonly Course[];
+  saving: boolean;
+}) {
   const t = useT();
   const dur = (seconds: number) => localizedDuration(seconds, t);
   const [mode, setMode] = useState<'weekly' | 'daily'>(
@@ -128,7 +147,7 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
   const [days, setDays] = useState(original.studyDays ?? DEFAULT_STUDY_DAYS);
   const [values, setValues] = useState<Record<string, string>>(() =>
     Object.fromEntries(
-      COURSES.map((course) => [
+      courses.map((course) => [
         course.id,
         original.courseHours[course.id] === undefined
           ? ''
@@ -215,7 +234,7 @@ function GoalFields({ original, saving }: { original: Goals; saving: boolean }) 
         {mode === 'daily' ? t('goalsForm.enterDaily') : t('goalsForm.enterWeekly')}
       </p>
       <div className="form-grid">
-        {COURSES.map((course) => (
+        {courses.map((course) => (
           <Field label={course.name} key={course.id}>
             <input
               name={course.id}

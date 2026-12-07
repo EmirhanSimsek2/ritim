@@ -1,7 +1,7 @@
 import { isTrashed, type Note } from './notes.ts';
 import { foldTr, matchesQuery } from './search.ts';
 
-export type QuickCaptureMode = 'note' | 'voice' | 'drawing';
+export type QuickCaptureMode = 'note' | 'voice';
 export type GlobalShortcut = 'quick-note' | 'command-palette';
 
 export type ShortcutEventLike = {
@@ -21,7 +21,6 @@ export const PENDING_QUICK_CAPTURE_KEY = 'ritim-pending-quick-capture';
 export const QUICK_CAPTURE_LABELS: Record<QuickCaptureMode, string> = {
   note: 'Kıvılcım',
   voice: 'Sesli not',
-  drawing: 'Çizim',
 };
 
 export interface StorageLike {
@@ -40,7 +39,7 @@ function resolveSessionStorage(override?: StorageLike | null): StorageLike | nul
 }
 
 function isQuickCaptureMode(value: unknown): value is QuickCaptureMode {
-  return value === 'note' || value === 'voice' || value === 'drawing';
+  return value === 'note' || value === 'voice';
 }
 
 export function parseQuickCaptureParam(search: string): QuickCaptureMode | null {
@@ -49,7 +48,8 @@ export function parseQuickCaptureParam(search: string): QuickCaptureMode | null 
   const normalized = foldTr(raw);
   if (normalized === 'not') return 'note';
   if (normalized === 'ses') return 'voice';
-  if (normalized === 'cizim') return 'drawing';
+  // Eski ana ekran "Çizim" kısayolu kaldırıldı; kayıtlı kısayol bozulmadan metin notuna düşer.
+  if (normalized === 'cizim') return 'note';
   return null;
 }
 
@@ -73,6 +73,7 @@ export function readPendingQuickCapture(storage?: StorageLike | null): QuickCapt
   if (!target) return null;
   try {
     const raw = target.getItem(PENDING_QUICK_CAPTURE_KEY);
+    if (raw === 'drawing') return 'note';
     return isQuickCaptureMode(raw) ? raw : null;
   } catch {
     return null;

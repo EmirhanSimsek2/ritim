@@ -1,0 +1,383 @@
+import { resolveCourses } from '../src/lib/academics.ts';
+import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
+import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
+import { createVapidHeaders, encryptPushPayload } from './web-push-crypto.ts';
+
+export interface PushEnv {
+  DB: D1Database;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+}
+
+export type NotificationPrefs = {
+  readingEnabled: boolean;
+  readingHour: number;
+  examEnabled: boolean;
+  examDaysBefore: number[];
+};
+
+type SubscriptionRow = {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+};
+
+type PrefsRow = {
+  reading_enabled: number;
+  reading_hour: number;
+  exam_enabled: number;
+  exam_days_before: string;
+};
+
+const MAX_SUBSCRIPTIONS = 10;
+const MAX_BODY_BYTES = 16_000;
+const DEFAULT_PREFS: NotificationPrefs = {
+  readingEnabled: true,
+  readingHour: 21,
+  examEnabled: true,
+  examDaysBefore: [3, 1],
+};
+
+const json = (data: unknown, status = 200) =>
+  Response.json(data, {
+    status,
+    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' },
+  });
+
+const fail = (status: number, code: string, error: string) => json({ error, code }, status);
+
+function isVapidConfigured(env: PushEnv): boolean {
+  return Boolean(
+    env.VAPID_PUBLIC_KEY &&
+      env.VAPID_PRIVATE_KEY &&
+      env.VAPID_PUBLIC_KEY.length > 40 &&
+      env.VAPID_PRIVATE_KEY.length > 20,
+  );
+}
+
+function parseDaysBefore(raw: string): number[] {
+  const list = raw
+    .split(/[,\s]+/)
+    .map(Number)
+    .filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
+  return list.length ? Array.from(new Set(list)).sort((a, b) => b - a) : [3, 1];
+}
+
+async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
+  const row = await env.DB.prepare(
+    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before FROM notification_prefs WHERE id='owner'",
+  ).first<PrefsRow>();
+  if (!row) return { ...DEFAULT_PREFS };
+  return {
+    readingEnabled: Boolean(row.reading_enabled),
+    readingHour: Math.max(0, Math.min(23, row.reading_hour)),
+    examEnabled: Boolean(row.exam_enabled),
+    examDaysBefore: parseDaysBefore(row.exam_days_before),
+  };
+}
+
+async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return null;
+  const text = await request.text();
+  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return null;
+  try {
+    const raw = JSON.parse(text);
+    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function sendPushToAll(
+  env: PushEnv,
+  payload: { title: string; body: string; url?: string; tag?: string },
+  fetchImpl: typeof fetch = fetch,
+): Promise<{ sent: number; removed: number; failed: number }> {
+  if (!isVapidConfigured(env)) return { sent: 0, removed: 0, failed: 0 };
+  const { results } = await env.DB.prepare(
+    'SELECT id,endpoint,p256dh,auth FROM push_subscriptions',
+  ).all<SubscriptionRow>();
+  if (results.length === 0) return { sent: 0, removed: 0, failed: 0 };
+
+  const bodyText = JSON.stringify(payload);
+  const subject = env.VAPID_SUBJECT?.trim() || 'mailto:noreply@pid.local';
+  let sent = 0;
+  let removed = 0;
+  let failed = 0;
+
+  for (const sub of results) {
+    try {
+      const encrypted = await encryptPushPayload({
+        payload: bodyText,
+        userPublicKey: sub.p256dh,
+        userAuthSecret: sub.auth,
+      });
+      const vapid = await createVapidHeaders({
+        endpoint: sub.endpoint,
+        subject,
+        vapidPublicKey: env.VAPID_PUBLIC_KEY!,
+        vapidPrivateKey: env.VAPID_PRIVATE_KEY!,
+      });
+      const res = await fetchImpl(sub.endpoint, {
+        method: 'POST',
+        headers: {
+          ...vapid,
+          'Content-Encoding': 'aes128gcm',
+          'Content-Type': 'application/octet-stream',
+          TTL: '43200',
+        },
+        body: encrypted as unknown as BodyInit,
+      });
+      if (res.status === 404 || res.status === 410) {
+        await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=?').bind(sub.id).run();
+        removed++;
+      } else if (res.ok) {
+        sent++;
+      } else {
+        failed++;
+      }
+    } catch {
+      failed++;
+    }
+  }
+  return { sent, removed, failed };
+}
+
+/**
+ * Saatlik Cloudflare Cron tetikleyicisi (`0 * * * *` UTC).
+ * Tüm tarih ve saat hesapları `Europe/Istanbul` (UTC+3) saat dilimine göre yapılır.
+ */
+export async function runScheduledNotifications(
+  env: PushEnv,
+  {
+    now = new Date(),
+    fetchImpl = fetch,
+  }: { now?: Date; fetchImpl?: typeof fetch } = {},
+): Promise<{ readingSent: number; examSent: number; removed: number }> {
+  if (!isVapidConfigured(env)) return { readingSent: 0, examSent: 0, removed: 0 };
+  const prefs = await readPrefs(env);
+  const nowDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Istanbul',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+  const nowHour = currentIstanbulHour(now);
+
+  const meta = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{
+    config: string;
+  }>();
+  if (!meta) return { readingSent: 0, examSent: 0, removed: 0 };
+  const defaults = initialState();
+  const config = { ...defaults, ...JSON.parse(meta.config) } as TrackerState;
+
+  let readingSent = 0;
+  let examSent = 0;
+  let removed = 0;
+
+  // 1) Günlük okuma hatırlatıcısı
+  if (prefs.readingEnabled && nowHour === prefs.readingHour) {
+    const goal = goalsAt(config, nowDate);
+    if (goal?.pages && goal.pages > 0) {
+      const dedupeKey = `reading:${nowDate}`;
+      const already = await env.DB.prepare('SELECT 1 FROM notification_sent_log WHERE dedupe_key=?')
+        .bind(dedupeKey)
+        .first();
+      if (!already) {
+        const dayRow = await env.DB.prepare('SELECT payload FROM tracker_days WHERE day=?')
+          .bind(nowDate)
+          .first<{ payload: string }>();
+        const day: Day = dayRow ? { ...blankDay(), ...JSON.parse(dayRow.payload) } : blankDay();
+        const done = day.pages ?? 0;
+        if (done < goal.pages) {
+          const res = await sendPushToAll(
+            env,
+            {
+              title: 'PID · Okuma hatırlatması',
+              body:
+                done === 0
+                  ? `Bugün henüz kitap okumadın (hedef: ${goal.pages} sayfa).`
+                  : `Bugünkü okuma hedefin sürüyor (${done} / ${goal.pages} sayfa).`,
+              url: '/',
+              tag: dedupeKey,
+            },
+            fetchImpl,
+          );
+          readingSent += res.sent;
+          removed += res.removed;
+          if (res.sent > 0) {
+            await env.DB.prepare(
+              'INSERT OR IGNORE INTO notification_sent_log(dedupe_key,sent_at) VALUES(?,?)',
+            )
+              .bind(dedupeKey, now.valueOf())
+              .run();
+          }
+        }
+      }
+    }
+  }
+
+  // 2) Yaklaşan sınav uyarısı (sabah 09:00 İstanbul)
+  if (prefs.examEnabled && nowHour === 9 && config.exams.length > 0) {
+    const courses = resolveCourses(config);
+    for (const daysBefore of prefs.examDaysBefore) {
+      const targetDate = shiftDate(nowDate, daysBefore);
+      for (const exam of config.exams) {
+        if (exam.start !== targetDate) continue;
+        const dedupeKey = `exam:${exam.id}:${daysBefore}:${nowDate}`;
+        const already = await env.DB.prepare('SELECT 1 FROM notification_sent_log WHERE dedupe_key=?')
+          .bind(dedupeKey)
+          .first();
+        if (already) continue;
+        const courseName = courses.find((c) => c.id === exam.course)?.name ?? exam.course;
+        const whenText = daysBefore === 0 ? 'Bugün' : daysBefore === 1 ? 'Yarın' : `${daysBefore} gün kaldı`;
+        const res = await sendPushToAll(
+          env,
+          {
+            title: `PID · ${courseName}`,
+            body: `${exam.label} (${whenText} · ${targetDate})`,
+            url: '/?bolum=dersler',
+            tag: dedupeKey,
+          },
+          fetchImpl,
+        );
+        examSent += res.sent;
+        removed += res.removed;
+        if (res.sent > 0) {
+          await env.DB.prepare(
+            'INSERT OR IGNORE INTO notification_sent_log(dedupe_key,sent_at) VALUES(?,?)',
+          )
+            .bind(dedupeKey, now.valueOf())
+            .run();
+        }
+      }
+    }
+  }
+
+  // 60 günden eski dedupe kayıtlarını temizle
+  await env.DB.prepare('DELETE FROM notification_sent_log WHERE sent_at<?')
+    .bind(now.valueOf() - 60 * 86400_000)
+    .run();
+
+  return { readingSent, examSent, removed };
+}
+
+export async function pushRequest(
+  request: Request,
+  path: string,
+  env: PushEnv,
+): Promise<Response | null> {
+  if (path === '/api/push/config' && request.method === 'GET') {
+    const prefs = await readPrefs(env);
+    const countRow = await env.DB.prepare('SELECT COUNT(*) AS c FROM push_subscriptions').first<{
+      c: number;
+    }>();
+    return json({
+      configured: isVapidConfigured(env),
+      publicKey: isVapidConfigured(env) ? env.VAPID_PUBLIC_KEY! : null,
+      prefs,
+      subscriptionCount: countRow?.c ?? 0,
+      today: today(),
+    });
+  }
+
+  if (path === '/api/push/prefs' && request.method === 'PUT') {
+    const data = await readJsonBody(request);
+    if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
+    const readingEnabled = Boolean(data.readingEnabled);
+    const readingHour = Number(data.readingHour);
+    const examEnabled = Boolean(data.examEnabled);
+    if (!Number.isInteger(readingHour) || readingHour < 0 || readingHour > 23) {
+      return fail(400, 'invalid_hour', 'Hatırlatma saati 0 ile 23 arasında olmalı.');
+    }
+    const rawDays = Array.isArray(data.examDaysBefore)
+      ? data.examDaysBefore.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30)
+      : [3, 1];
+    const examDaysBefore = rawDays.length ? Array.from(new Set(rawDays)).sort((a, b) => b - a) : [3, 1];
+    const now = Date.now();
+    await env.DB.prepare(
+      `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,updated_at)
+       VALUES('owner',?,?,?,?,?)
+       ON CONFLICT(id) DO UPDATE SET
+         reading_enabled=excluded.reading_enabled,
+         reading_hour=excluded.reading_hour,
+         exam_enabled=excluded.exam_enabled,
+         exam_days_before=excluded.exam_days_before,
+         updated_at=excluded.updated_at`,
+    )
+      .bind(readingEnabled ? 1 : 0, readingHour, examEnabled ? 1 : 0, examDaysBefore.join(','), now)
+      .run();
+    return json({
+      ok: true,
+      prefs: { readingEnabled, readingHour, examEnabled, examDaysBefore },
+    });
+  }
+
+  if (path === '/api/push/subscribe' && request.method === 'POST') {
+    const data = await readJsonBody(request);
+    if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
+    const endpoint = typeof data.endpoint === 'string' ? data.endpoint.trim() : '';
+    const keys =
+      data.keys && typeof data.keys === 'object' ? (data.keys as Record<string, unknown>) : null;
+    const p256dh = typeof keys?.p256dh === 'string' ? keys.p256dh.trim() : '';
+    const auth = typeof keys?.auth === 'string' ? keys.auth.trim() : '';
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(endpoint);
+    } catch {
+      return fail(400, 'invalid_subscription', 'Geçersiz bildirim uç noktası.');
+    }
+    if (parsedUrl.protocol !== 'https:' || endpoint.length > 2000 || !p256dh || !auth) {
+      return fail(400, 'invalid_subscription', 'Geçersiz bildirim aboneliği.');
+    }
+    const ua = (request.headers.get('user-agent') ?? '').slice(0, 200);
+    const now = Date.now();
+    const existing = await env.DB.prepare('SELECT id FROM push_subscriptions WHERE endpoint=?')
+      .bind(endpoint)
+      .first<{ id: string }>();
+    if (existing) {
+      await env.DB.prepare(
+        'UPDATE push_subscriptions SET p256dh=?,auth=?,user_agent=?,updated_at=? WHERE id=?',
+      )
+        .bind(p256dh, auth, ua, now, existing.id)
+        .run();
+      return json({ ok: true, id: existing.id });
+    }
+    const id = crypto.randomUUID();
+    const insert = await env.DB.prepare(
+      'INSERT INTO push_subscriptions(id,endpoint,p256dh,auth,user_agent,created_at,updated_at) SELECT ?,?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM push_subscriptions)<?',
+    )
+      .bind(id, endpoint, p256dh, auth, ua, now, now, MAX_SUBSCRIPTIONS)
+      .run();
+    if (!insert.meta.changes) {
+      return fail(409, 'push_limit', 'En fazla 10 cihaz bildirim aboneliği eklenebilir.');
+    }
+    return json({ ok: true, id });
+  }
+
+  if (path === '/api/push/unsubscribe' && request.method === 'POST') {
+    const data = await readJsonBody(request);
+    const endpoint = typeof data?.endpoint === 'string' ? data.endpoint.trim() : '';
+    if (endpoint) {
+      await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').bind(endpoint).run();
+    }
+    return json({ ok: true });
+  }
+
+  if (path === '/api/push/test' && request.method === 'POST') {
+    if (!isVapidConfigured(env)) {
+      return fail(503, 'push_not_configured', 'Bildirim anahtarları (VAPID) sunucuda henüz yapılandırılmadı.');
+    }
+    const res = await sendPushToAll(env, {
+      title: 'PID · Test bildirimi',
+      body: 'Bildirim bağlantın çalışıyor.',
+      url: '/',
+      tag: 'pid-test',
+    });
+    return json({ ok: true, ...res });
+  }
+
+  return null;
+}

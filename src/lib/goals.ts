@@ -20,6 +20,52 @@ export const STUDY_DAYS = [
   { id: 0, label: 'Paz' },
 ];
 export const DEFAULT_STUDY_DAYS = [1, 2, 3, 4, 5];
+export const DEFAULT_READING_REMINDER_HOUR = 21;
+
+export type ReadingGoalStatus = 'none' | 'met' | 'missed' | 'progress';
+
+export function currentIstanbulHour(now: Date = new Date()): number {
+  const hour = Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Europe/Istanbul',
+      hour: '2-digit',
+      hour12: false,
+    }).format(now),
+  );
+  return Number.isFinite(hour) ? hour % 24 : 0;
+}
+
+/**
+ * Günüm okuma kartı ve Hedeflerim satırı için sade durum hesabı:
+ * - 'met': hedef tuttu (yeşil)
+ * - 'missed': geçmiş günde ya da bugün hatırlatma saati geçtikten sonra kayıt yok (kırmızı)
+ * - 'progress': hedef tanımlı ama henüz nötr (ör. "15 / 30" veya gün içi bekleniyor)
+ * - 'none': hedef yok veya gelecek tarih
+ */
+export function readingGoalStatus(
+  pages: number | null | undefined,
+  goalPages: number | null | undefined,
+  {
+    date,
+    currentDate = today(),
+    nowHour = currentIstanbulHour(),
+    reminderHour = DEFAULT_READING_REMINDER_HOUR,
+  }: {
+    date: string;
+    currentDate?: string;
+    nowHour?: number;
+    reminderHour?: number;
+  },
+): ReadingGoalStatus {
+  if (goalPages === null || goalPages === undefined || goalPages <= 0) return 'none';
+  if (date > currentDate) return 'none';
+  if (pages !== null && pages !== undefined && pages >= goalPages) return 'met';
+  const noReading = pages === null || pages === undefined || pages <= 0;
+  if (noReading && (date < currentDate || (date === currentDate && nowHour >= reminderHour))) {
+    return 'missed';
+  }
+  return 'progress';
+}
 
 export function goalSchedule(state: GoalState): Goals[] {
   return state.goalHistory?.length
@@ -80,7 +126,7 @@ export function convertGoalInputs(
   );
 }
 
-export function goalsFromForm(form: FormData): Goals {
+export function goalsFromForm(form: FormData, courses: readonly { id: string }[] = COURSES): Goals {
   const mode = String(form.get('studyMode') ?? 'weekly');
   if (mode !== 'weekly' && mode !== 'daily')
     throw Error('Günlük veya haftalık hedef seç.');
@@ -88,7 +134,7 @@ export function goalsFromForm(form: FormData): Goals {
   if (mode === 'daily' && !days.length)
     throw Error('En az bir çalışma günü seç.');
   const hours: Record<string, number> = {};
-  for (const course of COURSES) {
+  for (const course of courses) {
     const input = String(form.get(course.id) ?? '').trim();
     if (input !== '')
       hours[course.id] = Number(

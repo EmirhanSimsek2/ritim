@@ -34,8 +34,8 @@ const { default: CommandPalette } = loadComponent('../src/components/CommandPale
 test('?hizli= URL parametresi ayrıştırılır ve diğer parametreler korunarak silinir', () => {
   assert.equal(quickLib.parseQuickCaptureParam('?hizli=not'), 'note');
   assert.equal(quickLib.parseQuickCaptureParam('?hizli=ses'), 'voice');
-  assert.equal(quickLib.parseQuickCaptureParam('?hizli=cizim'), 'drawing');
-  assert.equal(quickLib.parseQuickCaptureParam('?hizli=ÇİZİM'), 'drawing');
+  assert.equal(quickLib.parseQuickCaptureParam('?hizli=cizim'), 'note');
+  assert.equal(quickLib.parseQuickCaptureParam('?hizli=ÇİZİM'), 'note');
   assert.equal(quickLib.parseQuickCaptureParam('?bolum=notlar&hizli=not'), 'note');
   assert.equal(quickLib.parseQuickCaptureParam('?hizli=bilinmeyen'), null);
   assert.equal(quickLib.parseQuickCaptureParam(''), null);
@@ -186,7 +186,7 @@ test('QuickCapture sabit "+ Kıvılcım" düğmesini, menüyü ve erişilebilir 
   assert.match(closedWithMenu, /role="menu"/);
   assert.match(closedWithMenu, /Metin/);
   assert.match(closedWithMenu, /Ses/);
-  assert.match(closedWithMenu, /Çizim/);
+  assert.doesNotMatch(closedWithMenu, /Çizim/);
   assert.match(closedWithMenu, /Alt\+N/);
 
   const noteDialog = renderToStaticMarkup(
@@ -247,7 +247,7 @@ test('CommandPalette sekmeleri, hızlı işlemleri, not aramasını ve XSS kaç�
   assert.match(html, /aria-modal="true"/);
   assert.match(html, /Yeni kıvılcım \(metin notu\)/);
   assert.match(html, /Yeni sesli not/);
-  assert.match(html, /Yeni çizim/);
+  assert.doesNotMatch(html, /Yeni çizim/);
   assert.match(html, /Günüm/);
   assert.match(html, /Notlar &amp; Fikirler/);
   assert.match(html, /ESP32 Sera Sulama Prototipi/);

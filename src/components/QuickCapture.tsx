@@ -1,6 +1,4 @@
 import {
-  Suspense,
-  lazy,
   useEffect,
   useMemo,
   useRef,
@@ -8,7 +6,7 @@ import {
   type FormEvent,
   type KeyboardEvent,
 } from 'react';
-import { FileText, Mic, PenTool, Plus, X } from 'lucide-react';
+import { FileText, Mic, Plus, X } from 'lucide-react';
 import { parseInlineTags, type Note } from '../lib/notes';
 import {
   buildQuickTextNote,
@@ -17,10 +15,6 @@ import {
 import { useT, LocalText } from '../i18n/index.ts';
 import { useDialogTrap } from './useDialogTrap';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
-import type { DrawingScene } from '../notes/drawing';
-
-// §5.1: Excalidraw ilk açılış paketine girmez; "Çizim" seçilince yüklenir.
-const DrawingEditorHost = lazy(() => import('../notes/DrawingEditorHost'));
 
 // Metinler i18n anahtarlarından (quick.*) seçili dilde üretilir.
 function useText() {
@@ -32,14 +26,12 @@ function useText() {
       menuLabel: t('quick.menuLabel'),
       optionText: t('quick.optText'),
       optionVoice: t('quick.optVoice'),
-      optionDrawing: t('quick.optDrawing'),
       shortcutHint: 'Alt+N',
       eyebrow: t('quick.eyebrow'),
       close: t('quick.close'),
       titles: {
         note: t('quick.titleNote'),
         voice: t('quick.titleVoice'),
-        drawing: t('quick.titleDrawing'),
       } as Record<QuickCaptureMode, string>,
       inputLabel: t('quick.inputLabel'),
       inputPlaceholder: t('quick.inputPlaceholder'),
@@ -50,7 +42,6 @@ function useText() {
       cancel: t('quick.cancel'),
       save: t('quick.save'),
       saving: t('quick.saving'),
-      drawingSaveError: t('quick.drawingSaveError'),
     }),
     [t],
   );
@@ -71,9 +62,6 @@ type Props = {
     media: Note['media'][number],
     blob: Blob,
   ) => Promise<VoiceSaveResult>;
-  onSaveDrawing: (scene: DrawingScene, svg: string) => Promise<QuickSaveResult>;
-  // Telefonda çizim seçeneği gizlenir (bkz. src/lib/device.ts).
-  allowDrawing?: boolean;
 };
 
 export default function QuickCapture({
@@ -83,8 +71,6 @@ export default function QuickCapture({
   onClose,
   onSaveTextNote,
   onAttachAudio,
-  onSaveDrawing,
-  allowDrawing = true,
 }: Props) {
   const TEXT = useText();
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
@@ -131,8 +117,7 @@ export default function QuickCapture({
   }, [menuOpen]);
 
   useDialogTrap({
-    // Çizim modunda tam ekran editör kendi odak tuzağını/Esc davranışını yönetir.
-    active: mode !== null && mode !== 'drawing',
+    active: mode !== null,
     dialogRef,
     initialFocusRef: mode === 'note' ? textareaRef : undefined,
     focusKey: mode,
@@ -187,11 +172,6 @@ export default function QuickCapture({
     }
   }
 
-  async function saveDrawing(scene: DrawingScene, svg: string): Promise<string | null> {
-    const result = await onSaveDrawing(scene, svg);
-    return result.ok ? null : result.error || TEXT.drawingSaveError;
-  }
-
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void submitDraft();
@@ -237,18 +217,6 @@ export default function QuickCapture({
               <Mic size={16} aria-hidden="true" />
               <span>{TEXT.optionVoice}</span>
             </button>
-            {allowDrawing && (
-              <button
-                type="button"
-                role="menuitem"
-                className="quick-fab-item"
-                data-quick-mode="drawing"
-                onClick={() => openMode('drawing')}
-              >
-                <PenTool size={16} aria-hidden="true" />
-                <span>{TEXT.optionDrawing}</span>
-              </button>
-            )}
           </div>
         )}
         <button
@@ -266,13 +234,7 @@ export default function QuickCapture({
         </button>
       </div>
 
-      {mode === 'drawing' && allowDrawing && (
-        <Suspense fallback={null}>
-          <DrawingEditorHost initialScene={null} onSave={saveDrawing} onClose={onClose} />
-        </Suspense>
-      )}
-
-      {mode !== null && mode !== 'drawing' && (
+      {mode !== null && (
         <div
           className="quick-backdrop"
           onMouseDown={(event) => {

@@ -56,20 +56,6 @@
           "purpose": "any"
         }
       ]
-    },
-    {
-      "name": "Çizim",
-      "short_name": "Çizim",
-      "description": "Hızlı çizim başlat",
-      "url": "/?hizli=cizim",
-      "icons": [
-        {
-          "src": "/shortcut-drawing-96.png?v=pid-1",
-          "sizes": "96x96",
-          "type": "image/png",
-          "purpose": "any"
-        }
-      ]
     }
   ]
 }

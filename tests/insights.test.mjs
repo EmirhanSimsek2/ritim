@@ -99,6 +99,16 @@ test('LearningReviewCard ve SleepFocusCard veri varken görünür, yokken hiçbi
   assert.match(card, /data-testid="sleep-focus-card"/);
   assert.match(card, /7\+ saat uyuduğun günlerde odak ortalaman 4,7\/5, daha az uyuduğun günlerde 2,3\/5/);
   assert.equal(renderToStaticMarkup(createElement(SleepFocusCard, { state: initialState(), endDate: TODAY })), '');
+
+  // Kullanıcının uyku hedefi (7,5 saat) varsa sabit 7 yerine hedef eşik olarak kullanılır.
+  const withSleepGoal = {
+    ...state,
+    goals: { ...state.goals, from: '2026-11-02', sleepHours: 7.5 },
+  };
+  const goalInsight = sleepFocusInsight(withSleepGoal, TODAY);
+  assert.equal(goalInsight?.threshold, 7.5);
+  const goalCard = renderToStaticMarkup(createElement(SleepFocusCard, { state: withSleepGoal, endDate: TODAY }));
+  assert.match(goalCard, /7,5\+ saat uyuduğun günlerde/);
 });
 
 test('LowStockCard: azalan parçaları en çok eksik olan önce listeler; azalan yoksa render etmez', () => {

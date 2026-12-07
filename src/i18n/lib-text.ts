@@ -5,6 +5,14 @@
 // Yeni bir Türkçe hata metni eklediğinde buraya İngilizcesini de ekle: tests/i18n-coverage.test.mjs denetler.
 export const LIB_TEXT_EN: Record<string, string> = {
   // model.ts
+  'Ders kimliğini kontrol et.': 'Check the course ID.',
+  'Ders adı boş olamaz.': 'The course name cannot be empty.',
+  'Ders kimlikleri tekrarlanamaz.': 'Course IDs cannot repeat.',
+  'Dönem adı boş olamaz.': 'The term name cannot be empty.',
+  'Dönem kimlikleri tekrarlanamaz.': 'Term IDs cannot repeat.',
+  'Bitiş saati başlangıçtan sonra olmalı.': 'End time must be after start time.',
+  'Ders oturumu kimlikleri tekrarlanamaz.': 'Schedule slot IDs cannot repeat.',
+  'En fazla 120 haftalık program işareti saklanabilir.': 'At most 120 weekly schedule overrides can be stored.',
   'Geçersiz not kimliği.': 'Invalid note ID.',
   'Ara tarihlerini kontrol et.': 'Check the pause dates.',
   'Not kaydedilemedi.': 'Could not save the note.',

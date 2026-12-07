@@ -227,7 +227,6 @@ test('serviceWorkerPlugin: closeBundle dist/ asset listesini ve içerik hash ön
     'dist/_headers': '/*\n  X-Frame-Options: DENY',
     'dist/_redirects': '/old /new 301',
     'dist/sw.js': readFileSync(TEMPLATE_PATH, 'utf8'),
-    'dist/excalidraw-assets/fonts/Excalifont.woff2': 'BIGFONT',
   });
 
   try {
@@ -269,7 +268,6 @@ test('serviceWorkerPlugin: closeBundle dist/ asset listesini ve içerik hash ön
       '/_headers',
       '/_redirects',
       '/assets/index-AAA111.js.map',
-      '/excalidraw-assets/fonts/Excalifont.woff2',
     ]) {
       assert.ok(!assets.includes(forbidden), `${forbidden} precache listesinde olmamalı`);
     }
@@ -694,89 +692,6 @@ test('üretilen sw.js: sürümlü kabuk ("/") ağdaki yeni HTML ile ezilmez (çe
   offline = true;
   const offlineNav = await sandbox.dispatchFetch('/', { mode: 'navigate' });
   assert.equal(await offlineNav.response.text(), '<html><script src="/assets/index-v1.js"></script></html>');
-});
-
-test('serviceWorkerPlugin: yalnızca DrawingEditor üzerinden erişilen ağır Excalidraw parçaları precache dışı kalır', () => {
-  const tmpRoot = createTempDist({
-    'public/sw.js': readFileSync(TEMPLATE_PATH, 'utf8'),
-    'dist/index.html': '<!doctype html><html><body>PID</body></html>',
-    'dist/assets/index-APP.js': 'import("./NotesView-NOTE.js");',
-    'dist/assets/NotesView-NOTE.js': 'import("./DrawingEditor-DRAW.js");',
-    'dist/assets/DrawingEditor-DRAW.js': 'import("./excalidraw-BIG.js");',
-    'dist/assets/DrawingEditor-DRAW.css': '.excalidraw{}',
-    'dist/assets/excalidraw-BIG.js': 'import("./ar-SA-LOCALE.js");',
-    'dist/assets/ar-SA-LOCALE.js': 'export default {};',
-  });
-  try {
-    const plugin = serviceWorkerPlugin();
-    plugin.configResolved({ command: 'build', root: tmpRoot, build: { outDir: 'dist', ssr: false } });
-    plugin.generateBundle?.(
-      {},
-      {
-        'assets/index-APP.js': {
-          type: 'chunk',
-          isEntry: true,
-          fileName: 'assets/index-APP.js',
-          facadeModuleId: '/src/main.tsx',
-          imports: [],
-          dynamicImports: ['assets/NotesView-NOTE.js'],
-          viteMetadata: { importedCss: new Set() },
-        },
-        'assets/NotesView-NOTE.js': {
-          type: 'chunk',
-          isEntry: false,
-          fileName: 'assets/NotesView-NOTE.js',
-          facadeModuleId: '/src/notes/NotesView.tsx',
-          imports: [],
-          dynamicImports: ['assets/DrawingEditor-DRAW.js'],
-          viteMetadata: { importedCss: new Set() },
-        },
-        'assets/DrawingEditor-DRAW.js': {
-          type: 'chunk',
-          isEntry: false,
-          fileName: 'assets/DrawingEditor-DRAW.js',
-          facadeModuleId: '/src/notes/DrawingEditor.tsx',
-          imports: ['assets/excalidraw-BIG.js'],
-          dynamicImports: ['assets/ar-SA-LOCALE.js'],
-          viteMetadata: { importedCss: new Set(['assets/DrawingEditor-DRAW.css']) },
-        },
-        'assets/excalidraw-BIG.js': {
-          type: 'chunk',
-          isEntry: false,
-          fileName: 'assets/excalidraw-BIG.js',
-          facadeModuleId: null,
-          imports: [],
-          dynamicImports: ['assets/ar-SA-LOCALE.js'],
-          viteMetadata: { importedCss: new Set() },
-        },
-        'assets/ar-SA-LOCALE.js': {
-          type: 'chunk',
-          isEntry: false,
-          fileName: 'assets/ar-SA-LOCALE.js',
-          facadeModuleId: null,
-          imports: [],
-          dynamicImports: [],
-          viteMetadata: { importedCss: new Set() },
-        },
-        'assets/DrawingEditor-DRAW.css': {
-          type: 'asset',
-          fileName: 'assets/DrawingEditor-DRAW.css',
-        },
-      },
-    );
-    plugin.closeBundle();
-
-    const generated = readFileSync(join(tmpRoot, 'dist/sw.js'), 'utf8');
-    const assets = JSON.parse(generated.match(/const PRECACHE_ASSETS = (\[[\s\S]*?\]);/)[1]);
-    assert.ok(assets.includes('/assets/index-APP.js'));
-    assert.ok(assets.includes('/assets/NotesView-NOTE.js'));
-    assert.ok(!assets.includes('/assets/DrawingEditor-DRAW.js'), 'DrawingEditor precache dışı olmalı');
-    assert.ok(!assets.includes('/assets/DrawingEditor-DRAW.css'), 'DrawingEditor CSS precache dışı olmalı');
-    assert.ok(!assets.includes('/assets/excalidraw-BIG.js'), 'Excalidraw alt parçası precache dışı olmalı');
-    assert.ok(!assets.includes('/assets/ar-SA-LOCALE.js'), 'Excalidraw dil parçası precache dışı olmalı');
-  } finally {
-    rmSync(tmpRoot, { recursive: true, force: true });
-  }
 });
 
 test('registerServiceWorker: çoklu sekmede başka sekme yeni sürümü etkinleştirince Yenile düğmesi kilitlenmez ve kurulu installing kaçırılmaz', async () => {
