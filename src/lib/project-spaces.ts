@@ -6,16 +6,24 @@ import {
 
 const MAX_PROJECT_SPACES = 100;
 
-// 6 palet × açık/koyu temada nokta vurgusu olarak okunabilir sabit renk seçenekleri (§0.4 / §4.2).
+// 7 palet × açık/koyu temada nokta vurgusu olarak okunabilir sabit renk seçenekleri (§0.4 / §4.2).
 export const PROJECT_SPACE_COLORS = [
   { hex: '#3c8c6c', label: 'Adaçayı' },
+  { hex: '#22c55e', label: 'Zümrüt' },
   { hex: '#389789', label: 'Turkuaz' },
+  { hex: '#06b6d4', label: 'Camgöbeği' },
   { hex: '#6b9eca', label: 'Gök' },
+  { hex: '#3b82f6', label: 'Kobalt' },
   { hex: '#6c7be4', label: 'Çivit' },
+  { hex: '#8b5cf6', label: 'Menekşe' },
   { hex: '#ae77bd', label: 'Lavanta' },
+  { hex: '#d946ef', label: 'Orkide' },
   { hex: '#c96b7b', label: 'Gül' },
+  { hex: '#ef4444', label: 'Kızıl' },
+  { hex: '#f97316', label: 'Mercan' },
   { hex: '#c98056', label: 'Tarçın' },
   { hex: '#ceab45', label: 'Hardal' },
+  { hex: '#94a3b8', label: 'Gümüş' },
 ] as const;
 
 export const DEFAULT_PROJECT_SPACE_COLOR = PROJECT_SPACE_COLORS[0].hex;
