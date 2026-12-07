@@ -281,3 +281,68 @@ test('Ayarlar kartı: önizlemede kapalı, hesapta bağlantı formu ve boş ciha
   assert.match(offline, /Çevrimdışıyken/);
   assert.match(offline, /disabled=""/);
 });
+
+test('Hızlı not alanları: GET /api/quick-notes/spaces ve space alanlı POST /api/quick-notes çalışır', async () => {
+  const t = setup();
+  try {
+    const cookie = await t.login();
+    const { token } = await t.pair(cookie);
+
+    // Anahtarsız reddedilir
+    const unauth = await t.call('/api/quick-notes/spaces');
+    assert.equal(unauth.status, 401);
+
+    // Proje alanı ekle ve /api/quick-notes/spaces ile oku
+    const st = await t.call('/api/state', { cookie });
+    const { entries: _e, days: _d, habitDays: _h, ...cfg } = st.data.data;
+    const putSt = await t.call('/api/state', {
+      method: 'PUT',
+      cookie,
+      body: {
+        revision: st.data.revision,
+        patch: {
+          config: {
+            ...cfg,
+            projectSpaces: [
+              { id: 'sp-deneme', name: 'Deneme Space', code: 'D1', color: '#2f855a', archived: false, createdAt: 1_700_000_000_000 },
+              { id: 'sp-arch', name: 'Eski', code: 'ES', color: '#888888', archived: true, createdAt: 1_700_000_000_001 },
+            ],
+          },
+        },
+      },
+    });
+    assert.equal(putSt.status, 200);
+
+    const spRes = await t.call('/api/quick-notes/spaces', { token });
+    assert.equal(spRes.status, 200);
+    assert.ok(Array.isArray(spRes.data.spaces));
+    assert.equal(spRes.data.spaces[0].type, 'project');
+    assert.equal(spRes.data.spaces[0].id, 'sp-deneme');
+    assert.equal(spRes.data.spaces[0].color, '#2f855a');
+    assert.ok(!spRes.data.spaces.some((s) => s.id === 'sp-arch'), 'arşivli alan gelmemeli');
+    assert.ok(spRes.data.spaces.some((s) => s.type === 'course' && s.id === 'de'), 'dersler listelenmeli');
+
+    // Seçili alana not gönder -> inbox: false, space dolu
+    const posted = await t.call('/api/quick-notes', {
+      method: 'POST',
+      token,
+      body: { ...quick('qn-space-1', 'Alana giden not'), space: { type: 'project', id: 'sp-deneme' } },
+    });
+    assert.equal(posted.status, 200);
+    const notes = await t.call('/api/notes', { cookie });
+    const saved = notes.data.notes.find((n) => n.id === 'qn-space-1');
+    assert.deepEqual(saved.space, { type: 'project', id: 'sp-deneme' });
+    assert.equal(saved.inbox, false);
+
+    // Geçersiz alan reddedilir
+    const bad = await t.call('/api/quick-notes', {
+      method: 'POST',
+      token,
+      body: { ...quick('qn-space-bad', 'x'), space: { type: 'bogus', id: '1' } },
+    });
+    assert.equal(bad.status, 400);
+    assert.equal(bad.data.code, 'invalid_space');
+  } finally {
+    t.close();
+  }
+});

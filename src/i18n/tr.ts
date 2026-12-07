@@ -1475,6 +1475,7 @@ const tr = {
   'spaceFilter.courses': 'Dersler',
   'spaceFilter.projects': 'Projeler',
   'spaceFilter.manage': 'Alanları düzenle',
+  'spaceRail.label': 'Alan değiştirici',
 
   // Fikir panosu
   'idea.heading': 'Fikir Panosu',
@@ -1554,6 +1555,7 @@ const tr = {
   'err.ai_budget': 'Yapay zekâ kullanım sınırına ulaşıldı.',
   'err.invalid_name': 'Cihaz adı 1-60 karakter olmalı.',
   'err.invalid_scope': 'Geçersiz anahtar kapsamı.',
+  'err.invalid_space': 'Geçersiz not alanı.',
   'err.insufficient_scope': 'Bu cihaz anahtarının bu işlem için yetkisi yok.',
   'err.invalid_course': 'Bilinmeyen ders.',
   'err.invalid_week': 'Hafta 1 ile 30 arasında olmalı.',

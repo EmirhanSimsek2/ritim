@@ -9,7 +9,7 @@ import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
 import { inventoryRequest } from './inventory.ts';
-import { devicesRequest, quickNoteRequest } from './devices.ts';
+import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
@@ -161,7 +161,15 @@ export default {
           'Clear-Site-Data': '"cache"',
         });
       }
-      // §10: Masaüstü yardımcısı oturum çerezi değil, yalnızca not ekleyebilen cihaz anahtarıyla gelir.
+      // §10: Masaüstü yardımcısı oturum çerezi değil, yalnızca hızlı not cihaz anahtarıyla gelir.
+      if (path === '/api/quick-notes/spaces' && request.method === 'GET') {
+        const { status, ...data } = await quickNoteSpacesRequest(request, env);
+        return reply(
+          data,
+          status,
+          status === 429 && data.code === 'too_many_attempts' ? { 'Retry-After': '900' } : {},
+        );
+      }
       if (path === '/api/quick-notes' && request.method === 'POST') {
         const { status, ...data } = await quickNoteRequest(request, env);
         return reply(

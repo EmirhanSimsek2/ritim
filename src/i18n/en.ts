@@ -1472,6 +1472,7 @@ const en = {
   'spaceFilter.courses': 'Courses',
   'spaceFilter.projects': 'Projects',
   'spaceFilter.manage': 'Manage spaces',
+  'spaceRail.label': 'Space switcher',
 
   // Idea board
   'idea.heading': 'Idea Board',
@@ -1551,6 +1552,7 @@ const en = {
   'err.ai_budget': 'The AI usage limit has been reached.',
   'err.invalid_name': 'Device name must be 1-60 characters.',
   'err.invalid_scope': 'Invalid key scope.',
+  'err.invalid_space': 'Invalid note space.',
   'err.insufficient_scope': 'This device key does not have permission for this action.',
   'err.invalid_course': 'Unknown course.',
   'err.invalid_week': 'Week must be between 1 and 30.',

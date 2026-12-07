@@ -44,9 +44,10 @@ for (let i = 0; ; i++) {
     await new Promise((r) => setTimeout(r, 300));
   }
 }
+const noLaunch = process.argv.includes('--no-launch');
 const version = spawnSync(target, ['--version'], { encoding: 'utf8', env }).stdout?.trim();
 
-// Windows açılış kaydı (HKCU\...\Run\RitimQuickNote) ve masaüstü kısayolu ("PID Kıvılcım.lnk")
+// Windows açılış kaydı (HKCU\...\Run\RitimQuickNote) ve masaüstü kısayolu (mevcut PID Spark.lnk varsa onu korur)
 const psEscape = (s) => s.replace(/'/g, "''");
 const runCmd = `"${target}" --background`;
 const psSetup = [
@@ -57,7 +58,8 @@ const psSetup = [
   `$approvedKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'`,
   `if (Test-Path $approvedKey) { Remove-ItemProperty -Path $approvedKey -Name 'RitimQuickNote' -ErrorAction SilentlyContinue }`,
   `$desktop = [Environment]::GetFolderPath('Desktop')`,
-  `$lnkPath = Join-Path $desktop 'PID Kıvılcım.lnk'`,
+  `$sparkLnk = Join-Path $desktop 'PID Spark.lnk'`,
+  `$lnkPath = if (Test-Path $sparkLnk) { $sparkLnk } else { Join-Path $desktop 'PID Kıvılcım.lnk' }`,
   `$ws = New-Object -ComObject WScript.Shell`,
   `$sc = $ws.CreateShortcut($lnkPath)`,
   `$sc.TargetPath = '${psEscape(target)}'`,
@@ -77,8 +79,10 @@ if (setup.status !== 0) {
 }
 const shortcutPath = (setup.stdout ?? '').trim();
 
-spawn(target, ['--background'], { detached: true, stdio: 'ignore', env }).unref();
+if (!noLaunch) {
+  spawn(target, ['--background'], { detached: true, stdio: 'ignore', env }).unref();
+}
 console.log(`Kuruldu: ${target} (sürüm ${version}).`);
 console.log(`Windows ile otomatik başlatma açıldı (Run\\RitimQuickNote).`);
-console.log(`Masaüstü kısayolu oluşturuldu: ${shortcutPath}`);
-console.log('Yardımcı arka planda başlatıldı.');
+console.log(`Masaüstü kısayolu güncellendi: ${shortcutPath}`);
+if (!noLaunch) console.log('Yardımcı arka planda başlatıldı.');
