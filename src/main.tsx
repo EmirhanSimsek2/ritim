@@ -22,6 +22,7 @@ import './voice.css';
 import './error-boundary.css';
 import './sw-update.css';
 import './glass.css';
+import './custom-theme.css';
 import './print.css';
 
 export default function App() {

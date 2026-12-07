@@ -25,6 +25,7 @@ const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings')
 const McpSettings = lazy(() => import('./McpSettings'));
 const PushSettings = lazy(() => import('./PushSettings'));
 const SleepSyncSettings = lazy(() => import('./SleepSyncSettings'));
+const ThemeStudio = lazy(() => import('./ThemeStudio'));
 
 type Props = {
   state: TrackerState;
@@ -88,6 +89,9 @@ export default function SettingsView({
           </label>
         )}
       </section>
+      <Suspense fallback={null}>
+        <ThemeStudio />
+      </Suspense>
       <section className="card">
         <div className="card-heading">
           <div>

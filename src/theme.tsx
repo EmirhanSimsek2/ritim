@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Sun, Moon, Monitor, Palette, Sparkles } from 'lucide-react';
 import { useT } from './i18n/index.ts';
 import type { MessageKey } from './i18n/index.ts';
+import { applyCustomThemeToRoot, readCustomTheme } from './lib/custom-theme.ts';
 
 // Palet sırası scripts/gen-desktop-palette.mjs, public/theme.js ve desktop-devices.ts ile aynı kalır.
 const PALETTES: { id: string; key: MessageKey }[] = [
@@ -47,6 +48,7 @@ export default function ThemeControl() {
         theme === 'system' ? (media.matches ? 'dark' : 'light') : theme;
       root.dataset.palette = palette;
       root.dataset.style = uiStyle;
+      applyCustomThemeToRoot(readCustomTheme(), root);
       const color = getComputedStyle(root).getPropertyValue('--bg').trim();
       if (color)
         document
@@ -68,6 +70,9 @@ export default function ThemeControl() {
         setTheme(preference('ritim-theme', MODES, 'dark'));
       if (e.key === 'ritim-palette' || e.key === null) setPalette(readPalette());
       if (e.key === 'ritim-style' || e.key === null) setUiStyle(readStyle());
+      if (e.key === 'ritim-custom-theme' || e.key === null) {
+        applyCustomThemeToRoot(readCustomTheme());
+      }
     };
     window.addEventListener('storage', sync);
     return () => window.removeEventListener('storage', sync);
