@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Check, ChevronDown, SlidersHorizontal } from 'lucide-react';
-import type { ProjectSpace } from '../lib/model';
+import type { Course, ProjectSpace } from '../lib/model';
 import { listSpaces, resolveSpace, type ResolvedSpace } from './filter';
 import { useT } from '../i18n/index.ts';
 
 type Props = {
   projectSpaces: readonly ProjectSpace[];
+  courses?: readonly Course[];
   spaceCounts: Record<string, number>;
   selectedSpaceKey: string | null;
   initialOpen?: boolean;
@@ -16,16 +17,18 @@ type Props = {
 function resolveByKey(
   spaceKey: string | null,
   projectSpaces: readonly ProjectSpace[],
+  courses?: readonly Course[],
 ): ResolvedSpace | null {
   if (!spaceKey) return null;
   const [type, ...rest] = spaceKey.split(':');
   const id = rest.join(':');
   if ((type !== 'course' && type !== 'project') || !id) return null;
-  return resolveSpace({ type, id }, projectSpaces);
+  return resolveSpace({ type, id }, projectSpaces, courses);
 }
 
 export default function SpaceFilterMenu({
   projectSpaces,
+  courses,
   spaceCounts,
   selectedSpaceKey,
   initialOpen = false,
@@ -45,8 +48,8 @@ export default function SpaceFilterMenu({
   const triggerRef = useRef<HTMLButtonElement | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
-  const spaces = listSpaces(projectSpaces);
-  const activeSpace = resolveByKey(selectedSpaceKey, projectSpaces);
+  const spaces = listSpaces(projectSpaces, courses);
+  const activeSpace = resolveByKey(selectedSpaceKey, projectSpaces, courses);
 
   useEffect(() => {
     if (!open) return;

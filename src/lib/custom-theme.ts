@@ -291,6 +291,46 @@ export function pickContrastInk(bgHex: string): '#000000' | '#ffffff' {
   return darkContrast >= lightContrast ? '#000000' : '#ffffff';
 }
 
+const TEXT_DARK = { ink: '#18181b', muted: '#52525b' };
+const TEXT_LIGHT = { ink: '#f1f5f9', muted: '#a1a1aa' };
+const AA = 4.5;
+
+function mixHex(a: string, b: string, t: number): string {
+  // CSS color-mix(in srgb, a (1-t), b t) ile aynı: gama kodlu kanalların doğrusal karışımı.
+  const ca = hexToRgb(a);
+  const cb = hexToRgb(b);
+  return `#${ca
+    .map((v, i) => Math.round(v * (1 - t) + cb[i] * t).toString(16).padStart(2, '0'))
+    .join('')}`;
+}
+
+/**
+ * Özel arka plan/kart renkleri için okunur metin renkleri.
+ * Mürekkep eşik değeriyle değil gerçek kontrastla seçilir; kart rengi seçilen mürekkeple AA'yı
+ * sağlamıyorsa (ör. koyu zemin + krem kart) kart arka plana doğru gereken en az oranda karıştırılır;
+ * soluk metin AA altında kalırsa mürekkebe döner. `public/theme.js` aynı hesabı yapar.
+ */
+export function deriveReadableText(
+  bg: string | null,
+  paper: string | null,
+): { ink: string; muted: string; paper: string | null } | null {
+  const primary = bg ?? paper;
+  if (!primary) return null;
+  const side =
+    contrastRatio(primary, TEXT_DARK.ink) >= contrastRatio(primary, TEXT_LIGHT.ink) ? TEXT_DARK : TEXT_LIGHT;
+  const ink = contrastRatio(primary, side.ink) >= AA ? side.ink : pickContrastInk(primary);
+  let surface = paper;
+  if (bg && paper && contrastRatio(paper, ink) < AA) {
+    for (let step = 1; step <= 10; step++) {
+      surface = mixHex(paper, bg, step / 10);
+      if (contrastRatio(surface, ink) >= AA) break;
+    }
+  }
+  const surfaces = surface ? [primary, surface] : [primary];
+  const muted = surfaces.every((c) => contrastRatio(c, side.muted) >= AA) ? side.muted : ink;
+  return { ink, muted, paper: surface };
+}
+
 export function hslToHex(h: number, s: number, l: number): string {
   const hn = ((h % 360) + 360) % 360;
   const sn = Math.max(0, Math.min(100, s)) / 100;
@@ -405,29 +445,30 @@ export function computeCustomThemeVars(config: CustomThemeConfig): Record<string
     vars['--ring'] = effectiveAccent;
   }
 
-  if (config.bg && isValidHex(config.bg)) {
-    const isLightBg = relativeLuminance(config.bg) > 0.36;
-    const ink = isLightBg ? '#18181b' : '#f1f5f9';
-    const muted = isLightBg ? '#52525b' : '#a1a1aa';
-    vars['--bg'] = config.bg;
-    vars['--sidebar'] = `color-mix(in srgb, ${config.bg} 92%, ${ink})`;
+  const bg = config.bg && isValidHex(config.bg) ? config.bg : null;
+  const rawPaper = config.paper && isValidHex(config.paper) ? config.paper : null;
+  const text = deriveReadableText(bg, rawPaper);
+
+  if (bg && text) {
+    const { ink, muted } = text;
+    vars['--bg'] = bg;
+    vars['--sidebar'] = `color-mix(in srgb, ${bg} 92%, ${ink})`;
     vars['--ink'] = ink;
     vars['--muted'] = muted;
-    vars['--line'] = `color-mix(in srgb, ${ink} 16%, ${config.bg})`;
-    vars['--progress-track'] = `color-mix(in srgb, ${ink} 14%, ${config.bg})`;
+    vars['--line'] = `color-mix(in srgb, ${ink} 16%, ${bg})`;
+    vars['--progress-track'] = `color-mix(in srgb, ${ink} 14%, ${bg})`;
   }
 
-  if (config.paper && isValidHex(config.paper)) {
-    const isLightPaper = relativeLuminance(config.paper) > 0.36;
-    const ink = isLightPaper ? '#18181b' : '#f1f5f9';
-    const muted = isLightPaper ? '#52525b' : '#a1a1aa';
-    vars['--paper'] = config.paper;
-    vars['--field-bg'] = `color-mix(in srgb, ${config.paper} 80%, ${isLightPaper ? '#ffffff' : '#000000'})`;
-    if (!config.bg) {
+  if (rawPaper && text?.paper) {
+    const { ink, muted, paper } = text;
+    const isLightPaper = relativeLuminance(paper) > 0.36;
+    vars['--paper'] = paper;
+    vars['--field-bg'] = `color-mix(in srgb, ${paper} 80%, ${isLightPaper ? '#ffffff' : '#000000'})`;
+    if (!bg) {
       vars['--ink'] = ink;
       vars['--muted'] = muted;
-      vars['--line'] = `color-mix(in srgb, ${ink} 16%, ${config.paper})`;
-      vars['--progress-track'] = `color-mix(in srgb, ${ink} 14%, ${config.paper})`;
+      vars['--line'] = `color-mix(in srgb, ${ink} 16%, ${paper})`;
+      vars['--progress-track'] = `color-mix(in srgb, ${ink} 14%, ${paper})`;
     }
   }
 
@@ -468,20 +509,25 @@ export function applyCustomThemeToRoot(
   root: HTMLElement = document.documentElement,
 ): void {
   if (!root || !root.style) return;
+  const vars = config.enabled ? computeCustomThemeVars(config) : {};
+  // Yalnızca değişen değişkenler yazılır: sürüklemede her karede tüm kökü sil-yaz yapmak bütün sayfanın
+  // stilini iki kez geçersiz kılıyordu.
   for (const key of CUSTOM_CSS_VAR_KEYS) {
-    root.style.removeProperty(key);
+    const next = vars[key];
+    if (next === undefined) {
+      if (root.style.getPropertyValue(key)) root.style.removeProperty(key);
+    } else if (root.style.getPropertyValue(key) !== next) {
+      root.style.setProperty(key, next);
+    }
   }
   if (!config.enabled) {
     delete root.dataset.customTheme;
     return;
   }
   root.dataset.customTheme = '1';
-  const vars = computeCustomThemeVars(config);
-  for (const [key, value] of Object.entries(vars)) {
-    root.style.setProperty(key, value);
-  }
   if (typeof document !== 'undefined') {
-    const bg = getComputedStyle(root).getPropertyValue('--bg').trim();
+    // Özel zemin varsa zorunlu stil hesabı (getComputedStyle) gerekmez.
+    const bg = vars['--bg'] ?? getComputedStyle(root).getPropertyValue('--bg').trim();
     if (bg) {
       document.querySelector('meta[name="theme-color"]')?.setAttribute('content', bg);
     }

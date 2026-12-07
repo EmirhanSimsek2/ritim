@@ -130,8 +130,11 @@ function extractExistingNodes(note: Pick<Note, 'doc' | 'text'>): TipTapNode[] {
   return fallback.split(/\n+/).map((line) => textParagraphNode(line));
 }
 
-function isKnownCourseId(courseId: string | null | undefined): courseId is string {
-  return typeof courseId === 'string' && COURSES.some((course) => course.id === courseId);
+function isKnownCourseId(
+  courseId: string | null | undefined,
+  courses: readonly { id: string }[] = COURSES,
+): courseId is string {
+  return typeof courseId === 'string' && courses.some((course) => course.id === courseId);
 }
 
 function buildBlankBomItems(
@@ -151,6 +154,8 @@ function buildBlankBomItems(
 
 export type ApplyTemplateOptions = {
   activeCourseId?: string | null;
+  /** Kullanıcının ders listesi (dinamik dersler); verilmezse eski 6 sabit ders. */
+  courses?: readonly { id: string }[];
   createId?: () => string;
 };
 
@@ -180,7 +185,7 @@ export function applyNoteTemplate(
     };
   }
 
-  const shouldAssignCourse = note.space === null && isKnownCourseId(options.activeCourseId);
+  const shouldAssignCourse = note.space === null && isKnownCourseId(options.activeCourseId, options.courses);
   return {
     ...note,
     kind: 'lab',
@@ -206,7 +211,7 @@ export function createNoteFromTemplate(
   options: CreateTemplateNoteOptions = {},
 ): Note {
   const activeCourseSpace: Note['space'] =
-    templateId === 'course-lab' && !options.space && isKnownCourseId(options.activeCourseId)
+    templateId === 'course-lab' && !options.space && isKnownCourseId(options.activeCourseId, options.courses)
       ? { type: 'course', id: options.activeCourseId }
       : (options.space ?? null);
 
@@ -220,6 +225,7 @@ export function createNoteFromTemplate(
 
   const templated = applyNoteTemplate(empty, templateId, {
     activeCourseId: options.activeCourseId,
+    courses: options.courses,
     createId: options.createId,
   });
 

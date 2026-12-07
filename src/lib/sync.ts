@@ -6,7 +6,7 @@ import { createApiInventoryClient, type InventoryClient } from './inventory-api.
 import { inventoryItemSchema, type InventoryItem } from './inventory.ts';
 import { deleteMedia, uploadMedia } from './media.ts';
 import { createApiNotesClient, requestJson, type NotesClient, type NotesFetcher } from './notes-api.ts';
-import { noteSchema, type Note } from './notes.ts';
+import { storedNoteSchema, type Note } from './notes.ts';
 import {
   cancelQueuedMedia,
   enqueueInventoryDelete,
@@ -93,7 +93,7 @@ export async function pullNotes(fetcher: NotesFetcher, options: { timeoutMs?: nu
         return { ok: false, error: `${TEXT.pullError} ${TEXT.invalidResponse}` };
       }
       for (const raw of body.notes) {
-        const parsed = noteSchema.safeParse(raw);
+        const parsed = storedNoteSchema.safeParse(raw);
         if (!parsed.success) continue;
         const local = await localGet<NoteRecord>('notes', parsed.data.id);
         if (local?.dirty) continue;

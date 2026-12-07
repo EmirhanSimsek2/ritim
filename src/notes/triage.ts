@@ -1,5 +1,5 @@
 // §11.3 Gelen Kutusu ayıklama: saf mantık (sıra, tuş eşlemesi, not yaması). Arayüz `InboxTriage.tsx`.
-import type { ProjectSpace } from '../lib/model.ts';
+import type { Course, ProjectSpace } from '../lib/model.ts';
 import { isTrashed, type Note } from '../lib/notes.ts';
 import { listSpaces, type ResolvedSpace } from './filter.ts';
 
@@ -21,8 +21,11 @@ export function triageQueue(notes: readonly Note[]): string[] {
 }
 
 /** Taşınabilecek alanlar: önce dersler, sonra arşivlenmemiş projeler. İlk 9'u 1–9 tuşlarına bağlanır. */
-export function triageSpaces(projectSpaces: readonly ProjectSpace[]): ResolvedSpace[] {
-  const { courses, projects } = listSpaces(projectSpaces);
+export function triageSpaces(
+  projectSpaces: readonly ProjectSpace[],
+  allCourses?: readonly Course[],
+): ResolvedSpace[] {
+  const { courses, projects } = listSpaces(projectSpaces, allCourses);
   return [...courses, ...projects];
 }
 

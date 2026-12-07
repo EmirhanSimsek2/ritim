@@ -1,4 +1,4 @@
-import { COURSES, type ProjectSpace } from './model.ts';
+import { COURSES, type Course, type ProjectSpace } from './model.ts';
 import type { Note, NoteKind } from './notes.ts';
 import { foldTr } from './search.ts';
 
@@ -46,6 +46,8 @@ type DocNode = {
 
 export type NoteMarkdownOptions = {
   projectSpaces?: readonly ProjectSpace[];
+  /** Kullanıcının ders listesi; verilmezse eski 6 sabit ders. */
+  courses?: readonly Course[];
   spaceName?: string | null;
 };
 
@@ -267,7 +269,7 @@ function resolveSpaceLabel(note: Note, options: NoteMarkdownOptions): string | n
     return note.inbox ? 'Gelen Kutusu' : null;
   }
   if (note.space.type === 'course') {
-    const found = COURSES.find((course) => course.id === note.space?.id);
+    const found = (options.courses ?? COURSES).find((course) => course.id === note.space?.id);
     return found ? `${found.name} (${found.code})` : note.space.id;
   }
   const project = options.projectSpaces?.find((space) => space.id === note.space?.id);

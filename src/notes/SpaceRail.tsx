@@ -1,6 +1,6 @@
 import { useState, type CSSProperties } from 'react';
 import { GraduationCap, LayoutGrid, Plus } from 'lucide-react';
-import type { ProjectSpace } from '../lib/model';
+import type { Course, ProjectSpace } from '../lib/model';
 import { listSpaces, type ResolvedSpace } from './filter';
 import { useT } from '../i18n/index.ts';
 
@@ -26,6 +26,7 @@ function writeShowCourses(show: boolean): void {
 
 type Props = {
   projectSpaces: readonly ProjectSpace[];
+  courses?: readonly Course[];
   spaceCounts: Record<string, number>;
   selectedSpaceKey: string | null;
   onSelectSpace: (spaceKey: string | null) => void;
@@ -45,6 +46,7 @@ function shortLabel(space: ResolvedSpace): string {
 
 export default function SpaceRail({
   projectSpaces,
+  courses,
   spaceCounts,
   selectedSpaceKey,
   onSelectSpace,
@@ -52,7 +54,7 @@ export default function SpaceRail({
 }: Props) {
   const t = useT();
   const [showCourses, setShowCourses] = useState<boolean>(readShowCourses);
-  const spaces = listSpaces(projectSpaces);
+  const spaces = listSpaces(projectSpaces, courses);
   const allActive = selectedSpaceKey === null;
   const activeCourse = selectedSpaceKey?.startsWith('course:')
     ? spaces.courses.find((c) => c.key === selectedSpaceKey) ?? null

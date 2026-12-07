@@ -3,6 +3,7 @@ import {
   MAX_PHOTO_CAPTION,
   type CoursePhoto,
 } from '../src/lib/course-photos.ts';
+import { COURSE_ID_RE } from '../src/lib/academics.ts';
 import { dateSchema } from '../src/lib/model.ts';
 import { registerMcpTool } from './mcp.ts';
 import {
@@ -21,6 +22,9 @@ export interface CoursePhotosEnv {
 const MB = 1024 * 1024;
 const MAX_PHOTO_BYTES = 10 * MB;
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// MCP görsel içeriği base64 ile yanıta gömülür; istemcilerin görsel sınırını (~5 MB) aşan dosya istenmez.
+const MAX_MCP_IMAGE_BYTES = 5 * MB;
+const LIST_PAGE = 500;
 const ITEM_ROUTE = /^\/api\/course-photos\/([a-z0-9-]{8,64})(\/file)?$/;
 
 type Row = {
@@ -86,31 +90,39 @@ async function listPhotos(url: URL, env: CoursePhotosEnv): Promise<Response> {
   const courseId = url.searchParams.get('courseId')?.trim() || '';
   const weekParam = url.searchParams.get('week');
   const week = weekParam ? Number(weekParam) : null;
+  // Sayfa başına en çok LIST_PAGE kayıt; fazlası `nextOffset` ile istenir (eskiden 500'den sonrası sessizce düşüyordu).
+  const offsetRaw = Number(url.searchParams.get('offset') ?? 0);
+  const offset = Number.isSafeInteger(offsetRaw) && offsetRaw > 0 ? offsetRaw : 0;
   let rows: Row[];
   if (courseId && week && Number.isInteger(week)) {
     rows = (
       await env.DB.prepare(
-        'SELECT * FROM course_photos WHERE course_id=? AND week=? ORDER BY taken_date DESC, taken_at DESC LIMIT 500',
+        'SELECT * FROM course_photos WHERE course_id=? AND week=? ORDER BY taken_date DESC, taken_at DESC, id LIMIT ? OFFSET ?',
       )
-        .bind(courseId, week)
+        .bind(courseId, week, LIST_PAGE, offset)
         .all<Row>()
     ).results;
   } else if (courseId) {
     rows = (
       await env.DB.prepare(
-        'SELECT * FROM course_photos WHERE course_id=? ORDER BY week DESC, taken_date DESC, taken_at DESC LIMIT 500',
+        'SELECT * FROM course_photos WHERE course_id=? ORDER BY week DESC, taken_date DESC, taken_at DESC, id LIMIT ? OFFSET ?',
       )
-        .bind(courseId)
+        .bind(courseId, LIST_PAGE, offset)
         .all<Row>()
     ).results;
   } else {
     rows = (
       await env.DB.prepare(
-        'SELECT * FROM course_photos ORDER BY taken_date DESC, taken_at DESC LIMIT 500',
-      ).all<Row>()
+        'SELECT * FROM course_photos ORDER BY taken_date DESC, taken_at DESC, id LIMIT ? OFFSET ?',
+      )
+        .bind(LIST_PAGE, offset)
+        .all<Row>()
     ).results;
   }
-  return json({ photos: rows.map(asPhoto) });
+  return json({
+    photos: rows.map(asPhoto),
+    ...(rows.length === LIST_PAGE ? { nextOffset: offset + LIST_PAGE } : {}),
+  });
 }
 
 async function uploadPhoto(request: Request, url: URL, env: CoursePhotosEnv): Promise<Response> {
@@ -125,13 +137,15 @@ async function uploadPhoto(request: Request, url: URL, env: CoursePhotosEnv): Pr
   if (!COURSE_PHOTO_ID_RE.test(id)) return fail(400, 'invalid_id', 'Geçersiz fotoğraf kimliği.');
 
   const courseId = (url.searchParams.get('courseId') ?? '').trim();
-  const termId = (url.searchParams.get('termId') ?? 'fall-2026').trim().slice(0, 60);
+  const termId = (url.searchParams.get('termId') ?? 'fall-2026').trim();
   const week = Number(url.searchParams.get('week') ?? 1);
   const takenDate = (url.searchParams.get('takenDate') ?? '').trim();
   const takenAtRaw = Number(url.searchParams.get('takenAt') ?? Date.now());
   const caption = (url.searchParams.get('caption') ?? '').trim().slice(0, MAX_PHOTO_CAPTION);
 
-  if (!courseId || courseId.length > 60) return fail(400, 'invalid_course', 'Bilinmeyen ders.');
+  // courseId R2 anahtarına girer: "/" veya ".." ile başka klasöre yazılamasın (ders kimliği biçimi).
+  if (!COURSE_ID_RE.test(courseId)) return fail(400, 'invalid_course', 'Bilinmeyen ders.');
+  if (!termId || termId.length > 60) return fail(400, 'invalid_term', 'Geçersiz dönem.');
   if (!Number.isInteger(week) || week < 1 || week > 30) {
     return fail(400, 'invalid_week', 'Hafta 1 ile 30 arasında olmalı.');
   }
@@ -150,6 +164,14 @@ async function uploadPhoto(request: Request, url: URL, env: CoursePhotosEnv): Pr
     return fail(415, 'unsupported_media', 'Fotoğraf biçimi dosya içeriğiyle uyuşmuyor.');
   }
 
+  // İstemci kimliği hazırlarken üretir ve yeniden denemede aynısını yollar: yanıtı kaybolan
+  // başarılı bir yükleme ikinci kez R2'ye yazılmaz, aynı kayıt geri döner.
+  const existing = await env.DB.prepare('SELECT * FROM course_photos WHERE id=?').bind(id).first<Row>();
+  if (existing) {
+    if (existing.course_id === courseId && existing.week === week) return json({ photo: asPhoto(existing) });
+    return fail(409, 'duplicate_photo', 'Bu fotoğraf kimliği zaten kayıtlı.');
+  }
+
   // Mevcut media + course_photos toplam depo kontrolü (9 GB ücretsiz R2 tavanı)
   const used = await env.DB.prepare(
     'SELECT COALESCE((SELECT SUM(bytes) FROM media), 0) + COALESCE((SELECT SUM(bytes) FROM course_photos), 0) AS total',
@@ -165,48 +187,65 @@ async function uploadPhoto(request: Request, url: URL, env: CoursePhotosEnv): Pr
   const r2Key = `course-photos/${courseId}/w${week}/${id}.${ext}`;
   const now = Date.now();
 
+  // Bu kimliğe ait D1 kaydı yok: anahtarda kalmış bir nesne ancak yarım kalmış önceki denemeden
+  // gelebilir, üzerine yazmak güvenlidir (onlyIf burada başarılı yeniden denemeyi 409'a çeviriyordu).
   try {
-    const putRes = await env.MEDIA.put(r2Key, buf, {
-      httpMetadata: { contentType: mime },
-      onlyIf: { etagDoesNotMatch: '*' },
-    });
-    if (putRes === null) {
-      await releaseUsage(env.DB, r2ClassAKey(now), 1);
-      return fail(409, 'duplicate_photo', 'Bu fotoğraf kimliği zaten kayıtlı.');
-    }
+    await env.MEDIA.put(r2Key, buf, { httpMetadata: { contentType: mime } });
   } catch {
     await releaseUsage(env.DB, r2ClassAKey(now), 1);
     return fail(502, 'upload_failed', 'Fotoğraf yüklenemedi.');
   }
 
-  const insert = await env.DB.prepare(
-    `INSERT INTO course_photos(id,course_id,term_id,week,taken_date,taken_at,r2_key,mime,bytes,caption,created_at)
-     SELECT ?,?,?,?,?,?,?,?,?,?,?
-     WHERE COALESCE((SELECT SUM(bytes) FROM media), 0) + COALESCE((SELECT SUM(bytes) FROM course_photos), 0) + ? <= ?`,
-  )
-    .bind(
-      id,
-      courseId,
-      termId,
-      week,
-      takenDate,
-      takenAt,
-      r2Key,
-      mime,
-      buf.byteLength,
-      caption,
-      now,
-      buf.byteLength,
-      USAGE_BUDGET.storageBytes,
-    )
-    .run();
-
-  if (!insert.meta.changes) {
+  const dropObject = async () => {
     try {
-      await env.MEDIA.delete(r2Key);
+      await env.MEDIA!.delete(r2Key);
     } catch {
       // en iyi çaba
     }
+  };
+
+  let insert: D1Result;
+  try {
+    insert = await env.DB.prepare(
+      `INSERT INTO course_photos(id,course_id,term_id,week,taken_date,taken_at,r2_key,mime,bytes,caption,created_at)
+       SELECT ?,?,?,?,?,?,?,?,?,?,?
+       WHERE COALESCE((SELECT SUM(bytes) FROM media), 0) + COALESCE((SELECT SUM(bytes) FROM course_photos), 0) + ? <= ?
+       ON CONFLICT(id) DO NOTHING`,
+    )
+      .bind(
+        id,
+        courseId,
+        termId,
+        week,
+        takenDate,
+        takenAt,
+        r2Key,
+        mime,
+        buf.byteLength,
+        caption,
+        now,
+        buf.byteLength,
+        USAGE_BUDGET.storageBytes,
+      )
+      .run();
+  } catch {
+    // D1 geçici hatası: R2'de sahipsiz nesne bırakma; istemci aynı kimlikle yeniden dener.
+    // Yazımın gerçekten olmadığı doğrulanamazsa nesne silinmez (sahipsiz nesne veri kaybından iyidir).
+    try {
+      const committed = await env.DB.prepare('SELECT 1 AS ok FROM course_photos WHERE id=?').bind(id).first();
+      if (!committed) await dropObject();
+    } catch {
+      // D1 hâlâ erişilemez: dokunma.
+    }
+    return fail(503, 'upload_failed', 'Fotoğraf kaydedilemedi; tekrar dene.');
+  }
+
+  if (!insert.meta.changes) {
+    // Aynı kimlikle eşzamanlı bir istek önce yazdıysa nesne artık onun: silme, kaydı döndür.
+    const raced = await env.DB.prepare('SELECT * FROM course_photos WHERE id=?').bind(id).first<Row>();
+    if (raced?.r2_key === r2Key) return json({ photo: asPhoto(raced) });
+    await dropObject();
+    if (raced) return fail(409, 'duplicate_photo', 'Bu fotoğraf kimliği zaten kayıtlı.');
     return fail(507, 'storage_budget', 'Ücretsiz depolama sınırına (9 GB) ulaşıldı.');
   }
 
@@ -353,6 +392,13 @@ registerMcpTool({
     if (!COURSE_PHOTO_ID_RE.test(id)) throw Error('Geçersiz fotoğraf kimliği.');
     const row = await env.DB.prepare('SELECT * FROM course_photos WHERE id=?').bind(id).first<Row>();
     if (!row) throw Error('Fotoğraf bulunamadı.');
+    if (row.bytes > MAX_MCP_IMAGE_BYTES) {
+      throw Error('Fotoğraf yapay zekâ görsel sınırı (5 MB) için çok büyük; uygulamadan indir.');
+    }
+    // Web indirmesi gibi bu da bir R2 B sınıfı okumadır: aylık ücretsiz bütçe burada da sayılır.
+    if (!(await reserveR2ClassB(env.DB))) {
+      throw Error('Bu ayın ücretsiz dosya işlemi sınırına ulaşıldı; ay başında sıfırlanır.');
+    }
     const obj = await env.MEDIA.get(row.r2_key);
     if (!obj) throw Error('Fotoğraf dosyası depoda bulunamadı.');
     const bytes = new Uint8Array(await obj.arrayBuffer());

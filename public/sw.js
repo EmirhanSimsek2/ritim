@@ -176,6 +176,13 @@ self.addEventListener('fetch', (event) => {
 });
 
 // v3 Faz 5: PWA Web Push bildirimleri (okuma hatırlatması ve yaklaşan sınav uyarısı).
+// Bildirim yalnızca uygulama içi bir yola götürür: "//kotu.site" gibi protokol-göreli adresler dışarı açılmaz.
+function safeNotificationPath(raw) {
+  return typeof raw === 'string' && raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\')
+    ? raw
+    : '/';
+}
+
 self.addEventListener('push', (event) => {
   if (!self.registration || typeof self.registration.showNotification !== 'function') return;
   let data = { title: 'PID', body: '', url: '/', tag: 'pid-notify' };
@@ -186,7 +193,7 @@ self.addEventListener('push', (event) => {
         data = {
           title: typeof parsed.title === 'string' && parsed.title ? parsed.title : 'PID',
           body: typeof parsed.body === 'string' ? parsed.body : '',
-          url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
+          url: safeNotificationPath(parsed.url),
           tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'pid-notify',
         };
       }
@@ -208,12 +215,28 @@ self.addEventListener('push', (event) => {
 
 self.addEventListener('notificationclick', (event) => {
   event.notification?.close?.();
-  const targetUrl = event.notification?.data?.url || '/';
+  const targetUrl = safeNotificationPath(event.notification?.data?.url);
   if (!self.clients || typeof self.clients.matchAll !== 'function') return;
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      const target = new URL(targetUrl, self.location.origin);
       for (const client of list) {
-        if ('focus' in client) return client.focus();
+        if (!('focus' in client)) continue;
+        // Açık sekme bildirimin yoluna (ör. /?bolum=dersler) götürülür; eskiden yalnızca odaklanıyordu.
+        let current = null;
+        try {
+          current = new URL(client.url);
+        } catch {
+          current = null;
+        }
+        const samePage = current && current.pathname + current.search === target.pathname + target.search;
+        if (!samePage && typeof client.navigate === 'function') {
+          return client
+            .navigate(target.href)
+            .then((navigated) => (navigated || client).focus())
+            .catch(() => client.focus());
+        }
+        return client.focus();
       }
       if (typeof self.clients.openWindow === 'function') {
         return self.clients.openWindow(targetUrl);

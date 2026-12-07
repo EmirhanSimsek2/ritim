@@ -1,6 +1,6 @@
 import { useRef, useState, type KeyboardEvent } from 'react';
 import { Archive, ArrowRight, Check, ExternalLink, Trash2, X } from 'lucide-react';
-import type { ProjectSpace } from '../lib/model.ts';
+import type { Course, ProjectSpace } from '../lib/model.ts';
 import type { Note } from '../lib/notes.ts';
 import { useT } from '../i18n/index.ts';
 import { useDialogTrap } from '../components/useDialogTrap';
@@ -21,6 +21,7 @@ import '../inbox-triage.css';
 type Props = {
   notes: readonly Note[];
   projectSpaces: readonly ProjectSpace[];
+  courses?: readonly Course[];
   busy?: boolean;
   locale?: string;
   onUpdate: (note: Note, patch: Partial<Note>, successMessage: string) => Promise<boolean>;
@@ -40,6 +41,7 @@ function formatDate(ms: number, locale: string): string {
 export default function InboxTriage({
   notes,
   projectSpaces,
+  courses,
   busy = false,
   locale = 'tr-TR',
   onUpdate,
@@ -54,7 +56,7 @@ export default function InboxTriage({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [pending, setPending] = useState(false);
   const dialogRef = useRef<HTMLDivElement | null>(null);
-  const spaces = triageSpaces(projectSpaces);
+  const spaces = triageSpaces(projectSpaces, courses);
   const keyed = spaces.slice(0, TRIAGE_SPACE_KEYS);
   const position = nextTriageIndex(queue, from, notes);
   const note = position >= 0 ? notes.find((item) => item.id === queue[position]) ?? null : null;

@@ -1,7 +1,34 @@
 import { resolveCourses } from '../src/lib/academics.ts';
 import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
 import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
-import { createVapidHeaders, encryptPushPayload } from './web-push-crypto.ts';
+import { createVapidHeaders, encryptPushPayload, fromBase64Url } from './web-push-crypto.ts';
+
+// Tarayıcıların push servisleri (FCM/Chrome-Edge-Android, Apple, Mozilla, Windows WNS). Worker abonelikteki
+// adrese POST attığı için keyfi bir https adresi kabul edilmez; servis yanıt vermezse Cron askıda kalmaz.
+const PUSH_HOST_SUFFIXES = ['fcm.googleapis.com', 'push.apple.com', 'push.services.mozilla.com', 'notify.windows.com'];
+const PUSH_TIMEOUT_MS = 10_000;
+
+export function isPushServiceUrl(url: URL): boolean {
+  if (url.protocol !== 'https:' || url.port || url.username || url.password) return false;
+  const host = url.hostname.toLowerCase();
+  return PUSH_HOST_SUFFIXES.some((suffix) => host === suffix || host.endsWith(`.${suffix}`));
+}
+
+function base64UrlBytes(value: string): Uint8Array | null {
+  if (!/^[A-Za-z0-9_-]+={0,2}$/.test(value) || value.length > 200) return null;
+  try {
+    return fromBase64Url(value.replace(/=+$/, ''));
+  } catch {
+    return null;
+  }
+}
+
+/** RFC 8291: p256dh sıkıştırılmamış P-256 noktası (65 bayt, 0x04 ile başlar), auth 16 bayt. */
+export function validPushKeys(p256dh: string, auth: string): boolean {
+  const key = base64UrlBytes(p256dh);
+  const secret = base64UrlBytes(auth);
+  return !!key && key.length === 65 && key[0] === 0x04 && !!secret && secret.length === 16;
+}
 
 export interface PushEnv {
   DB: D1Database;
@@ -129,6 +156,7 @@ export async function sendPushToAll(
           TTL: '43200',
         },
         body: encrypted as unknown as BodyInit,
+        signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
       });
       if (res.status === 404 || res.status === 410) {
         await env.DB.prepare('DELETE FROM push_subscriptions WHERE id=?').bind(sub.id).run();
@@ -329,7 +357,7 @@ export async function pushRequest(
     } catch {
       return fail(400, 'invalid_subscription', 'Geçersiz bildirim uç noktası.');
     }
-    if (parsedUrl.protocol !== 'https:' || endpoint.length > 2000 || !p256dh || !auth) {
+    if (!isPushServiceUrl(parsedUrl) || endpoint.length > 2000 || !validPushKeys(p256dh, auth)) {
       return fail(400, 'invalid_subscription', 'Geçersiz bildirim aboneliği.');
     }
     const ua = (request.headers.get('user-agent') ?? '').slice(0, 200);

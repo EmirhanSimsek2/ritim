@@ -28,6 +28,8 @@ export default function McpSettings({ demo, readOnly }: Props) {
   const [error, setError] = useState('');
   const [createdToken, setCreatedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [oauthCount, setOauthCount] = useState(0);
+  const [oauthNotice, setOauthNotice] = useState('');
 
   useEffect(() => {
     if (demo) return;
@@ -41,6 +43,11 @@ export default function McpSettings({ demo, readOnly }: Props) {
             ),
           );
         }
+      })
+      .catch(() => {});
+    void fetchJson<{ connections?: number }>('/api/devices/oauth', { method: 'GET' }, t('mcp.errOauthRevoke'))
+      .then(({ response, data }) => {
+        if (!cancelled && response.ok && typeof data.connections === 'number') setOauthCount(data.connections);
       })
       .catch(() => {});
     return () => {
@@ -124,6 +131,30 @@ export default function McpSettings({ demo, readOnly }: Props) {
     }
   }
 
+  async function revokeOAuth() {
+    if (demo || readOnly || busy) return;
+    setBusy(true);
+    setError('');
+    setOauthNotice('');
+    try {
+      const { response, data } = await fetchJson<{ ok?: boolean }>(
+        '/api/devices/oauth',
+        { method: 'DELETE' },
+        t('mcp.errOauthRevoke'),
+      );
+      if (!response.ok) {
+        setError(data.error || t('mcp.errOauthRevoke'));
+        return;
+      }
+      setOauthCount(0);
+      setOauthNotice(t('mcp.oauthRevoked'));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('mcp.errOauthRevoke'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function copySnippet() {
     if (!configSnippet || typeof navigator === 'undefined' || !navigator.clipboard) return;
     try {
@@ -195,6 +226,26 @@ export default function McpSettings({ demo, readOnly }: Props) {
                 {copied ? t('mcp.copied') : t('mcp.copyConfig')}
               </button>
             </div>
+          )}
+
+          {oauthCount > 0 && (
+            <div className="desktop-pair-row" data-testid="mcp-oauth-row">
+              <span className="helper">{t('mcp.oauthActive', { n: String(oauthCount) })}</span>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={readOnly || busy}
+                onClick={() => void revokeOAuth()}
+              >
+                <Trash2 size={15} />
+                {t('mcp.oauthRevokeBtn')}
+              </button>
+            </div>
+          )}
+          {oauthNotice && (
+            <p className="helper" role="status">
+              {oauthNotice}
+            </p>
           )}
 
           {devices.length > 0 && (

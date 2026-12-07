@@ -1,4 +1,4 @@
-import { COURSES, type ProjectSpace } from '../lib/model.ts';
+import { COURSES, type Course, type ProjectSpace } from '../lib/model.ts';
 import { isTrashed, type Note, type NoteKind } from '../lib/notes.ts';
 import { matchesQuery } from '../lib/search.ts';
 
@@ -70,11 +70,15 @@ export function noteSpaceKey(space: Note['space']): string | null {
   return space ? `${space.type}:${space.id}` : null;
 }
 
-export function listSpaces(projectSpaces: readonly ProjectSpace[]): {
+/** `courses`: kullanıcının ders listesi (`resolveCourses(state)`); verilmezse eski 6 sabit ders. */
+export function listSpaces(
+  projectSpaces: readonly ProjectSpace[],
+  allCourses: readonly Course[] = COURSES,
+): {
   courses: ResolvedSpace[];
   projects: ResolvedSpace[];
 } {
-  const courses: ResolvedSpace[] = COURSES.map((course) => ({
+  const courses: ResolvedSpace[] = allCourses.filter((course) => !course.archived).map((course) => ({
     key: `course:${course.id}`,
     type: 'course',
     id: course.id,
@@ -100,10 +104,12 @@ export function listSpaces(projectSpaces: readonly ProjectSpace[]): {
 export function resolveSpace(
   space: Note['space'],
   projectSpaces: readonly ProjectSpace[],
+  allCourses: readonly Course[] = COURSES,
 ): ResolvedSpace | null {
   if (!space) return null;
   if (space.type === 'course') {
-    const found = COURSES.find((course) => course.id === space.id);
+    // Arşivlenmiş derse ait not da adıyla görünür (eskiden yalnızca sabit 6 ders tanınıyordu).
+    const found = allCourses.find((course) => course.id === space.id);
     if (!found) return null;
     return {
       key: `course:${found.id}`,
@@ -112,7 +118,7 @@ export function resolveSpace(
       name: found.name,
       code: found.code,
       color: found.color,
-      archived: false,
+      archived: found.archived ?? false,
     };
   }
   const project = projectSpaces.find((item) => item.id === space.id);
