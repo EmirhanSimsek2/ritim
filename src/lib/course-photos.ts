@@ -9,6 +9,7 @@ import { dateSchema, today, weekStart, type TrackerState } from './model.ts';
 
 export const COURSE_PHOTO_ID_RE = /^[a-z0-9-]{8,64}$/;
 export const MAX_PHOTO_CAPTION = 200;
+export const MAX_PHOTO_BATCH = 50;
 
 export const coursePhotoSchema = z.object({
   id: z.string().regex(COURSE_PHOTO_ID_RE),
