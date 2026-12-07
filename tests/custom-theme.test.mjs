@@ -159,3 +159,37 @@ test('ThemeStudio pedi: önizleme katmanları nokta ızgarasıyla aynı backgrou
   ] });
   assert.equal(layers.match(/radial-gradient\(/g)?.length, 3);
 });
+
+// Basit CSS özgüllüğü (:is/:where/:not içermeyen seçiciler için yeterli): [id, sınıf/öznitelik/sözde-sınıf, öğe/sözde-öğe]
+function specificity(selector) {
+  const s = selector.replace(/\[[^\]]*\]/g, ' .attr ');
+  const ids = (s.match(/#[\w-]+/g) || []).length;
+  const pseudoEl = (s.match(/::[\w-]+/g) || []).length;
+  const classes = (s.replace(/::[\w-]+/g, '').match(/\.[\w-]+|:[\w-]+/g) || []).length;
+  const elements = (s.replace(/::[\w-]+/g, ' ').replace(/[.:#][\w-]+/g, ' ').match(/(^|[\s>+~])[a-z][\w-]*/gi) || []).length;
+  return ids * 10000 + classes * 100 + elements + pseudoEl;
+}
+
+function selectorsFor(css, target) {
+  return [...css.matchAll(/([^{}]+)\{[^{}]*\}/g)]
+    .flatMap(([, sel]) => sel.split(','))
+    .map((sel) => sel.replace(/\/\*[\s\S]*?\*\//g, '').trim())
+    .filter((sel) => sel.endsWith(target) && !sel.startsWith('@'));
+}
+
+test('Tema Stüdyosu ortam ışığı Cam stilindeki ortam lekesi kuralını özgüllükle geçer (ışık noktaları sayfaya ulaşır)', () => {
+  const glass = readFileSync(new URL('../src/glass.css', import.meta.url), 'utf8');
+  const custom = readFileSync(new URL('../src/custom-theme.css', import.meta.url), 'utf8');
+  assert.equal(specificity(":root[data-palette][data-style=glass] .app-shell::before"), 401);
+  for (const target of ['.app-shell::before', '.app-shell::after', '.app-shell']) {
+    const glassMax = Math.max(...selectorsFor(glass, target).map(specificity));
+    const customSel = selectorsFor(custom, target);
+    assert.ok(customSel.length > 0, `custom-theme.css ${target} kuralı içermeli`);
+    for (const sel of customSel) {
+      assert.ok(
+        specificity(sel) > glassMax,
+        `${sel} (${specificity(sel)}) glass.css ${target} kuralından (${glassMax}) daha özgül olmalı`,
+      );
+    }
+  }
+});

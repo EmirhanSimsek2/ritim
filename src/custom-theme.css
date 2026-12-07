@@ -1,11 +1,13 @@
 /* Tema Stüdyosu: yalnızca kullanıcı özel tema açtığında (:root[data-custom-theme="1"]) etkinleşir.
-   Mevcut Cam ve Klasik görünümleri kapalıyken hiç etkilemez. */
-:root[data-custom-theme='1'] .app-shell {
+   Mevcut Cam ve Klasik görünümleri kapalıyken hiç etkilemez.
+   Seçici öneki [data-palette][data-style] bilerek uzun: glass.css'teki ortam lekesi kuralı (0,4,1) özgüllükte;
+   önek kısa kalınca (0,3,1) Cam stilinde ışık noktaları sayfaya hiç ulaşmıyor, yerine vurgu renkli leke çiziliyordu. */
+:root[data-palette][data-style][data-custom-theme='1'] .app-shell {
   position: relative;
   isolation: isolate;
 }
 
-:root[data-custom-theme='1'] .app-shell::before {
+:root[data-palette][data-style][data-custom-theme='1'] .app-shell::before {
   content: '';
   position: fixed;
   inset: 0;
@@ -21,7 +23,7 @@
 }
 
 /* İnce buzlu cam dokusu (gren): ağ isteği olmadan satır içi SVG gürültü deseni */
-:root[data-custom-theme='1'] .app-shell::after {
+:root[data-palette][data-style][data-custom-theme='1'] .app-shell::after {
   content: '';
   position: fixed;
   inset: 0;
