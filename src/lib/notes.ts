@@ -267,10 +267,10 @@ export function createEmptyNote(
   };
 }
 
-// §4.3: Tek alanlı metin yakalama → TipTap JSON + düz metin + #etiket + inbox=true.
+// §4.3: Tek alanlı metin yakalama → TipTap JSON + düz metin + #etiket (alan seçiliyse alana, yoksa Gelen Kutusu'na).
 export function buildQuickTextNote(
   rawText: string,
-  options: { id?: string; now?: number } = {},
+  options: { id?: string; now?: number; space?: Note['space'] } = {},
 ): Note | null {
   const trimmed = rawText.trim();
   if (!trimmed) return null;
@@ -286,12 +286,13 @@ export function buildQuickTextNote(
   const tags = parseInlineTags(trimmed);
   const firstLine = lines.find((line) => line.trim().length > 0)?.trim() ?? '';
   const title = firstLine.slice(0, MAX_QUICK_TITLE_LENGTH);
+  const space = options.space ?? null;
 
   const base = createEmptyNote({
     id: options.id,
     kind: 'note',
-    space: null,
-    inbox: true,
+    space,
+    inbox: space === null,
     now: options.now,
   });
 
@@ -301,7 +302,7 @@ export function buildQuickTextNote(
     doc,
     text,
     tags,
-    inbox: true,
+    inbox: space === null,
   };
 
   const parsed = noteSchema.safeParse(candidate);

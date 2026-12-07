@@ -66,8 +66,12 @@
 #define T_PILL_HOTKEY       L"Kısayolu değiştir"
 #define T_KBD_NEWLINE       L"Shift+Enter"
 #define T_KBD_NEWLINE_LABEL L"yeni satır"
+#define T_KBD_SPACE         L"Ctrl+Tab"
+#define T_KBD_SPACE_LABEL   L"alan"
 #define T_KBD_ESC           L"Esc"
 #define T_KBD_ESC_LABEL     L"vazgeç"
+#define T_SPACE_PROJECTS    L"Projeler"
+#define T_SPACE_COURSES     L"Dersler"
 #define T_BUTTON_SAVE       L"Kaydet  ↵"
 #define T_BUTTON_PAIR       L"Bağlan  ↵"
 #define T_HINT_KEPT         L"Taslak duruyor: devam etmek için pencereye tıkla ya da %ls kısayolunu kullan"
@@ -118,6 +122,9 @@
 #define WM_APP_SYNC        (WM_APP + 2)
 #define WM_APP_SHOW        (WM_APP + 3)
 #define WM_APP_PAIRED      (WM_APP + 4)
+#define WM_APP_SPACES      (WM_APP + 5)
+#define MAX_SPACES         48
+#define SPACES_REFRESH_MS  60000ULL
 #define HOTKEY_ID          1
 #define TRAY_ID            1
 #define MAX_TEXT           20000
@@ -141,7 +148,8 @@
 #define ANIM_RISE          12
 
 enum { IDM_WRITE = 100, IDM_SEND, IDM_AUTOSTART, IDM_PAIR, IDM_FOLDER, IDM_EXIT,
-       IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK, IDM_HOTKEY };
+       IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK, IDM_HOTKEY,
+       IDM_SPACE_INBOX = 300, IDM_SPACE_BASE = 301 };
 
 #define RGBHEX(v) RGB(((v) >> 16) & 0xff, ((v) >> 8) & 0xff, (v) & 0xff)
 
@@ -165,13 +173,26 @@ typedef struct {
   wchar_t theme[8];
 } Pairing;
 
+typedef struct {
+  char type[12];       /* "project" | "course" */
+  char id[64];
+  wchar_t name[64];
+  wchar_t code[16];
+  unsigned int color;  /* 0xRRGGBB */
+} SpaceItem;
+
 /* ---------------------------------------------------------------- Durum */
 static HINSTANCE g_inst;
 static HWND g_wnd, g_edit;
 static WNDPROC g_editProc;
 static HFONT g_font, g_fontSmall, g_fontEyebrow, g_fontPill;
-/* Kaydet düğmesinin istemci alanındaki yeri (tıklama için); açılış animasyonunun durumu. */
-static RECT g_btnRect;
+/* Kaydet düğmesi ve hedef alan hapının istemci alanındaki yeri; açılış animasyonu. */
+static RECT g_btnRect, g_pillRect;
+static BOOL g_menuOpen;
+static SpaceItem g_spaces[MAX_SPACES];
+static int g_spaceCount;
+static int g_selectedSpace = -1; /* -1: Gelen Kutusu */
+static ULONGLONG g_spacesFetchedAt;
 static int g_animStep, g_animY;
 static UINT g_dpi = 96;
 static PopupMode g_mode = MODE_NOTE;
@@ -194,7 +215,7 @@ static UINT g_taskbarCreated;
 static BOOL g_hotkeyOk;
 static const wchar_t *g_fontFace = L"Segoe UI";
 
-static wchar_t g_home[MAX_PATH], g_outbox[MAX_PATH], g_failed[MAX_PATH], g_ini[MAX_PATH];
+static wchar_t g_home[MAX_PATH], g_outbox[MAX_PATH], g_failed[MAX_PATH], g_ini[MAX_PATH], g_spacesFile[MAX_PATH];
 static Config g_cfg;
 static CRITICAL_SECTION g_cfgLock;
 static HANDLE g_wake;
@@ -386,8 +407,9 @@ static BOOL make_uuid(wchar_t out37[37]) {
   return TRUE;
 }
 
-/* CRLF → LF, ardından UTF-8 + JSON kaçışı. Çağıran free() eder. */
-static char *build_note_json(const wchar_t *id, const wchar_t *text, long long capturedAt, DWORD *outLen) {
+/* CRLF → LF, ardından UTF-8 + JSON kaçışı. İsteğe bağlı space alanı eklenir. Çağıran free() eder. */
+static char *build_note_json(const wchar_t *id, const wchar_t *text, long long capturedAt,
+                             const char *spaceType, const char *spaceId, DWORD *outLen) {
   size_t n = wcslen(text);
   wchar_t *norm = malloc((n + 1) * sizeof(wchar_t));
   if (!norm) return NULL;
@@ -404,7 +426,7 @@ static char *build_note_json(const wchar_t *id, const wchar_t *text, long long c
   if (!u8) { free(norm); return NULL; }
   WideCharToMultiByte(CP_UTF8, 0, norm, -1, u8, u8len, NULL, NULL);
   free(norm);
-  size_t cap = (size_t)u8len * 6 + 160;
+  size_t cap = (size_t)u8len * 6 + 320;
   char *json = malloc(cap);
   if (!json) { free(u8); return NULL; }
   char idA[64];
@@ -422,9 +444,158 @@ static char *build_note_json(const wchar_t *id, const wchar_t *text, long long c
     }
   }
   free(u8);
-  k += (size_t)snprintf(json + k, cap - k, "\",\"capturedAt\":%lld}", capturedAt);
+  if (spaceType && spaceType[0] && spaceId && spaceId[0]) {
+    k += (size_t)snprintf(json + k, cap - k, "\",\"capturedAt\":%lld,\"space\":{\"type\":\"%s\",\"id\":\"%s\"}}",
+                          capturedAt, spaceType, spaceId);
+  } else {
+    k += (size_t)snprintf(json + k, cap - k, "\",\"capturedAt\":%lld}", capturedAt);
+  }
   *outLen = (DWORD)k;
   return json;
+}
+
+static BOOL parse_hex_color(const char *s, unsigned int *outColor) {
+  if (!s || s[0] != '#') return FALSE;
+  unsigned int v = 0;
+  for (int i = 1; i <= 6; i++) {
+    char c = s[i];
+    unsigned int d;
+    if (c >= '0' && c <= '9') d = (unsigned int)(c - '0');
+    else if (c >= 'a' && c <= 'f') d = (unsigned int)(c - 'a' + 10);
+    else if (c >= 'A' && c <= 'F') d = (unsigned int)(c - 'A' + 10);
+    else return FALSE;
+    v = (v << 4) | d;
+  }
+  if (s[7] != 0) return FALSE;
+  *outColor = v;
+  return TRUE;
+}
+
+static BOOL safe_space_id(const char *s) {
+  if (!s || !s[0]) return FALSE;
+  size_t len = 0;
+  for (; s[len]; len++) {
+    char c = s[len];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_'))
+      return FALSE;
+  }
+  return len <= 60;
+}
+
+/* JSON string okuyucu (*pp tırnak işaretini göstermelidir); UTF-8 olarak dst'ye yazar. */
+static BOOL json_read_string(const char **pp, char *dst, size_t cap) {
+  const char *p = *pp;
+  if (*p != '"') return FALSE;
+  p++;
+  size_t n = 0;
+  while (*p && *p != '"') {
+    if (*p == '\\') {
+      p++;
+      if (!*p) return FALSE;
+      if (*p == 'u') {
+        unsigned int cp = 0;
+        for (int i = 0; i < 4; i++) {
+          p++;
+          char c = *p;
+          unsigned int d;
+          if (c >= '0' && c <= '9') d = (unsigned int)(c - '0');
+          else if (c >= 'a' && c <= 'f') d = (unsigned int)(c - 'a' + 10);
+          else if (c >= 'A' && c <= 'F') d = (unsigned int)(c - 'A' + 10);
+          else return FALSE;
+          cp = (cp << 4) | d;
+        }
+        if (cp < 0x80 && n + 1 < cap) dst[n++] = (char)cp;
+        else if (cp < 0x800 && n + 2 < cap) {
+          dst[n++] = (char)(0xc0 | (cp >> 6));
+          dst[n++] = (char)(0x80 | (cp & 0x3f));
+        } else if (n + 3 < cap) {
+          dst[n++] = (char)(0xe0 | (cp >> 12));
+          dst[n++] = (char)(0x80 | ((cp >> 6) & 0x3f));
+          dst[n++] = (char)(0x80 | (cp & 0x3f));
+        }
+      } else {
+        char ch = *p == 'n' ? '\n' : *p == 'r' ? '\r' : *p == 't' ? '\t' : *p;
+        if (n + 1 < cap) dst[n++] = ch;
+      }
+      p++;
+    } else {
+      if (n + 1 < cap) dst[n++] = *p;
+      p++;
+    }
+  }
+  if (*p != '"') return FALSE;
+  dst[n] = 0;
+  *pp = p + 1;
+  return TRUE;
+}
+
+static void json_skip_ws(const char **pp) {
+  while (**pp == ' ' || **pp == '\t' || **pp == '\r' || **pp == '\n') (*pp)++;
+}
+
+static void copy_cstr(char *dst, size_t cap, const char *src) {
+  if (!cap) return;
+  size_t n = strlen(src);
+  if (n >= cap) n = cap - 1;
+  memcpy(dst, src, n);
+  dst[n] = 0;
+}
+
+/* GET /api/quick-notes/spaces yanıtından ({"spaces":[...]}) alan listesini ayrıştırır. */
+static int parse_spaces_json(const char *json, SpaceItem *out, int cap) {
+  if (!json || cap <= 0) return 0;
+  const char *p = strstr(json, "\"spaces\"");
+  if (!p) return 0;
+  p += 8;
+  while (*p && *p != '[') p++;
+  if (*p != '[') return 0;
+  p++;
+  int count = 0;
+  while (*p && count < cap) {
+    json_skip_ws(&p);
+    if (*p == ']') break;
+    if (*p == ',') { p++; continue; }
+    if (*p != '{') break;
+    p++;
+    SpaceItem item;
+    memset(&item, 0, sizeof item);
+    item.color = 0x2f855a;
+    char nameU8[192] = "", codeU8[48] = "", colorA[16] = "";
+    while (*p && *p != '}') {
+      json_skip_ws(&p);
+      if (*p == ',') { p++; continue; }
+      if (*p == '}') break;
+      char key[32];
+      if (!json_read_string(&p, key, sizeof key)) return count;
+      json_skip_ws(&p);
+      if (*p != ':') return count;
+      p++;
+      json_skip_ws(&p);
+      if (*p == '"') {
+        char val[192];
+        if (!json_read_string(&p, val, sizeof val)) return count;
+        if (strcmp(key, "type") == 0) copy_cstr(item.type, sizeof item.type, val);
+        else if (strcmp(key, "id") == 0) copy_cstr(item.id, sizeof item.id, val);
+        else if (strcmp(key, "name") == 0) copy_cstr(nameU8, sizeof nameU8, val);
+        else if (strcmp(key, "code") == 0) copy_cstr(codeU8, sizeof codeU8, val);
+        else if (strcmp(key, "color") == 0) copy_cstr(colorA, sizeof colorA, val);
+      } else {
+        while (*p && *p != ',' && *p != '}') p++;
+      }
+    }
+    if (*p == '}') p++;
+    if ((strcmp(item.type, "project") == 0 || strcmp(item.type, "course") == 0) &&
+        safe_space_id(item.id) && nameU8[0]) {
+      MultiByteToWideChar(CP_UTF8, 0, nameU8, -1, item.name, (int)(sizeof item.name / sizeof(wchar_t)));
+      item.name[63] = 0;
+      MultiByteToWideChar(CP_UTF8, 0, codeU8, -1, item.code, (int)(sizeof item.code / sizeof(wchar_t)));
+      item.code[15] = 0;
+      unsigned int col = 0;
+      if (parse_hex_color(colorA, &col)) item.color = col;
+      out[count++] = item;
+    }
+  }
+  return count;
 }
 
 /* ---------------------------------------------------------------- Yollar ve yapılandırma */
@@ -445,6 +616,7 @@ static BOOL init_paths(void) {
   swprintf(g_outbox, MAX_PATH, L"%ls\\outbox", g_home);
   swprintf(g_failed, MAX_PATH, L"%ls\\failed", g_home);
   swprintf(g_ini, MAX_PATH, L"%ls\\config.ini", g_home);
+  swprintf(g_spacesFile, MAX_PATH, L"%ls\\spaces.json", g_home);
   CreateDirectoryW(g_home, NULL);
   CreateDirectoryW(g_outbox, NULL);
   CreateDirectoryW(g_failed, NULL);
@@ -563,8 +735,15 @@ static BOOL write_file_atomic(const wchar_t *dir, const wchar_t *name, const cha
 static BOOL outbox_enqueue(const wchar_t *text) {
   wchar_t id[37];
   if (!make_uuid(id)) return FALSE;
+  char spaceType[12] = "", spaceId[64] = "";
+  EnterCriticalSection(&g_cfgLock);
+  if (g_selectedSpace >= 0 && g_selectedSpace < g_spaceCount) {
+    snprintf(spaceType, sizeof spaceType, "%s", g_spaces[g_selectedSpace].type);
+    snprintf(spaceId, sizeof spaceId, "%s", g_spaces[g_selectedSpace].id);
+  }
+  LeaveCriticalSection(&g_cfgLock);
   DWORD len = 0;
-  char *json = build_note_json(id, text, now_ms(), &len);
+  char *json = build_note_json(id, text, now_ms(), spaceType[0] ? spaceType : NULL, spaceId[0] ? spaceId : NULL, &len);
   if (!json) return FALSE;
   BOOL ok = write_file_atomic(g_outbox, id, json, len);
   free(json);
@@ -705,6 +884,129 @@ static FlushResult flush_outbox(int *rejected) {
   return result;
 }
 
+static char *http_get_spaces(const wchar_t *origin, const char *token) {
+  wchar_t host[256];
+  URL_COMPONENTS uc;
+  memset(&uc, 0, sizeof uc);
+  uc.dwStructSize = sizeof uc;
+  uc.lpszHostName = host;
+  uc.dwHostNameLength = 256;
+  uc.dwSchemeLength = (DWORD)-1;
+  if (!WinHttpCrackUrl(origin, 0, 0, &uc)) return NULL;
+  char *body = NULL;
+  HINTERNET s = WinHttpOpen(L"RitimQuickNote/1.0", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
+                            WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+  if (!s) return NULL;
+  WinHttpSetTimeouts(s, HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS, HTTP_TIMEOUT_MS);
+  HINTERNET c = WinHttpConnect(s, host, uc.nPort, 0);
+  HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/api/quick-notes/spaces", NULL, WINHTTP_NO_REFERER,
+                                       WINHTTP_DEFAULT_ACCEPT_TYPES,
+                                       uc.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
+                  : NULL;
+  if (r) {
+    wchar_t headers[320];
+    swprintf(headers, 320, L"Authorization: Bearer %hs\r\n", token);
+    if (WinHttpSendRequest(r, headers, (DWORD)-1L, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&
+        WinHttpReceiveResponse(r, NULL)) {
+      DWORD code = 0, sz = sizeof code;
+      if (WinHttpQueryHeaders(r, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                              WINHTTP_HEADER_NAME_BY_INDEX, &code, &sz, WINHTTP_NO_HEADER_INDEX) &&
+          code == 200) {
+        size_t cap = 4096, used = 0;
+        body = malloc(cap);
+        if (body) {
+          for (;;) {
+            DWORD avail = 0;
+            if (!WinHttpQueryDataAvailable(r, &avail) || avail == 0) break;
+            if (used + avail + 1 > 65536) { free(body); body = NULL; break; }
+            if (used + avail + 1 > cap) {
+              while (used + avail + 1 > cap) cap *= 2;
+              char *grown = realloc(body, cap);
+              if (!grown) { free(body); body = NULL; break; }
+              body = grown;
+            }
+            DWORD got = 0;
+            if (!WinHttpReadData(r, body + used, avail, &got) || got == 0) break;
+            used += got;
+          }
+          if (body) body[used] = 0;
+        }
+      }
+    }
+    SecureZeroMemory(headers, sizeof headers);
+    WinHttpCloseHandle(r);
+  }
+  if (c) WinHttpCloseHandle(c);
+  WinHttpCloseHandle(s);
+  return body;
+}
+
+static void spaces_apply_json(const char *json, BOOL saveCache) {
+  SpaceItem parsed[MAX_SPACES];
+  int count = parse_spaces_json(json, parsed, MAX_SPACES);
+  if (count == 0 && !strstr(json, "\"spaces\"")) return;
+  EnterCriticalSection(&g_cfgLock);
+  char prevType[12] = "", prevId[64] = "";
+  if (g_selectedSpace >= 0 && g_selectedSpace < g_spaceCount) {
+    snprintf(prevType, sizeof prevType, "%s", g_spaces[g_selectedSpace].type);
+    snprintf(prevId, sizeof prevId, "%s", g_spaces[g_selectedSpace].id);
+  }
+  memcpy(g_spaces, parsed, (size_t)count * sizeof(SpaceItem));
+  g_spaceCount = count;
+  g_selectedSpace = -1;
+  if (prevType[0] && prevId[0]) {
+    for (int i = 0; i < count; i++) {
+      if (strcmp(g_spaces[i].type, prevType) == 0 && strcmp(g_spaces[i].id, prevId) == 0) {
+        g_selectedSpace = i;
+        break;
+      }
+    }
+  }
+  LeaveCriticalSection(&g_cfgLock);
+  if (saveCache && g_spacesFile[0]) {
+    HANDLE h = CreateFileW(g_spacesFile, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+      DWORD w = 0;
+      WriteFile(h, json, (DWORD)strlen(json), &w, NULL);
+      CloseHandle(h);
+    }
+  }
+}
+
+static void spaces_load_cache(void) {
+  DWORD len = 0;
+  char *buf = read_small_file(g_spacesFile, &len);
+  if (!buf) return;
+  char *nul = malloc((size_t)len + 1);
+  if (nul) {
+    memcpy(nul, buf, len);
+    nul[len] = 0;
+    spaces_apply_json(nul, FALSE);
+    free(nul);
+  }
+  free(buf);
+}
+
+static void refresh_spaces_if_due(void) {
+  ULONGLONG now = GetTickCount64();
+  if (g_spacesFetchedAt && now - g_spacesFetchedAt < SPACES_REFRESH_MS) return;
+  wchar_t origin[256];
+  char token[65];
+  EnterCriticalSection(&g_cfgLock);
+  wcscpy(origin, g_cfg.origin);
+  memcpy(token, g_cfg.token, sizeof token);
+  LeaveCriticalSection(&g_cfgLock);
+  if (!token[0] || !origin[0]) return;
+  char *body = http_get_spaces(origin, token);
+  SecureZeroMemory(token, sizeof token);
+  if (body) {
+    g_spacesFetchedAt = GetTickCount64();
+    spaces_apply_json(body, TRUE);
+    free(body);
+    if (g_wnd) PostMessageW(g_wnd, WM_APP_SPACES, 0, 0);
+  }
+}
+
 static DWORD WINAPI sender_main(LPVOID unused) {
   (void)unused;
   DWORD backoff = 0;
@@ -717,6 +1019,7 @@ static DWORD WINAPI sender_main(LPVOID unused) {
     int rejected = 0;
     FlushResult r = flush_outbox(&rejected);
     PostMessageW(g_wnd, WM_APP_SYNC, (WPARAM)g_pending, MAKELPARAM(r, rejected));
+    if (r != FLUSH_UNPAIRED && r != FLUSH_AUTH) refresh_spaces_if_due();
     DWORD wait = INFINITE;
     if (r == FLUSH_RETRY) {
       backoff = backoff ? (backoff * 2 > BACKOFF_MAX_MS ? BACKOFF_MAX_MS : backoff * 2) : BACKOFF_MIN_MS;
@@ -1061,6 +1364,10 @@ static void popup_show(PopupMode mode) {
   }
   if (mode == MODE_NOTE) SendMessageW(g_edit, EM_SETLIMITTEXT, MAX_TEXT, 0);
   else SendMessageW(g_edit, EM_SETLIMITTEXT, 1000, 0);
+  if (mode == MODE_NOTE && is_paired() &&
+      (!g_spacesFetchedAt || GetTickCount64() - g_spacesFetchedAt >= SPACES_REFRESH_MS)) {
+    SetEvent(g_wake);
+  }
   BOOL wasVisible = IsWindowVisible(g_wnd);
   g_inactive = FALSE;
   apply_colors();
@@ -1136,6 +1443,7 @@ static void on_paired(PairResult r, Pairing *p) {
     }
     InterlockedExchange(&g_lastResult, FLUSH_DONE);
     g_authNotified = FALSE;
+    g_spacesFetchedAt = 0;
     tray_refresh_icon();
     tray_tip();
     SetEvent(g_wake);
@@ -1214,6 +1522,17 @@ static void hotkey_key(UINT vk) {
   }
 }
 
+static void cycle_space(int dir) {
+  EnterCriticalSection(&g_cfgLock);
+  if (g_spaceCount > 0) {
+    int total = g_spaceCount + 1; /* -1 (Gelen Kutusu) + 0..g_spaceCount-1 */
+    int pos = (g_selectedSpace + 1 + dir + total) % total;
+    g_selectedSpace = pos - 1;
+  }
+  LeaveCriticalSection(&g_cfgLock);
+  InvalidateRect(g_wnd, NULL, FALSE);
+}
+
 static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   BOOL shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
   switch (msg) {
@@ -1229,6 +1548,10 @@ static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       break;
     case WM_KEYDOWN:
       if (g_mode == MODE_HOTKEY) { hotkey_key((UINT)wp); return 0; }
+      if (g_mode == MODE_NOTE && ctrl && wp == VK_TAB) {
+        cycle_space(shift ? -1 : 1);
+        return 0;
+      }
       if (wp == VK_RETURN && (g_mode == MODE_PAIR || !shift)) {
         if (g_mode == MODE_NOTE) submit_note(); else submit_pair();
         return 0;
@@ -1398,15 +1721,43 @@ static void paint(HWND hwnd) {
   SetBkMode(dc, TRANSPARENT);
   int pad = S(22);
 
-  /* Başlık: vurgu renginde ritim işareti, hedef hapı ("Gelen Kutusu"); sağda eşitleme durumu. */
+  /* Başlık: vurgu renginde ritim işareti, tıklanabilir hedef alan hapı; sağda eşitleme durumu. */
   int headTop = S(16), headH = S(28), mark = S(28);
   COLORREF accent = RGBHEX(g_c.green);
   aa_shape(dc, pad, headTop, pad + mark, headTop + mark, S(9), accent, NULL, TRUE);
-  const wchar_t *pillText = g_mode == MODE_NOTE ? T_PILL_NOTE : g_mode == MODE_PAIR ? T_PILL_PAIR : T_PILL_HOTKEY;
-  int px = pad + mark + S(10), pw = text_width(dc, g_fontPill, pillText) + S(24);
-  pill(dc, px, headTop, px + pw, headTop + headH, RGBHEX(g_c.field_bg), NULL);
-  RECT pr = { px, headTop, px + pw, headTop + headH };
-  draw_text(dc, pillText, &pr, RGBHEX(g_c.ink), g_fontPill, DT_CENTER | DT_SINGLELINE | DT_VCENTER);
+  wchar_t pillBuf[96];
+  COLORREF dotColor = accent;
+  BOOL hasSelectedSpace = FALSE;
+  if (g_mode == MODE_NOTE) {
+    EnterCriticalSection(&g_cfgLock);
+    if (g_selectedSpace >= 0 && g_selectedSpace < g_spaceCount) {
+      swprintf(pillBuf, 96, L"%ls  ▾", g_spaces[g_selectedSpace].name);
+      dotColor = RGBHEX(g_spaces[g_selectedSpace].color);
+      hasSelectedSpace = TRUE;
+    } else {
+      swprintf(pillBuf, 96, L"%ls  ▾", T_PILL_NOTE);
+    }
+    LeaveCriticalSection(&g_cfgLock);
+  } else {
+    wcscpy(pillBuf, g_mode == MODE_PAIR ? T_PILL_PAIR : T_PILL_HOTKEY);
+  }
+  int px = pad + mark + S(10);
+  int maxPw = rc.right - pad - px - S(10);
+  int dotSpace = g_mode == MODE_NOTE ? S(18) : 0;
+  int pw = text_width(dc, g_fontPill, pillBuf) + S(24) + dotSpace;
+  if (pw > S(280)) pw = S(280);
+  if (pw > maxPw) pw = maxPw;
+  SetRect(&g_pillRect, px, headTop, px + pw, headTop + headH);
+  COLORREF pillBorder = hasSelectedSpace ? RGBHEX(g_c.accent_line) : RGBHEX(g_c.line);
+  pill(dc, px, headTop, px + pw, headTop + headH, RGBHEX(g_c.field_bg), g_mode == MODE_NOTE ? &pillBorder : NULL);
+  if (g_mode == MODE_NOTE) {
+    int dotD = S(9);
+    int dotX = px + S(10), dotY = headTop + (headH - dotD) / 2;
+    aa_shape(dc, dotX, dotY, dotX + dotD, dotY + dotD, dotD / 2, dotColor, NULL, FALSE);
+  }
+  RECT pr = { px + (g_mode == MODE_NOTE ? S(24) : S(10)), headTop, px + pw - S(10), headTop + headH };
+  draw_text(dc, pillBuf, &pr, RGBHEX(g_c.ink), g_fontPill,
+            (g_mode == MODE_NOTE ? DT_LEFT : DT_CENTER) | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
 
   wchar_t sync[64] = L"";
   BOOL syncAlert = FALSE;
@@ -1454,6 +1805,7 @@ static void paint(HWND hwnd) {
     draw_text(dc, kept, &foot, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_WORDBREAK | DT_END_ELLIPSIS);
   } else if (g_mode == MODE_NOTE) {
     int x = draw_kbd(dc, pad, cy, T_KBD_NEWLINE, T_KBD_NEWLINE_LABEL);
+    x = draw_kbd(dc, x, cy, T_KBD_SPACE, T_KBD_SPACE_LABEL);
     draw_kbd(dc, x, cy, T_KBD_ESC, T_KBD_ESC_LABEL);
   } else {
     draw_text(dc, g_mode == MODE_PAIR ? T_HINT_PAIR : T_HINT_HOTKEY, &foot, RGBHEX(g_c.muted), g_fontSmall,
@@ -1465,6 +1817,51 @@ static void paint(HWND hwnd) {
   DeleteObject(bmp);
   DeleteDC(dc);
   EndPaint(hwnd, &ps);
+}
+
+static void show_space_menu(HWND hwnd) {
+  HMENU m = CreatePopupMenu();
+  EnterCriticalSection(&g_cfgLock);
+  int count = g_spaceCount;
+  int sel = g_selectedSpace;
+  SpaceItem copy[MAX_SPACES];
+  if (count > 0) memcpy(copy, g_spaces, (size_t)count * sizeof(SpaceItem));
+  LeaveCriticalSection(&g_cfgLock);
+
+  AppendMenuW(m, MF_STRING | (sel < 0 ? MF_CHECKED : 0), IDM_SPACE_INBOX, T_PILL_NOTE);
+  BOOL hasProj = FALSE, hasCourse = FALSE;
+  for (int i = 0; i < count; i++) {
+    if (strcmp(copy[i].type, "project") == 0) hasProj = TRUE;
+    else hasCourse = TRUE;
+  }
+  wchar_t label[96];
+  if (hasProj) {
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, T_SPACE_PROJECTS);
+    for (int i = 0; i < count; i++) {
+      if (strcmp(copy[i].type, "project") != 0) continue;
+      if (copy[i].code[0]) swprintf(label, 96, L"%ls  (%ls)", copy[i].name, copy[i].code);
+      else swprintf(label, 96, L"%ls", copy[i].name);
+      AppendMenuW(m, MF_STRING | (sel == i ? MF_CHECKED : 0), (UINT_PTR)(IDM_SPACE_BASE + i), label);
+    }
+  }
+  if (hasCourse) {
+    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
+    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, T_SPACE_COURSES);
+    for (int i = 0; i < count; i++) {
+      if (strcmp(copy[i].type, "course") != 0) continue;
+      if (copy[i].code[0]) swprintf(label, 96, L"%ls  (%ls)", copy[i].name, copy[i].code);
+      else swprintf(label, 96, L"%ls", copy[i].name);
+      AppendMenuW(m, MF_STRING | (sel == i ? MF_CHECKED : 0), (UINT_PTR)(IDM_SPACE_BASE + i), label);
+    }
+  }
+  POINT pt = { g_pillRect.left, g_pillRect.bottom + S(4) };
+  ClientToScreen(hwnd, &pt);
+  g_menuOpen = TRUE;
+  TrackPopupMenuEx(m, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON, pt.x, pt.y, hwnd, NULL);
+  g_menuOpen = FALSE;
+  DestroyMenu(m);
+  if (IsWindowVisible(hwnd)) SetFocus(g_edit);
 }
 
 static void show_menu(HWND hwnd, int x, int y) {
@@ -1537,6 +1934,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_LBUTTONDOWN: {
       POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+      if (g_mode == MODE_NOTE && PtInRect(&g_pillRect, pt)) {
+        show_space_menu(hwnd);
+        return 0;
+      }
       if (PtInRect(&g_btnRect, pt)) {
         if (g_mode == MODE_NOTE) submit_note();
         else if (g_mode == MODE_PAIR) submit_pair();
@@ -1550,7 +1951,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         POINT pt;
         GetCursorPos(&pt);
         ScreenToClient(hwnd, &pt);
-        if (PtInRect(&g_btnRect, pt)) { SetCursor(LoadCursorW(NULL, IDC_HAND)); return TRUE; }
+        if (PtInRect(&g_btnRect, pt) || (g_mode == MODE_NOTE && PtInRect(&g_pillRect, pt))) {
+          SetCursor(LoadCursorW(NULL, IDC_HAND));
+          return TRUE;
+        }
       }
       break;
     case WM_PAINT:
@@ -1569,6 +1973,21 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
         return 0;
       }
+      if (LOWORD(wp) == IDM_SPACE_INBOX) {
+        EnterCriticalSection(&g_cfgLock);
+        g_selectedSpace = -1;
+        LeaveCriticalSection(&g_cfgLock);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+      }
+      if (LOWORD(wp) >= IDM_SPACE_BASE && LOWORD(wp) < IDM_SPACE_BASE + MAX_SPACES) {
+        int idx = (int)(LOWORD(wp) - IDM_SPACE_BASE);
+        EnterCriticalSection(&g_cfgLock);
+        if (idx >= 0 && idx < g_spaceCount) g_selectedSpace = idx;
+        LeaveCriticalSection(&g_cfgLock);
+        InvalidateRect(hwnd, NULL, FALSE);
+        return 0;
+      }
       switch (LOWORD(wp)) {
         case IDM_WRITE: popup_show(MODE_NOTE); break;
         case IDM_PAIR: popup_show(MODE_PAIR); break;
@@ -1584,7 +2003,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_ACTIVATE:
       if (LOWORD(wp) == WA_INACTIVE) {
-        if (!IsWindowVisible(hwnd) || g_verifying) return 0;
+        if (!IsWindowVisible(hwnd) || g_verifying || g_menuOpen) return 0;
         /* Boş pencere başka yere tıklanınca gizlenir. Yazı varsa (odağı çalan bildirim, yanlış tıklama,
            Alt+Tab) pencere açık kalır ve sönükleşir; tıklayınca ya da kısayolla kaldığı yerden sürer. */
         if (GetWindowTextLengthW(g_edit) == 0) popup_hide(FALSE);
@@ -1611,6 +2030,9 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_APP_PAIRED:
       on_paired((PairResult)wp, (Pairing *)lp);
+      return 0;
+    case WM_APP_SPACES:
+      InvalidateRect(hwnd, NULL, FALSE);
       return 0;
     case WM_APP_TRAY:
       switch (LOWORD(lp)) {
@@ -1770,13 +2192,25 @@ static int selftest(void) {
   CHECK(!parse_pairing(code, &p));
 
   DWORD len = 0;
-  char *json = build_note_json(L"id-1", L"a\"b\\c\r\nd\t\x01" L"ü", 1234, &len);
+  char *json = build_note_json(L"id-1", L"a\"b\\c\r\nd\t\x01" L"ü", 1234, NULL, NULL, &len);
   CHECK(json && strcmp(json, "{\"id\":\"id-1\",\"text\":\"a\\\"b\\\\c\\nd\\t\\u0001\xc3\xbc\",\"capturedAt\":1234}") == 0);
   CHECK(json && len == strlen(json));
   free(json);
-  json = build_note_json(L"x", L"tek\rsatır", 1, &len);
+  json = build_note_json(L"x", L"tek\rsatır", 1, "project", "sp-1", &len);
   CHECK(json && strstr(json, "tek\\nsat") != NULL);
+  CHECK(json && strstr(json, "\"space\":{\"type\":\"project\",\"id\":\"sp-1\"}") != NULL);
   free(json);
+
+  SpaceItem sp[4];
+  int spCount = parse_spaces_json(
+      "{\"spaces\":[{\"type\":\"project\",\"id\":\"sp1\",\"name\":\"Deneme \\u015e\",\"code\":\"D1\",\"color\":\"#2f855a\"},"
+      "{\"type\":\"course\",\"id\":\"de\",\"name\":\"Diff Eq\",\"code\":\"EE 204\",\"color\":\"#3b82f6\"},"
+      "{\"type\":\"bad\",\"id\":\"x\",\"name\":\"Skip\",\"code\":\"X\",\"color\":\"#000000\"}]}",
+      sp, 4);
+  CHECK(spCount == 2);
+  CHECK(strcmp(sp[0].type, "project") == 0 && strcmp(sp[0].id, "sp1") == 0 && sp[0].color == 0x2f855a);
+  CHECK(wcscmp(sp[0].code, L"D1") == 0 && sp[0].name[0] == L'D');
+  CHECK(strcmp(sp[1].type, "course") == 0 && strcmp(sp[1].id, "de") == 0 && sp[1].color == 0x3b82f6);
 
   wchar_t t[32] = L" \t\r\n merhaba \r\n";
   trim_inplace(t);
@@ -1839,6 +2273,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
   }
   if (!init_paths()) { out(L"veri klasörü oluşturulamadı"); return 1; }
   config_load();
+  spaces_load_cache();
   for (int i = 1; argv && i < argc; i++) {
     if (wcscmp(argv[i], L"--pair") == 0 && i + 1 < argc) return cli_pair(argv[i + 1]);
     if (wcscmp(argv[i], L"--send") == 0 && i + 1 < argc) { outbox_recover(); return cli_send(argv[i + 1]); }

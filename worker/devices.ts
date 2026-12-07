@@ -1,4 +1,6 @@
-import { buildQuickTextNote } from '../src/lib/notes.ts';
+import { activeCourses } from '../src/lib/academics.ts';
+import { initialState, type ProjectSpace, type TrackerState } from '../src/lib/model.ts';
+import { buildQuickTextNote, type Note } from '../src/lib/notes.ts';
 import { digest, randomHex } from './crypto.ts';
 import { releaseUsage, reserveUsage } from './usage-budget.ts';
 
@@ -211,8 +213,65 @@ export async function authenticateDeviceToken(
   return { ok: true, deviceId: authRow.device_id, scopes };
 }
 
+const SPACE_ID_RE = /^[A-Za-z0-9_-]{1,60}$/;
+
+function parseQuickNoteSpace(raw: unknown): { ok: true; space: Note['space'] } | { ok: false } {
+  if (raw === undefined || raw === null) return { ok: true, space: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { ok: false };
+  const obj = raw as { type?: unknown; id?: unknown };
+  if (obj.type !== 'project' && obj.type !== 'course') return { ok: false };
+  if (typeof obj.id !== 'string' || !SPACE_ID_RE.test(obj.id)) return { ok: false };
+  return { ok: true, space: { type: obj.type, id: obj.id } };
+}
+
 /**
- * POST /api/quick-notes { id, text, capturedAt } → Gelen Kutusu'na Hızlı Not.
+ * GET /api/quick-notes/spaces → Masaüstü Kıvılcım için aktif proje alanları + ders listesi.
+ * Yalnızca `quick-note` kapsamlı cihaz anahtarıyla okunur (tek D1 okuma).
+ */
+export async function quickNoteSpacesRequest(
+  request: Request,
+  env: DevicesEnv,
+): Promise<DevicesResult> {
+  const auth = await authenticateDeviceToken(request, env, 'quick-note', 'qn');
+  if (!auth.ok) return fail(auth.status, auth.code, auth.error);
+
+  const row = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{
+    config: string;
+  }>();
+  let config: Partial<TrackerState> = initialState();
+  if (row?.config) {
+    try {
+      config = { ...config, ...(JSON.parse(row.config) as Partial<TrackerState>) };
+    } catch {
+      // bozuk JSON'da varsayılan ders listesine düş
+    }
+  }
+  const projectSpaces: ProjectSpace[] = Array.isArray(config.projectSpaces)
+    ? config.projectSpaces.filter((s) => s && !s.archived)
+    : [];
+  const courses = activeCourses(config as Pick<TrackerState, 'courses'>);
+
+  const spaces = [
+    ...projectSpaces.map((s) => ({
+      type: 'project' as const,
+      id: s.id,
+      name: s.name,
+      code: s.code,
+      color: s.color,
+    })),
+    ...courses.map((c) => ({
+      type: 'course' as const,
+      id: c.id,
+      name: c.name,
+      code: c.code,
+      color: c.color,
+    })),
+  ];
+  return { status: 200, spaces };
+}
+
+/**
+ * POST /api/quick-notes { id, text, capturedAt, space? } → Gelen Kutusu'na veya seçili alana Hızlı Not.
  * Not uygulamadaki Hızlı Not ile aynı kurucudan (`buildQuickTextNote`) geçer.
  */
 export async function quickNoteRequest(request: Request, env: DevicesEnv): Promise<DevicesResult> {
@@ -229,6 +288,8 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
   if (typeof data.text !== 'string') return fail(400, 'invalid_text', 'Not metni geçersiz.');
   if (data.text.length > MAX_QUICK_TEXT)
     return fail(413, 'too_large', `Hızlı not en çok ${MAX_QUICK_TEXT} karakter olabilir.`);
+  const parsedSpace = parseQuickNoteSpace(data.space);
+  if (!parsedSpace.ok) return fail(400, 'invalid_space', 'Geçersiz not alanı.');
 
   // Gelecek tarih koruması: yazılma zamanı şimdiden ileri olamaz; geçersizse sunucu saati kullanılır.
   const captured = data.capturedAt;
@@ -236,7 +297,7 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
     typeof captured === 'number' && Number.isSafeInteger(captured) && captured > 0
       ? Math.min(captured, now)
       : now;
-  const note = buildQuickTextNote(data.text, { id, now: createdAt });
+  const note = buildQuickTextNote(data.text, { id, now: createdAt, space: parsedSpace.space });
   if (!note) return fail(400, 'empty_note', 'Boş not kaydedilemez.');
 
   const existing = await env.DB.prepare('SELECT 1 AS found FROM notes WHERE id=?').bind(id).first();

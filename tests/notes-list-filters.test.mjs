@@ -165,4 +165,21 @@ test('§9.1 notes.css tek satır önizleme, dar ekran liste→not geçişi ve ya
   assert.match(css, /\.note-card-excerpt[\s\S]*?text-overflow:\s*ellipsis/);
   assert.match(css, /\.notes-workspace\[data-mobile-pane='list'\]\s+\.notes-detail-panel/);
   assert.match(css, /\.notes-workspace\[data-mobile-pane='detail'\]\s+\.notes-list-pane/);
+  assert.match(css, /\.notes-space-rail/);
+});
+
+test('SpaceRail sol alan şeridinde renkli yuvarlakları, projeleri, dersleri ve + düğmesini render eder', () => {
+  const html = renderToStaticMarkup(
+    createElement(NotesView, {
+      demo: true,
+      projectSpaces: spaces,
+      initialNotes: sampleNotes,
+    }),
+  );
+  assert.match(html, /data-testid="space-rail"/);
+  assert.match(html, /data-rail-space="all"/);
+  assert.match(html, new RegExp(`data-rail-space="project:${DEMO_PROJECT_SPACE_ID}"`));
+  assert.match(html, /data-rail-space="course:ss"/);
+  assert.match(html, /notes-rail-orb/);
+  assert.match(html, /data-testid="rail-manage-spaces-btn"/);
 });

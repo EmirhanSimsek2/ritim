@@ -69,6 +69,7 @@ import { INTL_LOCALES, useLocale, useT, LocalText } from '../i18n/index.ts';
 import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
+import SpaceRail from './SpaceRail';
 import InboxTriage from './InboxTriage';
 import { usePhoneViewport } from '../lib/device';
 import SwipeNoteCard from './SwipeNoteCard';
@@ -1460,6 +1461,13 @@ export default function NotesView({
         </section>
       ) : (
         <div className="notes-workspace" data-mobile-pane={effectiveMobilePane}>
+          <SpaceRail
+            projectSpaces={projectSpaces}
+            spaceCounts={spaceCounts}
+            selectedSpaceKey={filter.spaceKey}
+            onSelectSpace={handleSelectSpace}
+            onManageSpaces={() => setSpacesDialogOpen(true)}
+          />
           <section className="card notes-list-pane" aria-label={TEXT.sections[activeSection]}>
             <div className="notes-list-controls">
               <label className="notes-search-box">
