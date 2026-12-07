@@ -47,7 +47,22 @@ const httpsUrl = z
     }
   }, 'Yalnızca https bağlantıları desteklenir.');
 
-export function createNoteSpaceSchema(validCourseIds?: readonly string[]) {
+// Ders kimliğinin biçimi (`academics.ts` COURSE_ID_RE ile aynı); döngüsel içe aktarmayı önlemek için burada tekrarlanır.
+const courseIdFormat = z.string().regex(/^[A-Za-z0-9_-]{1,60}$/, 'Bilinmeyen ders.');
+
+/**
+ * `validCourseIds`:
+ * - verilmezse eski 6 sabit ders (`COURSES`),
+ * - dizi verilirse yalnızca o dersler (Worker yazma anında dinamik ders listesiyle),
+ * - `null` verilirse ders kimliği yalnızca biçimce doğrulanır (sunucudan/yedekten okunan notlar; v3 dinamik dersler).
+ */
+export function createNoteSpaceSchema(validCourseIds?: readonly string[] | null) {
+  if (validCourseIds === null) {
+    return z.union([
+      z.object({ type: z.literal('course'), id: courseIdFormat }),
+      z.object({ type: z.literal('project'), id: id }),
+    ]);
+  }
   const allowed = validCourseIds ?? COURSES.map((course) => course.id);
   return z.union([
     z.object({
@@ -94,8 +109,8 @@ export const noteDrawingSchema = z.object({
     .refine((svg) => /^\s*<svg[\s>]/i.test(svg) && /<\/svg>\s*$/i.test(svg), 'Çizim yalnızca <svg> kökü içermeli.'),
 });
 
-export function createNoteSchema(validCourseIds?: readonly string[]) {
-  const spaceSchema = validCourseIds ? createNoteSpaceSchema(validCourseIds) : noteSpaceSchema;
+export function createNoteSchema(validCourseIds?: readonly string[] | null) {
+  const spaceSchema = validCourseIds === undefined ? noteSpaceSchema : createNoteSpaceSchema(validCourseIds);
   return z
     .object({
       id: noteId,
@@ -130,6 +145,13 @@ export function createNoteSchema(validCourseIds?: readonly string[]) {
 }
 
 export const noteSchema = createNoteSchema();
+
+/**
+ * Sunucudan, yerel önbellekten veya yedekten OKUNAN notlar için şema: ders alanı yalnızca biçimce doğrulanır.
+ * Kullanıcının eklediği dersteki (Kıvılcım, MCP) notlar sessizce düşmesin ve yedek geri yüklemesi kırılmasın diye.
+ * Yazma anında Worker (`PUT /api/notes/:id`) dersi güncel ders listesine göre ayrıca denetler.
+ */
+export const storedNoteSchema = createNoteSchema(null);
 
 export type Note = z.infer<typeof noteSchema>;
 
@@ -305,6 +327,9 @@ export function buildQuickTextNote(
     inbox: space === null,
   };
 
-  const parsed = noteSchema.safeParse(candidate);
+  // Ders alanı burada yalnızca biçimce doğrulanır: alanın var olup olmadığını çağıran (Worker hızlı not ucu,
+  // MCP `add_note`) güncel ders listesiyle denetler. Eski sabit liste, kullanıcının eklediği derse giden notu
+  // "boş not" diye reddediyordu.
+  const parsed = storedNoteSchema.safeParse(candidate);
   return parsed.success ? parsed.data : null;
 }

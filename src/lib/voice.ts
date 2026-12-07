@@ -1,4 +1,4 @@
-import { noteMediaSchema, noteSchema, type Note } from './notes.ts';
+import { noteMediaSchema, storedNoteSchema, type Note } from './notes.ts';
 import { createEmptyNote } from './notes-api.ts';
 
 // §5.3: MIME sırası — tarayıcının desteklediği ilk biçim seçilir (Safari → audio/mp4).
@@ -74,7 +74,7 @@ export function attachMediaToNote(
   media: Note['media'][number],
 ): Note | null {
   if (note.media.some((item) => item.id === media.id)) return note;
-  const parsed = noteSchema.safeParse({ ...note, media: [...note.media, media] });
+  const parsed = storedNoteSchema.safeParse({ ...note, media: [...note.media, media] });
   return parsed.success ? parsed.data : null;
 }
 

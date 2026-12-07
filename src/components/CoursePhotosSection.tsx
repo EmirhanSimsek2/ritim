@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Camera, Download, ImagePlus, Trash2, X } from 'lucide-react';
 import { activeCourses, activeTerm, resolveCourses } from '../lib/academics';
 import {
-  buildStoreZip,
+  buildStoreZipParts,
+  fetchAllCoursePhotos,
   coursePhotoFileUrl,
   MAX_PHOTO_BATCH,
   readJpegExifTimestamp,
@@ -11,6 +12,7 @@ import {
   type CoursePhoto,
 } from '../lib/course-photos';
 import { prepareAttachmentFile } from '../lib/media';
+import { useDialogTrap } from './useDialogTrap';
 import { formatDate, type TrackerState } from '../lib/model';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
@@ -65,6 +67,9 @@ export default function CoursePhotosSection({
   const [zipping, setZipping] = useState(false);
   const [error, setError] = useState('');
   const [lightbox, setLightbox] = useState<CoursePhoto | null>(null);
+  const lightboxRef = useRef<HTMLDivElement | null>(null);
+  // Esc ile kapanır, Tab pencerede kalır, kapanınca odak açan küçük resme döner.
+  useDialogTrap({ active: !!lightbox, dialogRef: lightboxRef, focusKey: lightbox?.id ?? null, onClose: () => setLightbox(null) });
 
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const pickerInputRef = useRef<HTMLInputElement | null>(null);
@@ -97,10 +102,9 @@ export default function CoursePhotosSection({
     if (demo) return;
     let cancelled = false;
     setLoading(true);
-    void fetch('/api/course-photos', { credentials: 'same-origin' })
-      .then((res) => (res.ok ? (res.json() as Promise<{ photos?: CoursePhoto[] }>) : Promise.reject(new Error('load'))))
-      .then((data) => {
-        if (!cancelled) setPhotos(data.photos ?? []);
+    void fetchAllCoursePhotos((url) => fetch(url, { credentials: 'same-origin' }))
+      .then((all) => {
+        if (!cancelled) setPhotos(all);
       })
       .catch(() => {})
       .finally(() => {
@@ -217,7 +221,8 @@ export default function CoursePhotosSection({
             failedItems.push(item);
             continue;
           }
-          const id = crypto.randomUUID().toLowerCase();
+          // Kimlik hazırlarken üretilir: yeniden denemede aynı kimlik gider, sunucu çift kayıt açmaz.
+          const id = item.localId.toLowerCase();
           const params = new URLSearchParams({
             id,
             courseId: snapshot.courseId,
@@ -245,7 +250,7 @@ export default function CoursePhotosSection({
           }
           uploadedPhotos.push(data.photo);
           revokePreviewUrl(item.previewUrl);
-          setPhotos((prev) => [data.photo!, ...prev]);
+          setPhotos((prev) => [data.photo!, ...prev.filter((p) => p.id !== data.photo!.id)]);
           setUploadProgress({ done: uploadedPhotos.length, total });
         } catch {
           lastError = t('photos.errUpload');
@@ -330,10 +335,14 @@ export default function CoursePhotosSection({
     setError('');
     try {
       const entries = [];
+      let skipped = 0;
       for (let i = 0; i < visiblePhotos.length; i++) {
         const p = visiblePhotos[i];
         const res = await fetch(coursePhotoFileUrl(p.id), { credentials: 'same-origin' });
-        if (!res.ok) continue;
+        if (!res.ok) {
+          skipped++;
+          continue;
+        }
         const data = new Uint8Array(await res.arrayBuffer());
         const ext = p.mime === 'image/webp' ? 'webp' : p.mime === 'image/png' ? 'png' : 'jpg';
         const cName = (courseMap.get(p.courseId)?.code || p.courseId).replace(/[^A-Za-z0-9_-]+/g, '_');
@@ -346,16 +355,19 @@ export default function CoursePhotosSection({
         setError(t('photos.errZip'));
         return;
       }
-      const zip = buildStoreZip(entries);
-      const blob = new Blob([zip as unknown as BlobPart], { type: 'application/zip' });
+      const blob = new Blob(buildStoreZipParts(entries) as unknown as BlobPart[], { type: 'application/zip' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
       const slug = filterCourse === 'all' ? term.id : filterCourse;
       const wk = filterWeek === 'all' ? 'all' : `w${filterWeek}`;
       a.download = `pid-ders-fotograflari-${slug}-${wk}.zip`;
+      document.body.appendChild(a);
       a.click();
-      URL.revokeObjectURL(url);
+      a.remove();
+      // Hemen iptal edilirse Safari/Firefox indirmeyi başlatmadan keser.
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      if (skipped > 0) setError(t('photos.zipPartial', { count: String(skipped) }));
     } catch {
       setError(t('photos.errZip'));
     } finally {
@@ -613,13 +625,19 @@ export default function CoursePhotosSection({
                     <div className="course-photo-grid">
                       {g.items.map((photo) => (
                         <div className="course-photo-tile" key={photo.id}>
-                          <img
-                            className="course-photo-thumb"
-                            src={coursePhotoFileUrl(photo.id)}
-                            alt={photo.caption || `${c?.name ?? photo.courseId} W${photo.week}`}
-                            loading="lazy"
+                          <button
+                            type="button"
+                            className="course-photo-thumb-button"
+                            aria-label={t('photos.openAria', { name: photo.caption || `${c?.name ?? photo.courseId} W${photo.week}` })}
                             onClick={() => setLightbox(photo)}
-                          />
+                          >
+                            <img
+                              className="course-photo-thumb"
+                              src={coursePhotoFileUrl(photo.id)}
+                              alt=""
+                              loading="lazy"
+                            />
+                          </button>
                           <div className="course-photo-tile-meta">
                             <span>
                               {photo.caption || formatDate(photo.takenDate, false, intl)}
@@ -647,16 +665,18 @@ export default function CoursePhotosSection({
 
       {lightbox && (
         <div
+          ref={lightboxRef}
           className="course-photo-lightbox"
           role="dialog"
           aria-modal="true"
+          aria-labelledby="course-photo-lightbox-title"
           onMouseDown={(e) => {
             if (e.target === e.currentTarget) setLightbox(null);
           }}
         >
           <div className="course-photo-lightbox-inner">
             <div className="course-photo-lightbox-bar">
-              <strong>
+              <strong id="course-photo-lightbox-title">
                 {courseMap.get(lightbox.courseId)?.name ?? lightbox.courseId} ·{' '}
                 {t('photos.weekOption', { week: lightbox.week })} ·{' '}
                 {formatDate(lightbox.takenDate, false, intl)}

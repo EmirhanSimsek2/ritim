@@ -1,6 +1,6 @@
 import { elapsed, getSleepError, type TrackerState } from './model.ts';
 import { importChunks } from './import-chunks.ts';
-import { noteSchema, type Note } from './notes.ts';
+import { storedNoteSchema, type Note } from './notes.ts';
 import { inventoryItemSchema, MAX_INVENTORY_ITEMS, type InventoryItem } from './inventory.ts';
 
 const CHUNK_BYTES = 220000;
@@ -19,7 +19,7 @@ export function parseBackupNotes(raw: unknown): BackupNote[] {
   const seen = new Set<string>();
   return raw.map((item) => {
     const scene = item !== null && typeof item === 'object' ? (item as { scene?: unknown }).scene : undefined;
-    const parsed = noteSchema.safeParse(item);
+    const parsed = storedNoteSchema.safeParse(item);
     if (!parsed.success || seen.has(parsed.data.id)) throw Error('Yedekteki notlar geçerli değil.');
     if (scene !== undefined && scene !== null && (typeof scene !== 'object' || Array.isArray(scene)))
       throw Error('Yedekteki çizim sahneleri geçerli değil.');

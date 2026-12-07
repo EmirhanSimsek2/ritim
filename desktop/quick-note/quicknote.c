@@ -183,9 +183,13 @@ typedef struct {
   unsigned int color;  /* 0xRRGGBB */
 } SpaceItem;
 
+/* Dizinler çizim anındaki kopyaya aittir; arka plan yenilemesi listeyi kaydırabileceği için tıklamada
+   tür+kimlikle güncel listeden yeniden çözülür (space_find). */
 typedef struct {
   RECT rc;
   int spaceIdx;
+  char spaceType[12];
+  char spaceId[64];
 } HeaderOrb;
 
 enum { PROW_INBOX, PROW_SPACE, PROW_HEADER, PROW_COURSES_TOGGLE, PROW_SEP };
@@ -197,6 +201,8 @@ typedef struct {
   wchar_t label[96];
   wchar_t badge[20];
   unsigned int color;
+  char spaceType[12];
+  char spaceId[64];
 } PopRow;
 
 /* ---------------------------------------------------------------- Durum */
@@ -220,6 +226,8 @@ static int g_popRowCount;
 static int g_popHover = -1;
 static BOOL g_popShowCourses;
 static BOOL g_popTrackLeave;
+/* Uzun alan listesinde popover ekranın %70'iyle sınırlanır; içerik tekerlek/ok tuşlarıyla kayar. */
+static int g_popScroll, g_popContentH, g_popViewH;
 static int g_animStep, g_animY;
 static UINT g_dpi = 96;
 static PopupMode g_mode = MODE_NOTE;
@@ -569,6 +577,32 @@ static void copy_cstr(char *dst, size_t cap, const char *src) {
 }
 
 /* GET /api/quick-notes/spaces yanıtından ({"spaces":[...]}) alan listesini ayrıştırır. */
+/* UTF-8 → UTF-16, hedefe sığmazsa "…" ile kısaltır. MultiByteToWideChar küçük tamponda tümden başarısız
+   olduğundan (uzun ders adı boş görünüyordu) önce geniş geçici tampona çevrilir; kesilmiş son UTF-8
+   dizisi ve yarım vekil (surrogate) çift atılır. */
+static void utf8_to_wide_fit(const char *src, wchar_t *dst, int cap) {
+  char buf[512];
+  copy_cstr(buf, sizeof buf, src);
+  size_t len = strlen(buf);
+  size_t lead = len;
+  while (lead > 0 && ((unsigned char)buf[lead - 1] & 0xc0) == 0x80) lead--;
+  if (lead > 0) {
+    unsigned char c = (unsigned char)buf[lead - 1];
+    size_t need = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
+    if (len - (lead - 1) < need) buf[lead - 1] = 0;
+  }
+  wchar_t tmp[512];
+  int n = MultiByteToWideChar(CP_UTF8, 0, buf, -1, tmp, 512);
+  if (n <= 0 || cap <= 0) { if (cap > 0) dst[0] = 0; return; }
+  if (n <= cap) { memcpy(dst, tmp, (size_t)n * sizeof(wchar_t)); return; }
+  int keep = cap - 2;
+  if (keep < 0) keep = 0;
+  if (keep > 0 && IS_HIGH_SURROGATE(tmp[keep - 1])) keep--;
+  memcpy(dst, tmp, (size_t)keep * sizeof(wchar_t));
+  dst[keep] = 0x2026;
+  dst[keep + 1] = 0;
+}
+
 static int parse_spaces_json(const char *json, SpaceItem *out, int cap) {
   if (!json || cap <= 0) return 0;
   const char *p = strstr(json, "\"spaces\"");
@@ -587,7 +621,7 @@ static int parse_spaces_json(const char *json, SpaceItem *out, int cap) {
     SpaceItem item;
     memset(&item, 0, sizeof item);
     item.color = 0x2f855a;
-    char nameU8[192] = "", codeU8[48] = "", colorA[16] = "";
+    char nameU8[448] = "", codeU8[136] = "", colorA[16] = "";
     while (*p && *p != '}') {
       json_skip_ws(&p);
       if (*p == ',') { p++; continue; }
@@ -599,7 +633,7 @@ static int parse_spaces_json(const char *json, SpaceItem *out, int cap) {
       p++;
       json_skip_ws(&p);
       if (*p == '"') {
-        char val[192];
+        char val[448];
         if (!json_read_string(&p, val, sizeof val)) return count;
         if (strcmp(key, "type") == 0) copy_cstr(item.type, sizeof item.type, val);
         else if (strcmp(key, "id") == 0) copy_cstr(item.id, sizeof item.id, val);
@@ -613,10 +647,8 @@ static int parse_spaces_json(const char *json, SpaceItem *out, int cap) {
     if (*p == '}') p++;
     if ((strcmp(item.type, "project") == 0 || strcmp(item.type, "course") == 0) &&
         safe_space_id(item.id) && nameU8[0]) {
-      MultiByteToWideChar(CP_UTF8, 0, nameU8, -1, item.name, (int)(sizeof item.name / sizeof(wchar_t)));
-      item.name[63] = 0;
-      MultiByteToWideChar(CP_UTF8, 0, codeU8, -1, item.code, (int)(sizeof item.code / sizeof(wchar_t)));
-      item.code[15] = 0;
+      utf8_to_wide_fit(nameU8, item.name, (int)(sizeof item.name / sizeof(wchar_t)));
+      utf8_to_wide_fit(codeU8, item.code, (int)(sizeof item.code / sizeof(wchar_t)));
       unsigned int col = 0;
       if (parse_hex_color(colorA, &col)) item.color = col;
       out[count++] = item;
@@ -968,6 +1000,14 @@ static char *http_get_spaces(const wchar_t *origin, const char *token) {
   return body;
 }
 
+static int space_find(const SpaceItem *items, int count, const char *type, const char *id) {
+  if (!type[0] || !id[0]) return -1;
+  for (int i = 0; i < count; i++) {
+    if (strcmp(items[i].type, type) == 0 && strcmp(items[i].id, id) == 0) return i;
+  }
+  return -1;
+}
+
 static void spaces_apply_json(const char *json, BOOL saveCache) {
   SpaceItem parsed[MAX_SPACES];
   int count = parse_spaces_json(json, parsed, MAX_SPACES);
@@ -1201,10 +1241,12 @@ static HICON make_tray_icon(void) {
   ReleaseDC(NULL, screen);
 
   HGDIOBJ old = SelectObject(dc, mask);
+  /* DC'de seçili kalan nesne DeleteObject ile silinemez: tema/palet her değiştiğinde fırça, kalem ve
+     yazı tipi sızıyordu. Asıllar saklanıp silmeden önce geri seçilir. */
+  HGDIOBJ oldBrush = SelectObject(dc, GetStockObject(BLACK_BRUSH));
+  HGDIOBJ oldPen = SelectObject(dc, GetStockObject(BLACK_PEN));
   RECT all = { 0, 0, size, size };
   FillRect(dc, &all, (HBRUSH)GetStockObject(WHITE_BRUSH));
-  SelectObject(dc, GetStockObject(BLACK_BRUSH));
-  SelectObject(dc, GetStockObject(BLACK_PEN));
   RoundRect(dc, 0, 0, size, size, size / 2, size / 2);
 
   SelectObject(dc, color);
@@ -1216,12 +1258,15 @@ static HICON make_tray_icon(void) {
   RoundRect(dc, 0, 0, size, size, size / 2, size / 2);
   HFONT f = CreateFontW(-(size * 13 / 16), 0, 0, 0, FW_NORMAL, TRUE, FALSE, FALSE, DEFAULT_CHARSET,
                         OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Georgia");
-  SelectObject(dc, f);
+  HGDIOBJ oldFont = SelectObject(dc, f);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, RGBHEX(c.accent_ink));
   /* "p" kuyruklu olduğu için satır kutusu yukarı kaydırılır; harfin gövdesi + kuyruğu ikonda ortalanır. */
   RECT tr = { 0, -size * 5 / 16, size, size * 31 / 32 };
   DrawTextW(dc, L"p", 1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  SelectObject(dc, oldFont);
+  SelectObject(dc, oldPen);
+  SelectObject(dc, oldBrush);
   SelectObject(dc, old);
 
   ICONINFO ii;
@@ -1841,6 +1886,8 @@ static void paint(HWND hwnd) {
       RECT orc = { ox, headTop + (headH - chip) / 2, ox + chip, headTop + (headH + chip) / 2 };
       g_orbs[g_orbCount].rc = orc;
       g_orbs[g_orbCount].spaceIdx = i;
+      memcpy(g_orbs[g_orbCount].spaceType, spaceCopy[i].type, sizeof g_orbs[g_orbCount].spaceType);
+      memcpy(g_orbs[g_orbCount].spaceId, spaceCopy[i].id, sizeof g_orbs[g_orbCount].spaceId);
       BOOL isSel = (selSpace == i);
       BOOL isHov = (g_hoverOrb == g_orbCount);
       COLORREF chipBg = (isSel || isHov) ? RGBHEX(g_c.field_bg) : RGBHEX(g_c.paper);
@@ -1968,6 +2015,8 @@ static int space_popover_rebuild(int width) {
       memset(r, 0, sizeof *r);
       r->kind = PROW_SPACE;
       r->spaceIdx = i;
+      memcpy(r->spaceType, copy[i].type, sizeof r->spaceType);
+      memcpy(r->spaceId, copy[i].id, sizeof r->spaceId);
       r->color = copy[i].color;
       wcscpy(r->label, copy[i].name);
       wcscpy(r->badge, copy[i].code);
@@ -1998,6 +2047,8 @@ static int space_popover_rebuild(int width) {
         memset(r, 0, sizeof *r);
         r->kind = PROW_SPACE;
         r->spaceIdx = i;
+        memcpy(r->spaceType, copy[i].type, sizeof r->spaceType);
+        memcpy(r->spaceId, copy[i].id, sizeof r->spaceId);
         r->color = copy[i].color;
         wcscpy(r->label, copy[i].name);
         wcscpy(r->badge, copy[i].code);
@@ -2007,6 +2058,23 @@ static int space_popover_rebuild(int width) {
     }
   }
   return y + pad;
+}
+
+static void popover_clamp_scroll(void) {
+  int maxScroll = g_popContentH - g_popViewH;
+  if (maxScroll < 0) maxScroll = 0;
+  if (g_popScroll > maxScroll) g_popScroll = maxScroll;
+  if (g_popScroll < 0) g_popScroll = 0;
+}
+
+/* Klavyeyle seçilen satır görünür alanın dışındaysa kaydırır. */
+static void popover_ensure_visible(int idx) {
+  if (idx < 0 || idx >= g_popRowCount) return;
+  RECT *rc = &g_popRows[idx].rc;
+  int pad = S(6);
+  if (rc->top - pad < g_popScroll) g_popScroll = rc->top - pad;
+  else if (rc->bottom + pad > g_popScroll + g_popViewH) g_popScroll = rc->bottom + pad - g_popViewH;
+  popover_clamp_scroll();
 }
 
 static void space_popover_place(HWND owner, BOOL showNow) {
@@ -2020,7 +2088,11 @@ static void space_popover_place(HWND owner, BOOL showNow) {
   mi.cbSize = sizeof mi;
   GetMonitorInfoW(mon, &mi);
   int maxH = (mi.rcWork.bottom - mi.rcWork.top) * 70 / 100;
+  g_popContentH = h;
   if (h > maxH) h = maxH;
+  g_popViewH = h;
+  if (showNow) g_popScroll = 0;
+  popover_clamp_scroll();
   if (pt.x + w > mi.rcWork.right - S(8)) pt.x = mi.rcWork.right - w - S(8);
   if (pt.x < mi.rcWork.left + S(8)) pt.x = mi.rcWork.left + S(8);
   if (pt.y + h > mi.rcWork.bottom - S(8)) {
@@ -2050,6 +2122,8 @@ static void space_popover_paint(HWND hwnd) {
   FillRect(dc, &rc, bg);
   DeleteObject(bg);
   SetBkMode(dc, TRANSPARENT);
+  /* Satır koordinatları içerik uzayında: görünüm kaydırma miktarı kadar yukarı kaydırılır. */
+  SetViewportOrgEx(dc, 0, -g_popScroll, NULL);
 
   EnterCriticalSection(&g_cfgLock);
   int sel = g_selectedSpace;
@@ -2107,6 +2181,18 @@ static void space_popover_paint(HWND hwnd) {
               DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
   }
 
+  SetViewportOrgEx(dc, 0, 0, NULL);
+  if (g_popContentH > g_popViewH && g_popViewH > 0) {
+    int trackH = rc.bottom - S(8);
+    int thumbH = trackH * g_popViewH / g_popContentH;
+    if (thumbH < S(18)) thumbH = S(18);
+    int thumbY = S(4) + (trackH - thumbH) * g_popScroll / (g_popContentH - g_popViewH);
+    RECT tr = { rc.right - S(5), thumbY, rc.right - S(2), thumbY + thumbH };
+    HBRUSH tb = CreateSolidBrush(RGBHEX(g_c.line));
+    FillRect(dc, &tr, tb);
+    DeleteObject(tb);
+  }
+
   BitBlt(screen, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
   SelectObject(dc, oldBmp);
   DeleteObject(bmp);
@@ -2125,7 +2211,11 @@ static void space_popover_activate(int idx) {
   }
   if (r->kind == PROW_INBOX || r->kind == PROW_SPACE) {
     EnterCriticalSection(&g_cfgLock);
-    g_selectedSpace = (r->kind == PROW_INBOX) ? -1 : r->spaceIdx;
+    if (r->kind == PROW_INBOX) g_selectedSpace = -1;
+    else {
+      int cur = space_find(g_spaces, g_spaceCount, r->spaceType, r->spaceId);
+      if (cur >= 0) g_selectedSpace = cur; /* alan bu arada silindiyse seçim değişmez */
+    }
     LeaveCriticalSection(&g_cfgLock);
     space_popover_hide();
     InvalidateRect(g_wnd, NULL, FALSE);
@@ -2134,6 +2224,13 @@ static void space_popover_activate(int idx) {
       SetFocus(g_edit);
     }
   }
+}
+
+/* Ana pencerenin odak kaybı: boşsa gizlenir, yazı varsa sönük bekler. */
+static void main_lose_focus(void) {
+  if (!IsWindowVisible(g_wnd) || g_verifying) return;
+  if (GetWindowTextLengthW(g_edit) == 0) popup_hide(FALSE);
+  else { g_inactive = TRUE; set_border(); InvalidateRect(g_wnd, NULL, FALSE); }
 }
 
 static LRESULT CALLBACK popover_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -2149,7 +2246,7 @@ static LRESULT CALLBACK popover_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         TrackMouseEvent(&tme);
         g_popTrackLeave = TRUE;
       }
-      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) + g_popScroll };
       int next = -1;
       for (int i = 0; i < g_popRowCount; i++) {
         if (pop_row_clickable(g_popRows[i].kind) && PtInRect(&g_popRows[i].rc, pt)) { next = i; break; }
@@ -2167,8 +2264,16 @@ static LRESULT CALLBACK popover_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
         return TRUE;
       }
       break;
+    case WM_MOUSEWHEEL: {
+      int delta = GET_WHEEL_DELTA_WPARAM(wp);
+      g_popScroll -= delta * S(34) * 3 / WHEEL_DELTA;
+      popover_clamp_scroll();
+      g_popHover = -1;
+      InvalidateRect(hwnd, NULL, FALSE);
+      return 0;
+    }
     case WM_LBUTTONUP: {
-      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) + g_popScroll };
       for (int i = 0; i < g_popRowCount; i++) {
         if (pop_row_clickable(g_popRows[i].kind) && PtInRect(&g_popRows[i].rc, pt)) {
           space_popover_activate(i);
@@ -2194,6 +2299,7 @@ static LRESULT CALLBACK popover_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
           int cand = (start + step * k + g_popRowCount * 2) % g_popRowCount;
           if (pop_row_clickable(g_popRows[cand].kind)) {
             g_popHover = cand;
+            popover_ensure_visible(cand);
             InvalidateRect(hwnd, NULL, FALSE);
             break;
           }
@@ -2205,6 +2311,9 @@ static LRESULT CALLBACK popover_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
       if (LOWORD(wp) == WA_INACTIVE) {
         space_popover_hide();
         if ((HWND)lp == g_wnd) return 0;
+        /* Popover açıkken başka uygulamaya geçildi: ana pencere zaten etkin olmadığından kendi
+           WA_INACTIVE'ini almaz; aynı kuralı burada uygula (boş üstte-kalan pencere ekranda kalmasın). */
+        main_lose_focus();
       }
       return 0;
   }
@@ -2301,7 +2410,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
           if (PtInRect(&g_orbs[i].rc, pt)) {
             space_popover_hide();
             EnterCriticalSection(&g_cfgLock);
-            g_selectedSpace = (g_selectedSpace == g_orbs[i].spaceIdx) ? -1 : g_orbs[i].spaceIdx;
+            int cur = space_find(g_spaces, g_spaceCount, g_orbs[i].spaceType, g_orbs[i].spaceId);
+            if (cur >= 0) g_selectedSpace = (g_selectedSpace == cur) ? -1 : cur;
             LeaveCriticalSection(&g_cfgLock);
             InvalidateRect(hwnd, NULL, FALSE);
             SetFocus(g_edit);
@@ -2400,11 +2510,10 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_ACTIVATE:
       if (LOWORD(wp) == WA_INACTIVE) {
-        if (!IsWindowVisible(hwnd) || g_verifying || g_menuOpen || (HWND)lp == g_popWnd) return 0;
+        if (g_menuOpen || (HWND)lp == g_popWnd) return 0;
         /* Boş pencere başka yere tıklanınca gizlenir. Yazı varsa (odağı çalan bildirim, yanlış tıklama,
            Alt+Tab) pencere açık kalır ve sönükleşir; tıklayınca ya da kısayolla kaldığı yerden sürer. */
-        if (GetWindowTextLengthW(g_edit) == 0) popup_hide(FALSE);
-        else { g_inactive = TRUE; set_border(); InvalidateRect(hwnd, NULL, FALSE); }
+        main_lose_focus();
       } else if (IsWindowVisible(hwnd)) {
         g_inactive = FALSE;
         set_border();
@@ -2564,6 +2673,37 @@ static int g_fails;
 #define CHECK(cond) do { if (!(cond)) { g_fails++; out(L"FAIL line %d: %hs", __LINE__, #cond); } } while (0)
 
 static int selftest(void) {
+  {
+    /* O9: arka plan yenilemesi listeyi kaydırınca eski dizin değil tür+kimlik çözülür. */
+    SpaceItem before[3], after[2];
+    memset(before, 0, sizeof before);
+    memset(after, 0, sizeof after);
+    strcpy(before[0].type, "project"); strcpy(before[0].id, "p1");
+    strcpy(before[1].type, "project"); strcpy(before[1].id, "p2");
+    strcpy(before[2].type, "course"); strcpy(before[2].id, "ee204");
+    after[0] = before[1];
+    after[1] = before[2];
+    CHECK(space_find(before, 3, "project", "p2") == 1);
+    CHECK(space_find(after, 2, before[1].type, before[1].id) == 0);
+    CHECK(space_find(after, 2, "project", "p1") == -1);
+    CHECK(space_find(after, 2, "project", "ee204") == -1);
+    CHECK(space_find(after, 2, "", "") == -1);
+  }
+  {
+    /* Ö11: 64 karakteri aşan Türkçe ders adı boş değil, "…" ile kısaltılmış görünür; kod da öyle. */
+    char longName[400] = "";
+    for (int i = 0; i < 100; i++) strcat(longName, "\xc5\x9f"); /* ş × 100 */
+    wchar_t nm[64], cd[16];
+    utf8_to_wide_fit(longName, nm, 64);
+    CHECK(wcslen(nm) == 63 && nm[0] == 0x015f && nm[62] == 0x2026);
+    utf8_to_wide_fit("EE 204", cd, 16);
+    CHECK(wcscmp(cd, L"EE 204") == 0);
+    utf8_to_wide_fit("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123", cd, 16);
+    CHECK(wcslen(cd) == 15 && cd[14] == 0x2026);
+    /* Kesilmiş UTF-8 dizisi (ş'nin yalnızca ilk baytı) atlanır. */
+    utf8_to_wide_fit("ab\xc5", cd, 16);
+    CHECK(wcscmp(cd, L"ab") == 0);
+  }
   const wchar_t *tok = L"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
   wchar_t code[512];
   Pairing p;

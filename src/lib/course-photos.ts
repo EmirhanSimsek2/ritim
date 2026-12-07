@@ -220,7 +220,13 @@ export type ZipEntryInput = {
   data: Uint8Array;
 };
 
-export function buildStoreZip(entries: readonly ZipEntryInput[]): Uint8Array {
+/**
+ * ZIP'i tek dev dizide birleştirmeden parçalar halinde döner: `new Blob(parts)` fotoğraf baytlarını
+ * yeniden kopyalamaz, yüzlerce fotoğrafta bellek iki katına çıkmaz. ZIP64 yoktur; 4 GB / 65 535 kayıt
+ * sınırı aşılırsa bozuk arşiv yerine hata verir.
+ */
+export function buildStoreZipParts(entries: readonly ZipEntryInput[]): Uint8Array[] {
+  if (entries.length > 0xffff) throw new Error('zip_too_many_entries');
   const enc = new TextEncoder();
   const localParts: Uint8Array[] = [];
   const centralParts: Uint8Array[] = [];
@@ -261,6 +267,7 @@ export function buildStoreZip(entries: readonly ZipEntryInput[]): Uint8Array {
     centralParts.push(central);
 
     offset += local.length + data.length;
+    if (offset > 0xffffffff) throw new Error('zip_too_large');
   }
 
   const centralSize = centralParts.reduce((s, p) => s + p.length, 0);
@@ -272,12 +279,34 @@ export function buildStoreZip(entries: readonly ZipEntryInput[]): Uint8Array {
   ev.setUint32(12, centralSize, true);
   ev.setUint32(16, offset, true);
 
-  const total = offset + centralSize + eocd.length;
-  const out = new Uint8Array(total);
+  return [...localParts, ...centralParts, eocd];
+}
+
+export function buildStoreZip(entries: readonly ZipEntryInput[]): Uint8Array {
+  const parts = buildStoreZipParts(entries);
+  const out = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
   let cursor = 0;
-  for (const part of [...localParts, ...centralParts, eocd]) {
+  for (const part of parts) {
     out.set(part, cursor);
     cursor += part.length;
   }
   return out;
+}
+
+/** Sayfalı `GET /api/course-photos` yanıtlarının hepsini toplar (en çok `maxPages` sayfa). */
+export async function fetchAllCoursePhotos(
+  fetcher: (url: string) => Promise<{ ok: boolean; json(): Promise<unknown> }>,
+  maxPages = 40,
+): Promise<CoursePhoto[]> {
+  const all: CoursePhoto[] = [];
+  let offset = 0;
+  for (let page = 0; page < maxPages; page++) {
+    const res = await fetcher(offset ? `/api/course-photos?offset=${offset}` : '/api/course-photos');
+    if (!res.ok) throw new Error('load');
+    const data = (await res.json()) as { photos?: CoursePhoto[]; nextOffset?: number };
+    all.push(...(data.photos ?? []));
+    if (typeof data.nextOffset !== 'number' || data.nextOffset <= offset) break;
+    offset = data.nextOffset;
+  }
+  return all;
 }

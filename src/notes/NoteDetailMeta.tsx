@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { useT, LocalText } from '../i18n/index.ts';
 import { Plus, X } from 'lucide-react';
-import { COURSES, type ProjectSpace } from '../lib/model';
+import { COURSES, type Course, type ProjectSpace } from '../lib/model';
 import { NOTE_PRIORITIES, type Note } from '../lib/notes';
 import {
   addNoteTags,
@@ -51,6 +51,8 @@ function useText() {
 type Props = {
   note: Note;
   projectSpaces: readonly ProjectSpace[];
+  /** Kullanıcının dersleri (`resolveCourses(state)`); verilmezse eski 6 sabit ders. */
+  courses?: readonly Course[];
   busy: boolean;
   onChange: (patch: Partial<Note>, message: string) => Promise<boolean>;
   onTagClick?: (tag: string) => void;
@@ -59,6 +61,7 @@ type Props = {
 export default function NoteDetailMeta({
   note,
   projectSpaces,
+  courses = COURSES,
   busy,
   onChange,
   onTagClick,
@@ -68,13 +71,18 @@ export default function NoteDetailMeta({
   const [tagError, setTagError] = useState('');
 
   const activeProjects = projectSpaces.filter((space) => !space.archived);
+  const activeCourseList = courses.filter((course) => !course.archived);
+  const currentArchivedCourse =
+    note.space?.type === 'course'
+      ? courses.find((course) => course.id === note.space?.id && course.archived) ?? null
+      : null;
   const currentArchivedProject =
     note.space?.type === 'project'
       ? projectSpaces.find((space) => space.id === note.space?.id && space.archived) ?? null
       : null;
 
   async function handleSpaceChange(value: string) {
-    const parsed = parseSpaceSelection(value, projectSpaces);
+    const parsed = parseSpaceSelection(value, projectSpaces, courses);
     if (!parsed.ok) return;
     await onChange(parsed.value, TEXT.toastSpace);
   }
@@ -115,11 +123,16 @@ export default function NoteDetailMeta({
         <option value={SPACE_VALUE_INBOX}>{TEXT.spaceInbox}</option>
         <option value={SPACE_VALUE_NONE}>{TEXT.spaceNone}</option>
         <optgroup label={TEXT.courseGroup}>
-          {COURSES.map((course) => (
+          {activeCourseList.map((course) => (
             <option key={course.id} value={`course:${course.id}`}>
-              {course.name} ({course.code})
+              {course.code ? `${course.name} (${course.code})` : course.name}
             </option>
           ))}
+          {currentArchivedCourse && (
+            <option value={`course:${currentArchivedCourse.id}`}>
+              {currentArchivedCourse.name} ({TEXT.archivedSuffix})
+            </option>
+          )}
         </optgroup>
         {activeProjects.length > 0 && (
           <optgroup label={TEXT.projectGroup}>

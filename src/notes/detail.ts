@@ -1,4 +1,4 @@
-import { COURSES, type ProjectSpace } from '../lib/model.ts';
+import { COURSES, type Course, type ProjectSpace } from '../lib/model.ts';
 import {
   bomItemSchema,
   noteLinkSchema,
@@ -30,6 +30,7 @@ export function formatSpaceSelection(note: Pick<Note, 'space' | 'inbox'>): strin
 export function parseSpaceSelection(
   value: string,
   projectSpaces: readonly ProjectSpace[],
+  allCourses: readonly Course[] = COURSES,
 ): MutationResult<Pick<Note, 'space' | 'inbox'>> {
   if (value === SPACE_VALUE_INBOX) return { ok: true, value: { space: null, inbox: true } };
   if (value === SPACE_VALUE_NONE) return { ok: true, value: { space: null, inbox: false } };
@@ -40,7 +41,7 @@ export function parseSpaceSelection(
   const type = value.slice(0, separator);
   const id = value.slice(separator + 1);
   if (type === 'course') {
-    if (!COURSES.some((course) => course.id === id)) {
+    if (!allCourses.some((course) => course.id === id)) {
       return { ok: false, error: 'Bilinmeyen ders alanı.' };
     }
     return { ok: true, value: { space: { type: 'course', id }, inbox: false } };

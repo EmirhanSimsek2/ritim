@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildRunKeyScript, psEscape } from './install-desktop-registry.mjs';
 
 if (process.platform !== 'win32') {
   console.error('Masaüstü yardımcısı yalnızca Windows\'ta kurulur.');
@@ -48,15 +49,10 @@ const noLaunch = process.argv.includes('--no-launch');
 const version = spawnSync(target, ['--version'], { encoding: 'utf8', env }).stdout?.trim();
 
 // Windows açılış kaydı (HKCU\...\Run\RitimQuickNote) ve masaüstü kısayolu (mevcut PID Spark.lnk varsa onu korur)
-const psEscape = (s) => s.replace(/'/g, "''");
 const runCmd = `"${target}" --background`;
 const psSetup = [
   `$ErrorActionPreference = 'Stop'`,
-  `$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'`,
-  `New-Item -Path $runKey -Force | Out-Null`,
-  `Set-ItemProperty -Path $runKey -Name 'RitimQuickNote' -Value '${psEscape(runCmd)}'`,
-  `$approvedKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'`,
-  `if (Test-Path $approvedKey) { Remove-ItemProperty -Path $approvedKey -Name 'RitimQuickNote' -ErrorAction SilentlyContinue }`,
+  buildRunKeyScript({ command: runCmd }),
   `$desktop = [Environment]::GetFolderPath('Desktop')`,
   `$sparkLnk = Join-Path $desktop 'PID Spark.lnk'`,
   `$lnkPath = if (Test-Path $sparkLnk) { $sparkLnk } else { Join-Path $desktop 'PID Kıvılcım.lnk' }`,
@@ -77,12 +73,18 @@ if (setup.status !== 0) {
   console.error(`Başlangıç kaydı veya kısayol oluşturulamadı: ${(setup.stderr || setup.stdout || '').trim()}`);
   process.exit(setup.status ?? 1);
 }
-const shortcutPath = (setup.stdout ?? '').trim();
+const setupLines = (setup.stdout ?? '').trim().split(/\r?\n/);
+const startupDisabled = setupLines.includes('startup:disabled');
+const shortcutPath = setupLines.filter((l) => !l.startsWith('startup:')).pop() ?? '';
 
 if (!noLaunch) {
   spawn(target, ['--background'], { detached: true, stdio: 'ignore', env }).unref();
 }
 console.log(`Kuruldu: ${target} (sürüm ${version}).`);
-console.log(`Windows ile otomatik başlatma açıldı (Run\\RitimQuickNote).`);
+console.log(
+  startupDisabled
+    ? "Otomatik başlatma Görev Yöneticisi > Başlangıç uygulamaları'nda devre dışı bırakılmış; kararın korundu (açmak için oradan etkinleştir)."
+    : `Windows ile otomatik başlatma açıldı (Run\\RitimQuickNote).`,
+);
 console.log(`Masaüstü kısayolu güncellendi: ${shortcutPath}`);
 if (!noLaunch) console.log('Yardımcı arka planda başlatıldı.');

@@ -33,7 +33,7 @@ import {
   type NoteSaver,
   type SaverState,
 } from './note-saver';
-import type { ProjectSpace } from '../lib/model';
+import type { Course, ProjectSpace } from '../lib/model';
 import { isBlankNote, isTrashed, type Note } from '../lib/notes';
 import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from '../lib/media';
 import { enqueueMediaDelete, enqueueNotePut } from '../lib/outbox';
@@ -199,6 +199,8 @@ function useText() {
 type Props = {
   demo?: boolean;
   projectSpaces: readonly ProjectSpace[];
+  /** Kullanıcının dersleri (`resolveCourses(state)`, arşivliler dahil); verilmezse eski 6 sabit ders. */
+  courses?: readonly Course[];
   savingSpaces?: boolean;
   resetKey?: number;
   refreshKey?: number;
@@ -234,6 +236,7 @@ function formatNoteDate(ms: number, locale = 'tr-TR'): string {
 export default function NotesView({
   demo = false,
   projectSpaces,
+  courses,
   savingSpaces = false,
   resetKey = 0,
   refreshKey = 0,
@@ -723,7 +726,7 @@ export default function NotesView({
       selectedNote?.id === target.id && titleValue !== target.title
         ? { ...target, title: titleValue }
         : target;
-    const filename = downloadNoteMarkdown(withDraftTitle, { projectSpaces });
+    const filename = downloadNoteMarkdown(withDraftTitle, { projectSpaces, courses });
     notify(TEXT.toastExported(filename));
   }
 
@@ -1283,6 +1286,7 @@ export default function NotesView({
                 key={`meta:${selectedNote.id}`}
                 note={selectedNote}
                 projectSpaces={projectSpaces}
+                courses={courses}
                 busy={busy}
                 onChange={(patch, message) => handleUpdateNote(selectedNote, patch, message)}
                 onTagClick={toggleTagFilter}
@@ -1463,6 +1467,7 @@ export default function NotesView({
         <div className="notes-workspace" data-mobile-pane={effectiveMobilePane}>
           <SpaceRail
             projectSpaces={projectSpaces}
+            courses={courses}
             spaceCounts={spaceCounts}
             selectedSpaceKey={filter.spaceKey}
             onSelectSpace={handleSelectSpace}
@@ -1496,6 +1501,7 @@ export default function NotesView({
               <div className="notes-filter-row">
                 <SpaceFilterMenu
                   projectSpaces={projectSpaces}
+                  courses={courses}
                   spaceCounts={spaceCounts}
                   selectedSpaceKey={filter.spaceKey}
                   onSelectSpace={handleSelectSpace}
@@ -1548,7 +1554,7 @@ export default function NotesView({
             ) : (
               <div className="notes-list">
                 {visibleNotes.map((note) => {
-                  const space = resolveSpace(note.space, projectSpaces);
+                  const space = resolveSpace(note.space, projectSpaces, courses);
                   const active = selectedNote?.id === note.id;
                   const cardTitle = noteDisplayTitle(note, TEXT.untitled);
                   const cardPreview = notePreview(note);
@@ -1730,6 +1736,7 @@ export default function NotesView({
         <InboxTriage
           notes={notes}
           projectSpaces={projectSpaces}
+          courses={courses}
           busy={busy}
           locale={intl}
           onUpdate={handleUpdateNote}

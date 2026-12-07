@@ -1,5 +1,5 @@
 import { demoNotes } from './demo.ts';
-import { noteSchema, type Note } from './notes.ts';
+import { noteSchema, storedNoteSchema, type Note } from './notes.ts';
 
 export type SaveNoteResult =
   | { ok: true; note: Note }
@@ -55,7 +55,7 @@ function statusFallback(status: number, fallback: string): string {
 
 function parseServerNote(value: unknown): Note | null {
   if (!value || typeof value !== 'object') return null;
-  const parsed = noteSchema.safeParse(value);
+  const parsed = storedNoteSchema.safeParse(value);
   return parsed.success ? parsed.data : null;
 }
 
@@ -153,7 +153,7 @@ export function createApiNotesClient(options?: {
         if (!ok) throw Error(String(body.error ?? TEXT.loadError));
         if (!Array.isArray(body.notes)) throw Error(`${TEXT.loadError} ${TEXT.invalidResponse}`);
         for (const raw of body.notes) {
-          const parsed = noteSchema.safeParse(raw);
+          const parsed = storedNoteSchema.safeParse(raw);
           if (parsed.success) byId.set(parsed.data.id, parsed.data);
         }
         if (!body.more) break;

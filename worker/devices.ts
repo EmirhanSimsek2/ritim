@@ -1,4 +1,4 @@
-import { activeCourses } from '../src/lib/academics.ts';
+import { activeCourses, resolveCourses } from '../src/lib/academics.ts';
 import { initialState, type ProjectSpace, type TrackerState } from '../src/lib/model.ts';
 import { buildQuickTextNote, type Note } from '../src/lib/notes.ts';
 import { digest, randomHex } from './crypto.ts';
@@ -132,6 +132,25 @@ async function removeDevice(id: string, env: DevicesEnv): Promise<DevicesResult>
   return { status: 200, ok: true };
 }
 
+// claude.ai Custom Connector (OAuth) erişim anahtarları cihaz listesinde görünmez; kullanıcı
+// sızan veya artık kullanılmayan bağlantıları buradan sayıp tek seferde iptal eder.
+const OAUTH_ROUTE = '/api/devices/oauth';
+
+async function countOAuthConnections(env: DevicesEnv): Promise<DevicesResult> {
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM oauth_tokens WHERE expires_at>?')
+    .bind(Date.now())
+    .first<{ n: number }>();
+  return { status: 200, connections: row?.n ?? 0 };
+}
+
+async function revokeOAuthConnections(env: DevicesEnv): Promise<DevicesResult> {
+  const [tokens] = await env.DB.batch([
+    env.DB.prepare('DELETE FROM oauth_tokens'),
+    env.DB.prepare('DELETE FROM oauth_codes'),
+  ]);
+  return { status: 200, ok: true, revoked: tokens.meta.changes ?? 0 };
+}
+
 export async function devicesRequest(
   request: Request,
   path: string,
@@ -140,6 +159,11 @@ export async function devicesRequest(
   if (path === '/api/devices') {
     if (request.method === 'GET') return listDevices(env);
     if (request.method === 'POST') return createDevice(request, env);
+    return null;
+  }
+  if (path === OAUTH_ROUTE) {
+    if (request.method === 'GET') return countOAuthConnections(env);
+    if (request.method === 'DELETE') return revokeOAuthConnections(env);
     return null;
   }
   const match = DEVICE_ROUTE.exec(path);
@@ -224,17 +248,7 @@ function parseQuickNoteSpace(raw: unknown): { ok: true; space: Note['space'] } |
   return { ok: true, space: { type: obj.type, id: obj.id } };
 }
 
-/**
- * GET /api/quick-notes/spaces → Masaüstü Kıvılcım için aktif proje alanları + ders listesi.
- * Yalnızca `quick-note` kapsamlı cihaz anahtarıyla okunur (tek D1 okuma).
- */
-export async function quickNoteSpacesRequest(
-  request: Request,
-  env: DevicesEnv,
-): Promise<DevicesResult> {
-  const auth = await authenticateDeviceToken(request, env, 'quick-note', 'qn');
-  if (!auth.ok) return fail(auth.status, auth.code, auth.error);
-
+async function readConfig(env: DevicesEnv): Promise<Partial<TrackerState>> {
   const row = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{
     config: string;
   }>();
@@ -246,6 +260,34 @@ export async function quickNoteSpacesRequest(
       // bozuk JSON'da varsayılan ders listesine düş
     }
   }
+  return config;
+}
+
+/** Alan hâlâ varsa (arşivli olsa da) aynen, yoksa `null` (Gelen Kutusu). Notların yazma doğrulamasıyla aynı küme. */
+async function existingSpaceOrNull(
+  env: DevicesEnv,
+  space: NonNullable<Note['space']>,
+): Promise<Note['space']> {
+  const config = await readConfig(env);
+  if (space.type === 'course') {
+    return resolveCourses(config as Pick<TrackerState, 'courses'>).some((c) => c.id === space.id) ? space : null;
+  }
+  const projectSpaces = Array.isArray(config.projectSpaces) ? config.projectSpaces : [];
+  return projectSpaces.some((s) => s && s.id === space.id) ? space : null;
+}
+
+/**
+ * GET /api/quick-notes/spaces → Masaüstü Kıvılcım için aktif proje alanları + ders listesi.
+ * Yalnızca `quick-note` kapsamlı cihaz anahtarıyla okunur (tek D1 okuma).
+ */
+export async function quickNoteSpacesRequest(
+  request: Request,
+  env: DevicesEnv,
+): Promise<DevicesResult> {
+  const auth = await authenticateDeviceToken(request, env, 'quick-note', 'qn');
+  if (!auth.ok) return fail(auth.status, auth.code, auth.error);
+
+  const config = await readConfig(env);
   const projectSpaces: ProjectSpace[] = Array.isArray(config.projectSpaces)
     ? config.projectSpaces.filter((s) => s && !s.archived)
     : [];
@@ -290,6 +332,9 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
     return fail(413, 'too_large', `Hızlı not en çok ${MAX_QUICK_TEXT} karakter olabilir.`);
   const parsedSpace = parseQuickNoteSpace(data.space);
   if (!parsedSpace.ok) return fail(400, 'invalid_space', 'Geçersiz not alanı.');
+  // Masaüstünün önbellekteki (`spaces.json`) alan listesi eskimiş olabilir: artık var olmayan ders/proje alanına
+  // giden not Gelen Kutusu'na düşer. Aksi hâlde not "Bilinmeyen ders" yüzünden bir daha düzenlenemezdi.
+  const space = parsedSpace.space ? await existingSpaceOrNull(env, parsedSpace.space) : null;
 
   // Gelecek tarih koruması: yazılma zamanı şimdiden ileri olamaz; geçersizse sunucu saati kullanılır.
   const captured = data.capturedAt;
@@ -297,7 +342,7 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
     typeof captured === 'number' && Number.isSafeInteger(captured) && captured > 0
       ? Math.min(captured, now)
       : now;
-  const note = buildQuickTextNote(data.text, { id, now: createdAt, space: parsedSpace.space });
+  const note = buildQuickTextNote(data.text, { id, now: createdAt, space });
   if (!note) return fail(400, 'empty_note', 'Boş not kaydedilemez.');
 
   const existing = await env.DB.prepare('SELECT 1 AS found FROM notes WHERE id=?').bind(id).first();

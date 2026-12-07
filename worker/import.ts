@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { entrySchema, daySchema, habitDaySchema, dateSchema, getSleepError, today } from '../src/lib/model.ts';
 import { configSchema } from '../src/lib/patch.ts';
-import { noteSchema } from '../src/lib/notes.ts';
+import { storedNoteSchema } from '../src/lib/notes.ts';
 import { inventoryItemSchema, MAX_INVENTORY_ITEMS } from '../src/lib/inventory.ts';
 
 const beginSchema = z.object({
@@ -18,7 +18,7 @@ const beginSchema = z.object({
   inventoryPresent: z.boolean().default(false),
 });
 const noteRecordSchema = z.object({
-  note: noteSchema,
+  note: storedNoteSchema,
   scene: z.record(z.string(), z.unknown()).nullable(),
 });
 

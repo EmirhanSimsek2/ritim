@@ -7,6 +7,7 @@ import {
   today,
   type Day,
 } from '../src/lib/model.ts';
+import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken } from './devices.ts';
 
 export interface SleepSyncEnv {
@@ -173,51 +174,59 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
     return fail(400, 'future_date', 'Gelecek tarihe uyku kaydı yazılamaz.');
   }
 
-  const existingRow = await env.DB.prepare('SELECT payload FROM tracker_days WHERE day=?')
-    .bind(resolved.wakeDate)
-    .first<{ payload: string }>();
-  const existingDay: Day = existingRow
-    ? { ...blankDay(), ...JSON.parse(existingRow.payload) }
-    : blankDay();
-
-  // Aynı kayıt zaten varsa idempotent 200.
-  if (
-    existingDay.bedtime === resolved.bedtime &&
-    existingDay.wake === resolved.wake &&
-    existingDay.sleepDate === resolved.sleepDate
-  ) {
+  const sleep = resolved;
+  type Outcome =
+    | { kind: 'unchanged' }
+    | { kind: 'manual_exists' }
+    | { kind: 'invalid'; error: string }
+    | { kind: 'saved' };
+  // Sürüm kilitli oku-değiştir-yaz: aynı anda telefondan girilen okuma/not/uyku değişikliği eski kopyayla ezilmez.
+  const written = await guardedDayWrite<Outcome>(
+    env.DB,
+    sleep.wakeDate,
+    (existing) => {
+      const existingDay: Day = existing ?? blankDay();
+      // Aynı kayıt zaten varsa idempotent 200.
+      if (
+        existingDay.bedtime === sleep.bedtime &&
+        existingDay.wake === sleep.wake &&
+        existingDay.sleepDate === sleep.sleepDate
+      ) {
+        return { write: null, result: { kind: 'unchanged' } };
+      }
+      // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
+      if (existingDay.bedtime && existingDay.wake && existingDay.sleepDate && data.overwrite !== true) {
+        return { write: null, result: { kind: 'manual_exists' } };
+      }
+      const nextDay: Day = {
+        ...existingDay,
+        bedtime: sleep.bedtime,
+        wake: sleep.wake,
+        sleepDate: sleep.sleepDate,
+      };
+      const sleepErr = getSleepError(nextDay, sleep.wakeDate);
+      if (sleepErr) return { write: null, result: { kind: 'invalid', error: sleepErr } };
+      const parsedDay = daySchema.safeParse(nextDay);
+      if (!parsedDay.success) {
+        return {
+          write: null,
+          result: { kind: 'invalid', error: parsedDay.error.issues[0]?.message ?? 'Uyku kaydı geçersiz.' },
+        };
+      }
+      return { write: parsedDay.data, result: { kind: 'saved' } };
+    },
+  );
+  if (!written.ok) {
+    return fail(409, 'revision_conflict', 'Kayıtlar aynı anda değişti; birazdan yeniden dene.');
+  }
+  const outcome = written.result;
+  if (outcome.kind === 'invalid') return fail(400, 'invalid_sleep', outcome.error);
+  if (outcome.kind !== 'manual_exists') {
     await env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?')
       .bind(Date.now(), auth.deviceId)
       .run();
-    return json({ ok: true, unchanged: true, sleep: resolved });
   }
-
-  // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
-  if (existingDay.bedtime && existingDay.wake && existingDay.sleepDate && data.overwrite !== true) {
-    return json({ ok: true, skipped: 'manual_exists', sleep: resolved });
-  }
-
-  const nextDay: Day = {
-    ...existingDay,
-    bedtime: resolved.bedtime,
-    wake: resolved.wake,
-    sleepDate: resolved.sleepDate,
-  };
-  const sleepErr = getSleepError(nextDay, resolved.wakeDate);
-  if (sleepErr) return fail(400, 'invalid_sleep', sleepErr);
-  const parsedDay = daySchema.safeParse(nextDay);
-  if (!parsedDay.success) {
-    return fail(400, 'invalid_sleep', parsedDay.error.issues[0]?.message ?? 'Uyku kaydı geçersiz.');
-  }
-
-  const now = Date.now();
-  await env.DB.batch([
-    env.DB.prepare("UPDATE tracker_meta SET revision=revision+1 WHERE id='owner'"),
-    env.DB.prepare(
-      'INSERT INTO tracker_days(day,payload) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload',
-    ).bind(resolved.wakeDate, JSON.stringify(parsedDay.data)),
-    env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(now, auth.deviceId),
-  ]);
-
-  return json({ ok: true, saved: true, sleep: resolved });
+  if (outcome.kind === 'unchanged') return json({ ok: true, unchanged: true, sleep });
+  if (outcome.kind === 'manual_exists') return json({ ok: true, skipped: 'manual_exists', sleep });
+  return json({ ok: true, saved: true, sleep });
 }

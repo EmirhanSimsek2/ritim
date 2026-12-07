@@ -7,7 +7,7 @@ import {
 import { useT } from '../i18n/index.ts';
 import { ChevronLeft, ChevronRight, Pin, Plus } from 'lucide-react';
 import Empty from '../components/Empty';
-import type { ProjectSpace } from '../lib/model';
+import type { Course, ProjectSpace } from '../lib/model';
 import type { Note } from '../lib/notes';
 import { resolveSpace, type NotePriority } from './filter';
 import {
@@ -71,6 +71,7 @@ type Props = {
   hasActiveFilters: boolean;
   activeTag?: string | null;
   projectSpaces: readonly ProjectSpace[];
+  courses?: readonly Course[];
   selectedNoteId: string | null;
   busy: boolean;
   onSelectNote: (id: string) => void;
@@ -86,6 +87,7 @@ export default function IdeaBoard({
   hasActiveFilters,
   activeTag = null,
   projectSpaces,
+  courses,
   selectedNoteId,
   busy,
   onSelectNote,
@@ -244,7 +246,7 @@ export default function IdeaBoard({
                       const title = note.title.trim() || TEXT.untitled;
                       const active = selectedNoteId === note.id;
                       const dragging = draggingId === note.id;
-                      const space = resolveSpace(note.space, projectSpaces);
+                      const space = resolveSpace(note.space, projectSpaces, courses);
                       const doneBom = note.bom.filter((item) => item.done).length;
                       const currentStage = resolveIdeaStage(note.stage);
                       const prevStage = adjacentStage(note.stage, 'prev');

@@ -14,6 +14,7 @@ import {
   DEFAULT_CUSTOM_THEME,
   generateHarmoniousStops,
   MAX_AMBIENT_STOPS,
+  normalizeCustomTheme,
   readCustomTheme,
   saveCustomTheme,
   STUDIO_PRESETS,
@@ -37,23 +38,64 @@ export default function ThemeStudio() {
   const safeIdx = Math.min(selectedIdx, Math.max(0, config.stops.length - 1));
   const activeStop = config.stops[safeIdx] ?? config.stops[0];
 
-  function commit(next: CustomThemeConfig) {
-    const saved = saveCustomTheme(next);
+  // Sürükleme sırasında her pointermove'da localStorage'a yazmak ve tüm CSS değişkenlerini yeniden basmak
+  // (cam bulanıklığıyla tüm sayfanın stilini yeniden hesaplatır) takılmaya yol açıyordu: hareketler kare
+  // başına bire indirilir, depoya yalnızca bırakınca yazılır.
+  const configRef = useRef(config);
+  configRef.current = config;
+  const pendingDragRef = useRef<(() => void) | null>(null);
+  const dragFrameRef = useRef<number | null>(null);
+
+  function commit(next: CustomThemeConfig, persist = true) {
+    const saved = persist ? saveCustomTheme(next) : normalizeCustomTheme(next);
+    configRef.current = saved;
     setConfig(saved);
     applyCustomThemeToRoot(saved);
   }
 
-  function update(patch: Partial<CustomThemeConfig>) {
-    commit({ ...config, enabled: true, ...patch });
+  function update(patch: Partial<CustomThemeConfig>, persist = true) {
+    commit({ ...configRef.current, enabled: true, ...patch }, persist);
   }
+
+  function scheduleDrag(apply: () => void) {
+    pendingDragRef.current = apply;
+    if (dragFrameRef.current !== null) return;
+    const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb: FrameRequestCallback) => setTimeout(() => cb(0), 16) as unknown as number;
+    dragFrameRef.current = raf(() => {
+      dragFrameRef.current = null;
+      const run = pendingDragRef.current;
+      pendingDragRef.current = null;
+      run?.();
+    });
+  }
+
+  function endDrag() {
+    if (dragFrameRef.current !== null) {
+      if (typeof cancelAnimationFrame === 'function') cancelAnimationFrame(dragFrameRef.current);
+      dragFrameRef.current = null;
+    }
+    const run = pendingDragRef.current;
+    pendingDragRef.current = null;
+    run?.();
+    saveCustomTheme(configRef.current);
+  }
+
+  useEffect(
+    () => () => {
+      if (dragFrameRef.current !== null && typeof cancelAnimationFrame === 'function') {
+        cancelAnimationFrame(dragFrameRef.current);
+      }
+    },
+    [],
+  );
 
   useEffect(() => {
     applyCustomThemeToRoot(config);
   }, []);
 
-  function updateStop(index: number, patch: Partial<{ color: string; x: number; y: number }>) {
-    const nextStops = config.stops.map((s, i) => (i === index ? { ...s, ...patch } : s));
-    update({ stops: nextStops });
+  function updateStop(index: number, patch: Partial<{ color: string; x: number; y: number }>, persist = true) {
+    const nextStops = configRef.current.stops.map((s, i) => (i === index ? { ...s, ...patch } : s));
+    update({ stops: nextStops }, persist);
   }
 
   function addStop() {
@@ -102,7 +144,7 @@ export default function ThemeStudio() {
     if (rect.width <= 0 || rect.height <= 0) return;
     const x = Math.max(4, Math.min(96, Math.round(((clientX - rect.left) / rect.width) * 100)));
     const y = Math.max(6, Math.min(94, Math.round(((clientY - rect.top) / rect.height) * 100)));
-    updateStop(orbIndex, { x, y });
+    updateStop(orbIndex, { x, y }, false);
   }
 
   function handlePadPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -120,12 +162,16 @@ export default function ThemeStudio() {
   }
 
   function handlePadPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    if (draggingOrbRef.current === null) return;
-    moveOrbToPointer(event.clientX, event.clientY, draggingOrbRef.current);
+    const orb = draggingOrbRef.current;
+    if (orb === null) return;
+    const { clientX, clientY } = event;
+    scheduleDrag(() => moveOrbToPointer(clientX, clientY, orb));
   }
 
   function handlePadPointerUp() {
+    if (draggingOrbRef.current === null) return;
     draggingOrbRef.current = null;
+    endDrag();
   }
 
   function updateAngleFromPointer(clientX: number, clientY: number) {
@@ -136,7 +182,7 @@ export default function ThemeStudio() {
     const cy = rect.top + rect.height / 2;
     const rad = Math.atan2(clientY - cy, clientX - cx);
     const deg = (Math.round((rad * 180) / Math.PI) + 450) % 360;
-    update({ angle: deg });
+    update({ angle: deg }, false);
   }
 
   function handleDialPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
@@ -147,11 +193,14 @@ export default function ThemeStudio() {
 
   function handleDialPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
     if (!draggingDialRef.current) return;
-    updateAngleFromPointer(event.clientX, event.clientY);
+    const { clientX, clientY } = event;
+    scheduleDrag(() => updateAngleFromPointer(clientX, clientY));
   }
 
   function handleDialPointerUp() {
+    if (!draggingDialRef.current) return;
     draggingDialRef.current = false;
+    endDrag();
   }
 
   const padPreviewBg = buildAmbientBackground({ ...config, enabled: true });

@@ -27,6 +27,7 @@ import {
 import { buildQuickTextNote, createNoteSchema, isTrashed, type Note } from '../src/lib/notes.ts';
 import { matchesQuery } from '../src/lib/search.ts';
 import { blockSchema } from '../src/lib/timeline.ts';
+import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
 
 // v3 Faz 3: Remote MCP (Model Context Protocol — Streamable HTTP, JSON-RPC 2.0) sunucusu.
@@ -601,21 +602,14 @@ const CORE_TOOLS: ToolDef[] = [
       };
       const parsedBlock = blockSchema.safeParse(rawBlock);
       if (!parsedBlock.success) throw Error(parsedBlock.error.issues[0]?.message ?? 'Bloğu kontrol et.');
-      const existingRow = await env.DB.prepare('SELECT payload FROM tracker_days WHERE day=?')
-        .bind(date)
-        .first<{ payload: string }>();
-      const day: Day = existingRow ? { ...blankDay(), ...JSON.parse(existingRow.payload) } : blankDay();
-      const nextDay = { ...day, blocks: [...day.blocks, parsedBlock.data] };
-      const parsedDay = daySchema.safeParse(nextDay);
-      if (!parsedDay.success) throw Error(parsedDay.error.issues[0]?.message ?? 'Gün planı çakışıyor.');
-      const { revision } = await loadMeta(env);
-      const [metaRes] = await env.DB.batch([
-        env.DB.prepare("UPDATE tracker_meta SET revision=revision+1 WHERE id='owner' AND revision=?").bind(revision),
-        env.DB.prepare(
-          'INSERT INTO tracker_days(day,payload) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload',
-        ).bind(date, JSON.stringify(parsedDay.data)),
-      ]);
-      if (!metaRes.meta.changes) throw Error('Eşzamanlı güncelleme oldu; tekrar dene.');
+      // Sürüm kilitli yazma: arada telefondan gelen gün değişikliği eski kopyayla ezilmez.
+      const saved = await guardedDayWrite(env.DB, date, (existing) => {
+        const day: Day = existing ?? blankDay();
+        const parsedDay = daySchema.safeParse({ ...day, blocks: [...day.blocks, parsedBlock.data] });
+        if (!parsedDay.success) throw Error(parsedDay.error.issues[0]?.message ?? 'Gün planı çakışıyor.');
+        return { write: parsedDay.data, result: null };
+      });
+      if (!saved.ok) throw Error('Eşzamanlı güncelleme oldu; tekrar dene.');
       return textResult({ ok: true, date, block: parsedBlock.data });
     },
   },

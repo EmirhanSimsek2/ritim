@@ -12,9 +12,18 @@ export interface OAuthEnv extends McpEnv {
 
 const ALLOWED_OAUTH_SCOPES = new Set<DeviceScope>(['mcp-read', 'mcp-append']);
 const MAX_CLIENTS = 30;
+// Kayıt olup bir saat içinde token almamış istemci terk edilmiş sayılır ve yeni kayıtta temizlenir;
+// kimliksiz DCR böylece 30'luk sınırı kalıcı olarak dolduramaz.
+const STALE_CLIENT_MS = 60 * 60_000;
+const REGISTER_WINDOW_MS = 60 * 60_000;
+const MAX_REGISTER_PER_IP = 10;
 const CODE_TTL_MS = 5 * 60_000;
 const TOKEN_TTL_MS = 30 * 86400_000;
 const OAUTH_BEARER_RE = /^Bearer ([a-f0-9]{64})$/;
+// SHA-256 özetinin base64url hâli tam 43 karakterdir; doğrulayıcı ile karşılaştırma bunun dışında hep başarısız olur.
+const PKCE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
+const LOGIN_WINDOW_MS = 15 * 60_000;
+const MAX_FAILED_LOGIN = 10;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -159,11 +168,25 @@ export async function mcpOAuthRequest(
         : 'MCP Client';
     const clientId = `mcp_${randomHex(16)}`;
     const now = Date.now();
-    const res = await env.DB.prepare(
-      'INSERT INTO oauth_clients(client_id,client_name,redirect_uris,created_at) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_clients)<?',
+    const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+    const bucket = await digest(`oauth-register:${ip}:${Math.floor(now / REGISTER_WINDOW_MS)}`);
+    const attempt = await env.DB.prepare(
+      'INSERT INTO login_attempts(bucket,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts',
     )
-      .bind(clientId, clientName, JSON.stringify(uris), now, MAX_CLIENTS)
-      .run();
+      .bind(bucket, now + REGISTER_WINDOW_MS * 2)
+      .first<{ attempts: number }>();
+    if ((attempt?.attempts ?? 99) > MAX_REGISTER_PER_IP) {
+      return json({ error: 'slow_down', error_description: 'Çok sayıda kayıt denemesi. Bir saat sonra tekrar dene.' }, 429);
+    }
+    const [, , res] = await env.DB.batch([
+      env.DB.prepare('DELETE FROM oauth_codes WHERE expires_at<=?').bind(now),
+      env.DB.prepare(
+        'DELETE FROM oauth_clients WHERE created_at<? AND client_id NOT IN (SELECT client_id FROM oauth_tokens WHERE expires_at>?) AND client_id NOT IN (SELECT client_id FROM oauth_codes)',
+      ).bind(now - STALE_CLIENT_MS, now),
+      env.DB.prepare(
+        'INSERT INTO oauth_clients(client_id,client_name,redirect_uris,created_at) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM oauth_clients)<?',
+      ).bind(clientId, clientName, JSON.stringify(uris), now, MAX_CLIENTS),
+    ]);
     if (!res.meta.changes) {
       return json({ error: 'server_error', error_description: 'Kayıtlı istemci sınırına ulaşıldı.' }, 429);
     }
@@ -191,7 +214,7 @@ export async function mcpOAuthRequest(
       const state = url.searchParams.get('state') ?? '';
       const scopes = parseRequestedOAuthScopes(url.searchParams.get('scope'));
 
-      if (responseType !== 'code' || method !== 'S256' || codeChallenge.length < 32) {
+      if (responseType !== 'code' || method !== 'S256' || !PKCE_CHALLENGE_RE.test(codeChallenge)) {
         return json({ error: 'invalid_request', error_description: 'PKCE S256 ve response_type=code zorunludur.' }, 400);
       }
       const client = await env.DB.prepare(
@@ -214,6 +237,7 @@ label{display:block;font-size:13px;margin:12px 0 6px}input[type=password]{width:
 <form class="card" method="POST" action="/oauth/authorize">
 <h1>PID MCP Bağlantı Onayı</h1>
 <p><strong>${escapeHtml(client.client_name)}</strong> hesabına şu yetkilerle bağlanmak istiyor: <code>${escapeHtml(scopes.join(', '))}</code>.</p>
+<p>Onaylarsan erişim kodu <strong>${escapeHtml(new URL(redirectUri).host)}</strong> adresine gönderilecek. Bu adresi tanımıyorsan reddet.</p>
 <p>Silme ve geçmiş tarih değiştirme hiçbir zaman açık değildir.</p>
 <input type="hidden" name="client_id" value="${escapeHtml(clientId)}">
 <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}">
@@ -238,10 +262,20 @@ ${signed ? '' : '<label>PID Giriş Anahtarın<input type="password" name="login_
     }
 
     if (request.method === 'POST') {
+      // Onay formu yalnızca bu sayfadan gönderilir: başka siteden otomatik gönderilen form reddedilir.
+      const formOrigin = request.headers.get('origin');
+      const fetchSite = request.headers.get('sec-fetch-site');
+      if ((formOrigin && formOrigin !== origin) || fetchSite === 'cross-site') {
+        return json({ error: 'access_denied', error_description: 'Onay yalnızca PID onay sayfasından verilebilir.' }, 403);
+      }
       const form = await request.formData();
       const clientId = String(form.get('client_id') ?? '');
       const redirectUri = String(form.get('redirect_uri') ?? '');
       const codeChallenge = String(form.get('code_challenge') ?? '');
+      // GET'teki kural POST'ta da geçerli (gizli alan elle değiştirilebilir): RFC 7636 S256 değeri 43 karakter base64url.
+      if (!PKCE_CHALLENGE_RE.test(codeChallenge)) {
+        return json({ error: 'invalid_request', error_description: 'PKCE S256 code_challenge geçersiz.' }, 400);
+      }
       const state = String(form.get('state') ?? '');
       const decision = String(form.get('decision') ?? '');
       const scopes = parseRequestedOAuthScopes(String(form.get('scope') ?? ''));
@@ -262,6 +296,15 @@ ${signed ? '' : '<label>PID Giriş Anahtarın<input type="password" name="login_
 
       let authorized = await isSignedIn();
       if (!authorized) {
+        // /api/login ile aynı kova: giriş anahtarı bu formdan sınırsız denenemez.
+        const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
+        const bucket = await digest(ip + ':' + Math.floor(Date.now() / LOGIN_WINDOW_MS));
+        const failed = await env.DB.prepare('SELECT attempts FROM login_attempts WHERE bucket=?')
+          .bind(bucket)
+          .first<{ attempts: number }>();
+        if ((failed?.attempts ?? 0) >= MAX_FAILED_LOGIN) {
+          return json({ error: 'access_denied', error_description: 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.' }, 429);
+        }
         const key = String(form.get('login_key') ?? '').trim();
         if (
           key.length >= 32 &&
@@ -270,6 +313,12 @@ ${signed ? '' : '<label>PID Giriş Anahtarın<input type="password" name="login_
           equalConst(await digest(key), env.LOGIN_KEY_HASH)
         ) {
           authorized = true;
+        } else {
+          await env.DB.prepare(
+            'INSERT INTO login_attempts(bucket,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1',
+          )
+            .bind(bucket, Date.now() + LOGIN_WINDOW_MS * 2)
+            .run();
         }
       }
       if (!authorized) {
@@ -278,11 +327,12 @@ ${signed ? '' : '<label>PID Giriş Anahtarın<input type="password" name="login_
 
       const code = randomHex(32);
       const now = Date.now();
-      await env.DB.prepare(
-        'INSERT INTO oauth_codes(code_hash,client_id,redirect_uri,code_challenge,scopes,expires_at) VALUES(?,?,?,?,?,?)',
-      )
-        .bind(await digest(code), clientId, redirectUri, codeChallenge, scopes.join(','), now + CODE_TTL_MS)
-        .run();
+      await env.DB.batch([
+        env.DB.prepare('DELETE FROM oauth_codes WHERE expires_at<=?').bind(now),
+        env.DB.prepare(
+          'INSERT INTO oauth_codes(code_hash,client_id,redirect_uri,code_challenge,scopes,expires_at) VALUES(?,?,?,?,?,?)',
+        ).bind(await digest(code), clientId, redirectUri, codeChallenge, scopes.join(','), now + CODE_TTL_MS),
+      ]);
 
       target.searchParams.set('code', code);
       if (state) target.searchParams.set('state', state);

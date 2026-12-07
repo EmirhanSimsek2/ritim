@@ -2391,6 +2391,7 @@ export default function Tracker({
                   demo={demo}
                   client={notesClient}
                   projectSpaces={state.projectSpaces}
+                  courses={resolveCourses(state)}
                   savingSpaces={saving}
                   resetKey={demoResetKey}
                   refreshKey={notesRefreshKey}

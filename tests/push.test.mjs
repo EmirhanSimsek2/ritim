@@ -128,7 +128,7 @@ test('Push API + Cron: okuma hatırlatması, yaklaşan sınav uyarısı, dedupe 
 
     // 2 cihaz abone et: biri aktif (201), biri 410 Gone dönecek
     const authB64 = toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
-    for (const ep of ['https://push.test/ok', 'https://push.test/gone']) {
+    for (const ep of ['https://fcm.googleapis.com/fcm/send/ok', 'https://fcm.googleapis.com/fcm/send/gone']) {
       const sub = await worker.fetch(
         new Request(`${ORIGIN}/api/push/subscribe`, {
           method: 'POST',
