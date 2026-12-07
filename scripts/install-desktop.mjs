@@ -45,5 +45,40 @@ for (let i = 0; ; i++) {
   }
 }
 const version = spawnSync(target, ['--version'], { encoding: 'utf8', env }).stdout?.trim();
+
+// Windows açılış kaydı (HKCU\...\Run\RitimQuickNote) ve masaüstü kısayolu ("PID Kıvılcım.lnk")
+const psEscape = (s) => s.replace(/'/g, "''");
+const runCmd = `"${target}" --background`;
+const psSetup = [
+  `$ErrorActionPreference = 'Stop'`,
+  `$runKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Run'`,
+  `New-Item -Path $runKey -Force | Out-Null`,
+  `Set-ItemProperty -Path $runKey -Name 'RitimQuickNote' -Value '${psEscape(runCmd)}'`,
+  `$approvedKey = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run'`,
+  `if (Test-Path $approvedKey) { Remove-ItemProperty -Path $approvedKey -Name 'RitimQuickNote' -ErrorAction SilentlyContinue }`,
+  `$desktop = [Environment]::GetFolderPath('Desktop')`,
+  `$lnkPath = Join-Path $desktop 'PID Kıvılcım.lnk'`,
+  `$ws = New-Object -ComObject WScript.Shell`,
+  `$sc = $ws.CreateShortcut($lnkPath)`,
+  `$sc.TargetPath = '${psEscape(target)}'`,
+  `$sc.WorkingDirectory = '${psEscape(dir)}'`,
+  `$sc.Description = 'PID Kıvılcım - Hızlı Not (Win+Alt+N)'`,
+  `$sc.Save()`,
+  `Write-Output $lnkPath`,
+].join('; ');
+const setup = spawnSync(
+  'powershell.exe',
+  ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', psSetup],
+  { encoding: 'utf8', env },
+);
+if (setup.status !== 0) {
+  console.error(`Başlangıç kaydı veya kısayol oluşturulamadı: ${(setup.stderr || setup.stdout || '').trim()}`);
+  process.exit(setup.status ?? 1);
+}
+const shortcutPath = (setup.stdout ?? '').trim();
+
 spawn(target, ['--background'], { detached: true, stdio: 'ignore', env }).unref();
-console.log(`Kuruldu: ${target} (sürüm ${version}). Yardımcı arka planda başlatıldı.`);
+console.log(`Kuruldu: ${target} (sürüm ${version}).`);
+console.log(`Windows ile otomatik başlatma açıldı (Run\\RitimQuickNote).`);
+console.log(`Masaüstü kısayolu oluşturuldu: ${shortcutPath}`);
+console.log('Yardımcı arka planda başlatıldı.');
