@@ -44,23 +44,26 @@
         var ang = typeof c.angle === 'number' ? Math.max(0, Math.min(360, Math.round(c.angle))) : 135;
         if (op > 0 && stops.length > 0) {
           var st = Math.round(op * 0.62);
+          // Işık başına yoğunluk (0..100, yoksa 100) son alfayı ölçekler; custom-theme.ts buildAmbientBackground ile aynı.
+          var k = function (s) { if (s.strength === undefined || s.strength === null) return 100; var n = Number(s.strength); return isFinite(n) ? Math.round(Math.max(0, Math.min(100, n))) : 100; };
+          var sc = function (a, s) { return Math.round((a * k(s)) / 100); };
           var bgExpr = 'none';
           if (c.ambientMode === 'linear') {
             var lp = stops.map(function (s, i) {
               var pct = stops.length === 1 ? 50 : Math.round((i / (stops.length - 1)) * 100);
-              return 'color-mix(in srgb, ' + s.color + ' ' + st + '%, transparent) ' + pct + '%';
+              return 'color-mix(in srgb, ' + s.color + ' ' + sc(st, s) + '%, transparent) ' + pct + '%';
             });
             if (lp.length === 1) lp.push('transparent 100%');
             bgExpr = 'linear-gradient(' + ang + 'deg, ' + lp.join(', ') + ')';
           } else if (c.ambientMode === 'aurora') {
             var ar = stops.map(function (s) {
-              return 'radial-gradient(ellipse 68% 44% at ' + pos(s.x) + '% ' + pos(s.y) + '%, color-mix(in srgb, ' + s.color + ' ' + Math.min(72, st + 8) + '%, transparent) 0%, transparent 70%)';
+              return 'radial-gradient(ellipse 68% 44% at ' + pos(s.x) + '% ' + pos(s.y) + '%, color-mix(in srgb, ' + s.color + ' ' + sc(Math.min(72, st + 8), s) + '%, transparent) 0%, transparent 70%)';
             });
-            ar.push('linear-gradient(' + ang + 'deg, color-mix(in srgb, ' + stops[0].color + ' ' + Math.round(st * 0.35) + '%, transparent), transparent 65%)');
+            ar.push('linear-gradient(' + ang + 'deg, color-mix(in srgb, ' + stops[0].color + ' ' + sc(Math.round(st * 0.35), stops[0]) + '%, transparent), transparent 65%)');
             bgExpr = ar.join(', ');
           } else {
             bgExpr = stops.map(function (s) {
-              return 'radial-gradient(circle at ' + pos(s.x) + '% ' + pos(s.y) + '%, color-mix(in srgb, ' + s.color + ' ' + Math.min(76, st + 10) + '%, transparent) 0%, transparent 56%)';
+              return 'radial-gradient(circle at ' + pos(s.x) + '% ' + pos(s.y) + '%, color-mix(in srgb, ' + s.color + ' ' + sc(Math.min(76, st + 10), s) + '%, transparent) 0%, transparent 56%)';
             }).join(', ');
           }
           root.style.setProperty('--custom-ambient-bg', bgExpr);
