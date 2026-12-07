@@ -6,18 +6,18 @@
 :root[data-palette][data-style=glass] {
   --glass-ease: cubic-bezier(.2, .8, .2, 1);
   --glass-spring: cubic-bezier(.3, 1.4, .5, 1);
-  --glass-fill: color-mix(in srgb, var(--paper) 60%, transparent);
-  --glass-fill-strong: color-mix(in srgb, var(--paper) 82%, transparent);
+  --glass-fill: color-mix(in srgb, var(--paper) var(--custom-glass-opacity, 60%), transparent);
+  --glass-fill-strong: color-mix(in srgb, var(--paper) var(--custom-glass-strong-opacity, 82%), transparent);
   --glass-edge: color-mix(in srgb, var(--ink) 11%, transparent);
   --glass-hi: color-mix(in srgb, var(--paper) 90%, transparent);
   --glass-shadow: 0 18px 40px -24px color-mix(in srgb, var(--ink) 40%, transparent);
-  --glass-blur: blur(22px) saturate(165%);
+  --glass-blur: blur(var(--custom-glass-blur, 22px)) saturate(165%);
   --glass-tint: color-mix(in srgb, var(--green) 16%, transparent);
-  --radius: 24px;
+  --radius: var(--custom-radius, 24px);
 }
 :root[data-palette][data-theme=dark][data-style=glass] {
-  --glass-fill: color-mix(in srgb, var(--paper) 52%, transparent);
-  --glass-fill-strong: color-mix(in srgb, var(--paper) 80%, transparent);
+  --glass-fill: color-mix(in srgb, var(--paper) var(--custom-glass-opacity, 52%), transparent);
+  --glass-fill-strong: color-mix(in srgb, var(--paper) var(--custom-glass-strong-opacity, 80%), transparent);
   --glass-hi: color-mix(in srgb, var(--ink) 16%, transparent);
   --glass-shadow: 0 22px 44px -22px color-mix(in srgb, var(--sidebar) 92%, transparent);
   --glass-tint: color-mix(in srgb, var(--green) 20%, transparent);
