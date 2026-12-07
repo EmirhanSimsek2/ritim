@@ -19,17 +19,18 @@ import {
   MAX_AMBIENT_STOPS,
   MAX_TEMPLATE_NAME,
   MAX_USER_TEMPLATES,
-  modeUsesAngle,
   normalizeCustomTheme,
   normalizeTemplateName,
   readCustomTheme,
   readUserTemplates,
+  rotateStops,
   saveCustomTheme,
   saveUserTemplate,
   stopStrength,
   STUDIO_PRESETS,
   STUDIO_SWATCHES,
   type AmbientMode,
+  type AmbientStop,
   type CustomThemeConfig,
   type UserThemeTemplate,
 } from '../lib/custom-theme.ts';
@@ -52,7 +53,9 @@ export default function ThemeStudio() {
 
   const safeIdx = Math.min(selectedIdx, Math.max(0, config.stops.length - 1));
   const activeStop = config.stops[safeIdx] ?? config.stops[0];
-  const angleActive = modeUsesAngle(config.ambientMode);
+  const meshMode = config.ambientMode === 'mesh';
+  // Mesh kadranı: sürükleme başındaki açı ve ışık konumları (her karede bunlardan döndürülür, birikmez).
+  const dialStartRef = useRef<{ angle: number; stops: AmbientStop[] } | null>(null);
 
   // Sürükleme sırasında her pointermove'da localStorage'a yazmak ve tüm CSS değişkenlerini yeniden basmak
   // (cam bulanıklığıyla tüm sayfanın stilini yeniden hesaplatır) takılmaya yol açıyordu: hareketler kare
@@ -232,14 +235,28 @@ export default function ThemeStudio() {
     const cy = rect.top + rect.height / 2;
     const rad = Math.atan2(clientY - cy, clientX - cx);
     const deg = (Math.round((rad * 180) / Math.PI) + 450) % 360;
-    update({ angle: deg }, false);
+    const start = dialStartRef.current;
+    if (start) {
+      // Mesh: ibre ne kadar dönerse ışıklar da merkez etrafında o kadar döner.
+      update({ angle: deg, stops: rotateStops(start.stops, deg - start.angle) }, false);
+    } else {
+      update({ angle: deg }, false);
+    }
+  }
+
+  function turnDial(delta: number) {
+    const current = configRef.current;
+    const angle = (current.angle + delta + 360) % 360;
+    if (current.ambientMode === 'mesh') update({ angle, stops: rotateStops(current.stops, delta) });
+    else update({ angle });
   }
 
   function handleDialPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    // Mesh modunda açı hiçbir katmanda kullanılmaz; kadran oynatılırsa ekranda değişiklik olmuyordu.
-    if (!modeUsesAngle(configRef.current.ambientMode)) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     draggingDialRef.current = true;
+    const current = configRef.current;
+    dialStartRef.current =
+      current.ambientMode === 'mesh' ? { angle: current.angle, stops: current.stops.map((st) => ({ ...st })) } : null;
     updateAngleFromPointer(event.clientX, event.clientY);
   }
 
@@ -253,6 +270,7 @@ export default function ThemeStudio() {
     if (!draggingDialRef.current) return;
     draggingDialRef.current = false;
     endDrag();
+    dialStartRef.current = null;
   }
 
   const padPreviewBg = buildAmbientBackground({ ...config, enabled: true });
@@ -555,35 +573,33 @@ export default function ThemeStudio() {
             <div className="theme-studio-dial-wrap">
               <div
                 ref={dialRef}
-                className={`theme-studio-dial${angleActive ? '' : ' is-disabled'}`}
+                className="theme-studio-dial"
                 data-testid="studio-angle-dial"
                 role="slider"
-                tabIndex={angleActive ? 0 : -1}
-                aria-label={t('studio.angle')}
-                aria-disabled={!angleActive}
+                tabIndex={0}
+                aria-label={meshMode ? t('studio.angleMesh') : t('studio.angle')}
                 aria-valuemin={0}
                 aria-valuemax={360}
                 aria-valuenow={config.angle}
-                title={angleActive ? t('studio.angle') : t('studio.angleMeshHint')}
+                title={meshMode ? t('studio.angleMeshHint') : t('studio.angle')}
                 style={{ '--dial-angle': `${config.angle}deg` } as CSSProperties}
                 onPointerDown={handleDialPointerDown}
                 onPointerMove={handleDialPointerMove}
                 onPointerUp={handleDialPointerUp}
                 onPointerCancel={handleDialPointerUp}
                 onKeyDown={(e) => {
-                  if (!angleActive) return;
                   if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
                     e.preventDefault();
-                    update({ angle: (config.angle + 15) % 360 });
+                    turnDial(15);
                   } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
                     e.preventDefault();
-                    update({ angle: (config.angle + 345) % 360 });
+                    turnDial(-15);
                   }
                 }}
               >
                 <span className="theme-studio-dial-needle" aria-hidden="true" />
               </div>
-              <small>{angleActive ? `${config.angle}°` : t('studio.angleOff')}</small>
+              <small>{config.angle}°</small>
             </div>
           </div>
         </div>

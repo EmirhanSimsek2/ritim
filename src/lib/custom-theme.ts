@@ -412,9 +412,29 @@ export function stopStrength(stop: AmbientStop): number {
   return typeof n === 'number' && Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 100;
 }
 
-/** Gradyan açısı yalnızca Doğrusal (yön) ve Aurora (ilk ışığın süpürmesi) modlarında kullanılır; Mesh'te yoktur. */
+/** Gradyan açısı yalnızca Doğrusal (yön) ve Aurora (ilk ışığın süpürmesi) modlarında çıktıya girer; Mesh'te kadran ışıkları döndürür. */
 export function modeUsesAngle(mode: AmbientMode): boolean {
   return mode !== 'mesh';
+}
+
+/**
+ * Mesh kadranı: ışık noktalarını ped merkezi etrafında saat yönünde `deltaDeg` kadar döndürür
+ * (ekran koordinatı, y aşağı). Sonuç, sürüklemedeki gibi pedin görünür alanına sıkıştırılır;
+ * çağıran sürükleme başındaki konumlardan döndürdüğü için aynı açıya dönünce konumlar aynen geri gelir.
+ */
+export function rotateStops(stops: AmbientStop[], deltaDeg: number): AmbientStop[] {
+  const rad = (deltaDeg * Math.PI) / 180;
+  const cos = Math.cos(rad);
+  const sin = Math.sin(rad);
+  return stops.map((s) => {
+    const dx = s.x - 50;
+    const dy = s.y - 50;
+    return {
+      ...s,
+      x: Math.max(4, Math.min(96, Math.round(50 + dx * cos - dy * sin))),
+      y: Math.max(6, Math.min(94, Math.round(50 + dx * sin + dy * cos))),
+    };
+  });
 }
 
 // --- Kullanıcı şablonları: Tema Stüdyosu ayarlarını adla kaydetme (bu cihazda, localStorage) ---
