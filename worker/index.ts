@@ -15,6 +15,7 @@ import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
 import { sleepSyncRequest } from './sleep-sync.ts';
+import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
 import { linkPageRequest } from './link-page.ts';
 import { digest } from './crypto.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
@@ -90,6 +91,9 @@ export default {
     }
     if (path === '/api/sleep-sync') {
       return sleepSyncRequest(request, env);
+    }
+    if (path === '/api/mail-ingest') {
+      return mailIngestRequest(request, env);
     }
     if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
     if (
@@ -203,6 +207,10 @@ export default {
       }
       if (path.startsWith('/api/push/')) {
         const response = await pushRequest(request, path, env);
+        if (response) return response;
+      }
+      if (path === '/api/mail-suggestions' || path.startsWith('/api/mail-suggestions/')) {
+        const response = await mailSuggestionsRequest(request, path, env);
         if (response) return response;
       }
       if (path === '/api/notes' || path.startsWith('/api/notes/')) {

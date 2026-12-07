@@ -1,0 +1,127 @@
+/* v3 Faz 7 (A hattı): AGÜ mail öneri kartı ve ayar şablonu. Yalnızca palet değişkenleri kullanılır. */
+.mail-suggestions-card {
+  margin-bottom: 16px;
+}
+
+.mail-suggestions-card .card-heading > svg {
+  color: var(--green);
+}
+
+.mail-suggestion-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mail-suggestion-item {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: var(--field-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mail-suggestion-item.urgent {
+  border-color: var(--accent-line);
+}
+
+.mail-suggestion-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+
+.mail-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--light);
+  border: 1px solid var(--accent-line);
+  color: var(--green);
+  font-weight: 600;
+}
+
+.mail-kind-badge.urgent {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--accent-ink);
+}
+
+.mail-course-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.mail-date-tag {
+  color: var(--green);
+  font-weight: 600;
+}
+
+.mail-suggestion-title {
+  margin: 0;
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.mail-suggestion-summary {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.mail-suggestion-source {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  word-break: break-word;
+}
+
+.mail-suggestion-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.mail-script-box {
+  width: 100%;
+  min-height: 180px;
+  font-family: Consolas, "Cascadia Mono", monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--accent-line);
+  background: var(--field-bg);
+  color: var(--ink);
+  resize: vertical;
+}
+
+.mail-steps {
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.mail-steps li {
+  margin-bottom: 4px;
+}

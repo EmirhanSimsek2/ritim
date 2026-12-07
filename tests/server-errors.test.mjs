@@ -12,7 +12,7 @@ import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 // Worker kaynaklarında geçen her makine kodu (code: 'x' / fail(…, 'x', …) / json(…, 'x', …)) çevrilmiş olmalı.
 function workerCodes() {
   const codes = new Set();
-  for (const file of ['index', 'import', 'notes', 'media', 'inventory', 'devices', 'link-page']) {
+  for (const file of ['index', 'import', 'notes', 'media', 'inventory', 'devices', 'link-page', 'mail-ingest']) {
     const src = readFileSync(new URL(`../worker/${file}.ts`, import.meta.url), 'utf8');
     for (const m of src.matchAll(/\bcode:\s*'([a-z0-9_]+)'/g)) codes.add(m[1]);
     for (const m of src.matchAll(/\b(?:fail|json)\(\s*\d+,\s*'([a-z0-9_]+)'/g)) codes.add(m[1]);

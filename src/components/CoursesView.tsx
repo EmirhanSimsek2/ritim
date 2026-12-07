@@ -44,6 +44,8 @@ type Props = {
   onSaveState?: (next: TrackerState, message?: string) => Promise<boolean>;
   /** Faz 4: Ders fotoğrafları bölümü buraya enjekte edilebilir. */
   photosSection?: ReactNode;
+  /** Faz 7 (A hattı): Bekleyen AGÜ mail önerileri kartı. */
+  mailSection?: ReactNode;
 };
 
 const WEEKDAY_KEYS: Record<number, MessageKey> = {
@@ -66,6 +68,7 @@ export default function CoursesView({
   onStudyCourse,
   onSaveState,
   photosSection,
+  mailSection,
 }: Props) {
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
@@ -214,6 +217,7 @@ export default function CoursesView({
 
   return (
     <>
+      {mailSection}
       <section className="card" data-testid="weekly-schedule-card">
         <div className="card-heading">
           <div>

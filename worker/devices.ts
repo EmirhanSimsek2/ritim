@@ -12,7 +12,7 @@ export interface DevicesEnv {
 }
 export type DevicesResult = { status: number; [key: string]: unknown };
 
-export const DEVICE_SCOPES = ['quick-note', 'mcp-read', 'mcp-append', 'sleep-sync'] as const;
+export const DEVICE_SCOPES = ['quick-note', 'mcp-read', 'mcp-append', 'sleep-sync', 'mail-ingest'] as const;
 export type DeviceScope = (typeof DEVICE_SCOPES)[number];
 const SCOPE_SET = new Set<string>(DEVICE_SCOPES);
 
