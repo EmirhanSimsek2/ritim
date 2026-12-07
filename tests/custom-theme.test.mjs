@@ -140,3 +140,22 @@ test('ThemeStudio: etkileşimli gradyan pedi, hazır temalar, renk seçici ve ca
   const css = readFileSync(new URL('../src/theme-studio.css', import.meta.url), 'utf8');
   assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'theme-studio.css sabit hex renk içermemeli');
 });
+
+test('ThemeStudio pedi: önizleme katmanları nokta ızgarasıyla aynı background listesinde değil (2. ışık noktası 12 px karolanmaz)', () => {
+  const css = readFileSync(new URL('../src/theme-studio.css', import.meta.url), 'utf8');
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => body.includes('--pad-preview'));
+  assert.ok(rules.length > 0, '--pad-preview kullanan kural bulunmalı');
+  for (const [, selector, body] of rules) {
+    const image = body.match(/background-image:\s*([^;]+);/)?.[1].trim();
+    assert.equal(image, 'var(--pad-preview, none)', `${selector.trim()}: önizlemeye başka katman eklenmemeli`);
+    const size = body.match(/background-size:\s*([^;]+);/)?.[1] ?? '';
+    assert.doesNotMatch(size, /,/, `${selector.trim()}: background-size liste olursa katmanlara dönerek tekrarlanır`);
+  }
+  // Mesh'te 3 ışık noktası = 3 katman; hepsi tek boyut değeriyle tam pedi kaplar.
+  const layers = buildAmbientBackground({ ...DEFAULT_CUSTOM_THEME, enabled: true, ambientMode: 'mesh', stops: [
+    { id: 'a', color: '#10b981', x: 20, y: 20 },
+    { id: 'b', color: '#f43f5e', x: 80, y: 80 },
+    { id: 'c', color: '#06b6d4', x: 50, y: 50 },
+  ] });
+  assert.equal(layers.match(/radial-gradient\(/g)?.length, 3);
+});
