@@ -138,6 +138,8 @@
 #define RUN_KEY            L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
 #define RUN_VALUE          L"RitimQuickNote"
 #define WINDOW_CLASS       L"RitimQuickNoteWindow"
+#define POPOVER_CLASS      L"RitimSpacePopover"
+#define MAX_HEADER_ORBS    8
 
 #define QN_DWMWA_CORNER    33
 #define QN_DWMWA_BORDER    34
@@ -181,18 +183,43 @@ typedef struct {
   unsigned int color;  /* 0xRRGGBB */
 } SpaceItem;
 
+typedef struct {
+  RECT rc;
+  int spaceIdx;
+} HeaderOrb;
+
+enum { PROW_INBOX, PROW_SPACE, PROW_HEADER, PROW_COURSES_TOGGLE, PROW_SEP };
+
+typedef struct {
+  int kind;
+  int spaceIdx;
+  RECT rc;
+  wchar_t label[96];
+  wchar_t badge[20];
+  unsigned int color;
+} PopRow;
+
 /* ---------------------------------------------------------------- Durum */
 static HINSTANCE g_inst;
-static HWND g_wnd, g_edit;
+static HWND g_wnd, g_edit, g_popWnd;
 static WNDPROC g_editProc;
 static HFONT g_font, g_fontSmall, g_fontEyebrow, g_fontPill;
-/* Kaydet düğmesi ve hedef alan hapının istemci alanındaki yeri; açılış animasyonu. */
+/* Kaydet düğmesi, hedef alan hapı ve başlık renkli yuvarlakları; açılış animasyonu. */
 static RECT g_btnRect, g_pillRect;
+static HeaderOrb g_orbs[MAX_HEADER_ORBS];
+static int g_orbCount;
+static int g_hoverOrb = -1;
+static BOOL g_mainTrackLeave;
 static BOOL g_menuOpen;
 static SpaceItem g_spaces[MAX_SPACES];
 static int g_spaceCount;
 static int g_selectedSpace = -1; /* -1: Gelen Kutusu */
 static ULONGLONG g_spacesFetchedAt;
+static PopRow g_popRows[MAX_SPACES + 8];
+static int g_popRowCount;
+static int g_popHover = -1;
+static BOOL g_popShowCourses;
+static BOOL g_popTrackLeave;
 static int g_animStep, g_animY;
 static UINT g_dpi = 96;
 static PopupMode g_mode = MODE_NOTE;
@@ -1116,6 +1143,13 @@ static void apply_colors(void) {
     BOOL darkFrame = dark;
     DwmSetWindowAttribute(g_wnd, QN_DWMWA_DARK, &darkFrame, sizeof darkFrame);
   }
+  if (g_popWnd) {
+    BOOL darkFrame = dark;
+    COLORREF border = RGBHEX(g_c.line);
+    DwmSetWindowAttribute(g_popWnd, QN_DWMWA_DARK, &darkFrame, sizeof darkFrame);
+    DwmSetWindowAttribute(g_popWnd, QN_DWMWA_BORDER, &border, sizeof border);
+    if (IsWindowVisible(g_popWnd)) InvalidateRect(g_popWnd, NULL, FALSE);
+  }
   set_border();
 }
 
@@ -1305,7 +1339,10 @@ static void anim_start(void) {
   SetTimer(g_wnd, ANIM_TIMER_ID, 15, NULL);
 }
 
+static void space_popover_hide(void);
+
 static void popup_hide(BOOL discard) {
+  space_popover_hide();
   anim_finish();
   if (discard) SetWindowTextW(g_edit, L"");
   g_inactive = FALSE;
@@ -1524,10 +1561,23 @@ static void hotkey_key(UINT vk) {
 
 static void cycle_space(int dir) {
   EnterCriticalSection(&g_cfgLock);
-  if (g_spaceCount > 0) {
-    int total = g_spaceCount + 1; /* -1 (Gelen Kutusu) + 0..g_spaceCount-1 */
-    int pos = (g_selectedSpace + 1 + dir + total) % total;
-    g_selectedSpace = pos - 1;
+  int candidates[MAX_SPACES + 1];
+  int n = 0;
+  candidates[n++] = -1; /* Gelen Kutusu */
+  BOOL includeCourses = g_popShowCourses ||
+      (g_selectedSpace >= 0 && g_selectedSpace < g_spaceCount &&
+       strcmp(g_spaces[g_selectedSpace].type, "course") == 0);
+  for (int i = 0; i < g_spaceCount; i++) {
+    if (strcmp(g_spaces[i].type, "project") == 0 || includeCourses) {
+      candidates[n++] = i;
+    }
+  }
+  if (n > 1) {
+    int cur = 0;
+    for (int i = 0; i < n; i++) {
+      if (candidates[i] == g_selectedSpace) { cur = i; break; }
+    }
+    g_selectedSpace = candidates[(cur + dir + n) % n];
   }
   LeaveCriticalSection(&g_cfgLock);
   InvalidateRect(g_wnd, NULL, FALSE);
@@ -1603,16 +1653,17 @@ static void draw_text(HDC dc, const wchar_t *text, RECT *rc, COLORREF color, HFO
 }
 
 /* GDI şekilleri kenar yumuşatmaz; hap ve işaretler AA_SCALE kat büyük çizilip HALFTONE ile küçültülür
-   (kâğıt zemini üzerinde yumuşak kenar). Yazılar ClearType ile ayrıca, tam çözünürlükte çizilir. */
+   (verilen bgColor zemini üzerinde yumuşak kenar). Yazılar ClearType ile ayrıca, tam çözünürlükte çizilir. */
 #define AA_SCALE 4
-static void aa_shape(HDC dc, int l, int t, int r, int b, int radius, COLORREF fill, const COLORREF *edge, BOOL wave) {
+static void aa_shape_bg(HDC dc, int l, int t, int r, int b, int radius, COLORREF fill, const COLORREF *edge,
+                        BOOL wave, COLORREF bgColor) {
   int w = r - l, h = b - t, k = AA_SCALE;
   if (w <= 0 || h <= 0) return;
   HDC mem = CreateCompatibleDC(dc);
   HBITMAP bmp = CreateCompatibleBitmap(dc, w * k, h * k);
   HGDIOBJ oldBmp = SelectObject(mem, bmp);
   RECT all = { 0, 0, w * k, h * k };
-  HBRUSH bg = CreateSolidBrush(RGBHEX(g_c.paper));
+  HBRUSH bg = CreateSolidBrush(bgColor);
   FillRect(mem, &all, bg);
   DeleteObject(bg);
   HBRUSH br = CreateSolidBrush(fill);
@@ -1647,6 +1698,10 @@ static void aa_shape(HDC dc, int l, int t, int r, int b, int radius, COLORREF fi
   DeleteDC(mem);
 }
 
+static void aa_shape(HDC dc, int l, int t, int r, int b, int radius, COLORREF fill, const COLORREF *edge, BOOL wave) {
+  aa_shape_bg(dc, l, t, r, b, radius, fill, edge, wave, RGBHEX(g_c.paper));
+}
+
 /* Yuvarlak uçlu dolgu (hap), isteğe bağlı ince kenarla. */
 static void pill(HDC dc, int l, int t, int r, int b, COLORREF fill, const COLORREF *edge) {
   aa_shape(dc, l, t, r, b, (b - t) / 2, fill, edge, FALSE);
@@ -1671,7 +1726,7 @@ static int draw_kbd(HDC dc, int x, int cy, const wchar_t *key, const wchar_t *la
   int lw = text_width(dc, g_fontSmall, label);
   RECT lr = { x, cy - kh / 2, x + lw + S(2), cy + kh / 2 };
   draw_text(dc, label, &lr, RGBHEX(g_c.muted), g_fontSmall, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
-  return x + lw + S(16);
+  return x + lw + S(12);
 }
 
 static BOOL tag_char(wchar_t c) { return iswalnum(c) || c == L'_' || c == L'-'; }
@@ -1721,23 +1776,29 @@ static void paint(HWND hwnd) {
   SetBkMode(dc, TRANSPARENT);
   int pad = S(22);
 
-  /* Başlık: vurgu renginde ritim işareti, tıklanabilir hedef alan hapı; sağda eşitleme durumu. */
+  /* Başlık: vurgu renginde ritim işareti, tıklanabilir hedef alan hapı + hızlı proje yuvarlakları; sağda eşitleme durumu. */
   int headTop = S(16), headH = S(28), mark = S(28);
   COLORREF accent = RGBHEX(g_c.green);
   aa_shape(dc, pad, headTop, pad + mark, headTop + mark, S(9), accent, NULL, TRUE);
   wchar_t pillBuf[96];
   COLORREF dotColor = accent;
   BOOL hasSelectedSpace = FALSE;
+  SpaceItem spaceCopy[MAX_SPACES];
+  int spaceCount = 0;
+  int selSpace = -1;
   if (g_mode == MODE_NOTE) {
     EnterCriticalSection(&g_cfgLock);
-    if (g_selectedSpace >= 0 && g_selectedSpace < g_spaceCount) {
-      swprintf(pillBuf, 96, L"%ls  ▾", g_spaces[g_selectedSpace].name);
-      dotColor = RGBHEX(g_spaces[g_selectedSpace].color);
+    spaceCount = g_spaceCount;
+    selSpace = g_selectedSpace;
+    if (spaceCount > 0) memcpy(spaceCopy, g_spaces, (size_t)spaceCount * sizeof(SpaceItem));
+    LeaveCriticalSection(&g_cfgLock);
+    if (selSpace >= 0 && selSpace < spaceCount) {
+      swprintf(pillBuf, 96, L"%ls  ▾", spaceCopy[selSpace].name);
+      dotColor = RGBHEX(spaceCopy[selSpace].color);
       hasSelectedSpace = TRUE;
     } else {
       swprintf(pillBuf, 96, L"%ls  ▾", T_PILL_NOTE);
     }
-    LeaveCriticalSection(&g_cfgLock);
   } else {
     wcscpy(pillBuf, g_mode == MODE_PAIR ? T_PILL_PAIR : T_PILL_HOTKEY);
   }
@@ -1745,15 +1806,16 @@ static void paint(HWND hwnd) {
   int maxPw = rc.right - pad - px - S(10);
   int dotSpace = g_mode == MODE_NOTE ? S(18) : 0;
   int pw = text_width(dc, g_fontPill, pillBuf) + S(24) + dotSpace;
-  if (pw > S(280)) pw = S(280);
+  if (pw > S(210)) pw = S(210);
   if (pw > maxPw) pw = maxPw;
   SetRect(&g_pillRect, px, headTop, px + pw, headTop + headH);
+  COLORREF pillBg = RGBHEX(g_c.field_bg);
   COLORREF pillBorder = hasSelectedSpace ? RGBHEX(g_c.accent_line) : RGBHEX(g_c.line);
-  pill(dc, px, headTop, px + pw, headTop + headH, RGBHEX(g_c.field_bg), g_mode == MODE_NOTE ? &pillBorder : NULL);
+  pill(dc, px, headTop, px + pw, headTop + headH, pillBg, g_mode == MODE_NOTE ? &pillBorder : NULL);
   if (g_mode == MODE_NOTE) {
     int dotD = S(9);
     int dotX = px + S(10), dotY = headTop + (headH - dotD) / 2;
-    aa_shape(dc, dotX, dotY, dotX + dotD, dotY + dotD, dotD / 2, dotColor, NULL, FALSE);
+    aa_shape_bg(dc, dotX, dotY, dotX + dotD, dotY + dotD, dotD / 2, dotColor, NULL, FALSE, pillBg);
   }
   RECT pr = { px + (g_mode == MODE_NOTE ? S(24) : S(10)), headTop, px + pw - S(10), headTop + headH };
   draw_text(dc, pillBuf, &pr, RGBHEX(g_c.ink), g_fontPill,
@@ -1765,8 +1827,38 @@ static void paint(HWND hwnd) {
     if (g_lastResult == FLUSH_AUTH) { wcscpy(sync, T_STATUS_AUTH); syncAlert = TRUE; }
     else if (g_pending > 0) swprintf(sync, 64, T_STATUS_PENDING, (int)g_pending);
   }
+  int syncW = sync[0] ? text_width(dc, g_fontSmall, sync) + S(14) : 0;
+
+  /* Hızlı geçiş için proje alanı renkli yuvarlakları (Zen tarzı tek tık) */
+  g_orbCount = 0;
+  if (g_mode == MODE_NOTE && spaceCount > 0) {
+    int ox = px + pw + S(8);
+    int orbLimit = rc.right - pad - syncW;
+    int chip = S(26), gap = S(4);
+    for (int i = 0; i < spaceCount && g_orbCount < MAX_HEADER_ORBS; i++) {
+      if (strcmp(spaceCopy[i].type, "project") != 0) continue;
+      if (ox + chip > orbLimit) break;
+      RECT orc = { ox, headTop + (headH - chip) / 2, ox + chip, headTop + (headH + chip) / 2 };
+      g_orbs[g_orbCount].rc = orc;
+      g_orbs[g_orbCount].spaceIdx = i;
+      BOOL isSel = (selSpace == i);
+      BOOL isHov = (g_hoverOrb == g_orbCount);
+      COLORREF chipBg = (isSel || isHov) ? RGBHEX(g_c.field_bg) : RGBHEX(g_c.paper);
+      if (isSel || isHov) {
+        COLORREF edge = isSel ? RGBHEX(g_c.accent_line) : RGBHEX(g_c.line);
+        aa_shape(dc, orc.left, orc.top, orc.right, orc.bottom, S(8), chipBg, &edge, FALSE);
+      }
+      int d = isSel ? S(12) : isHov ? S(11) : S(10);
+      int cx = (orc.left + orc.right - d) / 2;
+      int cy = (orc.top + orc.bottom - d) / 2;
+      aa_shape_bg(dc, cx, cy, cx + d, cy + d, d / 2, RGBHEX(spaceCopy[i].color), NULL, FALSE, chipBg);
+      g_orbCount++;
+      ox += chip + gap;
+    }
+  }
   if (sync[0]) {
-    RECT sr = { px + pw + S(12), headTop, rc.right - pad, headTop + headH };
+    int sx = g_orbCount > 0 ? g_orbs[g_orbCount - 1].rc.right + S(8) : px + pw + S(12);
+    RECT sr = { sx, headTop, rc.right - pad, headTop + headH };
     draw_text(dc, sync, &sr, RGBHEX(syncAlert ? g_c.ink : g_c.muted), g_fontSmall,
               DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
   }
@@ -1819,49 +1911,315 @@ static void paint(HWND hwnd) {
   EndPaint(hwnd, &ps);
 }
 
-static void show_space_menu(HWND hwnd) {
-  HMENU m = CreatePopupMenu();
+static BOOL pop_row_clickable(int kind) {
+  return kind == PROW_INBOX || kind == PROW_SPACE || kind == PROW_COURSES_TOGGLE;
+}
+
+static void space_popover_hide(void) {
+  g_menuOpen = FALSE;
+  g_popHover = -1;
+  g_popTrackLeave = FALSE;
+  if (g_popWnd && IsWindowVisible(g_popWnd)) ShowWindow(g_popWnd, SW_HIDE);
+}
+
+static int space_popover_rebuild(int width) {
   EnterCriticalSection(&g_cfgLock);
   int count = g_spaceCount;
-  int sel = g_selectedSpace;
   SpaceItem copy[MAX_SPACES];
   if (count > 0) memcpy(copy, g_spaces, (size_t)count * sizeof(SpaceItem));
   LeaveCriticalSection(&g_cfgLock);
 
-  AppendMenuW(m, MF_STRING | (sel < 0 ? MF_CHECKED : 0), IDM_SPACE_INBOX, T_PILL_NOTE);
-  BOOL hasProj = FALSE, hasCourse = FALSE;
+  int pad = S(6), y = pad, rowH = S(34), hdrH = S(22), sepH = S(9);
+  g_popRowCount = 0;
+
+  /* Gelen Kutusu */
+  PopRow *r = &g_popRows[g_popRowCount++];
+  memset(r, 0, sizeof *r);
+  r->kind = PROW_INBOX;
+  r->spaceIdx = -1;
+  r->color = g_c.green;
+  wcscpy(r->label, T_PILL_NOTE);
+  SetRect(&r->rc, pad, y, width - pad, y + rowH);
+  y += rowH;
+
+  int projCount = 0, courseCount = 0;
   for (int i = 0; i < count; i++) {
-    if (strcmp(copy[i].type, "project") == 0) hasProj = TRUE;
-    else hasCourse = TRUE;
+    if (strcmp(copy[i].type, "project") == 0) projCount++;
+    else courseCount++;
   }
-  wchar_t label[96];
-  if (hasProj) {
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, T_SPACE_PROJECTS);
-    for (int i = 0; i < count; i++) {
+
+  if (projCount > 0) {
+    r = &g_popRows[g_popRowCount++];
+    memset(r, 0, sizeof *r);
+    r->kind = PROW_SEP;
+    SetRect(&r->rc, pad + S(6), y, width - pad - S(6), y + sepH);
+    y += sepH;
+
+    r = &g_popRows[g_popRowCount++];
+    memset(r, 0, sizeof *r);
+    r->kind = PROW_HEADER;
+    wcscpy(r->label, T_SPACE_PROJECTS);
+    SetRect(&r->rc, pad + S(10), y, width - pad - S(10), y + hdrH);
+    y += hdrH;
+
+    for (int i = 0; i < count && g_popRowCount < MAX_SPACES + 6; i++) {
       if (strcmp(copy[i].type, "project") != 0) continue;
-      if (copy[i].code[0]) swprintf(label, 96, L"%ls  (%ls)", copy[i].name, copy[i].code);
-      else swprintf(label, 96, L"%ls", copy[i].name);
-      AppendMenuW(m, MF_STRING | (sel == i ? MF_CHECKED : 0), (UINT_PTR)(IDM_SPACE_BASE + i), label);
+      r = &g_popRows[g_popRowCount++];
+      memset(r, 0, sizeof *r);
+      r->kind = PROW_SPACE;
+      r->spaceIdx = i;
+      r->color = copy[i].color;
+      wcscpy(r->label, copy[i].name);
+      wcscpy(r->badge, copy[i].code);
+      SetRect(&r->rc, pad, y, width - pad, y + rowH);
+      y += rowH;
     }
   }
-  if (hasCourse) {
-    AppendMenuW(m, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(m, MF_STRING | MF_GRAYED, 0, T_SPACE_COURSES);
-    for (int i = 0; i < count; i++) {
-      if (strcmp(copy[i].type, "course") != 0) continue;
-      if (copy[i].code[0]) swprintf(label, 96, L"%ls  (%ls)", copy[i].name, copy[i].code);
-      else swprintf(label, 96, L"%ls", copy[i].name);
-      AppendMenuW(m, MF_STRING | (sel == i ? MF_CHECKED : 0), (UINT_PTR)(IDM_SPACE_BASE + i), label);
+
+  if (courseCount > 0) {
+    r = &g_popRows[g_popRowCount++];
+    memset(r, 0, sizeof *r);
+    r->kind = PROW_SEP;
+    SetRect(&r->rc, pad + S(6), y, width - pad - S(6), y + sepH);
+    y += sepH;
+
+    r = &g_popRows[g_popRowCount++];
+    memset(r, 0, sizeof *r);
+    r->kind = PROW_COURSES_TOGGLE;
+    r->spaceIdx = -2;
+    swprintf(r->label, 96, L"%ls  %ls (%d)", g_popShowCourses ? L"▾" : L"▸", T_SPACE_COURSES, courseCount);
+    SetRect(&r->rc, pad, y, width - pad, y + S(30));
+    y += S(30);
+
+    if (g_popShowCourses) {
+      for (int i = 0; i < count && g_popRowCount < MAX_SPACES + 7; i++) {
+        if (strcmp(copy[i].type, "course") != 0) continue;
+        r = &g_popRows[g_popRowCount++];
+        memset(r, 0, sizeof *r);
+        r->kind = PROW_SPACE;
+        r->spaceIdx = i;
+        r->color = copy[i].color;
+        wcscpy(r->label, copy[i].name);
+        wcscpy(r->badge, copy[i].code);
+        SetRect(&r->rc, pad, y, width - pad, y + rowH);
+        y += rowH;
+      }
     }
   }
-  POINT pt = { g_pillRect.left, g_pillRect.bottom + S(4) };
-  ClientToScreen(hwnd, &pt);
+  return y + pad;
+}
+
+static void space_popover_place(HWND owner, BOOL showNow) {
+  if (!g_popWnd) return;
+  int w = S(276);
+  int h = space_popover_rebuild(w);
+  POINT pt = { g_pillRect.left, g_pillRect.bottom + S(6) };
+  ClientToScreen(owner, &pt);
+  HMONITOR mon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO mi;
+  mi.cbSize = sizeof mi;
+  GetMonitorInfoW(mon, &mi);
+  int maxH = (mi.rcWork.bottom - mi.rcWork.top) * 70 / 100;
+  if (h > maxH) h = maxH;
+  if (pt.x + w > mi.rcWork.right - S(8)) pt.x = mi.rcWork.right - w - S(8);
+  if (pt.x < mi.rcWork.left + S(8)) pt.x = mi.rcWork.left + S(8);
+  if (pt.y + h > mi.rcWork.bottom - S(8)) {
+    POINT topPt = { g_pillRect.left, g_pillRect.top - S(6) };
+    ClientToScreen(owner, &topPt);
+    pt.y = topPt.y - h;
+    if (pt.y < mi.rcWork.top + S(8)) pt.y = mi.rcWork.top + S(8);
+  }
+  SetWindowPos(g_popWnd, HWND_TOPMOST, pt.x, pt.y, w, h, showNow ? SWP_SHOWWINDOW : SWP_NOACTIVATE);
+  if (showNow) {
+    SetForegroundWindow(g_popWnd);
+    SetFocus(g_popWnd);
+  }
+  InvalidateRect(g_popWnd, NULL, FALSE);
+}
+
+static void space_popover_paint(HWND hwnd) {
+  PAINTSTRUCT ps;
+  HDC screen = BeginPaint(hwnd, &ps);
+  RECT rc;
+  GetClientRect(hwnd, &rc);
+  HDC dc = CreateCompatibleDC(screen);
+  HBITMAP bmp = CreateCompatibleBitmap(screen, rc.right, rc.bottom);
+  HGDIOBJ oldBmp = SelectObject(dc, bmp);
+  COLORREF bgCol = RGBHEX(g_c.paper);
+  HBRUSH bg = CreateSolidBrush(bgCol);
+  FillRect(dc, &rc, bg);
+  DeleteObject(bg);
+  SetBkMode(dc, TRANSPARENT);
+
+  EnterCriticalSection(&g_cfgLock);
+  int sel = g_selectedSpace;
+  LeaveCriticalSection(&g_cfgLock);
+
+  for (int i = 0; i < g_popRowCount; i++) {
+    PopRow *r = &g_popRows[i];
+    if (r->kind == PROW_SEP) {
+      int my = (r->rc.top + r->rc.bottom) / 2;
+      RECT lr = { r->rc.left, my, r->rc.right, my + 1 };
+      HBRUSH lb = CreateSolidBrush(RGBHEX(g_c.line));
+      FillRect(dc, &lr, lb);
+      DeleteObject(lb);
+      continue;
+    }
+    if (r->kind == PROW_HEADER) {
+      draw_text(dc, r->label, &r->rc, RGBHEX(g_c.muted), g_fontEyebrow, DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+      continue;
+    }
+    BOOL isSelected = (r->kind == PROW_INBOX && sel < 0) || (r->kind == PROW_SPACE && r->spaceIdx == sel);
+    BOOL isHover = (g_popHover == i);
+    COLORREF rowBg = (isHover || isSelected) ? RGBHEX(g_c.field_bg) : bgCol;
+    if (isHover || isSelected) {
+      COLORREF edge = isSelected ? RGBHEX(g_c.accent_line) : RGBHEX(g_c.line);
+      aa_shape_bg(dc, r->rc.left, r->rc.top, r->rc.right, r->rc.bottom, S(8), rowBg, &edge, FALSE, bgCol);
+    }
+    if (r->kind == PROW_COURSES_TOGGLE) {
+      RECT tr = { r->rc.left + S(10), r->rc.top, r->rc.right - S(10), r->rc.bottom };
+      draw_text(dc, r->label, &tr, RGBHEX(isHover ? g_c.ink : g_c.muted), g_fontSmall,
+                DT_LEFT | DT_SINGLELINE | DT_VCENTER);
+      continue;
+    }
+    /* Renkli yuvarlak nokta */
+    int dotD = S(10);
+    int dx = r->rc.left + S(11);
+    int dy = (r->rc.top + r->rc.bottom - dotD) / 2;
+    aa_shape_bg(dc, dx, dy, dx + dotD, dy + dotD, dotD / 2, RGBHEX(r->color), NULL, FALSE, rowBg);
+
+    /* Sağ tarafta kısa kod ve seçili işareti */
+    int rightEdge = r->rc.right - S(10);
+    if (isSelected) {
+      int cw = text_width(dc, g_fontPill, L"✓");
+      RECT cr = { rightEdge - cw, r->rc.top, rightEdge, r->rc.bottom };
+      draw_text(dc, L"✓", &cr, RGBHEX(g_c.green), g_fontPill, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+      rightEdge -= cw + S(8);
+    }
+    if (r->badge[0]) {
+      int bw = text_width(dc, g_fontSmall, r->badge);
+      RECT br = { rightEdge - bw, r->rc.top, rightEdge, r->rc.bottom };
+      draw_text(dc, r->badge, &br, RGBHEX(g_c.muted), g_fontSmall, DT_RIGHT | DT_SINGLELINE | DT_VCENTER);
+      rightEdge -= bw + S(8);
+    }
+    RECT lr = { dx + dotD + S(10), r->rc.top, rightEdge, r->rc.bottom };
+    draw_text(dc, r->label, &lr, RGBHEX(g_c.ink), isSelected ? g_fontPill : g_fontSmall,
+              DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+  }
+
+  BitBlt(screen, 0, 0, rc.right, rc.bottom, dc, 0, 0, SRCCOPY);
+  SelectObject(dc, oldBmp);
+  DeleteObject(bmp);
+  DeleteDC(dc);
+  EndPaint(hwnd, &ps);
+}
+
+static void space_popover_activate(int idx) {
+  if (idx < 0 || idx >= g_popRowCount) return;
+  PopRow *r = &g_popRows[idx];
+  if (r->kind == PROW_COURSES_TOGGLE) {
+    g_popShowCourses = !g_popShowCourses;
+    g_popHover = -1;
+    space_popover_place(g_wnd, FALSE);
+    return;
+  }
+  if (r->kind == PROW_INBOX || r->kind == PROW_SPACE) {
+    EnterCriticalSection(&g_cfgLock);
+    g_selectedSpace = (r->kind == PROW_INBOX) ? -1 : r->spaceIdx;
+    LeaveCriticalSection(&g_cfgLock);
+    space_popover_hide();
+    InvalidateRect(g_wnd, NULL, FALSE);
+    if (IsWindowVisible(g_wnd)) {
+      SetForegroundWindow(g_wnd);
+      SetFocus(g_edit);
+    }
+  }
+}
+
+static LRESULT CALLBACK popover_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+  switch (msg) {
+    case WM_ERASEBKGND:
+      return 1;
+    case WM_PAINT:
+      space_popover_paint(hwnd);
+      return 0;
+    case WM_MOUSEMOVE: {
+      if (!g_popTrackLeave) {
+        TRACKMOUSEEVENT tme = { sizeof tme, TME_LEAVE, hwnd, 0 };
+        TrackMouseEvent(&tme);
+        g_popTrackLeave = TRUE;
+      }
+      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+      int next = -1;
+      for (int i = 0; i < g_popRowCount; i++) {
+        if (pop_row_clickable(g_popRows[i].kind) && PtInRect(&g_popRows[i].rc, pt)) { next = i; break; }
+      }
+      if (next != g_popHover) { g_popHover = next; InvalidateRect(hwnd, NULL, FALSE); }
+      return 0;
+    }
+    case WM_MOUSELEAVE:
+      g_popTrackLeave = FALSE;
+      if (g_popHover != -1) { g_popHover = -1; InvalidateRect(hwnd, NULL, FALSE); }
+      return 0;
+    case WM_SETCURSOR:
+      if (LOWORD(lp) == HTCLIENT && g_popHover >= 0) {
+        SetCursor(LoadCursorW(NULL, IDC_HAND));
+        return TRUE;
+      }
+      break;
+    case WM_LBUTTONUP: {
+      POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+      for (int i = 0; i < g_popRowCount; i++) {
+        if (pop_row_clickable(g_popRows[i].kind) && PtInRect(&g_popRows[i].rc, pt)) {
+          space_popover_activate(i);
+          return 0;
+        }
+      }
+      return 0;
+    }
+    case WM_KEYDOWN:
+      if (wp == VK_ESCAPE) {
+        space_popover_hide();
+        if (IsWindowVisible(g_wnd)) { SetForegroundWindow(g_wnd); SetFocus(g_edit); }
+        return 0;
+      }
+      if (wp == VK_RETURN && g_popHover >= 0) {
+        space_popover_activate(g_popHover);
+        return 0;
+      }
+      if (wp == VK_DOWN || wp == VK_UP) {
+        int step = wp == VK_DOWN ? 1 : -1;
+        int start = g_popHover < 0 ? (step > 0 ? -1 : g_popRowCount) : g_popHover;
+        for (int k = 1; k <= g_popRowCount; k++) {
+          int cand = (start + step * k + g_popRowCount * 2) % g_popRowCount;
+          if (pop_row_clickable(g_popRows[cand].kind)) {
+            g_popHover = cand;
+            InvalidateRect(hwnd, NULL, FALSE);
+            break;
+          }
+        }
+        return 0;
+      }
+      break;
+    case WM_ACTIVATE:
+      if (LOWORD(wp) == WA_INACTIVE) {
+        space_popover_hide();
+        if ((HWND)lp == g_wnd) return 0;
+      }
+      return 0;
+  }
+  return DefWindowProcW(hwnd, msg, wp, lp);
+}
+
+static void show_space_menu(HWND hwnd) {
+  if (g_popWnd && IsWindowVisible(g_popWnd)) {
+    space_popover_hide();
+    SetFocus(g_edit);
+    return;
+  }
   g_menuOpen = TRUE;
-  TrackPopupMenuEx(m, TPM_LEFTALIGN | TPM_TOPALIGN | TPM_LEFTBUTTON, pt.x, pt.y, hwnd, NULL);
-  g_menuOpen = FALSE;
-  DestroyMenu(m);
-  if (IsWindowVisible(hwnd)) SetFocus(g_edit);
+  g_popHover = -1;
+  space_popover_place(hwnd, TRUE);
 }
 
 static void show_menu(HWND hwnd, int x, int y) {
@@ -1938,6 +2296,19 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         show_space_menu(hwnd);
         return 0;
       }
+      if (g_mode == MODE_NOTE) {
+        for (int i = 0; i < g_orbCount; i++) {
+          if (PtInRect(&g_orbs[i].rc, pt)) {
+            space_popover_hide();
+            EnterCriticalSection(&g_cfgLock);
+            g_selectedSpace = (g_selectedSpace == g_orbs[i].spaceIdx) ? -1 : g_orbs[i].spaceIdx;
+            LeaveCriticalSection(&g_cfgLock);
+            InvalidateRect(hwnd, NULL, FALSE);
+            SetFocus(g_edit);
+            return 0;
+          }
+        }
+      }
       if (PtInRect(&g_btnRect, pt)) {
         if (g_mode == MODE_NOTE) submit_note();
         else if (g_mode == MODE_PAIR) submit_pair();
@@ -1946,12 +2317,38 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (IsWindowVisible(hwnd)) SetFocus(g_edit);
       return 0;
     }
+    case WM_MOUSEMOVE: {
+      if (g_mode == MODE_NOTE) {
+        if (!g_mainTrackLeave) {
+          TRACKMOUSEEVENT tme = { sizeof tme, TME_LEAVE, hwnd, 0 };
+          TrackMouseEvent(&tme);
+          g_mainTrackLeave = TRUE;
+        }
+        POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
+        int next = -1;
+        for (int i = 0; i < g_orbCount; i++) {
+          if (PtInRect(&g_orbs[i].rc, pt)) { next = i; break; }
+        }
+        if (next != g_hoverOrb) { g_hoverOrb = next; InvalidateRect(hwnd, NULL, FALSE); }
+      }
+      return 0;
+    }
+    case WM_MOUSELEAVE:
+      g_mainTrackLeave = FALSE;
+      if (g_hoverOrb != -1) { g_hoverOrb = -1; InvalidateRect(hwnd, NULL, FALSE); }
+      return 0;
     case WM_SETCURSOR:
       if (LOWORD(lp) == HTCLIENT) {
         POINT pt;
         GetCursorPos(&pt);
         ScreenToClient(hwnd, &pt);
-        if (PtInRect(&g_btnRect, pt) || (g_mode == MODE_NOTE && PtInRect(&g_pillRect, pt))) {
+        BOOL onOrb = FALSE;
+        if (g_mode == MODE_NOTE) {
+          for (int i = 0; i < g_orbCount; i++) {
+            if (PtInRect(&g_orbs[i].rc, pt)) { onOrb = TRUE; break; }
+          }
+        }
+        if (PtInRect(&g_btnRect, pt) || (g_mode == MODE_NOTE && (PtInRect(&g_pillRect, pt) || onOrb))) {
           SetCursor(LoadCursorW(NULL, IDC_HAND));
           return TRUE;
         }
@@ -2003,7 +2400,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 0;
     case WM_ACTIVATE:
       if (LOWORD(wp) == WA_INACTIVE) {
-        if (!IsWindowVisible(hwnd) || g_verifying || g_menuOpen) return 0;
+        if (!IsWindowVisible(hwnd) || g_verifying || g_menuOpen || (HWND)lp == g_popWnd) return 0;
         /* Boş pencere başka yere tıklanınca gizlenir. Yazı varsa (odağı çalan bildirim, yanlış tıklama,
            Alt+Tab) pencere açık kalır ve sönükleşir; tıklayınca ya da kısayolla kaldığı yerden sürer. */
         if (GetWindowTextLengthW(g_edit) == 0) popup_hide(FALSE);
@@ -2317,8 +2714,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
   g_wnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, WINDOW_CLASS, title, WS_POPUP | WS_CLIPCHILDREN, 0, 0,
                           560, 220, NULL, NULL, inst, NULL);
   if (!g_wnd) return 1;
+  WNDCLASSEXW pwc;
+  memset(&pwc, 0, sizeof pwc);
+  pwc.cbSize = sizeof pwc;
+  pwc.style = CS_DROPSHADOW;
+  pwc.lpfnWndProc = popover_proc;
+  pwc.hInstance = inst;
+  pwc.hCursor = LoadCursorW(NULL, IDC_ARROW);
+  pwc.lpszClassName = POPOVER_CLASS;
+  RegisterClassExW(&pwc);
+  g_popWnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, POPOVER_CLASS, L"", WS_POPUP | WS_CLIPCHILDREN, 0, 0,
+                             276, 120, g_wnd, NULL, inst, NULL);
   int corner = QN_DWMWCP_ROUND;
   DwmSetWindowAttribute(g_wnd, QN_DWMWA_CORNER, &corner, sizeof corner);
+  if (g_popWnd) DwmSetWindowAttribute(g_popWnd, QN_DWMWA_CORNER, &corner, sizeof corner);
   g_dpi = GetDpiForWindow(g_wnd);
   create_fonts();
   apply_colors();

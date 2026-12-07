@@ -1,8 +1,28 @@
-import { LayoutGrid, Plus } from 'lucide-react';
-import type { CSSProperties } from 'react';
+import { useState, type CSSProperties } from 'react';
+import { GraduationCap, LayoutGrid, Plus } from 'lucide-react';
 import type { ProjectSpace } from '../lib/model';
 import { listSpaces, type ResolvedSpace } from './filter';
 import { useT } from '../i18n/index.ts';
+
+const RAIL_COURSES_KEY = 'ritim-rail-courses';
+
+function readShowCourses(): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(RAIL_COURSES_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeShowCourses(show: boolean): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(RAIL_COURSES_KEY, show ? '1' : '0');
+    }
+  } catch {
+    // depolama kapalıysa bellek içi durum yeterlidir
+  }
+}
 
 type Props = {
   projectSpaces: readonly ProjectSpace[];
@@ -31,8 +51,20 @@ export default function SpaceRail({
   onManageSpaces,
 }: Props) {
   const t = useT();
+  const [showCourses, setShowCourses] = useState<boolean>(readShowCourses);
   const spaces = listSpaces(projectSpaces);
   const allActive = selectedSpaceKey === null;
+  const activeCourse = selectedSpaceKey?.startsWith('course:')
+    ? spaces.courses.find((c) => c.key === selectedSpaceKey) ?? null
+    : null;
+
+  function toggleCourses() {
+    setShowCourses((prev) => {
+      const next = !prev;
+      writeShowCourses(next);
+      return next;
+    });
+  }
 
   function renderSpaceButton(space: ResolvedSpace) {
     const selected = selectedSpaceKey === space.key;
@@ -54,10 +86,16 @@ export default function SpaceRail({
         <span className="notes-rail-code" aria-hidden="true">
           {shortLabel(space)}
         </span>
-        {count > 0 && <span className="notes-rail-badge" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+        {count > 0 && (
+          <span className="notes-rail-badge" aria-hidden="true">
+            {count > 99 ? '99+' : count}
+          </span>
+        )}
       </button>
     );
   }
+
+  const courseToggleLabel = showCourses ? t('spaceRail.hideCourses') : t('spaceRail.showCourses');
 
   return (
     <nav
@@ -89,9 +127,26 @@ export default function SpaceRail({
       {spaces.courses.length > 0 && (
         <>
           <span className="notes-rail-divider" role="separator" />
-          <div className="notes-rail-group" aria-label={t('spaceFilter.courses')}>
-            {spaces.courses.map(renderSpaceButton)}
-          </div>
+          <button
+            type="button"
+            className={`notes-rail-btn notes-rail-courses-toggle ${showCourses ? 'is-open' : ''} ${!showCourses && activeCourse ? 'is-active' : ''}`}
+            style={activeCourse ? ({ '--space-color': activeCourse.color } as CSSProperties) : undefined}
+            data-testid="rail-toggle-courses-btn"
+            aria-label={courseToggleLabel}
+            aria-expanded={showCourses}
+            title={courseToggleLabel}
+            onClick={toggleCourses}
+          >
+            <GraduationCap size={16} aria-hidden="true" />
+            {!showCourses && activeCourse && (
+              <span className="notes-rail-mini-dot" aria-hidden="true" />
+            )}
+          </button>
+          {showCourses && (
+            <div className="notes-rail-group" aria-label={t('spaceFilter.courses')}>
+              {spaces.courses.map(renderSpaceButton)}
+            </div>
+          )}
         </>
       )}
 

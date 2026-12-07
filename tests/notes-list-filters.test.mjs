@@ -168,7 +168,7 @@ test('§9.1 notes.css tek satır önizleme, dar ekran liste→not geçişi ve ya
   assert.match(css, /\.notes-space-rail/);
 });
 
-test('SpaceRail sol alan şeridinde renkli yuvarlakları, projeleri, dersleri ve + düğmesini render eder', () => {
+test('SpaceRail sol alan şeridinde projeleri, açılır/kapanır ders düğmesini (varsayılan kapalı) ve + düğmesini render eder', () => {
   const html = renderToStaticMarkup(
     createElement(NotesView, {
       demo: true,
@@ -179,7 +179,9 @@ test('SpaceRail sol alan şeridinde renkli yuvarlakları, projeleri, dersleri ve
   assert.match(html, /data-testid="space-rail"/);
   assert.match(html, /data-rail-space="all"/);
   assert.match(html, new RegExp(`data-rail-space="project:${DEMO_PROJECT_SPACE_ID}"`));
-  assert.match(html, /data-rail-space="course:ss"/);
+  assert.match(html, /data-testid="rail-toggle-courses-btn"/);
+  assert.match(html, /data-testid="rail-toggle-courses-btn"[^>]*aria-expanded="false"/);
+  assert.doesNotMatch(html, /data-rail-space="course:ss"/, 'ders yuvarlakları varsayılan olarak kapalı olmalı');
   assert.match(html, /notes-rail-orb/);
   assert.match(html, /data-testid="rail-manage-spaces-btn"/);
 });

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useT, type MessageKey, LocalText } from '../i18n/index.ts';
-import { Archive, ArchiveRestore, Check, Pencil, Plus, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, Palette, Pencil, Plus, X } from 'lucide-react';
 import type { ProjectSpace } from '../lib/model';
 import {
   DEFAULT_PROJECT_SPACE_COLOR,
@@ -11,13 +11,21 @@ import {
 // Varsayılan renk örneklerinin (lib/project-spaces.ts) çevrilmiş adları; hex → anahtar.
 const COLOR_NAME_KEYS: Record<string, MessageKey> = {
   '#3c8c6c': 'spaces.color.sage',
+  '#22c55e': 'spaces.color.emerald',
   '#389789': 'spaces.color.teal',
+  '#06b6d4': 'spaces.color.cyan',
   '#6b9eca': 'spaces.color.sky',
+  '#3b82f6': 'spaces.color.cobalt',
   '#6c7be4': 'spaces.color.indigo',
+  '#8b5cf6': 'spaces.color.violet',
   '#ae77bd': 'spaces.color.lavender',
+  '#d946ef': 'spaces.color.orchid',
   '#c96b7b': 'spaces.color.rose',
+  '#ef4444': 'spaces.color.crimson',
+  '#f97316': 'spaces.color.coral',
   '#c98056': 'spaces.color.cinnamon',
   '#ceab45': 'spaces.color.mustard',
+  '#94a3b8': 'spaces.color.silver',
 };
 
 // Metinler i18n anahtarlarından (spaces.*) seçili dilde üretilir.
@@ -41,6 +49,7 @@ function useText() {
       codeLabel: t('spaces.codeLabel'),
       codePlaceholder: t('spaces.codePlaceholder'),
       colorLabel: t('spaces.colorLabel'),
+      customColorLabel: t('spaces.color.custom'),
       createSubmit: t('spaces.createSubmit'),
       saveSubmit: t('spaces.saveSubmit'),
       cancel: t('spaces.cancel'),
@@ -278,6 +287,22 @@ export default function ProjectSpaceManager({
                   </button>
                 );
               })}
+              <label
+                className="notes-color-swatch notes-color-custom"
+                title={TEXT.customColorLabel}
+                aria-label={TEXT.customColorLabel}
+              >
+                <Palette size={14} aria-hidden="true" />
+                <input
+                  type="color"
+                  className="notes-color-custom-input"
+                  data-testid="custom-space-color-input"
+                  aria-label={TEXT.customColorLabel}
+                  value={/^#[0-9a-fA-F]{6}$/.test(color) ? color : DEFAULT_PROJECT_SPACE_COLOR}
+                  disabled={busy}
+                  onChange={(event) => setColor(event.target.value)}
+                />
+              </label>
             </div>
           </div>
           {formError && (
