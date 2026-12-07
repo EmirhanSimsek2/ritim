@@ -46,7 +46,6 @@
   .settings-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 720px) {
-  .planner-home-link { display: none; }
   .sidebar { height: calc(72px + env(safe-area-inset-bottom)); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); overflow: visible; }
   .sidebar .secondary-nav { display: none; }
   .sidebar .planner-nav { order: 1; }
@@ -77,7 +76,7 @@
   .nav-item { margin-bottom: 2px; padding-block: 10px; }
 }
 
-/* Ana sayfadaki "Gün planı" ve "Alışkanlıklar" kısayol kartları. Alışkanlıklar sayfası tembel yüklendiği için
+/* Ana sayfadaki "Alışkanlıklar" kısayol kartı. Alışkanlıklar sayfası tembel yüklendiği için
    bu kurallar habits.css'te dururken uygulama ilk açıldığında kart stilsiz kalıyordu (ikon, metin ve ok alt alta). */
 .habit-home-link { display: flex; align-items: center; gap: 15px; width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 18px; text-align: left; color: #789665; }
 .habit-home-link > div { flex: 1; min-width: 0; }
