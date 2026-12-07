@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, Copy, Mail, Plus, Trash2 } from 'lucide-react';
 import { fetchJson } from '../lib/api';
 import { buildAppsScriptSnippet } from '../lib/mail-suggestions';
+import { isValidMailAccount, readMailAccount, writeMailAccount } from '../lib/mail-link.ts';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import '../desktop-devices.css';
 import '../mail-suggestions.css';
@@ -26,6 +27,7 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
   const [devices, setDevices] = useState<ScopedDevice[]>([]);
   const [name, setName] = useState('Gmail AGÜ');
   const [gmailLabel, setGmailLabel] = useState('AGU');
+  const [mailAccount, setMailAccount] = useState(readMailAccount);
   const [mailPushEnabled, setMailPushEnabled] = useState(true);
   const [pushBusy, setPushBusy] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -172,6 +174,24 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
               onChange={(e) => toggleMailPush(e.target.checked)}
             />
             <span>{t('mailSet.pushToggle')}</span>
+          </label>
+
+          <label className="field">
+            <span>{t('mailSet.gmailAccount')}</span>
+            <input
+              type="email"
+              value={mailAccount}
+              maxLength={120}
+              placeholder="ornek@gmail.com"
+              autoComplete="off"
+              onChange={(e) => {
+                setMailAccount(e.target.value);
+                if (!e.target.value.trim() || isValidMailAccount(e.target.value)) {
+                  writeMailAccount(e.target.value);
+                }
+              }}
+            />
+            <small className="helper">{t('mailSet.gmailAccountHint')}</small>
           </label>
 
           <div className="desktop-create">

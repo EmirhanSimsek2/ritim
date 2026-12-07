@@ -1,4 +1,5 @@
 // Medya uçları (§2.3). Notlardan farklı olarak ikili akış döndürdüğü için doğrudan Response üretir.
+import { aiResponseText, TEXT_MODEL } from './ai-models.ts';
 import {
   aiKey,
   estimateTranscribeNeurons,
@@ -244,7 +245,6 @@ async function remove(id: string, env: MediaEnv, bucket: R2Bucket) {
 // yapar (not sürüm kilidiyle çakışmamak için sunucu notu sessizce değiştirmez).
 const TRANSCRIBE_ROUTE = /^\/api\/media\/([^/]*)\/transcribe$/;
 const WHISPER = '@cf/openai/whisper-large-v3-turbo';
-const LLAMA = '@cf/meta/llama-3.1-8b-instruct';
 // Workers 128 MB bellek sınırında base64 (%33 büyüme) + JSON kopyası OOM yaratmasın diye güvenli tavan.
 const WORKERS_AI_MAX_AUDIO_BYTES = 15 * MB;
 const B64_CHUNK = 24_576; // 3'ün katı: ara parçalarda '=' dolgusu oluşmaz.
@@ -366,14 +366,16 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
         lang === 'en'
           ? 'Summarize the transcript in 2-3 short bullet points in English. Output only the bullets, one per line.'
           : 'Transkripti 2-3 kısa maddeyle Türkçe özetle. Yalnızca maddeleri, her satıra bir tane yaz.';
-      const out = (await env.AI.run(LLAMA, {
+      const out = await env.AI.run(TEXT_MODEL as Parameters<Ai['run']>[0], {
         messages: [
           { role: 'system', content: instruction },
           { role: 'user', content: transcript.slice(0, 12000) },
         ],
-      })) as { response?: string };
-      summary = parseSummary(out.response ?? '');
-    } catch {
+        max_tokens: 400,
+      });
+      summary = parseSummary(aiResponseText(out));
+    } catch (error) {
+      console.warn('transcribe: summary failed', error instanceof Error ? error.message : error);
       // Özet çağrısı başarısız olsa da başarılı Whisper transkripti korunur.
     }
   }

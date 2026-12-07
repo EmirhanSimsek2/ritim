@@ -92,6 +92,24 @@
   word-break: break-word;
 }
 
+.mail-suggestion-open {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.mail-suggestion-open:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
 .mail-suggestion-actions {
   display: flex;
   align-items: center;

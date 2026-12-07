@@ -942,3 +942,196 @@ test('mail-ingest: aynı duyurunun kopyaları 48 saat içinde tek öneri olur; s
     db.close();
   }
 });
+
+const WEATHER_BODY = [
+  'Abdullah Gül Üniversitesi 07.12.2026',
+  '',
+  'Değerli AGÜ Ailesi,',
+  '',
+  'Olumsuz hava koşulları nedeniyle 8 Aralık 2026 Salı günü yüz yüze eğitime ara verilmiştir. Dersler aynı saatlerde çevrim içi işlenecektir.',
+  '',
+  'Saygılarımızla,',
+  'Rektörlük',
+  '',
+  'Dear AGU Family,',
+  '',
+  'Face-to-face education is suspended on December 8, 2026 due to adverse weather.',
+].join('\n');
+
+test('preFilterEmail özeti: antet, tarih, hitap ve kapanışı atlayıp asıl cümleyi alır', () => {
+  const r = preFilterEmail(
+    { sender: 'sis@agu.edu.tr', subject: 'Önemli Bilgilendirme/Important Announcement', body: WEATHER_BODY },
+    COURSES,
+    '2026-12-07',
+  );
+  assert.equal(r.relevant, true);
+  const summary = r.heuristic.summary;
+  assert.match(summary, /^Olumsuz hava koşulları nedeniyle 8 Aralık 2026/);
+  assert.match(summary, /çevrim içi/);
+  assert.doesNotMatch(summary, /Değerli|Abdullah Gül|Saygılarımızla|Dear|Face-to-face/);
+  assert.ok(summary.length <= 300);
+
+  // Aynı satırdaki hitap da atılır; konu tekrarı satırı özete girmez.
+  const inline = preFilterEmail(
+    {
+      sender: 'sis@agu.edu.tr',
+      subject: 'DE Sınav Programı',
+      body: `DE Sınav Programı\nSayın öğrenciler, DE ara sınavı ${daysFromNow(5)} tarihinde B204 salonunda yapılacaktır.`,
+    },
+    COURSES,
+    '2026-12-07',
+  );
+  assert.match(inline.heuristic.summary, /^DE ara sınavı/);
+
+  // Uzun gövde kelime sınırında kısaltılır.
+  const long = preFilterEmail(
+    { sender: 'x@agu.edu.tr', subject: 'DE Ödev', body: `DE ödevi teslim tarihi ${daysFromNow(4)}. ${'Açıklama metni '.repeat(40)}` },
+    COURSES,
+    '2026-12-07',
+  );
+  assert.ok(long.heuristic.summary.length <= 300);
+  assert.match(long.heuristic.summary, /metni\.\.\.$/);
+
+  // Gövdede anlamlı satır yoksa konu kullanılır.
+  const empty = preFilterEmail(
+    { sender: 'x@agu.edu.tr', subject: 'Re: DE Midterm Duyurusu', body: `Değerli Öğrenciler,\n${daysFromNow(3)}` },
+    COURSES,
+    '2026-12-07',
+  );
+  assert.equal(empty.heuristic.summary, 'DE Midterm Duyurusu');
+});
+
+test('aiResponseText: dize, hazır nesne ve OpenAI biçimli yanıtları metne çevirir', async () => {
+  const { aiResponseText, TEXT_MODEL } = await import('../worker/ai-models.ts');
+  assert.doesNotMatch(TEXT_MODEL, /llama-3\.1-8b/);
+  assert.equal(aiResponseText({ response: '{"a":1}' }), '{"a":1}');
+  assert.equal(aiResponseText({ response: { a: 1 } }), '{"a":1}');
+  assert.equal(aiResponseText({ choices: [{ message: { content: 'merhaba' } }] }), 'merhaba');
+  assert.equal(aiResponseText({ choices: [{ message: { content: null } }] }), '');
+  assert.equal(aiResponseText(null), '');
+  assert.equal(aiResponseText('düz'), 'düz');
+});
+
+test('mail-ingest: AI yanıtı nesne olarak gelse de kullanılır; AI hatasında anlamlı kural tabanlı özet kalır', async () => {
+  const db = sqliteD1();
+  try {
+    const token = await createMailToken(db.DB);
+    const calls = [];
+    const objectAi = {
+      async run(model, input) {
+        calls.push({ model, input });
+        return {
+          response: {
+            relevant: true,
+            kind: 'cancellation',
+            urgency: 'normal',
+            courseId: null,
+            title: 'Yüz yüze eğitime ara verildi',
+            summary: '8 Aralık 2026 Salı dersler çevrim içi işlenecek.',
+            startDate: '2026-12-08',
+            endDate: null,
+          },
+        };
+      },
+    };
+    const mail = (id, subject) => ({
+      messageId: id,
+      sender: 'sis@agu.edu.tr',
+      subject,
+      body: WEATHER_BODY,
+      receivedAt: Date.now(),
+    });
+    const ok = await ingest(db, token, mail('obj-1', 'Önemli Bilgilendirme'), { AI: objectAi });
+    assert.equal(ok.body.created, 1);
+    assert.equal(calls[0].model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
+    assert.ok(calls[0].input.max_tokens >= 512);
+
+    const failingAi = {
+      async run() {
+        throw new Error('5028: model deprecated');
+      },
+    };
+    const originalWarn = console.warn;
+    console.warn = () => {};
+    try {
+      const fallback = await ingest(db, token, mail('obj-2', 'Hava Durumu Duyurusu'), { AI: failingAi });
+      assert.equal(fallback.body.created, 1);
+    } finally {
+      console.warn = originalWarn;
+    }
+
+    const rows = db.sqlite.prepare('SELECT subject,title,summary FROM mail_suggestions ORDER BY subject').all();
+    const byAi = rows.find((r) => r.subject === 'Önemli Bilgilendirme');
+    assert.equal(byAi.title, 'Yüz yüze eğitime ara verildi');
+    assert.equal(byAi.summary, '8 Aralık 2026 Salı dersler çevrim içi işlenecek.');
+    const byRules = rows.find((r) => r.subject === 'Hava Durumu Duyurusu');
+    assert.match(byRules.summary, /^Olumsuz hava koşulları/);
+  } finally {
+    db.close();
+  }
+});
+
+test('gmailSearchUrl: gönderen adresi + konu araması, hesap seçimi ve geçersiz girdiler', async () => {
+  const { gmailSearchUrl, isValidMailAccount } = await import('../src/lib/mail-link.ts');
+  const url = gmailSearchUrl('"Öğrenci İşleri" <sis@agu.edu.tr>', 'Re: Önemli "Duyuru"');
+  assert.ok(url.startsWith('https://mail.google.com/mail/u/0/#search/'));
+  const query = decodeURIComponent(url.split('#search/')[1]);
+  assert.equal(query, 'from:sis@agu.edu.tr subject:"Önemli Duyuru"');
+
+  const withAccount = gmailSearchUrl('sis@agu.edu.tr', 'Sınav', 'ogrenci.agu@gmail.com');
+  assert.ok(withAccount.startsWith('https://mail.google.com/mail/u/ogrenci.agu@gmail.com/#search/'));
+  // Geçersiz hesap (yol/parça enjeksiyonu dahil) yok sayılır.
+  assert.ok(gmailSearchUrl('sis@agu.edu.tr', 'Sınav', 'kötü/../#x').includes('/mail/u/0/'));
+  assert.equal(isValidMailAccount('a@b.co'), true);
+  assert.equal(isValidMailAccount('a@b'), false);
+
+  // Adres yoksa yalnızca konu; ikisi de yoksa bağlantı yok.
+  assert.equal(
+    decodeURIComponent(gmailSearchUrl('Öğrenci İşleri', 'Sınav').split('#search/')[1]),
+    'subject:"Sınav"',
+  );
+  assert.equal(gmailSearchUrl('', '  '), null);
+});
+
+test('MailSuggestionsCard: her öneride yeni sekmede açılan "Gmail\'de aç" bağlantısı', async () => {
+  const { default: MailSuggestionsCard } = await loadComponent(
+    '../src/components/MailSuggestionsCard.tsx',
+    import.meta.url,
+  );
+  const html = renderToStaticMarkup(
+    createElement(MailSuggestionsCard, {
+      suggestions: [
+        {
+          id: 's1',
+          kind: 'announcement',
+          urgency: 'normal',
+          courseId: null,
+          title: 'Önemli Duyuru',
+          summary: 'Değerli AGÜ Ailesi,',
+          startDate: null,
+          endDate: null,
+          sender: 'sis@agu.edu.tr',
+          subject: 'Önemli Duyuru - Important Notice',
+          receivedAt: 1796650000000,
+          status: 'pending',
+          createdAt: 1796650000000,
+          resolvedAt: null,
+        },
+      ],
+      courses: COURSES,
+      onAddExam: () => {},
+      onAddNote: () => {},
+      onDismiss: () => {},
+    }),
+  );
+  assert.match(html, /class="mail-suggestion-open" href="https:\/\/mail\.google\.com\/mail\/u\/0\/#search\/from%3Asis%40agu\.edu\.tr/);
+  assert.match(html, /target="_blank" rel="noopener noreferrer"/);
+  assert.match(html, /Gmail&#x27;de aç/);
+
+  const { default: MailSyncSettings } = await loadComponent(
+    '../src/components/MailSyncSettings.tsx',
+    import.meta.url,
+  );
+  const settingsHtml = renderToStaticMarkup(createElement(MailSyncSettings, { demo: false, readOnly: false }));
+  assert.match(settingsHtml, /Gmail hesabı \(isteğe bağlı\)/);
+});

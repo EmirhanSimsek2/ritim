@@ -1,7 +1,8 @@
-import { CalendarPlus, Mail, StickyNote, X } from 'lucide-react';
+import { CalendarPlus, ExternalLink, Mail, StickyNote, X } from 'lucide-react';
 import type { Course } from '../lib/model';
 import { formatDate } from '../lib/model';
 import type { MailSuggestion, MailSuggestionKind } from '../lib/mail-suggestions';
+import { gmailSearchUrl, readMailAccount } from '../lib/mail-link.ts';
 import { INTL_LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.ts';
 import '../mail-suggestions.css';
 
@@ -36,6 +37,7 @@ export default function MailSuggestionsCard({
   if (suggestions.length === 0) return null;
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
+  const mailAccount = readMailAccount();
 
   return (
     <section className="card mail-suggestions-card" data-testid="mail-suggestions-card">
@@ -57,6 +59,7 @@ export default function MailSuggestionsCard({
               ? `${formatDate(item.startDate, false, intl)} – ${formatDate(item.endDate, false, intl)}`
               : formatDate(item.startDate, false, intl)
             : null;
+          const gmailUrl = gmailSearchUrl(item.sender, item.subject, mailAccount);
           return (
             <li
               key={item.id}
@@ -79,6 +82,17 @@ export default function MailSuggestionsCard({
                 <p className="mail-suggestion-source">
                   {[item.sender, item.subject ? `"${item.subject}"` : ''].filter(Boolean).join(' · ')}
                 </p>
+              )}
+              {gmailUrl && (
+                <a
+                  className="mail-suggestion-open"
+                  href={gmailUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <ExternalLink size={14} aria-hidden="true" />
+                  {t('mail.openInGmail')}
+                </a>
               )}
 
               <div className="mail-suggestion-actions">
