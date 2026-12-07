@@ -9,7 +9,7 @@ export function isValidMailAccount(value: string): boolean {
 }
 
 /**
- * Gmail arama URL'si. `account` verilirse `/mail/u/<e-posta>/` ile o hesap açılır (tarayıcıda
+ * Gmail arama URL'si. `account` verilirse `?authuser=<e-posta>` ile o hesap açılır (tarayıcıda
  * birden çok Google hesabı varken `u/0` başka bir gelen kutusuna düşebilir).
  */
 export function gmailSearchUrl(sender: string, subject: string, account = ''): string | null {
@@ -22,8 +22,11 @@ export function gmailSearchUrl(sender: string, subject: string, account = ''): s
   if (EMAIL_RE.test(address)) terms.push(`from:${address}`);
   if (cleanSubject) terms.push(`subject:"${cleanSubject}"`);
   if (terms.length === 0) return null;
-  const who = isValidMailAccount(account) ? account.trim() : '0';
-  return `https://mail.google.com/mail/u/${who}/#search/${encodeURIComponent(terms.join(' '))}`;
+  const hash = `#search/${encodeURIComponent(terms.join(' '))}`;
+  // Gmail `/mail/u/<e-posta>/` biçimini 404 ile reddediyor; `?authuser=` doğru hesaba yönlendirir.
+  return isValidMailAccount(account)
+    ? `https://mail.google.com/mail/?authuser=${encodeURIComponent(account.trim())}${hash}`
+    : `https://mail.google.com/mail/u/0/${hash}`;
 }
 
 export function readMailAccount(): string {
