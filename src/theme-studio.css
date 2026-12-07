@@ -92,14 +92,26 @@
   border-radius: 18px;
   border: 1px solid var(--line);
   background-color: var(--field-bg);
-  background-image:
-    radial-gradient(color-mix(in srgb, var(--ink) 18%, transparent) 1px, transparent 1px),
-    var(--pad-preview, none);
-  background-size: 12px 12px, 100% 100%;
+  /* Önizleme her ışık noktası için ayrı bir katmandır (1–3 radial-gradient, aurora'da +1 doğrusal).
+     Nokta ızgarası aynı background listesinde olsaydı `background-size` listesi katmanlara dönerek
+     tekrarlanır ve 2. ışık noktası 12 px karolara bölünürdü; ızgara bu yüzden ::before katmanında. */
+  background-image: var(--pad-preview, none);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
   overflow: hidden;
   touch-action: none;
   user-select: none;
   cursor: crosshair;
+}
+
+.theme-studio-pad::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(color-mix(in srgb, var(--ink) 18%, transparent) 1px, transparent 1px);
+  background-size: 12px 12px;
 }
 
 .theme-studio-pad-modes {
