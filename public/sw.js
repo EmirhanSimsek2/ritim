@@ -10,7 +10,15 @@ const APP_SHELL_URL = '/';
 const NULL_BODY_STATUSES = new Set([204, 205, 304]);
 
 function isApiPath(pathname) {
-  return pathname === '/api' || pathname.startsWith('/api/');
+  return (
+    pathname === '/api' ||
+    pathname.startsWith('/api/') ||
+    pathname === '/mcp' ||
+    pathname.startsWith('/mcp/') ||
+    pathname === '/oauth' ||
+    pathname.startsWith('/oauth/') ||
+    pathname.startsWith('/.well-known/')
+  );
 }
 
 function normalizePrecacheUrl(url) {
@@ -165,4 +173,52 @@ self.addEventListener('fetch', (event) => {
   // Sorgu dizeli ikon/varlıklar (?v=obsidian-1 vb.) pathname anahtarıyla eşleşir.
   const cacheKey = url.pathname;
   event.respondWith(staleWhileRevalidate(cacheKey, request, event));
+});
+
+// v3 Faz 5: PWA Web Push bildirimleri (okuma hatırlatması ve yaklaşan sınav uyarısı).
+self.addEventListener('push', (event) => {
+  if (!self.registration || typeof self.registration.showNotification !== 'function') return;
+  let data = { title: 'PID', body: '', url: '/', tag: 'pid-notify' };
+  try {
+    if (event.data) {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === 'object') {
+        data = {
+          title: typeof parsed.title === 'string' && parsed.title ? parsed.title : 'PID',
+          body: typeof parsed.body === 'string' ? parsed.body : '',
+          url: typeof parsed.url === 'string' && parsed.url.startsWith('/') ? parsed.url : '/',
+          tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'pid-notify',
+        };
+      }
+    }
+  } catch {
+    const text = event.data ? String(event.data.text()) : '';
+    if (text) data.body = text;
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      tag: data.tag,
+      icon: '/icon-192.png?v=pid-1',
+      badge: '/icon-192.png?v=pid-1',
+      data: { url: data.url },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification?.close?.();
+  const targetUrl = event.notification?.data?.url || '/';
+  if (!self.clients || typeof self.clients.matchAll !== 'function') return;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if ('focus' in client) return client.focus();
+      }
+      if (typeof self.clients.openWindow === 'function') {
+        return self.clients.openWindow(targetUrl);
+      }
+      return undefined;
+    }),
+  );
 });

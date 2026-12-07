@@ -104,8 +104,6 @@ function isEditable(element: Element | null): boolean {
 
 export function handlePasteEvent(event: Pick<ClipboardEvent, 'target' | 'clipboardData' | 'preventDefault' | 'stopPropagation'>): boolean {
   const origin = asElement(event.target);
-  // Excalidraw kendi görsel yapıştırmasını yönetir.
-  if (origin?.closest('.excalidraw')) return false;
   const data = event.clipboardData;
   // Metin kutusuna metin yapıştırılıyorsa (Word'den kopyalanan metin + görsel gibi) metin kazanır.
   if (isEditable(origin) && data?.types?.includes('text/plain')) return false;

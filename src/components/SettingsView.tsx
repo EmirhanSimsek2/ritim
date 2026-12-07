@@ -20,8 +20,11 @@ import SyncFailures from './SyncFailures';
 import { BackupStatusLine } from './BackupReminder';
 import type { SyncEngine } from '../lib/sync.ts';
 
-// §10: Nadiren açılan masaüstü bağlantı kartı ilk açılış paketine girmez.
+// §10 + v3 Faz 3: Nadiren açılan bağlantı kartları ilk açılış paketine girmez.
 const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings'));
+const McpSettings = lazy(() => import('./McpSettings'));
+const PushSettings = lazy(() => import('./PushSettings'));
+const SleepSyncSettings = lazy(() => import('./SleepSyncSettings'));
 
 type Props = {
   state: TrackerState;
@@ -35,6 +38,8 @@ type Props = {
   exportData: () => void | Promise<void>;
   logout: () => void;
   onEditActivities: () => void;
+  showHabits?: boolean;
+  onToggleShowHabits?: (show: boolean) => void;
   reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
   /** §11.1: Çevrimdışı kuyruk motoru (önizlemede yok). */
   sync?: Pick<SyncEngine, 'failures' | 'retryFailed' | 'discardFailed' | 'subscribe'>;
@@ -54,6 +59,8 @@ export default function SettingsView({
   exportData,
   logout,
   onEditActivities,
+  showHabits = false,
+  onToggleShowHabits,
   reload,
   sync,
   backup,
@@ -70,6 +77,16 @@ export default function SettingsView({
           </div>
         </div>
         <ThemeControl />
+        {onToggleShowHabits && (
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={showHabits}
+              onChange={(event) => onToggleShowHabits(event.target.checked)}
+            />
+            <span>{t('settings.showHabits')}</span>
+          </label>
+        )}
       </section>
       <section className="card">
         <div className="card-heading">
@@ -119,6 +136,15 @@ export default function SettingsView({
       <TranscribeSettings demo={demo} />
       <Suspense fallback={null}>
         <DesktopQuickNoteSettings demo={demo} readOnly={readOnly} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <McpSettings demo={demo} readOnly={readOnly} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <PushSettings demo={demo} readOnly={readOnly} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <SleepSyncSettings demo={demo} readOnly={readOnly} />
       </Suspense>
       <section className="card">
         <div className="card-heading">

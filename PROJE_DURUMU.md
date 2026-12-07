@@ -1,17 +1,17 @@
 # Proje Durumu — ritim
 
-- **Profil:** `web` · **Dal:** `feat/notes-voice-offline-i18n` · **Son güncelleme:** 2026-12-06
+- **Profil:** `web` · **Dal:** `feat/notes-voice-offline-i18n` · **Son güncelleme:** 2026-12-07
 
 ## Özet
-Ritim v2.8.0: React 19 + TS + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`). **Canlıda gerçek kişisel
-verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 medya, offline PWA ve TR/EN ekleniyor.
+PID v3.0.0: React 19 + TS + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`). **Canlıda gerçek kişisel
+verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çevrimdışı PWA, TR/EN ve v3 (Faz 1–7) özellikleri yer alıyor.
 Şartname: `docs/NOTLAR_YOL_HARITASI.md` (görevler § ile atıf yapar).
 
 ## Kritik bağlam
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 524 birim + 13 smoke, ilk paket ~191,9 kB gzip (`NoteEditor` 148,7 kB gzip). Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 535 birim + 13 smoke, ilk paket ~198,2 kB gzip (`NoteEditor` 149,3 kB gzip). Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
 
 ## Tamamlananlar
@@ -117,6 +117,16 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, çizim, R2 med
   Worker medya `PUT` koşulu (`etagDoesNotMatch: '*'`) + atomik D1 bütçe/ekleme, `DELETE` 1000'lik R2 parçalama + `try/catch`, `transcribe` R2 hatasında AI nöron iadesi, medya güvenlik başlıkları, çıkışta `Clear-Site-Data: "cache"`, atomik envanter tavanı, `/api/quick-notes` 20/15dk IP hız sınırı; yedek geri yüklemede yetim medya temizliği + gelecek tarih/uyku ve `noteSchema.id` doğrulaması; `worker/link-page.ts` SSRF/MIME/6 MB akış/504 sertleştirmesi; `sw.js` Cache-First kabuk + ağır parçaların precache'ten çıkarılması (169 → 55) + çoklu sekme güncelleme kilidi giderildi; `outbox`/`sync`/`local-db`/`inventory-offline` uçuş kilidi, taze `rebase`, kopya çakışma sırası, çıkış mühürlemesi ve 401/yedek sonrası önbellek temizliği; `ProjectsView`/`NotesView`/`Tracker` yarış ve yetim medya düzeltmeleri; `NoteEditor` `lowlight` `common` (37 dil) → 6 dil (`184,1` → `148,7 kB` gzip); 15 ASCII hata mesajı ve bileşen i18n tamamlaması; WCAG AA >= 4.5 kontrast (14/14 palet×tema, `.error-banner`, `habits.css`), `prefers-reduced-motion` sözde öğeleri, `:focus-within` halkaları, `ImportControl` gizli input `tabIndex={-1}` ve `NoteAttachments` lightbox `useDialogTrap`.
   Doğrulama: 524/524 birim testi (+28 yeni), 13/13 smoke, `npm run build` (`index-Bn8dQO5P.js` 191,87 kB gzip), `wrangler deploy --dry-run`.
   Yayın: Version `839a8972-00c3-48c7-8c1e-35777f2b3f66`, geri dönüş `236c65c8-e2aa-4179-8323-6ad63c0e058b`, yedek `C:\Projects\ritim-yedekler\ritim-yedek-INCELEME-ONCESI-2026-12-06.sql` (57 397 bayt); canlı kontrol: `/` 200 (yerel paketle aynı), `/api/state` 401, yabancı `Origin` 403, `/api/quick-notes` anahtarsız 401, `/sw.js` 200 (`no-cache`).
+
+- [x] PID v3 Faz 1–7 yerel tamamlandı (2026-12-07; tasarım: `docs/V3_YOL_HARITASI_TASLAK.md`; canlıya çıkış **kullanıcı onayı bekliyor**):
+  - **Faz 1:** Excalidraw editörü ve bağımlılığı kaldırıldı (eski çizimli notlar için `drawing` veri alanı + salt-okunur `<img data:>` önizlemesi ve `?hizli=cizim` → metin notu yedeği korundu); *Günüm* okuma kartı ve *Hedeflerim* satırında 2 durumlu renkli hedef göstergesi (`readingGoalStatus`), `insights.ts` `goal.sleepHours` eşiği; *Alışkanlıklar* varsayılan gizli (`src/lib/nav-prefs.ts`, Ayarlar'dan geri açılır, veri silinmez); menüde *Günlük & Okul* / *Atölye* ayrımı.
+  - **Faz 2:** Dinamik dersler (`src/lib/academics.ts`, `state.courses`, eski 6 ID korunur + arşivleme), akademik dönem/hafta takvimi (`state.terms`), haftalık ders programı (`state.scheduleSlots`) ve iki seviyeli üstü çizme / boş zaman görünümü (`state.scheduleWeekSkips`); `worker/index.ts` eski Cache-First istemciler için 4 yeni alanı korur; `worker/notes.ts` dinamik ders alanı doğrulaması.
+  - **Faz 3:** `migrations/0008_device_token_scopes.sql` (`quick-note`, `mcp-read`, `mcp-append`, `sleep-sync`), Streamable HTTP Remote MCP sunucusu (`worker/mcp.ts`, `/mcp`, 8 salt-okunur + 5 güvenli ekleme aracı; silme/geçmiş değiştirme yok) ve Ayarlar'da tembel `McpSettings` kartı.
+  - **Faz 4:** `migrations/0009_course_photos.sql`, EXIF `DateTimeOriginal` okuyucu + bağımlılıksız STORE ZIP üretici (`src/lib/course-photos.ts`), R2 bütçe korumalı `/api/course-photos` uçları (`worker/course-photos.ts`), iki aşamalı MCP fotoğraf araçları (`list_course_photos`, `get_course_photo` image content) ve *Dersler* altında tembel `CoursePhotosSection` (native `capture="environment"` + "Kaydet & bir tane daha çek").
+  - **Faz 5:** `migrations/0010_push_notifications.sql`, bağımlılıksız Web Crypto VAPID ES256 + RFC 8291 `aes128gcm` (`worker/web-push-crypto.ts`, resmi Appendix A vektörüyle testli), `worker/push.ts` + saatlik `Europe/Istanbul` Cron (`wrangler.jsonc` `triggers.crons`, okuma + yaklaşan sınav, 404/410 temizliği), `public/sw.js` `push`/`notificationclick`, çıkışta abonelik iptali, tembel `PushSettings` kartı ve `scripts/generate-vapid-keys.mjs`.
+  - **Faz 6:** `worker/sleep-sync.ts` (`POST /api/sleep-sync`, `sleep-sync` kapsamı, Apple Sağlık parçalı uyku birleştirme, gelecek tarih reddi, idempotent + manuel kaydı ezmeme) ve Ayarlar'da tembel `SleepSyncSettings` iOS Kestirmeler kurulum kartı.
+  - **Faz 7:** `migrations/0011_mcp_oauth.sql`, `worker/mcp-oauth.ts` (RFC 9728/8414/7591/6749/7636 OAuth 2.1 + PKCE S256 + DCR, `claude.ai` Custom Connectors uyumlu) ve `/mcp` OAuth token entegrasyonu.
+  - Doğrulama: 535/535 birim testi, 13/13 smoke testi, `npm run build` (`index-DnMGo0lt.js` 198,19 kB gzip), `npx wrangler deploy --dry-run` (Worker 67,56 KiB gzip, 56 asset, 4 binding). Canlıya çıkmadan önce kullanıcı tarafından yapılacaklar: `npm install` (lockfile'dan Excalidraw temizliği), D1 yedek + `0008–0011` uzak migrasyonlar, isteğe bağlı VAPID secret (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`) ve `npm run deploy`.
 
 ## Sıradaki Hedef
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):

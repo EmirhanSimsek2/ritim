@@ -2,14 +2,17 @@ import { buildQuickTextNote } from '../src/lib/notes.ts';
 import { digest, randomHex } from './crypto.ts';
 import { releaseUsage, reserveUsage } from './usage-budget.ts';
 
-// §10: Masaüstü Hızlı Not yardımcısı.
-// - /api/devices*  → oturum çereziyle: cihaz bağla (anahtar yalnızca bir kez döner), listele, kaldır.
-// - /api/quick-notes → cihaz anahtarıyla (Authorization: Bearer): yalnızca yeni Hızlı Not ekler.
-// Yanıt biçimi notes.ts ile aynı: { status, ...gövde }; index.ts `reply()` ile gönderir.
+// §10 + v3 Faz 3: Kapsamlı cihaz anahtarları.
+// - /api/devices*  → oturum çereziyle: cihaz/anahtar oluştur (bir kez döner), listele, kaldır.
+// - /api/quick-notes, /mcp, /api/sleep-sync → Authorization: Bearer ile yalnızca izinli kapsamda çalışır.
 export interface DevicesEnv {
   DB: D1Database;
 }
 export type DevicesResult = { status: number; [key: string]: unknown };
+
+export const DEVICE_SCOPES = ['quick-note', 'mcp-read', 'mcp-append', 'sleep-sync'] as const;
+export type DeviceScope = (typeof DEVICE_SCOPES)[number];
+const SCOPE_SET = new Set<string>(DEVICE_SCOPES);
 
 export const MAX_DEVICES = 10;
 export const QUICK_NOTES_PER_DAY = 500;
@@ -17,7 +20,7 @@ export const MAX_QUICK_TEXT = 20_000;
 const MAX_NAME = 60;
 const MAX_BODY_BYTES = 100_000;
 const ID_RE = /^[A-Za-z0-9_-]{1,100}$/;
-const BEARER_RE = /^Bearer ([a-f0-9]{64})$/;
+export const BEARER_RE = /^Bearer ([a-f0-9]{64})$/;
 const DEVICE_ROUTE = /^\/api\/devices\/([A-Za-z0-9_-]{1,100})$/;
 
 const MAX_FAILED_AUTH_PER_WINDOW = 20;
@@ -25,15 +28,34 @@ const AUTH_WINDOW_MS = 15 * 60_000;
 
 const duplicate = (id: string): DevicesResult => ({ status: 200, ok: true, id, duplicate: true });
 const fail = (status: number, code: string, error: string): DevicesResult => ({ status, error, code });
-const unauthorized = () =>
-  fail(
-    401,
-    'device_unauthorized',
-    'Cihaz bağlantısı geçersiz. Ritim ayarlarından yeni bir bağlantı kodu oluştur.',
-  );
+const unauthorized = (): { status: number; code: string; error: string } => ({
+  status: 401,
+  code: 'device_unauthorized',
+  error: 'Cihaz bağlantısı geçersiz. Ritim ayarlarından yeni bir bağlantı kodu oluştur.',
+});
 
 /** Günlük hızlı not sayacı anahtarı (UTC günü), ör. `qn:2026-12-05`. */
 export const quickNoteKey = (now = Date.now()) => `qn:${new Date(now).toISOString().slice(0, 10)}`;
+
+export function parseScopes(raw: string | null | undefined): DeviceScope[] {
+  if (!raw) return ['quick-note'];
+  const list = raw
+    .split(/[\s,]+/)
+    .map((s) => s.trim())
+    .filter((s): s is DeviceScope => SCOPE_SET.has(s));
+  return list.length ? Array.from(new Set(list)) : ['quick-note'];
+}
+
+export function normalizeRequestedScopes(input: unknown): DeviceScope[] | null {
+  if (input === undefined) return ['quick-note'];
+  if (!Array.isArray(input) || input.length === 0 || input.length > DEVICE_SCOPES.length) return null;
+  const out: DeviceScope[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string' || !SCOPE_SET.has(item)) return null;
+    if (!out.includes(item as DeviceScope)) out.push(item as DeviceScope);
+  }
+  return out;
+}
 
 async function readJson(request: Request): Promise<Record<string, unknown> | null> {
   if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return null;
@@ -48,17 +70,25 @@ async function readJson(request: Request): Promise<Record<string, unknown> | nul
   return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
 }
 
-type DeviceRow = { id: string; name: string; created_at: number; last_used_at: number | null };
+type DeviceRow = {
+  id: string;
+  name: string;
+  scopes: string;
+  created_at: number;
+  last_used_at: number | null;
+};
+
 const asDevice = (row: DeviceRow) => ({
   id: row.id,
   name: row.name,
+  scopes: parseScopes(row.scopes),
   createdAt: row.created_at,
   lastUsedAt: row.last_used_at,
 });
 
 async function listDevices(env: DevicesEnv): Promise<DevicesResult> {
   const { results } = await env.DB.prepare(
-    'SELECT id,name,created_at,last_used_at FROM device_tokens ORDER BY created_at,id',
+    'SELECT id,name,scopes,created_at,last_used_at FROM device_tokens ORDER BY created_at,id',
   ).all<DeviceRow>();
   return { status: 200, devices: results.map(asDevice) };
 }
@@ -69,14 +99,17 @@ async function createDevice(request: Request, env: DevicesEnv): Promise<DevicesR
   const name = typeof data.name === 'string' ? data.name.trim().replace(/\s+/g, ' ') : '';
   if (!name || name.length > MAX_NAME)
     return fail(400, 'invalid_name', `Cihaz adı 1-${MAX_NAME} karakter olmalı.`);
+  const scopes = normalizeRequestedScopes(data.scopes);
+  if (!scopes) return fail(400, 'invalid_scope', 'Geçersiz anahtar kapsamı.');
+  const scopeStr = scopes.join(',');
   const id = crypto.randomUUID();
   const token = randomHex(32);
   const now = Date.now();
   // Sınır kontrolü ve ekleme tek atomik SQL: aynı anda iki istek 10 sınırını aşamaz.
   const result = await env.DB.prepare(
-    'INSERT INTO device_tokens(id,token_hash,name,created_at) SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM device_tokens)<?',
+    'INSERT INTO device_tokens(id,token_hash,name,scopes,created_at) SELECT ?,?,?,?,? WHERE (SELECT COUNT(*) FROM device_tokens)<?',
   )
-    .bind(id, await digest(token), name, now, MAX_DEVICES)
+    .bind(id, await digest(token), name, scopeStr, now, MAX_DEVICES)
     .run();
   if (!result.meta.changes)
     return fail(
@@ -86,7 +119,7 @@ async function createDevice(request: Request, env: DevicesEnv): Promise<DevicesR
     );
   return {
     status: 200,
-    device: asDevice({ id, name, created_at: now, last_used_at: null }),
+    device: asDevice({ id, name, scopes: scopeStr, created_at: now, last_used_at: null }),
     token,
   };
 }
@@ -112,39 +145,81 @@ export async function devicesRequest(
   return null;
 }
 
+export type DeviceAuthResult =
+  | { ok: true; deviceId: string; scopes: DeviceScope[] }
+  | { ok: false; status: number; code: string; error: string };
+
 /**
- * POST /api/quick-notes { id, text, capturedAt } → Gelen Kutusu'na Hızlı Not.
- * Not uygulamadaki Hızlı Not ile aynı kurucudan (`buildQuickTextNote`) geçer.
- * Aynı `id` ile tekrar gönderim (çevrimdışı kuyruk, zaman aşımı sonrası yeniden deneme) kopya üretmez: 200 + duplicate.
+ * Ortak Bearer cihaz anahtarı + kapsam + hız sınırı doğrulaması.
+ * Geçerli istekte tek D1 sorgusu kullanır.
  */
-export async function quickNoteRequest(request: Request, env: DevicesEnv): Promise<DevicesResult> {
+export async function authenticateDeviceToken(
+  request: Request,
+  env: DevicesEnv,
+  requiredScope: DeviceScope | readonly DeviceScope[],
+  ratePrefix = 'dev',
+): Promise<DeviceAuthResult> {
   const now = Date.now();
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
-  const authBucket = await digest(`qn:${ip}:${Math.floor(now / AUTH_WINDOW_MS)}`);
-  const recordFailedAuth = async () => {
+  const authBucket = await digest(`${ratePrefix}:${ip}:${Math.floor(now / AUTH_WINDOW_MS)}`);
+  const recordFailedAuth = async (): Promise<DeviceAuthResult> => {
     const attempt = await env.DB.prepare(
       'INSERT INTO login_attempts(bucket,attempts,expires_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET attempts=attempts+1 RETURNING attempts',
     )
       .bind(authBucket, now + AUTH_WINDOW_MS * 2)
       .first<{ attempts: number }>();
     if ((attempt?.attempts ?? 99) > MAX_FAILED_AUTH_PER_WINDOW) {
-      return fail(429, 'too_many_attempts', 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.');
+      return {
+        ok: false,
+        status: 429,
+        code: 'too_many_attempts',
+        error: 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.',
+      };
     }
-    return unauthorized();
+    return { ok: false, ...unauthorized() };
   };
+
   const bearer = BEARER_RE.exec(request.headers.get('authorization') ?? '');
   if (!bearer) return recordFailedAuth();
-  // Cihaz doğrulama + başarısız deneme sayacı tek D1 sorgusunda: geçerli istek ek sorgu harcamaz.
+
   const authRow = await env.DB.prepare(
-    'SELECT (SELECT id FROM device_tokens WHERE token_hash=?) AS device_id, COALESCE((SELECT attempts FROM login_attempts WHERE bucket=?), 0) AS failed_attempts',
+    'SELECT (SELECT id FROM device_tokens WHERE token_hash=?) AS device_id, (SELECT scopes FROM device_tokens WHERE token_hash=?) AS scopes, COALESCE((SELECT attempts FROM login_attempts WHERE bucket=?), 0) AS failed_attempts',
   )
-    .bind(await digest(bearer[1]), authBucket)
-    .first<{ device_id: string | null; failed_attempts: number }>();
+    .bind(await digest(bearer[1]), await digest(bearer[1]), authBucket)
+    .first<{ device_id: string | null; scopes: string | null; failed_attempts: number }>();
+
   if ((authRow?.failed_attempts ?? 0) >= MAX_FAILED_AUTH_PER_WINDOW) {
-    return fail(429, 'too_many_attempts', 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.');
+    return {
+      ok: false,
+      status: 429,
+      code: 'too_many_attempts',
+      error: 'Çok sayıda deneme yapıldı. 15 dakika sonra tekrar dene.',
+    };
   }
   if (!authRow?.device_id) return recordFailedAuth();
-  const device = { id: authRow.device_id };
+
+  const scopes = parseScopes(authRow.scopes);
+  const needed = Array.isArray(requiredScope) ? requiredScope : [requiredScope];
+  if (!needed.some((s) => scopes.includes(s))) {
+    return {
+      ok: false,
+      status: 403,
+      code: 'insufficient_scope',
+      error: 'Bu cihaz anahtarının bu işlem için yetkisi yok.',
+    };
+  }
+  return { ok: true, deviceId: authRow.device_id, scopes };
+}
+
+/**
+ * POST /api/quick-notes { id, text, capturedAt } → Gelen Kutusu'na Hızlı Not.
+ * Not uygulamadaki Hızlı Not ile aynı kurucudan (`buildQuickTextNote`) geçer.
+ */
+export async function quickNoteRequest(request: Request, env: DevicesEnv): Promise<DevicesResult> {
+  const now = Date.now();
+  const auth = await authenticateDeviceToken(request, env, 'quick-note', 'qn');
+  if (!auth.ok) return fail(auth.status, auth.code, auth.error);
+  const device = { id: auth.deviceId };
 
   const data = await readJson(request);
   if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
@@ -164,15 +239,12 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
   const note = buildQuickTextNote(data.text, { id, now: createdAt });
   if (!note) return fail(400, 'empty_note', 'Boş not kaydedilemez.');
 
-  // Kimlik yardımcının ürettiği rastgele UUID'dir (122 bit); var olan kimlik = aynı notun yeniden gönderimi.
-  // İçerik karşılaştırılmaz: not uygulamada düzenlenmiş olabilir, bu durumda da kopya üretilmemeli.
   const existing = await env.DB.prepare('SELECT 1 AS found FROM notes WHERE id=?').bind(id).first();
   if (existing) return duplicate(id);
 
   if (!(await reserveUsage(env.DB, quickNoteKey(now), 1, QUICK_NOTES_PER_DAY)))
     return fail(429, 'quick_note_limit', 'Bugünkü hızlı not sınırına ulaşıldı. Yarın yeniden dene.');
 
-  // updatedAt sunucu saatidir: uygulamanın `since` imleci geç gelen çevrimdışı notu da çeker.
   const stored = { ...note, version: 1, updatedAt: now };
   const [insert] = await env.DB.batch([
     env.DB.prepare(
@@ -181,7 +253,6 @@ export async function quickNoteRequest(request: Request, env: DevicesEnv): Promi
     env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(now, device.id),
   ]);
   if (!insert.meta.changes) {
-    // Eşzamanlı aynı gönderim araya girdi; pay geri verilir ve sonuç kopya olarak değerlendirilir.
     await releaseUsage(env.DB, quickNoteKey(now), 1);
     return duplicate(id);
   }

@@ -47,13 +47,18 @@ const httpsUrl = z
     }
   }, 'Yalnızca https bağlantıları desteklenir.');
 
-export const noteSpaceSchema = z.union([
-  z.object({
-    type: z.literal('course'),
-    id: z.string().refine((value) => COURSES.some((course) => course.id === value), 'Bilinmeyen ders.'),
-  }),
-  z.object({ type: z.literal('project'), id: id }),
-]);
+export function createNoteSpaceSchema(validCourseIds?: readonly string[]) {
+  const allowed = validCourseIds ?? COURSES.map((course) => course.id);
+  return z.union([
+    z.object({
+      type: z.literal('course'),
+      id: z.string().refine((value) => allowed.includes(value), 'Bilinmeyen ders.'),
+    }),
+    z.object({ type: z.literal('project'), id: id }),
+  ]);
+}
+
+export const noteSpaceSchema = createNoteSpaceSchema();
 
 export const bomItemSchema = z.object({
   id,
@@ -89,37 +94,42 @@ export const noteDrawingSchema = z.object({
     .refine((svg) => /^\s*<svg[\s>]/i.test(svg) && /<\/svg>\s*$/i.test(svg), 'Çizim yalnızca <svg> kökü içermeli.'),
 });
 
-export const noteSchema = z
-  .object({
-    id: noteId,
-    version: z.number().int().min(1),
-    createdAt: timestamp,
-    updatedAt: timestamp,
-    kind: z.enum(NOTE_KINDS),
-    title: z.string().max(200),
-    doc: docSchema,
-    text: z.string().max(MAX_TEXT),
-    space: noteSpaceSchema.nullable(),
-    inbox: z.boolean(),
-    tags: z
-      .array(tagSchema)
-      .max(MAX_TAGS)
-      .refine((tags) => new Set(tags).size === tags.length, 'Etiketler tekrar edemez.'),
-    stage: z.enum(NOTE_STAGES).nullable(),
-    priority: z.enum(NOTE_PRIORITIES).nullable(),
-    pinned: z.boolean(),
-    archived: z.boolean(),
-    bom: z.array(bomItemSchema).max(200),
-    links: z.array(noteLinkSchema).max(50),
-    media: z.array(noteMediaSchema).max(50),
-    drawing: noteDrawingSchema.nullable(),
-    // Çöp kutusu: silinen not burada bekler, geri yüklenebilir. Eski kayıtlarda alan yoktur (= çöpte değil).
-    trashedAt: timestamp.nullable().optional(),
-  })
-  .refine((note) => note.kind === 'idea' || note.stage === null, {
-    message: 'Aşama yalnızca fikir notlarında olabilir.',
-    path: ['stage'],
-  });
+export function createNoteSchema(validCourseIds?: readonly string[]) {
+  const spaceSchema = validCourseIds ? createNoteSpaceSchema(validCourseIds) : noteSpaceSchema;
+  return z
+    .object({
+      id: noteId,
+      version: z.number().int().min(1),
+      createdAt: timestamp,
+      updatedAt: timestamp,
+      kind: z.enum(NOTE_KINDS),
+      title: z.string().max(200),
+      doc: docSchema,
+      text: z.string().max(MAX_TEXT),
+      space: spaceSchema.nullable(),
+      inbox: z.boolean(),
+      tags: z
+        .array(tagSchema)
+        .max(MAX_TAGS)
+        .refine((tags) => new Set(tags).size === tags.length, 'Etiketler tekrar edemez.'),
+      stage: z.enum(NOTE_STAGES).nullable(),
+      priority: z.enum(NOTE_PRIORITIES).nullable(),
+      pinned: z.boolean(),
+      archived: z.boolean(),
+      bom: z.array(bomItemSchema).max(200),
+      links: z.array(noteLinkSchema).max(50),
+      media: z.array(noteMediaSchema).max(50),
+      drawing: noteDrawingSchema.nullable(),
+      // Çöp kutusu: silinen not burada bekler, geri yüklenebilir. Eski kayıtlarda alan yoktur (= çöpte değil).
+      trashedAt: timestamp.nullable().optional(),
+    })
+    .refine((note) => note.kind === 'idea' || note.stage === null, {
+      message: 'Aşama yalnızca fikir notlarında olabilir.',
+      path: ['stage'],
+    });
+}
+
+export const noteSchema = createNoteSchema();
 
 export type Note = z.infer<typeof noteSchema>;
 

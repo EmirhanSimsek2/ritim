@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { COURSES, today, type TrackerState, type Entry } from '../lib/model';
+import { activeCourses, resolveCourses } from '../lib/academics';
+import { today, type TrackerState, type Entry } from '../lib/model';
 import { METHODS, METHOD_KEYS, LEARNING, LEARNING_KEYS } from '../lib/study';
 import { activityLabel } from '../lib/display';
 import { useT } from '../i18n/index.ts';
@@ -21,6 +22,14 @@ export default function EntryForm({
   planTitle?: string;
 }) {
   const t = useT();
+  const courses = activeCourses(state);
+  const entryCourse = entry?.kind === 'study'
+    ? resolveCourses(state).find((c) => c.id === entry.subject)
+    : undefined;
+  const courseOptions =
+    entryCourse && !courses.some((c) => c.id === entryCourse.id)
+      ? [entryCourse, ...courses]
+      : courses;
   const [kind, setKind] = useState<'study' | 'activity'>(
     entry?.kind ?? 'study',
   );
@@ -69,12 +78,12 @@ export default function EntryForm({
               entry?.kind === kind
                 ? entry.subject
                 : kind === 'study'
-                  ? 'de'
+                  ? (courseOptions[0]?.id ?? 'de')
                   : state.activities[0]
             }
           >
             {kind === 'study'
-              ? COURSES.map((c) => (
+              ? courseOptions.map((c) => (
                   <option value={c.id} key={c.id}>
                     {c.name}
                   </option>

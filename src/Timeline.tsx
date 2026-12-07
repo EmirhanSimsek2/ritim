@@ -23,9 +23,9 @@ import {
   CalendarDays,
   Clock3,
 } from 'lucide-react';
+import { activeCourses, resolveCourses } from './lib/academics';
 import {
   blankDay,
-  COURSES,
   dateSchema,
   formatDate,
   shiftDate,
@@ -314,7 +314,7 @@ export function BlockDialog({
                     )}
                   </option>
                   {kind === 'study'
-                    ? COURSES.map((item) => (
+                    ? activeCourses(state).map((item) => (
                         <option value={item.id} key={item.id}>
                           {item.name}
                         </option>
@@ -934,7 +934,7 @@ export default function Timeline({
                 <>
                   {' '}
                   ·{' '}
-                  {COURSES.find((course) => course.id === block.subject)
+                  {resolveCourses(state).find((course) => course.id === block.subject)
                     ?.name ?? block.subject}
                 </>
               )}

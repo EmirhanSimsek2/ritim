@@ -1,10 +1,13 @@
-import { COURSES } from './model';
+import { COURSES, type Course } from './model';
 import type { MessageKey, Params } from '../i18n/index.ts';
 
-export const course = (id: string) => COURSES.find((c) => c.id === id);
+export const course = (id: string, courses: readonly Course[] = COURSES) =>
+  courses.find((c) => c.id === id);
 
-export const subjectName = (e: { kind: string; subject: string }) =>
-  e.kind === 'study' ? (course(e.subject)?.name ?? e.subject) : e.subject;
+export const subjectName = (
+  e: { kind: string; subject: string },
+  courses: readonly Course[] = COURSES,
+) => (e.kind === 'study' ? (course(e.subject, courses)?.name ?? e.subject) : e.subject);
 
 /** Ondalık sayı; `locale` verilmezse mevcut davranış (tr-TR) korunur. */
 export const decimal = (n: number, locale = 'tr-TR') =>
@@ -30,8 +33,9 @@ export function activityLabel(name: string, t: (key: MessageKey, params?: Params
 export function localizedSubject(
   e: { kind: string; subject: string },
   t: (key: MessageKey, params?: Params) => string,
+  courses: readonly Course[] = COURSES,
 ) {
-  return e.kind === 'study' ? subjectName(e) : activityLabel(e.subject, t);
+  return e.kind === 'study' ? subjectName(e, courses) : activityLabel(e.subject, t);
 }
 
 /** `duration()` (model.ts) ile aynı mantık; birimleri aktif dilin `t` işlevinden alır. */

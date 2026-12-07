@@ -21,12 +21,6 @@ export const SHORTCUT_ICONS = [
     svg: 'shortcut-voice.svg',
     size: SHORTCUT_ICON_SIZE,
   },
-  {
-    kind: 'drawing',
-    name: 'shortcut-drawing-96.png',
-    svg: 'shortcut-drawing.svg',
-    size: SHORTCUT_ICON_SIZE,
-  },
 ];
 
 // Mevcut `icon-192.png` / `favicon.svg` obsidian paletiyle uyumlu zemin ve ikon rengi.
@@ -98,18 +92,6 @@ function isGlyphPixel(kind, x, y) {
     // Gövde ve taban çizgisi
     if (distSegment(x, y, 48, 58.5, 48, 70) <= 2.3) return true;
     if (distSegment(x, y, 37, 70, 59, 70) <= 2.3) return true;
-    return false;
-  }
-
-  if (kind === 'drawing') {
-    // Çapraz kalem gövdesi + uç + alt çizim çizgisi
-    if (distSegment(x, y, 30.2, 56.2, 59.2, 27.2) <= 2.2) return true;
-    if (distSegment(x, y, 39.8, 65.8, 68.8, 36.8) <= 2.2) return true;
-    if (distSegment(x, y, 59.2, 27.2, 68.8, 36.8) <= 2.2) return true;
-    if (distSegment(x, y, 52.5, 33.9, 62.1, 43.5) <= 2.1) return true;
-    if (distSegment(x, y, 30.2, 56.2, 26, 70) <= 2.2) return true;
-    if (distSegment(x, y, 39.8, 65.8, 26, 70) <= 2.2) return true;
-    if (distSegment(x, y, 44, 70, 69, 70) <= 2.2) return true;
     return false;
   }
 

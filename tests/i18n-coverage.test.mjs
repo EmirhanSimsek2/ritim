@@ -4,11 +4,10 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 import { localizeText } from '../src/i18n/index.ts';
 import { LIB_TEXT_EN } from '../src/i18n/lib-text.ts';
-import { drawingNoteFields } from '../src/notes/drawing.ts';
 
 // Ekranda gösterilen hata/doğrulama metinleri bu dosyalardan gelir; her Türkçe cümlenin İngilizcesi olmalı.
 const LIB_FILES = [
-  'lib/model.ts', 'lib/goals.ts', 'lib/timeline.ts', 'lib/learnings.ts', 'lib/plan-actions.ts', 'lib/media.ts',
+  'lib/model.ts', 'lib/academics.ts', 'lib/goals.ts', 'lib/timeline.ts', 'lib/learnings.ts', 'lib/plan-actions.ts', 'lib/media.ts',
   'notes/detail.ts', 'lib/inventory.ts', 'lib/project-spaces.ts', 'lib/notes-api.ts', 'lib/inventory-api.ts',
   'lib/import-backup.ts', 'lib/notes.ts', 'lib/projects.ts', 'lib/inventory-offline.ts', 'lib/sync.ts',
   'lib/export-backup.ts', 'lib/legacy-progress.ts', 'lib/import-chunks.ts', 'lib/patch.ts', 'lib/link-page.ts',
@@ -95,11 +94,6 @@ test('ASCII Türkçe hata mesajları da lib-text.ts sözlüğünde yer alır ve 
   for (const msg of asciiErrors) {
     assert.notEqual(localizeText('en', msg), msg, `İngilizce çeviri eksik: ${msg}`);
   }
-
-  // drawingNoteFields yerel ayar ve ön ek alabilmeli (EN arayüzde "Çizim · ..." kalmamalı).
-  const enDraw = drawingNoteFields('<svg></svg>', Date.UTC(2026, 11, 6, 12, 0), 'en-US', 'Drawing');
-  assert.match(enDraw.title, /^Drawing · /);
-  assert.ok(!/[çğıöşüÇĞİÖŞÜ]/.test(enDraw.title), `EN çizim başlığı Türkçe harf içermemeli: ${enDraw.title}`);
 
   // Ekranda lib hatalarını basan bileşenler LocalText / useLocalizeText kullanmalı.
   const audioSrc = readFileSync(new URL('../src/notes/NoteAudioSection.tsx', import.meta.url), 'utf8');

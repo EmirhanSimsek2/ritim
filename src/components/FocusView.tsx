@@ -1,5 +1,5 @@
 import { ArrowRight, Play, Pause, Square, Clock3 } from 'lucide-react';
-import { COURSES } from '../lib/model';
+import { activeCourses, resolveCourses } from '../lib/academics';
 import type { TrackerState } from '../lib/model';
 import { METHODS, METHOD_KEYS } from '../lib/study';
 import { activityLabel, localizedSubject } from '../lib/display';
@@ -47,6 +47,17 @@ export default function FocusView({
 }: Props) {
   const t = useT();
   const locked = saving || readOnly;
+  const allCourses = resolveCourses(state);
+  const selectableCourses = activeCourses(state);
+  const courseOptions =
+    timerKind === 'study' && timerSubject && !selectableCourses.some((c) => c.id === timerSubject)
+      ? [
+          ...(allCourses.find((c) => c.id === timerSubject)
+            ? [allCourses.find((c) => c.id === timerSubject)!]
+            : []),
+          ...selectableCourses,
+        ]
+      : selectableCourses;
   return (
     <div className="focus-layout">
       <section className="card focus-card">
@@ -136,7 +147,7 @@ export default function FocusView({
                   onChange={(e) => {
                     const k = e.target.value as 'study' | 'activity';
                     setTimerKind(k);
-                    setTimerSubject(k === 'study' ? 'de' : state.activities[0]);
+                    setTimerSubject(k === 'study' ? (selectableCourses[0]?.id ?? 'de') : state.activities[0]);
                   }}
                 >
                   <option value="study">{t('focus.kindStudy')}</option>
@@ -146,7 +157,7 @@ export default function FocusView({
               <Field label={timerKind === 'study' ? t('focus.course') : t('focus.activity')}>
                 <select value={timerSubject} onChange={(e) => setTimerSubject(e.target.value)}>
                   {timerKind === 'study'
-                    ? COURSES.map((c) => (
+                    ? courseOptions.map((c) => (
                         <option value={c.id} key={c.id}>
                           {c.name}
                         </option>

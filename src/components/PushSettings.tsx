@@ -1,0 +1,340 @@
+import { useEffect, useState } from 'react';
+import { Bell, BellOff, Send } from 'lucide-react';
+import { fetchJson } from '../lib/api';
+import { LocalText, useT } from '../i18n/index.ts';
+import { Field } from './FormFields';
+
+type PushPrefs = {
+  readingEnabled: boolean;
+  readingHour: number;
+  examEnabled: boolean;
+  examDaysBefore: number[];
+};
+
+type PushConfig = {
+  configured: boolean;
+  publicKey: string | null;
+  prefs: PushPrefs;
+  subscriptionCount: number;
+};
+
+type Props = {
+  demo: boolean;
+  readOnly: boolean;
+};
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+
+export default function PushSettings({ demo, readOnly }: Props) {
+  const t = useT();
+  const [config, setConfig] = useState<PushConfig | null>(null);
+  const [subscribed, setSubscribed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [readingEnabled, setReadingEnabled] = useState(true);
+  const [readingHour, setReadingHour] = useState(21);
+  const [examEnabled, setExamEnabled] = useState(true);
+  const [examDaysText, setExamDaysText] = useState('3, 1');
+
+  const supported =
+    typeof window !== 'undefined' &&
+    'serviceWorker' in navigator &&
+    'PushManager' in window &&
+    'Notification' in window;
+
+  useEffect(() => {
+    if (demo) return;
+    let cancelled = false;
+    void fetchJson<PushConfig>('/api/push/config', { method: 'GET' }, t('push.errLoad'))
+      .then(async ({ response, data }) => {
+        if (cancelled || !response.ok || !data.prefs) return;
+        const cfg: PushConfig = {
+          configured: Boolean(data.configured),
+          publicKey: data.publicKey ?? null,
+          prefs: data.prefs,
+          subscriptionCount: Number(data.subscriptionCount ?? 0),
+        };
+        setConfig(cfg);
+        setReadingEnabled(cfg.prefs.readingEnabled);
+        setReadingHour(cfg.prefs.readingHour);
+        setExamEnabled(cfg.prefs.examEnabled);
+        setExamDaysText(cfg.prefs.examDaysBefore.join(', '));
+
+        if (supported && cfg.configured && cfg.publicKey) {
+          try {
+            const reg = await navigator.serviceWorker.ready;
+            const sub = await reg.pushManager.getSubscription();
+            if (!cancelled) setSubscribed(Boolean(sub));
+            // iOS aboneliği sessizce yenilemiş olabilir: sunucuya taze uç noktayı bildir.
+            if (sub && !cancelled) {
+              const jsonSub = sub.toJSON();
+              if (jsonSub.endpoint && jsonSub.keys?.p256dh && jsonSub.keys?.auth) {
+                void fetch('/api/push/subscribe', {
+                  method: 'POST',
+                  credentials: 'same-origin',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(jsonSub),
+                }).catch(() => {});
+              }
+            }
+          } catch {
+            // SW hazır değilse sessizce geç
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [demo, supported, t]);
+
+  async function enablePush() {
+    if (!supported || !config?.publicKey || busy || readOnly) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') {
+        setError(t('push.errDenied'));
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(config.publicKey) as unknown as BufferSource,
+        });
+      }
+      const { response, data } = await fetchJson<{ ok?: boolean }>(
+        '/api/push/subscribe',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(sub.toJSON()),
+        },
+        t('push.errSubscribe'),
+      );
+      if (!response.ok) {
+        setError(data.error || t('push.errSubscribe'));
+        return;
+      }
+      setSubscribed(true);
+      setNotice(t('push.msgSubscribed'));
+    } catch {
+      setError(t('push.errSubscribe'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function disablePush() {
+    if (!supported || busy || readOnly) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const endpoint = sub.endpoint;
+        await sub.unsubscribe();
+        await fetch('/api/push/unsubscribe', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint }),
+        });
+      }
+      setSubscribed(false);
+      setNotice(t('push.msgUnsubscribed'));
+    } catch {
+      setError(t('push.errUnsubscribe'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function savePrefs() {
+    if (demo || readOnly || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const examDaysBefore = examDaysText
+        .split(/[,\s]+/)
+        .map(Number)
+        .filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
+      const { response, data } = await fetchJson<{ ok?: boolean }>(
+        '/api/push/prefs',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            readingEnabled,
+            readingHour,
+            examEnabled,
+            examDaysBefore: examDaysBefore.length ? examDaysBefore : [3, 1],
+          }),
+        },
+        t('push.errPrefs'),
+      );
+      if (!response.ok) {
+        setError(data.error || t('push.errPrefs'));
+        return;
+      }
+      setNotice(t('push.msgPrefsSaved'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendTest() {
+    if (demo || readOnly || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { response, data } = await fetchJson<{ sent?: number }>(
+        '/api/push/test',
+        { method: 'POST' },
+        t('push.errTest'),
+      );
+      if (!response.ok) {
+        setError(data.error || t('push.errTest'));
+        return;
+      }
+      setNotice(t('push.msgTestSent', { count: data.sent ?? 0 }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" data-testid="push-settings-card">
+      <div className="card-heading">
+        <div>
+          <h2>{t('push.title')}</h2>
+          <p>{t('push.subtitle')}</p>
+        </div>
+        <Bell size={20} aria-hidden="true" />
+      </div>
+
+      {demo ? (
+        <p className="helper">{t('push.demoNote')}</p>
+      ) : (
+        <>
+          {!config?.configured && <p className="helper">{t('push.notConfigured')}</p>}
+          {config?.configured && !supported && <p className="helper">{t('push.unsupported')}</p>}
+          {config?.configured && supported && (
+            <div className="schedule-header-actions" style={{ marginBottom: '12px' }}>
+              {subscribed ? (
+                <>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={readOnly || busy}
+                    onClick={() => void disablePush()}
+                  >
+                    <BellOff size={15} />
+                    {t('push.disableBtn')}
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={readOnly || busy}
+                    onClick={() => void sendTest()}
+                  >
+                    <Send size={15} />
+                    {t('push.testBtn')}
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={readOnly || busy}
+                  onClick={() => void enablePush()}
+                >
+                  <Bell size={15} />
+                  {t('push.enableBtn')}
+                </button>
+              )}
+            </div>
+          )}
+
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={readingEnabled}
+              disabled={readOnly || busy}
+              onChange={(e) => setReadingEnabled(e.target.checked)}
+            />
+            <span>{t('push.readingToggle')}</span>
+          </label>
+          <div className="form-grid" style={{ marginTop: '10px' }}>
+            <Field label={t('push.readingHourLabel')}>
+              <input
+                type="number"
+                min={0}
+                max={23}
+                value={readingHour}
+                disabled={readOnly || busy || !readingEnabled}
+                onChange={(e) => setReadingHour(Math.max(0, Math.min(23, Number(e.target.value) || 0)))}
+              />
+            </Field>
+            <Field label={t('push.examDaysLabel')}>
+              <input
+                type="text"
+                value={examDaysText}
+                disabled={readOnly || busy || !examEnabled}
+                onChange={(e) => setExamDaysText(e.target.value)}
+                placeholder="3, 1"
+              />
+            </Field>
+          </div>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={examEnabled}
+              disabled={readOnly || busy}
+              onChange={(e) => setExamEnabled(e.target.checked)}
+            />
+            <span>{t('push.examToggle')}</span>
+          </label>
+          <div style={{ marginTop: '12px' }}>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={readOnly || busy}
+              onClick={() => void savePrefs()}
+            >
+              {t('quick.save')}
+            </button>
+          </div>
+          <p className="helper">{t('push.iosHint')}</p>
+
+          {notice && (
+            <p className="helper" role="status">
+              {notice}
+            </p>
+          )}
+          {error && (
+            <div className="error-banner" role="alert">
+              <LocalText text={error} />
+            </div>
+          )}
+        </>
+      )}
+    </section>
+  );
+}

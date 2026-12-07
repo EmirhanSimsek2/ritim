@@ -1,3 +1,4 @@
+import { activeCourses, activeTerm, resolveCourses } from './lib/academics';
 import { course, decimal, localizedDuration, localizedSubject } from './lib/display';
 import Empty from './components/Empty';
 import FocusView from './components/FocusView';
@@ -7,16 +8,15 @@ import EntryForm from './components/EntryForm';
 import DayForm from './components/DayForm';
 import ReadingForm from './components/ReadingForm';
 import GoalsForm from './components/GoalsForm';
-import { goalsForWeek, goalsFromForm, scheduleGoals } from './lib/goals';
+import { goalsAt, goalsForWeek, goalsFromForm, readingGoalStatus, scheduleGoals } from './lib/goals';
 import OfflineBanner from './components/OfflineBanner';
 import BackupReminder from './components/BackupReminder';
 import { markBackup, readBackupInfo, shouldRemindBackup, snoozeBackup, type BackupInfo } from './lib/backup-reminder';
 import ErrorBoundary from './components/ErrorBoundary';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
-import type { DrawingScene } from './notes/drawing';
 import CommandPalette from './components/CommandPalette';
-import { usePhoneViewport } from './lib/device';
+import { readShowHabits, writeShowHabits } from './lib/nav-prefs';
 import {
   createApiNotesClient,
   createEmptyNote,
@@ -68,6 +68,7 @@ import { isTransientFailure, keepShownDataSilently, syncStatusKey } from './lib/
 import { collectBackupNotes, collectBackupInventory } from './lib/export-backup';
 
 import {
+  Fragment,
   Suspense,
   lazy,
   useCallback,
@@ -115,7 +116,6 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import {
-  COURSES,
   blankDay,
   dateSchema,
   elapsed,
@@ -149,18 +149,24 @@ type QuickOverlay =
   | { type: 'palette' }
   | null;
 // `label` Türkçe kaynak metindir; görünen etiket `key` ile seçili dile çevrilir (bkz. NAV_ITEMS bileşende).
-const NAV_DEFS: { id: string; label: string; key: MessageKey; icon: typeof LayoutDashboard }[] = [
-  { id: 'today', label: 'Günüm', key: 'nav.today', icon: LayoutDashboard },
-  { id: 'planner', label: 'Gün planı', key: 'nav.planner', icon: CalendarRange },
-  { id: 'focus', label: 'Odaklan', key: 'nav.focus', icon: Timer },
-  { id: 'habits', label: 'Alışkanlıklar', key: 'nav.habits', icon: Sprout },
-  { id: 'review', label: 'Haftalık bakış', key: 'nav.review', icon: ChartNoAxesCombined },
-  { id: 'courses', label: 'Dersler & takvim', key: 'nav.courses', icon: BookOpen },
-  { id: 'goals', label: 'Hedeflerim', key: 'nav.goals', icon: Target },
-  { id: 'notes', label: 'Notlar & Fikirler', key: 'nav.notes', icon: NotebookPen },
-  { id: 'inventory', label: 'Envanter', key: 'nav.inventory', icon: Boxes },
-  { id: 'projects', label: 'Projeler', key: 'nav.projects', icon: FolderKanban },
-  { id: 'settings', label: 'Hesap ve ayarlar', key: 'nav.settings', icon: Settings },
+const NAV_DEFS: {
+  id: string;
+  label: string;
+  key: MessageKey;
+  icon: typeof LayoutDashboard;
+  group: 'daily' | 'workshop' | 'system';
+}[] = [
+  { id: 'today', label: 'Günüm', key: 'nav.today', icon: LayoutDashboard, group: 'daily' },
+  { id: 'planner', label: 'Gün planı', key: 'nav.planner', icon: CalendarRange, group: 'daily' },
+  { id: 'focus', label: 'Odaklan', key: 'nav.focus', icon: Timer, group: 'daily' },
+  { id: 'habits', label: 'Alışkanlıklar', key: 'nav.habits', icon: Sprout, group: 'daily' },
+  { id: 'review', label: 'Haftalık bakış', key: 'nav.review', icon: ChartNoAxesCombined, group: 'daily' },
+  { id: 'courses', label: 'Dersler & takvim', key: 'nav.courses', icon: BookOpen, group: 'daily' },
+  { id: 'goals', label: 'Hedeflerim', key: 'nav.goals', icon: Target, group: 'daily' },
+  { id: 'notes', label: 'Notlar & Fikirler', key: 'nav.notes', icon: NotebookPen, group: 'workshop' },
+  { id: 'inventory', label: 'Envanter', key: 'nav.inventory', icon: Boxes, group: 'workshop' },
+  { id: 'projects', label: 'Projeler', key: 'nav.projects', icon: FolderKanban, group: 'workshop' },
+  { id: 'settings', label: 'Hesap ve ayarlar', key: 'nav.settings', icon: Settings, group: 'system' },
 ];
 const HEAD_KEYS: Record<string, MessageKey> = {
   planner: 'head.planner',
@@ -187,6 +193,7 @@ const Habits = lazy(() => import('./Habits'));
 const HabitWeekOverview = lazy(() => import('./Habits').then((m) => ({ default: m.HabitWeekOverview })));
 const PlanWeekResults = lazy(() => import('./components/PlanResults'));
 const CoursesView = lazy(() => import('./components/CoursesView'));
+const CoursePhotosSection = lazy(() => import('./components/CoursePhotosSection'));
 const GoalsView = lazy(() => import('./components/GoalsView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 
@@ -218,13 +225,16 @@ export default function Tracker({
   const intl = INTL_LOCALES[locale];
   // Süre ve faaliyet adları seçili dile göre (model.ts'deki duration() Türkçe sabit birim üretir).
   const dur = (seconds: number) => localizedDuration(seconds, t);
-  const subj = (e: { kind: string; subject: string }) => localizedSubject(e, t);
   // `load` kararlı kalmalı (dil değişince yeniden yükleme tetiklenmesin); güncel t ref'ten okunur.
   const tRef = useRef(t);
   tRef.current = t;
-  // Telefonda çizim modu yok: ?hizli=cizim ve kısayollar metin notuna düşer.
-  const phone = usePhoneViewport();
-  const NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon }));
+  const [showHabits, setShowHabits] = useState(readShowHabits);
+  const ALL_NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon, group: n.group }));
+  const NAV_ITEMS = ALL_NAV_ITEMS.filter((n) => n.id !== 'habits' || showHabits);
+  function toggleShowHabits(next: boolean) {
+    setShowHabits(next);
+    writeShowHabits(next);
+  }
   const [data, setData] = useState<TrackerState | null>(null),
     [revision, setRevision] = useState(0),
     [loading, setLoading] = useState(true),
@@ -232,6 +242,8 @@ export default function Tracker({
     [error, setError] = useState(''),
     [toast, setToast] = useState(''),
     [syncError, setSyncError] = useState('');
+  const allCourses = resolveCourses(data);
+  const subj = (e: { kind: string; subject: string }) => localizedSubject(e, t, allCourses);
   const [browserOnline, setBrowserOnline] = useState(isBrowserOnline),
     [fromCache, setFromCache] = useState(false),
     [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null),
@@ -245,6 +257,8 @@ export default function Tracker({
   const [tab, setTab] = useState(() => {
       const section = new URLSearchParams(location.search).get('bolum');
       if (section === 'gun-plani') return 'planner';
+      if (section === 'aliskanliklar') return 'habits';
+      if (section === 'dersler') return 'courses';
       if (section === 'hedefler') return 'goals';
       if (section === 'notlar') return 'notes';
       if (section === 'envanter') return 'inventory';
@@ -664,6 +678,24 @@ export default function Tracker({
       }
     }
     try {
+      // Çıkışta bu cihazdaki Web Push aboneliğini sunucudan ve tarayıcıdan temizle.
+      if ('serviceWorker' in navigator && 'PushManager' in window) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          const sub = await reg?.pushManager?.getSubscription();
+          if (sub) {
+            const endpoint = sub.endpoint;
+            await sub.unsubscribe().catch(() => {});
+            await fetch('/api/push/unsubscribe', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ endpoint }),
+            }).catch(() => {});
+          }
+        } catch {
+          // Abonelik iptali çıkışı engellememeli
+        }
+      }
       const r = await fetch('/api/logout', { method: 'POST' });
       if (!r.ok) throw Error();
       getSyncEngine().stop();
@@ -747,7 +779,7 @@ export default function Tracker({
   const timer = state.timer,
     elapsedMs = elapsed(timer, now),
     timerReady = !!timer && timer.mode === 'pomo' && elapsedMs >= 1500000;
-  const exams = sortExams(state.exams);
+  const exams = sortExams(state.exams, allCourses, activeTerm(state).weekOneStart);
   const upcoming = exams.filter(
     (e) => !e.start || (e.end || e.start) >= today(),
   );
@@ -807,24 +839,6 @@ export default function Tracker({
     ]);
     setToast(quickToast(t('quick.toastVoice')));
     return { ok: true as const };
-  }
-  async function saveQuickDrawingNote(scene: DrawingScene, svg: string) {
-    const { drawingNoteFields } = await import('./notes/drawing');
-    const draft = {
-      ...createEmptyNote({ kind: 'note', space: null, inbox: true }),
-      ...drawingNoteFields(svg, Date.now(), INTL_LOCALES[locale], t('quick.optDrawing')),
-    };
-    const result = await notesClient.save(draft, 0, scene);
-    if (!result.ok) {
-      return { ok: false as const, error: result.error };
-    }
-    setNotesRefreshKey((n) => n + 1);
-    setPaletteNotes((prev) => [
-      result.note,
-      ...prev.filter((item) => item.id !== result.note.id),
-    ]);
-    setToast(quickToast(t('quick.toastDrawing')));
-    return { ok: true as const, note: result.note };
   }
   function openInventoryFromPalette(add: boolean) {
     setQuickOverlay(null);
@@ -1093,10 +1107,11 @@ export default function Tracker({
   async function submitGoals(form: HTMLFormElement) {
     if (isOffline) return;
     try {
-      const goal = goalsFromForm(new FormData(form));
+      const current = latest.current.data!;
+      const goal = goalsFromForm(new FormData(form), resolveCourses(current));
       if (
         await save(
-          scheduleGoals(latest.current.data!, goal),
+          scheduleGoals(current, goal),
           t('trk.goalsSaved'),
         )
       )
@@ -1240,10 +1255,10 @@ export default function Tracker({
               style={{
                 background:
                   e.kind === 'study'
-                    ? (course(e.subject)?.color ?? '#389789') + '19'
+                    ? (course(e.subject, allCourses)?.color ?? '#389789') + '19'
                     : '#f2ece3',
                 color:
-                  e.kind === 'study' ? course(e.subject)?.color : '#997b54',
+                  e.kind === 'study' ? course(e.subject, allCourses)?.color : '#997b54',
               }}
             >
               {e.kind === 'study' ? (
@@ -1321,7 +1336,7 @@ export default function Tracker({
           )}
         </span>
         <div>
-          <strong>{course(e.course)?.name ?? e.course}</strong>
+          <strong>{course(e.course, allCourses)?.name ?? e.course}</strong>
           <p>{e.label}</p>
           <small>
             {e.start
@@ -1421,21 +1436,27 @@ export default function Tracker({
             pid<small>{t('shell.tagline')}</small>
           </span>
         </a>
-        <span className="nav-label">{t('shell.navLabel')}</span>
+        <span className="nav-label">{t('nav.groupDaily')}</span>
         <nav aria-label={t('nav.mainMenu')}>
-          {NAV_ITEMS.map((n) => (
-            <button
-              key={n.id}
-              aria-label={n.label}
-              title={n.label}
-              aria-current={tab === n.id ? 'page' : undefined}
-              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${SECONDARY_TABS.includes(n.id) ? 'secondary-nav' : ''}`}
-              onClick={() => navigate(n.id)}
-            >
-              <n.icon size={19} />
-              <span>{n.label}</span>
-              {n.id === 'focus' && timer && <i className="live-dot" />}
-            </button>
+          {NAV_ITEMS.map((n, index) => (
+            <Fragment key={n.id}>
+              {n.group === 'workshop' && NAV_ITEMS[index - 1]?.group !== 'workshop' && (
+                <span className="nav-group-label" aria-hidden="true">
+                  {t('nav.groupWorkshop')}
+                </span>
+              )}
+              <button
+                aria-label={n.label}
+                title={n.label}
+                aria-current={tab === n.id ? 'page' : undefined}
+                className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${SECONDARY_TABS.includes(n.id) ? 'secondary-nav' : ''}`}
+                onClick={() => navigate(n.id)}
+              >
+                <n.icon size={19} />
+                <span>{n.label}</span>
+                {n.id === 'focus' && timer && <i className="live-dot" />}
+              </button>
+            </Fragment>
           ))}
           <button
             className="nav-item mobile-more"
@@ -1452,7 +1473,7 @@ export default function Tracker({
           <span>
             {t('shell.topbar')}{' '}
             <span className="crumb">
-              / {NAV_ITEMS.find((n) => n.id === tab)?.label}
+              / {ALL_NAV_ITEMS.find((n) => n.id === tab)?.label}
             </span>
           </span>
           <div className="sync">
@@ -1845,36 +1866,74 @@ export default function Tracker({
                   {t('today.openCalendar')} <ArrowRight size={16} />
                 </button>
               </section>
-              <section className="card reading-card">
-                <div className="card-heading">
-                  <div>
-                    <h2>{t('today.statReading')}</h2>
-                    <p>{formatDate(date, true, intl)}</p>
-                  </div>
-                  <BookOpenText size={21} />
-                </div>
-                <p className="reading-total">
-                  {day.pages === null
-                    ? t('today.readingNone')
-                    : t('today.pages', { count: day.pages })}
-                </p>
-                {day.book && <p className="reading-book">{day.book}</p>}
-                <button
-                  className="button secondary full"
-                  disabled={isFutureDay || isOffline}
-                  onClick={() => setModal({ type: 'reading' })}
-                >
-                  {day.pages !== null || day.book ? (
-                    <Pencil size={16} />
-                  ) : (
-                    <Plus size={16} />
-                  )}
-                  {day.pages !== null || day.book
-                    ? t('today.readingEdit')
-                    : t('today.readingAdd')}
-                </button>
-              </section>
-              {!!state.habits.length && (
+              {(() => {
+                const dayGoal = goalsAt(state, date);
+                const readingGoal = dayGoal?.pages ?? null;
+                const readingStatus = readingGoalStatus(day.pages, readingGoal, { date });
+                return (
+                  <section className="card reading-card" data-reading-status={readingStatus}>
+                    <div className="card-heading">
+                      <div>
+                        <h2>{t('today.statReading')}</h2>
+                        <p>{formatDate(date, true, intl)}</p>
+                      </div>
+                      <BookOpenText size={21} />
+                    </div>
+                    <p className="reading-total">
+                      {day.pages === null
+                        ? t('today.readingNone')
+                        : t('today.pages', { count: day.pages })}
+                    </p>
+                    {readingGoal !== null && readingGoal > 0 && readingStatus !== 'none' && (
+                      <div className="reading-goal-row">
+                        <span
+                          className={
+                            readingStatus === 'met'
+                              ? 'reading-goal-badge met'
+                              : readingStatus === 'missed'
+                                ? 'reading-goal-badge missed'
+                                : 'reading-goal-progress'
+                          }
+                          data-testid="reading-goal-status"
+                        >
+                          {readingStatus === 'met'
+                            ? t('today.readingMet')
+                            : readingStatus === 'missed'
+                              ? t('today.readingMissed')
+                              : t('today.readingTarget', {
+                                  done: day.pages ?? 0,
+                                  goal: readingGoal,
+                                })}
+                        </span>
+                        {(readingStatus === 'met' || readingStatus === 'missed') && (
+                          <small className="reading-goal-ratio">
+                            {t('today.readingTarget', {
+                              done: day.pages ?? 0,
+                              goal: readingGoal,
+                            })}
+                          </small>
+                        )}
+                      </div>
+                    )}
+                    {day.book && <p className="reading-book">{day.book}</p>}
+                    <button
+                      className="button secondary full"
+                      disabled={isFutureDay || isOffline}
+                      onClick={() => setModal({ type: 'reading' })}
+                    >
+                      {day.pages !== null || day.book ? (
+                        <Pencil size={16} />
+                      ) : (
+                        <Plus size={16} />
+                      )}
+                      {day.pages !== null || day.book
+                        ? t('today.readingEdit')
+                        : t('today.readingAdd')}
+                    </button>
+                  </section>
+                );
+              })()}
+              {showHabits && !!state.habits.length && (
                 <button
                   className="habit-home-link"
                   onClick={() => navigate('habits')}
@@ -2085,7 +2144,7 @@ export default function Tracker({
                       </tr>
                     </thead>
                     <tbody>
-                      {COURSES.map((c) => {
+                      {resolveCourses(state).filter((c) => !c.archived || report.study.some((e) => e.subject === c.id) || weekGoals?.courseHours[c.id] !== undefined).map((c) => {
                         const es = report.study.filter(
                             (e) => e.subject === c.id,
                           ),
@@ -2293,12 +2352,24 @@ export default function Tracker({
                 exams={exams}
                 examCard={examCard}
                 readOnly={isOffline}
+                saving={saving}
                 onAddExam={() => setModal({ type: 'exam' })}
+                onSaveState={save}
                 onStudyCourse={(id) => {
                   setTimerKind('study');
                   setTimerSubject(id);
                   navigate('focus');
                 }}
+                photosSection={
+                  <Suspense fallback={null}>
+                    <CoursePhotosSection
+                      state={state}
+                      demo={demo}
+                      readOnly={isOffline}
+                      onNotice={setToast}
+                    />
+                  </Suspense>
+                }
               />
             </LazyTab>
           )}
@@ -2381,6 +2452,8 @@ export default function Tracker({
               exportData={exportData}
               logout={logout}
               onEditActivities={() => setModal({ type: 'activities' })}
+              showHabits={showHabits}
+              onToggleShowHabits={toggleShowHabits}
               reload={load}
               sync={demo ? undefined : getSyncEngine()}
               backup={
@@ -2441,14 +2514,7 @@ export default function Tracker({
         </div>
       )}
       <QuickCapture
-        mode={
-          quickOverlay?.type === 'capture'
-            ? phone && quickOverlay.mode === 'drawing'
-              ? 'note'
-              : quickOverlay.mode
-            : null
-        }
-        allowDrawing={!phone}
+        mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}
         onOpenMode={(mode) => {
           setModal(null);
           setQuickOverlay({ type: 'capture', mode });
@@ -2456,7 +2522,6 @@ export default function Tracker({
         onClose={() => setQuickOverlay(closeCaptureOverlay)}
         onSaveTextNote={saveQuickTextNote}
         onAttachAudio={attachQuickAudio}
-        onSaveDrawing={saveQuickDrawingNote}
       />
       <CommandPalette
         open={quickOverlay?.type === 'palette'}
@@ -2473,7 +2538,6 @@ export default function Tracker({
         onSelectNote={openNoteFromPalette}
         onOpenInventory={() => openInventoryFromPalette(false)}
         onAddInventoryItem={() => openInventoryFromPalette(true)}
-        allowDrawing={!phone}
       />
       {modal && (
         <div
@@ -2525,16 +2589,22 @@ export default function Tracker({
             )}
             {modal.type === 'navigation' && (
               <nav className="section-menu" aria-label={t('nav.moreSections')}>
-                {NAV_ITEMS.filter((n) => SECONDARY_TABS.includes(n.id)).map((n) => (
-                  <button
-                    className="button secondary"
-                    key={n.id}
-                    onClick={() => navigate(n.id)}
-                  >
-                    <n.icon size={20} />
-                    {n.label}
-                    <ArrowRight size={18} />
-                  </button>
+                {NAV_ITEMS.filter((n) => SECONDARY_TABS.includes(n.id)).map((n, index, list) => (
+                  <Fragment key={n.id}>
+                    {n.group === 'workshop' && list[index - 1]?.group !== 'workshop' && (
+                      <span className="section-menu-label" aria-hidden="true">
+                        {t('nav.groupWorkshop')}
+                      </span>
+                    )}
+                    <button
+                      className="button secondary"
+                      onClick={() => navigate(n.id)}
+                    >
+                      <n.icon size={20} />
+                      {n.label}
+                      <ArrowRight size={18} />
+                    </button>
+                  </Fragment>
                 ))}
               </nav>
             )}
@@ -2587,9 +2657,9 @@ export default function Tracker({
                 <Field label={t('trk.examCourse')}>
                   <select
                     name="course"
-                    defaultValue={modal.exam?.course ?? 'de'}
+                    defaultValue={modal.exam?.course ?? activeCourses(state)[0]?.id ?? 'de'}
                   >
-                    {COURSES.map((c) => (
+                    {resolveCourses(state).map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>

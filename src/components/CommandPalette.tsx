@@ -11,7 +11,6 @@ import {
   FlaskConical,
   Lightbulb,
   Mic,
-  PenTool,
   Pin,
   Plus,
   Search,
@@ -40,7 +39,6 @@ function useText() {
       groupNotes: t('cmd.groupNotes'),
       actionNewNote: t('cmd.newNote'),
       actionNewVoice: t('cmd.newVoice'),
-      actionNewDrawing: t('cmd.newDrawing'),
       actionInventoryGo: t('cmd.inventoryGo'),
       actionInventoryAdd: t('cmd.inventoryAdd'),
       soonBadge: t('cmd.soon'),
@@ -51,7 +49,6 @@ function useText() {
       footerHint: t('cmd.footer'),
       kwNewNote: t('cmd.kwNewNote').split('|'),
       kwNewVoice: t('cmd.kwNewVoice').split('|'),
-      kwNewDrawing: t('cmd.kwNewDrawing').split('|'),
       kwInventoryGo: t('cmd.kwInventoryGo').split('|'),
       kwInventoryAdd: t('cmd.kwInventoryAdd').split('|'),
       kwTab: t('cmd.kwTab').split('|'),
@@ -75,7 +72,7 @@ type PaletteEntry = {
   badge?: string;
   shortcut?: string;
   pinned?: boolean;
-  icon: 'note' | 'voice' | 'drawing' | 'tab' | 'inventory-add' | NoteKind;
+  icon: 'note' | 'voice' | 'tab' | 'inventory-add' | NoteKind;
   run: () => void;
 };
 
@@ -93,13 +90,10 @@ type Props = {
   // §9.2: Envanter komutları; verilmezse paletten gizlenir.
   onOpenInventory?: () => void;
   onAddInventoryItem?: () => void;
-  // Telefonda "Yeni çizim" komutu gizlenir.
-  allowDrawing?: boolean;
 };
 
 function EntryIcon({ icon }: { icon: PaletteEntry['icon'] }) {
   if (icon === 'voice') return <Mic size={16} aria-hidden="true" />;
-  if (icon === 'drawing') return <PenTool size={16} aria-hidden="true" />;
   if (icon === 'tab') return <ArrowRight size={15} aria-hidden="true" />;
   if (icon === 'inventory-add') return <Plus size={16} aria-hidden="true" />;
   if (icon === 'idea') return <Lightbulb size={16} aria-hidden="true" />;
@@ -120,7 +114,6 @@ export default function CommandPalette({
   onSelectNote,
   onOpenInventory,
   onAddInventoryItem,
-  allowDrawing = true,
 }: Props) {
   const TEXT = useText();
   const [query, setQuery] = useState(initialQuery);
@@ -151,7 +144,7 @@ export default function CommandPalette({
       label: string;
       keywords: string[];
       mode: QuickCaptureMode;
-      icon: 'note' | 'voice' | 'drawing';
+      icon: 'note' | 'voice';
       shortcut?: string;
       badge?: string;
     }> = [
@@ -171,18 +164,9 @@ export default function CommandPalette({
         icon: 'voice',
         badge: TEXT.soonBadge,
       },
-      {
-        id: 'action-quick-drawing',
-        label: TEXT.actionNewDrawing,
-        keywords: TEXT.kwNewDrawing,
-        mode: 'drawing',
-        icon: 'drawing',
-        badge: TEXT.soonBadge,
-      },
     ];
 
     for (const action of actions) {
-      if (action.mode === 'drawing' && !allowDrawing) continue;
       if (matchesCommandText(action.label, action.keywords, query)) {
         list.push({
           id: action.id,
@@ -271,7 +255,6 @@ export default function CommandPalette({
     onSelectNote,
     onOpenInventory,
     onAddInventoryItem,
-    allowDrawing,
     query,
     TEXT,
   ]);
