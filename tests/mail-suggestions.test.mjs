@@ -6,6 +6,7 @@ import {
   buildAppsScriptSnippet,
   clampPastUrgency,
   extractDatesFromText,
+  mailDuplicateKey,
   mailIngestPayloadSchema,
   matchCourseFromText,
   MAX_MAIL_INGEST_BYTES,
@@ -758,7 +759,8 @@ test('mail-ingest: mail AI alt tavanı ortak bütçeyi korur; ortak bütçe dolu
         return { response: '{"relevant":true}' };
       },
     };
-    const exam = (id) => ({ messageId: id, sender: 'dr@agu.edu.tr', subject: 'DE Midterm', body: `Exam on ${daysFromNow(9)}.` });
+    // Konular farklı: aynı gönderen + aynı konu 48 saat içinde kopya sayılır.
+    const exam = (id) => ({ messageId: id, sender: 'dr@agu.edu.tr', subject: `DE Midterm ${id}`, body: `Exam on ${daysFromNow(9)}.` });
 
     // Normal: iki sayaç da 1 mail kadar artar.
     const ok = await ingest(db, token, exam('cap-1'), { AI });
@@ -849,5 +851,94 @@ test('resolveMailSuggestionRemote: ağ hatası, sunucu hatası ve başarıda hi�
     assert.deepEqual(JSON.parse(calls[0].init.body), { status: 'dismissed' });
   } finally {
     globalThis.fetch = realFetch;
+  }
+});
+
+test('preFilterEmail: kampüs etkinlikleri elenir, dersle ilgili mail korunur, "dersler online" değişiklik sayılır', () => {
+  const ref = '2026-12-07';
+  const filter = (subject, body) => preFilterEmail({ sender: 'x@agu.edu.tr', subject, body }, COURSES, ref);
+
+  for (const [subject, body] of [
+    ['Konferans Duyurusu / Conference Announcement', 'Prof. Dr. X, 8 Aralık 2026 Salı günü saat 15.00 konferans verecektir.'],
+    ['Konser Duyurusu – Concert Announcement', 'AGÜ Kültür ve Edebiyat Kulübü sunar: Halk Müziği Konseri, 9 Aralık 2026.'],
+    ['Kan Bağış Kampanyası Hk.', 'Kızılay tarafından 7 Aralık 2026 tarihinde kan bağışı kampanyası düzenlenecektir.'],
+    ['Kariyer Merkezi Haftalık Etkinlik Takvimi', '07 - 11 Aralık 2026 haftası etkinlik programımız ektedir.'],
+  ]) {
+    const r = filter(subject, body);
+    assert.equal(r.relevant, false, subject);
+    assert.equal(r.reason, 'campus_event', subject);
+  }
+
+  // Ders eşleşmesi veya sınav sinyali varsa etkinlik kelimesi (salon adı vb.) elemeye yol açmaz.
+  const exam = filter('DE Midterm', 'Midterm exam will be held in the conference hall on 18.12.2026.');
+  assert.equal(exam.relevant, true);
+  assert.equal(exam.heuristic.kind, 'exam');
+  assert.equal(exam.heuristic.urgency, 'high');
+
+  // Son başvuru tarihli duyuru (ör. staj) etkinlik sayılmaz.
+  const internship = filter('Ulusal Staj Programı Başvuruları', 'Başvurular 14 Aralık 2026 tarihine kadar, son teslim tarihi.');
+  assert.equal(internship.relevant, true);
+  assert.equal(internship.heuristic.kind, 'deadline');
+
+  const online = filter(
+    'Önemli Duyuru - Important Notice',
+    'Olumsuz hava koşulları nedeniyle 8 Aralık 2026 Salı Günü tüm dersler online (Teams üzerinden) yapılacaktır.',
+  );
+  assert.equal(online.relevant, true);
+  assert.equal(online.heuristic.kind, 'cancellation');
+  assert.equal(online.heuristic.urgency, 'normal');
+});
+
+test('mailDuplicateKey: görünen ad, Re:/Fwd: ve boşluk/noktalama farkını yok sayar', () => {
+  const a = mailDuplicateKey('"Öğrenci İşleri Otomasyon Sistemi" <sis@agu.edu.tr>', 'Önemli Bilgilendirme/Important Announcement');
+  const b = mailDuplicateKey('SIS@agu.edu.tr', 'Re: Önemli Bilgilendirme/ Important Announcement');
+  assert.equal(a, b);
+  assert.notEqual(a, mailDuplicateKey('notices@agu.edu.tr', 'Önemli Bilgilendirme/Important Announcement'));
+  assert.notEqual(a, mailDuplicateKey('sis@agu.edu.tr', 'Sınav Programı'));
+  assert.equal(mailDuplicateKey('sis@agu.edu.tr', 'Re: '), null);
+});
+
+test('mail-ingest: aynı duyurunun kopyaları 48 saat içinde tek öneri olur; son aktarım zamanı yazılır', async () => {
+  const db = sqliteD1();
+  try {
+    const token = await createMailToken(db.DB);
+    const deviceRow = () => db.sqlite.prepare('SELECT last_used_at FROM device_tokens').get();
+    assert.equal(deviceRow().last_used_at, null);
+
+    const now = Date.now();
+    const notice = (id, subject, receivedAt) => ({
+      messageId: id,
+      sender: '"Öğrenci İşleri Otomasyon Sistemi" <sis@agu.edu.tr>',
+      subject,
+      body: `DE dersinin sınavı ${daysFromNow(6)} tarihinde yapılacaktır.`,
+      receivedAt,
+    });
+
+    // Aynı partide iki kopya (konu boşluk farkıyla) → 1 öneri.
+    const first = await ingest(db, token, {
+      emails: [
+        notice('sis-1', 'Önemli Bilgilendirme/Important Announcement', now - 3_600_000),
+        notice('sis-2', 'Önemli Bilgilendirme/ Important Announcement', now - 1_800_000),
+      ],
+    });
+    assert.equal(first.status, 200);
+    assert.equal(first.body.created, 1);
+    assert.equal(first.body.duplicates, 1);
+    assert.ok(deviceRow().last_used_at >= now);
+
+    // Sonraki partide üçüncü kopya → yine kopya.
+    const third = await ingest(db, token, notice('sis-3', 'Önemli Bilgilendirme/Important Announcement', now));
+    assert.equal(third.body.created, 0);
+    assert.equal(third.body.duplicates, 1);
+
+    // Aynı konu 48 saatten uzak bir zamanda → yeni duyuru sayılır.
+    const later = await ingest(db, token, notice('sis-4', 'Önemli Bilgilendirme/Important Announcement', now - 5 * 86_400_000));
+    assert.equal(later.body.created, 1);
+
+    // Farklı konu → ayrı öneri.
+    const other = await ingest(db, token, notice('sis-5', 'DE Sınav Programı', now));
+    assert.equal(other.body.created, 1);
+  } finally {
+    db.close();
   }
 });

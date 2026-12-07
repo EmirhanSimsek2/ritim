@@ -87,7 +87,10 @@ const DEADLINE_RE =
   /\b(odev\w*|homework\w*|assignment\w*|hw\s?\d+|proje\w*|project\w*|teslim\w*|deadline\w*|due\s+(?:date|on|by|tomorrow|today|tonight|\d)|submission\w*|rapor\w*|report\w*|lab\s+(?:rapor|odev|report|teslim)\w*)/i;
 // "moved to" / "due to" gibi genel İngilizce kalıplar bilinçli olarak yok (bülten yanlış pozitifleri).
 const CANCEL_RE =
-  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+class\w*|class\s+(?:is\s+)?moved|room\s+change\w*)/i;
+  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+class\w*|class\s+(?:is\s+)?moved|room\s+change\w*|online\s+(?:olarak\s+)?(?:\([^)]{0,40}\)\s+)?(?:yapilacak\w*|islenecek\w*)|uzaktan\s+(?:egitim|ogretim)\w*|(?:classes|lectures)\s+will\s+be\s+(?:held\s+)?online)/i;
+// Kampüs etkinliği / kariyer duyurusu: ders eşleşmesi ve sınav/ödev/iptal sinyali yoksa öneri açılmaz.
+const EVENT_RE =
+  /\b(konser\w*|concert\w*|konferans\w*|conference\w*|soylesi\w*|seminer\w*|seminar\w*|panel\w*|webinar\w*|etkinlik\w*|events?\b|festival\w*|turnuva\w*|tournament\w*|kan\s+bagis\w*|blood\s+donation|kariyer\s+(?:gun|merkez|fuar)\w*|career\s+(?:day|center|fair)\w*|kulub\w*|club\w*|sergi\w*|exhibition\w*|tiyatro\w*|theatre\w*)/i;
 const ANNOUNCE_RE =
   /\b(duyuru\w*|announcement\w*|syllabus|ders\s+not\w*|slayt\w*|slides|notlar\s+aciklandi|grades\s+posted|ders\s+program\w*|ofis\s+saat\w*|office\s+hours)\b/i;
 
@@ -273,6 +276,10 @@ export function preFilterEmail(
   const dates = extractDatesFromText(combinedRaw, referenceDate);
   const futureDates = dates.filter((d) => d >= referenceDate);
 
+  if (!courseId && !hasExam && !hasCancel && !hasDeadline && EVENT_RE.test(combinedFolded)) {
+    return { relevant: false, reason: 'campus_event' };
+  }
+
   const strongSignal = hasExam || hasCancel || (hasDeadline && (Boolean(courseId) || dates.length > 0));
   const weakSignal = hasDeadline || (hasAnnounce && (Boolean(courseId) || dates.length > 0));
 
@@ -379,6 +386,20 @@ export function parseAiSuggestionJson(
     startDate,
     endDate,
   };
+}
+
+/**
+ * Aynı duyurunun farklı message-id ile tekrar gönderilmesini yakalamak için anahtar:
+ * gönderenin adresi (görünen ad yok sayılır) + Re:/Fwd: ve noktalama/boşluk farkı atılmış konu.
+ * Konu boşsa tekrar sayılmaz (null).
+ */
+export function mailDuplicateKey(sender: string, subject: string): string | null {
+  const address = (/<([^>]+)>/.exec(sender)?.[1] ?? sender).trim().toLowerCase();
+  const normalizedSubject = foldTr(
+    subject.replace(/^(?:(?:re|fwd|fw|ynt|ilt)\s*:\s*)+/i, ''),
+  ).replace(/[^a-z0-9]+/g, '');
+  if (!normalizedSubject) return null;
+  return `${address}|${normalizedSubject}`;
 }
 
 /** Tarihi tamamen geçmiş bir öneri (AI "high" dese bile) acil sayılmaz ve push tetiklemez. */
