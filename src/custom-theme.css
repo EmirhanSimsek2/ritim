@@ -41,7 +41,3 @@
   background-size: 140px 140px;
 }
 
-/* Klasik stilde de özel köşe yuvarlaklığı uygulanır */
-:root[data-custom-theme='1'][data-style='classic'] :is(.card, .stat-card, .modal, .quick-dialog) {
-  border-radius: var(--custom-radius, 14px);
-}

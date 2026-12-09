@@ -49,11 +49,18 @@ test('Geçersiz veya erişilemeyen yerel tercihler Obsidyen/Koyu güvenli varsay
   }
 });
 
-test('Arayüz stili varsayılan olarak Cam açılır; kaydedilen Klasik seçimi korunur, geçersiz değer Cam olur', () => {
+test('Arayüz stili her zaman Cam: Klasik kaldırıldı, eski kayıtlı "classic" de Cam açılır', () => {
   assert.equal(bootstrap().root.dataset.style, 'glass');
   assert.equal(bootstrap({ blocked: true }).root.dataset.style, 'glass');
-  assert.equal(bootstrap({ stored: { 'ritim-style': 'classic' } }).root.dataset.style, 'classic');
+  assert.equal(bootstrap({ stored: { 'ritim-style': 'classic' } }).root.dataset.style, 'glass');
   assert.equal(bootstrap({ stored: { 'ritim-style': 'neon' } }).root.dataset.style, 'glass');
+});
+
+test('Ayarlar görünüm denetimlerinde stil seçici yok; ThemeControl data-style değerini sabit Cam yazar', () => {
+  const src = readFileSync(new URL('../src/theme.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /classic/);
+  assert.match(src, /root\.dataset\.style = UI_STYLE/);
+  assert.match(src, /export const UI_STYLE = 'glass'/);
 });
 
 test('Gece paleti açılışta tanınır ve CSS her iki temada tanımlıdır', () => {

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Sun, Moon, Monitor, Palette, Sparkles } from 'lucide-react';
+import { Sun, Moon, Monitor, Palette } from 'lucide-react';
 import { useT } from './i18n/index.ts';
 import type { MessageKey } from './i18n/index.ts';
 import { applyCustomThemeToRoot, readCustomTheme } from './lib/custom-theme.ts';
@@ -15,9 +15,9 @@ const PALETTES: { id: string; key: MessageKey }[] = [
   { id: 'night', key: 'theme.palette.night' },
 ];
 const MODES = ['system', 'light', 'dark'];
-// Arayüz stili cihaz başına saklanır: "glass" yeni cam katmanlı düzen, "classic" önceki tasarım.
-export const UI_STYLES = ['glass', 'classic'];
-export const DEFAULT_UI_STYLE = 'glass';
+// v3.1: Klasik stil kaldırıldı; arayüz her zaman Cam. `data-style="glass"` öneki CSS özgüllüğü için korunur
+// (glass.css, custom-theme.css); eski `ritim-style` kaydı yok sayılır ve temizlenir.
+export const UI_STYLE = 'glass';
 function preference(key: string, allowed: string[], fallback: string) {
   try {
     const value = localStorage.getItem(key);
@@ -26,7 +26,6 @@ function preference(key: string, allowed: string[], fallback: string) {
     return fallback;
   }
 }
-const readStyle = () => preference('ritim-style', UI_STYLES, DEFAULT_UI_STYLE);
 const readPalette = () =>
   preference(
     'ritim-palette',
@@ -39,7 +38,6 @@ export default function ThemeControl() {
     preference('ritim-theme', MODES, 'dark'),
   );
   const [palette, setPalette] = useState(readPalette);
-  const [uiStyle, setUiStyle] = useState(readStyle);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme:dark)');
     const apply = () => {
@@ -47,7 +45,7 @@ export default function ThemeControl() {
       root.dataset.theme =
         theme === 'system' ? (media.matches ? 'dark' : 'light') : theme;
       root.dataset.palette = palette;
-      root.dataset.style = uiStyle;
+      root.dataset.style = UI_STYLE;
       applyCustomThemeToRoot(readCustomTheme(), root);
       const color = getComputedStyle(root).getPropertyValue('--bg').trim();
       if (color)
@@ -59,17 +57,16 @@ export default function ThemeControl() {
     try {
       localStorage.setItem('ritim-theme', theme);
       localStorage.setItem('ritim-palette', palette);
-      localStorage.setItem('ritim-style', uiStyle);
+      localStorage.removeItem('ritim-style');
     } catch {}
     media.addEventListener('change', apply);
     return () => media.removeEventListener('change', apply);
-  }, [theme, palette, uiStyle]);
+  }, [theme, palette]);
   useEffect(() => {
     const sync = (e: StorageEvent) => {
       if (e.key === 'ritim-theme' || e.key === null)
         setTheme(preference('ritim-theme', MODES, 'dark'));
       if (e.key === 'ritim-palette' || e.key === null) setPalette(readPalette());
-      if (e.key === 'ritim-style' || e.key === null) setUiStyle(readStyle());
       if (e.key === 'ritim-custom-theme' || e.key === null) {
         applyCustomThemeToRoot(readCustomTheme());
       }
@@ -83,18 +80,6 @@ export default function ThemeControl() {
       role="group"
       aria-label={t('theme.group')}
     >
-      <label className="theme-control style-control">
-        <span className="sr-only">{t('theme.style')}</span>
-        <Sparkles size={15} />
-        <select
-          aria-label={t('theme.style')}
-          value={uiStyle}
-          onChange={(e) => setUiStyle(e.target.value)}
-        >
-          <option value="glass">{t('theme.style.glass')}</option>
-          <option value="classic">{t('theme.style.classic')}</option>
-        </select>
-      </label>
       <label className="theme-control palette-control">
         <span className="sr-only">{t('theme.palette')}</span>
         <Palette size={15} />

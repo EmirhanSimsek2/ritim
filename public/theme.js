@@ -1,4 +1,5 @@
 (function () {
+  // v3.1: arayüz stili her zaman Cam (Klasik kaldırıldı; eski ritim-style kaydı yok sayılır).
   var theme = 'dark',
     palette = 'youtube',
     uiStyle = 'glass',
@@ -13,8 +14,6 @@
       ) !== -1
     )
       palette = p;
-    var s = localStorage.getItem('ritim-style');
-    if (['glass', 'classic'].indexOf(s) !== -1) uiStyle = s;
     var l = localStorage.getItem('ritim-locale');
     if (['tr', 'en'].indexOf(l) !== -1) locale = l;
   } catch (e) {}
