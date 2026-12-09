@@ -40,6 +40,8 @@ export interface NotificationInput {
   sync: { failed: number; error: boolean };
   staleProjects: readonly { id: string; name: string; days: number }[];
   lowStockCount: number;
+  /** v3.1 Paket 4: etkin mail-ingest anahtarı 48 saattir istek almadı. */
+  mailSilent?: boolean;
 }
 
 const LEVEL_ORDER: Record<NotificationLevel, number> = { urgent: 0, warning: 1, info: 2 };
@@ -67,6 +69,16 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
       level: 'info',
       title: { key: 'notif.mailPending', params: { count: otherMail } },
       actions: [goCourses],
+    });
+  }
+
+  if (input.mailSilent) {
+    list.push({
+      id: 'mail:silent',
+      category: 'mail',
+      level: 'warning',
+      title: { key: 'notif.mailSilent' },
+      actions: [{ label: 'notif.goMailSettings', action: { kind: 'navigate', tab: 'settings' } }],
     });
   }
 

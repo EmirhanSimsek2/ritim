@@ -37,6 +37,9 @@ export const MAIL_INGEST_PER_DAY = 100;
 const MAX_PENDING_LIST = 50;
 const MAX_PUSHES_PER_BATCH = 3;
 const RESOLVED_RETENTION_MS = 30 * 86_400_000;
+// v3.1 Paket 4: "Son işlem yapılanlar" listesi (geri al) — son 14 gün, en çok 20 öneri.
+const RECENT_RESOLVED_MS = 14 * 86_400_000;
+const MAX_RECENT_RESOLVED = 20;
 /** Aynı gönderen + aynı konu bu süre içinde tekrar gelirse (ör. aynı duyurunun 3 kopyası) yeni öneri açılmaz. */
 const REPEAT_WINDOW_MS = 48 * 3_600_000;
 /** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
@@ -116,7 +119,7 @@ function buildAiPrompt(courses: readonly Course[], referenceDate: string): strin
 
 async function refineWithWorkersAi(
   env: MailIngestEnv,
-  item: { sender: string; subject: string; body: string },
+  item: { sender: string; subject: string; body: string; attachments?: readonly string[] },
   courses: readonly Course[],
   referenceDate: string,
   fallback: ExtractedMailSuggestion,
@@ -148,6 +151,7 @@ async function refineWithWorkersAi(
   const userMessage = [
     `From: ${item.sender.slice(0, 200)}`,
     `Subject: ${item.subject.slice(0, 300)}`,
+    ...(item.attachments?.length ? [`Attachments: ${item.attachments.join(', ')}`] : []),
     'Body:',
     cleanEmailBody(item.body),
   ].join('\n');
@@ -242,6 +246,12 @@ export async function mailIngestRequest(
 
   const emails = parsed.data.emails;
   const nowMs = Date.now();
+  // Nabız: betik çalışıyor ama yeni mail yok. Günlük sınırdan ve AI'dan düşmez; yalnızca "Son aktarım"
+  // zamanını yazar ki Ayarlar/Bildirim Merkezi'ndeki "2+ gündür çalışmadı" uyarısı yanlış alarm vermesin.
+  if (emails.length === 0) {
+    await env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(nowMs, auth.deviceId).run();
+    return json({ ok: true, processed: 0, heartbeat: true });
+  }
   const allowed = await reserveUsage(
     env.DB,
     mailIngestDayKey(nowMs),
@@ -431,17 +441,34 @@ export async function mailSuggestionsRequest(
   env: MailIngestEnv,
 ): Promise<Response | null> {
   if (path === '/api/mail-suggestions' && request.method === 'GET') {
-    const { results } = await env.DB.prepare(
-      `SELECT id,kind,urgency,course_id,title,summary,start_date,end_date,
-              sender,subject,received_at,status,created_at,resolved_at
+    const columns = `id,kind,urgency,course_id,title,summary,start_date,end_date,
+              sender,subject,received_at,status,created_at,resolved_at`;
+    const pendingStmt = env.DB.prepare(
+      `SELECT ${columns}
        FROM mail_suggestions
        WHERE status='pending'
        ORDER BY CASE urgency WHEN 'high' THEN 0 ELSE 1 END, received_at DESC
        LIMIT ?`,
-    )
-      .bind(MAX_PENDING_LIST)
-      .all<SuggestionRow>();
-    return json({ suggestions: results.map(rowToSuggestion) });
+    ).bind(MAX_PENDING_LIST);
+    if (new URL(request.url).searchParams.get('includeResolved') !== '1') {
+      const { results } = await pendingStmt.all<SuggestionRow>();
+      return json({ suggestions: results.map(rowToSuggestion) });
+    }
+    // Bekleyenler + son 14 günde çözülenler tek gidiş-dönüşte.
+    const [pending, resolved] = await env.DB.batch<SuggestionRow>([
+      pendingStmt,
+      env.DB.prepare(
+        `SELECT ${columns}
+         FROM mail_suggestions
+         WHERE status!='pending' AND resolved_at IS NOT NULL AND resolved_at>=?
+         ORDER BY resolved_at DESC
+         LIMIT ?`,
+      ).bind(Date.now() - RECENT_RESOLVED_MS, MAX_RECENT_RESOLVED),
+    ]);
+    return json({
+      suggestions: (pending.results ?? []).map(rowToSuggestion),
+      recentResolved: (resolved.results ?? []).map(rowToSuggestion),
+    });
   }
 
   const resolveMatch = RESOLVE_ROUTE.exec(path);
@@ -450,14 +477,16 @@ export async function mailSuggestionsRequest(
     if (!rawBody.ok) return fail(rawBody.status, rawBody.code, rawBody.error);
     const body = rawBody.data as { status?: unknown } | null;
     const status = body?.status;
-    if (status !== 'accepted' && status !== 'dismissed') {
+    // v3.1 Paket 4: 'pending' = geri al (öneri bekleyenlere döner). Kabulde eklenen sınav/çizim gibi yan etkiler
+    // istemcide kalır; arayüz bunu kullanıcıya söyler.
+    if (status !== 'accepted' && status !== 'dismissed' && status !== 'pending') {
       return fail(400, 'invalid_request', 'Geçersiz öneri durumu.');
     }
     const now = Date.now();
     const res = await env.DB.prepare(
       'UPDATE mail_suggestions SET status=?,resolved_at=? WHERE id=?',
     )
-      .bind(status, now, resolveMatch[1])
+      .bind(status, status === 'pending' ? null : now, resolveMatch[1])
       .run();
     if (!res.meta.changes) {
       return fail(404, 'not_found', 'Öneri bulunamadı.');

@@ -204,6 +204,20 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   [Evet, ekle] [Geç]" şeridi (`saveProjectsWithBridge`, onaysız yazım yok). Önizleme: örnek PCB hedefi (geçen ay tuttu).
   Doğrulama: tsc, 627 test (+8 `tests/milestone-goals.test.mjs`, Worker gerçek migrasyonlarla), smoke 16/16 (+`milestone-goals.smoke.mjs`),
   build: ilk paket 214,06 → 216,64 kB gzip (şema `model.ts` üzerinden + TR/EN metinleri).
+- [x] **v3.1 Paket 4 — AGÜ mail hattı** (2026-12-09, migration yok): `mailIngestItemSchema.attachments` (opsiyonel, eski betik
+  uyumlu; 15 ad / 120 karakteri aşan reddedilmez kırpılır, yoksa betik 400'de partiyi atlayıp maili kaybederdi), ön eleme ve AI
+  istemi ek adlarını sinyal/bağlam olarak kullanır; Apps Script: yalnızca HTML gövdeli maillerde `pidHtmlToText_`, ek adları,
+  yeni mail yokken en çok 6 saatte bir boş `{ emails: [] }` **nabız** (`PID_LAST_PING`); Worker nabızda yalnızca `last_used_at`
+  yazar (günlük sınır/AI yok). `GET /api/mail-suggestions?includeResolved=1` → `recentResolved` (son 14 gün, ≤20, tek batch);
+  `resolve` `'pending'` = geri al (`resolved_at = NULL`). Kart: iptal + dersin programda oturumu varsa "{tarih} haftasını
+  programdan çiz" (`skipCourseSlotsForWeek`, mailin `startDate` haftası), son tarih → "Okul projesi aç" (`idea` + `school` +
+  ders + teslim tarihi, Projeler'de açılır) / "Bugünkü plana ekle" (`buildMailPlanBlock`); "Son işlem yapılanlar (N)" + Geri al
+  (yan etkilerin yerinde kaldığı açıkça yazılı). Sessiz durma: tüm mail anahtarları 48 saattir istek almadıysa Ayarlar'da uyarı
+  + Bildirim Merkezi'nde `mail:silent`; kartta yeni betiğin nasıl alınacağı yazıyor (yeni anahtar → kodu değiştir → eskiyi iptal).
+  Küçük yardımcılar `src/lib/mail-actions.ts`'te (ağır `mail-suggestions.ts` ilk pakete girmesin: 221,15 → 218,60 kB).
+  Doğrulama: tsc, 635 test (+8 `tests/mail-pipeline-v31.test.mjs`: sahte Gmail/UrlFetch ile betik çalıştırma, gerçek D1),
+  smoke 16/16, build ilk paket 216,64 → 218,60 kB gzip. **Kullanıcı adımı:** yeni Apps Script'i kurmak için Ayarlar › AGÜ Mail'de
+  yeni anahtar oluştur, script.google.com'daki kodu değiştir, eski anahtarı iptal et.
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.

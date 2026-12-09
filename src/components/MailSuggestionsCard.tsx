@@ -1,7 +1,9 @@
-import { CalendarPlus, ExternalLink, Mail, StickyNote, X } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarClock, CalendarPlus, CalendarX2, ExternalLink, FolderPlus, Mail, StickyNote, Undo2, X } from 'lucide-react';
 import type { Course } from '../lib/model';
-import { formatDate } from '../lib/model';
+import { formatDate, today, weekStart } from '../lib/model';
 import type { MailSuggestion, MailSuggestionKind } from '../lib/mail-suggestions';
+import { mailSuggestionActions } from '../lib/mail-actions';
 import { gmailSearchUrl, readMailAccount } from '../lib/mail-link.ts';
 import { INTL_LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.ts';
 import '../mail-suggestions.css';
@@ -14,6 +16,13 @@ type Props = {
   onAddExam: (suggestion: MailSuggestion) => void;
   onAddNote: (suggestion: MailSuggestion) => void;
   onDismiss: (suggestion: MailSuggestion) => void;
+  /** v3.1 Paket 4: ek aksiyonlar ve son işlem yapılanlar (geri al). Verilmezse gösterilmez. */
+  scheduleSlots?: readonly { courseId: string }[];
+  recentResolved?: readonly MailSuggestion[];
+  onCrossWeek?: (suggestion: MailSuggestion) => void;
+  onOpenProject?: (suggestion: MailSuggestion) => void;
+  onAddToPlan?: (suggestion: MailSuggestion) => void;
+  onUndo?: (suggestion: MailSuggestion) => void;
 };
 
 const KIND_KEY: Record<MailSuggestionKind, MessageKey> = {
@@ -31,10 +40,17 @@ export default function MailSuggestionsCard({
   onAddExam,
   onAddNote,
   onDismiss,
+  scheduleSlots = [],
+  recentResolved = [],
+  onCrossWeek,
+  onOpenProject,
+  onAddToPlan,
+  onUndo,
 }: Props) {
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
-  if (suggestions.length === 0) return null;
+  const [showRecent, setShowRecent] = useState(false);
+  if (suggestions.length === 0 && recentResolved.length === 0) return null;
 
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const mailAccount = readMailAccount();
@@ -44,7 +60,7 @@ export default function MailSuggestionsCard({
       <div className="card-heading">
         <div>
           <h2>{t('mail.suggestionsTitle')}</h2>
-          <p>{t('mail.suggestionsSubtitle', { count: suggestions.length })}</p>
+          {suggestions.length > 0 && <p>{t('mail.suggestionsSubtitle', { count: suggestions.length })}</p>}
         </div>
         <Mail size={20} aria-hidden="true" />
       </div>
@@ -60,6 +76,8 @@ export default function MailSuggestionsCard({
               : formatDate(item.startDate, false, intl)
             : null;
           const gmailUrl = gmailSearchUrl(item.sender, item.subject, mailAccount);
+          const extra = mailSuggestionActions(item, scheduleSlots);
+          const crossWeekDate = formatDate(weekStart(item.startDate ?? today()), false, intl);
           return (
             <li
               key={item.id}
@@ -114,6 +132,42 @@ export default function MailSuggestionsCard({
                   <StickyNote size={15} aria-hidden="true" />
                   {t('mail.actionAddNote')}
                 </button>
+                {extra.crossWeek && onCrossWeek && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={disabled}
+                    data-mail-action="cross-week"
+                    onClick={() => onCrossWeek(item)}
+                  >
+                    <CalendarX2 size={15} aria-hidden="true" />
+                    {t('mail.actionCrossWeek', { date: crossWeekDate })}
+                  </button>
+                )}
+                {extra.openProject && onOpenProject && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={disabled}
+                    data-mail-action="open-project"
+                    onClick={() => onOpenProject(item)}
+                  >
+                    <FolderPlus size={15} aria-hidden="true" />
+                    {t('mail.actionOpenProject')}
+                  </button>
+                )}
+                {extra.addToPlan && onAddToPlan && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={disabled}
+                    data-mail-action="add-to-plan"
+                    onClick={() => onAddToPlan(item)}
+                  >
+                    <CalendarClock size={15} aria-hidden="true" />
+                    {t('mail.actionAddToPlan')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="text-button"
@@ -128,6 +182,43 @@ export default function MailSuggestionsCard({
           );
         })}
       </ul>
+
+      {recentResolved.length > 0 && onUndo && (
+        <div className="mail-recent" data-testid="mail-recent">
+          <button
+            type="button"
+            className="text-button"
+            aria-expanded={showRecent}
+            onClick={() => setShowRecent((v) => !v)}
+          >
+            {t('mail.recentTitle', { count: recentResolved.length })}
+          </button>
+          {showRecent && (
+            <>
+              <p className="helper">{t('mail.undoHint')}</p>
+              <ul className="mail-recent-list">
+                {recentResolved.map((item) => (
+                  <li key={item.id} data-recent-id={item.id}>
+                    <span>
+                      <strong>{item.title}</strong>
+                      <small>{item.status === 'accepted' ? t('mail.statusAccepted') : t('mail.statusDismissed')}</small>
+                    </span>
+                    <button
+                      type="button"
+                      className="text-button"
+                      disabled={readOnly || busyId === item.id}
+                      onClick={() => onUndo(item)}
+                    >
+                      <Undo2 size={14} aria-hidden="true" />
+                      {t('mail.undo')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
     </section>
   );
 }

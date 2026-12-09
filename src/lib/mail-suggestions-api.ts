@@ -1,6 +1,7 @@
 import { fetchJson } from './api.ts';
 
-export type MailResolveStatus = 'accepted' | 'dismissed';
+// 'pending' = geri al (v3.1 Paket 4).
+export type MailResolveStatus = 'accepted' | 'dismissed' | 'pending';
 export type MailResolveResult = { ok: true } | { ok: false; error: string };
 
 /**

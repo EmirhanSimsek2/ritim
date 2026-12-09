@@ -240,6 +240,30 @@ export function toggleSlotWeekSkip(
   return next;
 }
 
+/**
+ * v3.1 Paket 4: ders iptali maili → o haftada dersin tüm oturumlarını programdan çizer. Dönem boyu boş
+ * işaretli oturumda olası "attend" istisnası kaldırılır (yine çizili görünür). Değişen oturum sayısını döndürür.
+ */
+export function skipCourseSlotsForWeek(
+  skips: ScheduleWeekSkips | undefined,
+  slots: readonly Pick<ScheduleSlot, 'id' | 'courseId' | 'skippedTerm'>[],
+  courseId: string,
+  week: string,
+): { skips: ScheduleWeekSkips; count: number } {
+  const nextWeek = { ...(skips?.[week] ?? {}) };
+  let count = 0;
+  for (const slot of slots) {
+    if (slot.courseId !== courseId) continue;
+    count++;
+    if (slot.skippedTerm) delete nextWeek[slot.id];
+    else nextWeek[slot.id] = 'skip';
+  }
+  const next: ScheduleWeekSkips = { ...(skips ?? {}) };
+  if (Object.keys(nextWeek).length === 0) delete next[week];
+  else next[week] = nextWeek;
+  return { skips: next, count };
+}
+
 /** Oturumu dönem boyu "genelde girmiyorum" (boş zaman) olarak işaretler veya geri açar. */
 export function toggleSlotTermSkip(
   slots: readonly ScheduleSlot[],
