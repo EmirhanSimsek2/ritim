@@ -239,6 +239,9 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   `notifications.smoke.mjs` yük altında Esc'i odak tuzağı bağlanmadan gönderiyordu (aralıklı); artık önce panelin odağı alması beklenir.
   Doğrulama: tsc, 647 test (+6 `tests/appearance-sync.test.mjs`), smoke 16/16 (yalnızca bilinen `quick-shortcuts` aralıklı),
   build: ilk paket 218,60 → 220,05 kB gzip.
+  Yayın (2026-12-09 20:55, kullanıcı terminalinden): yedek `ritim-yedek-V31b-ONCESI-2026-12-09.sql` (110 768 bayt) →
+  **Version `604af716-3f57-44b2-be0f-b942468dbdfc`**, geri dönüş `ff88404f-037c-4e59-8eef-c94a71dceae7`. Canlı ana paket
+  `index-_paGzEin.js` yerel build ile aynı, `/api/state` 401. İlk eşitleme sırası: önce Zen (tema hesaba yazılır), sonra Edge.
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.
