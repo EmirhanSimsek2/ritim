@@ -59,10 +59,12 @@ import { recordPlanSession, startPlanTimer } from './lib/plan-actions';
 import LearningsCard, { WeekLearningsCard } from './components/LearningsCard';
 import LearningReviewCard from './components/LearningReviewCard';
 import LowStockCard from './components/LowStockCard';
+import ActiveProjectsCard from './components/ActiveProjectsCard';
 import SleepFocusCard from './components/SleepFocusCard';
 import { updateLearnings, type LearningAction } from './lib/learnings';
 import type { ProjectSpaceAction } from './lib/project-spaces';
-import type { TimeBlock } from './lib/timeline';
+import { blocksSchema, type TimeBlock } from './lib/timeline';
+import { buildProjectPlanBlock, toggleProjectStep, upsertProject, type Project } from './lib/projects';
 
 import { getPatch } from './lib/patch';
 import { fetchJson } from './lib/api';
@@ -307,6 +309,8 @@ export default function Tracker({
   } | null>(null);
   // Projeler › "Notları aç": Notlar sekmesi bu alana süzülerek açılır.
   const [focusSpace, setFocusSpace] = useState<{ key: string; nonce: number } | null>(null);
+  // Günüm › Odak projeleri: seçilen proje Projeler sekmesinde doğrudan açılır.
+  const [focusProjectId, setFocusProjectId] = useState<string | null>(null);
   const [paletteNotes, setPaletteNotes] = useState<Note[]>([]);
   const [paletteLoading, setPaletteLoading] = useState(false);
   const [paletteError, setPaletteError] = useState('');
@@ -912,6 +916,38 @@ export default function Tracker({
       setError(cause instanceof Error ? cause.message : t('trk.spaceFailed'));
       return false;
     }
+  }
+  async function completeProjectStep(project: Project, stepId: string) {
+    if (busy.current || isOffline) return false;
+    const current = latest.current.data!;
+    const currentProjects = current.projects ?? [];
+    const live = currentProjects.find((p) => p.id === project.id);
+    if (!live) return false;
+    const updated = toggleProjectStep(live, stepId, Date.now());
+    return save({ ...current, projects: upsertProject(currentProjects, updated) }, t('proj.toastStepDone'));
+  }
+  async function addProjectToTodayPlan(project: Project) {
+    if (busy.current || isOffline) return false;
+    const current = latest.current.data!;
+    const targetDate = today();
+    const targetDay = current.days[targetDate] ?? blankDay();
+    const blockId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `pb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const block = buildProjectPlanBlock(project, blockId, {
+      validCourseIds: resolveCourses(current).map((c) => c.id),
+      fallbackActivity: current.activities.includes('Kişisel proje') ? 'Kişisel proje' : current.activities[0],
+    });
+    const parsed = blocksSchema.safeParse([...(targetDay.blocks ?? []), block]);
+    if (!parsed.success) {
+      setToast(t('proj.planFull'));
+      return false;
+    }
+    return save(
+      { ...current, days: { ...current.days, [targetDate]: { ...targetDay, blocks: parsed.data } } },
+      t('proj.toastAddedToPlan', { name: project.name }),
+    );
   }
   async function removeEntry(entry: Entry) {
     if (busy.current || isOffline) return;
@@ -2082,6 +2118,22 @@ export default function Tracker({
                 readOnly={isOffline}
                 onChange={changeLearning}
               />
+              <ActiveProjectsCard
+                projects={state.projects ?? []}
+                wipLimit={state.projectWipLimit}
+                readOnly={isOffline}
+                saving={saving}
+                onCompleteStep={(project, stepId) => void completeProjectStep(project, stepId)}
+                onAddToPlan={(project) => void addProjectToTodayPlan(project)}
+                onOpenProject={(projectId) => {
+                  setFocusProjectId(projectId);
+                  navigate('projects');
+                }}
+                onOpenProjects={() => {
+                  setFocusProjectId(null);
+                  navigate('projects');
+                }}
+              />
               <LearningReviewCard state={state} date={date} />
               <LowStockCard client={inventoryClient} onOpenInventory={() => navigate('inventory')} />
             </>
@@ -2546,12 +2598,18 @@ export default function Tracker({
               <Suspense fallback={<TabLoading label={t('tabLoading.projects')} />}>
                 <ProjectsView
                   key={demoResetKey}
-                  projects={state.projects}
+                  projects={state.projects ?? []}
+                  wipLimit={state.projectWipLimit}
+                  onSaveWipLimit={(limit) => save({ ...latest.current.data!, projectWipLimit: limit }, t('proj.toastWipSaved'))}
+                  courses={resolveCourses(state)}
+                  exams={state.exams}
                   projectSpaces={state.projectSpaces}
+                  initialSelectedId={focusProjectId}
                   onOpenNotes={(spaceId) => {
                     setFocusSpace((prev) => ({ key: `project:${spaceId}`, nonce: (prev?.nonce ?? 0) + 1 }));
                     navigate('notes');
                   }}
+                  onAddToPlan={addProjectToTodayPlan}
                   inventoryClient={inventoryClient}
                   readOnly={isOffline}
                   saving={saving}

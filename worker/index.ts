@@ -323,6 +323,8 @@ export default {
               patch.config.projectSpaces = oldConfig.projectSpaces ?? [];
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projects'))
               patch.config.projects = oldConfig.projects ?? [];
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projectWipLimit'))
+              patch.config.projectWipLimit = oldConfig.projectWipLimit;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
               patch.config.courses = oldConfig.courses;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))
