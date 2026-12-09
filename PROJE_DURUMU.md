@@ -218,6 +218,14 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   Doğrulama: tsc, 635 test (+8 `tests/mail-pipeline-v31.test.mjs`: sahte Gmail/UrlFetch ile betik çalıştırma, gerçek D1),
   smoke 16/16, build ilk paket 216,64 → 218,60 kB gzip. **Kullanıcı adımı:** yeni Apps Script'i kurmak için Ayarlar › AGÜ Mail'de
   yeni anahtar oluştur, script.google.com'daki kodu değiştir, eski anahtarı iptal et.
+- [x] **v3.1 Paket 1 — Zen'den bağımsız masaüstü PID (Edge App modu)** (2026-12-09): `scripts/desktop-app-shortcut.mjs` (saf:
+  `parseInstallArgs` yalnızca https / yerel http, `edgeCandidates`, `appPaths`, `buildEdgeArgs` → `--app=<url>
+  --user-data-dir="%LOCALAPPDATA%\Ritim\web-profile" --no-first-run` — `--class` Windows'ta etkisiz olduğu için yok,
+  `buildShortcutScript` → Masaüstü + Başlat menüsünde `PID.lnk` (eski Zen hedefli aynı adla üzerine yazılır, Kıvılcım/Spark
+  kısayoluna dokunulmaz, `psEscape`), bağımlılıksız `buildIcoFromPng` (PNG gömülü ICO; `pid.ico` yoksa `public/icon-192.png`'den))
+  + `scripts/install-desktop-app.mjs` + `npm run install:app` (`--url=`, `--no-launch`). README "PID as a desktop app": ilk girişte
+  anahtar, görev çubuğu gruplaması için "Bu siteyi uygulama olarak yükle" alternatifi, pencere kapalıyken push için Edge arka plan ayarı.
+  Doğrulama: tsc, 641 test (+6 `tests/install-desktop-app.test.mjs`), smoke 16/16, build (ilk paket değişmedi, 218,60 kB).
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.

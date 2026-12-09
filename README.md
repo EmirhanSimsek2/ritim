@@ -146,6 +146,17 @@ If the window loses focus while it contains text (a stray click, Alt+Tab, a noti
 - Revoke a device under **Masaüstü Hızlı Not** in the app; its queued notes stay on disk and are sent after you pair again. To uninstall: untick *Windows ile başlat*, choose *Çıkış* (or run the exe with `--quit`), then delete the exe and `%LOCALAPPDATA%\Ritim\`.
 - The server needs migration `0007_device_tokens.sql`.
 
+## PID as a desktop app (Windows, Edge app mode)
+
+`npm run install:app` opens PID like a native app, independent of your everyday browser (e.g. Zen): it creates `PID.lnk` on the Desktop and in the Start menu that launches Microsoft Edge in `--app` mode (no frame, no address bar) with an **isolated profile** in `%LOCALAPPDATA%\Ritim\web-profile`. Service Worker, offline cache, microphone and Web Push work as in the browser.
+
+- Options: `--url=https://…` (defaults to the live address), `--no-launch`.
+- The icon is `%LOCALAPPDATA%\Programs\Ritim\pid.ico`; if it does not exist it is generated from `public/icon-192.png` (no dependencies).
+- An old `PID.lnk` (e.g. pointing at Zen) is overwritten; the Quick Note helper's `PID Kıvılcım.lnk` / `PID Spark.lnk` is left alone.
+- First launch: enter your login key once, the isolated profile does not share cookies with Zen or your normal Edge profile.
+- Pin it from the running window's taskbar icon. If the pinned icon and the window show up as two separate taskbar buttons, use *⋯ → Apps → Install this site as an app* in that window instead; it registers a proper app entry with its own taskbar identity.
+- Notifications while the window is closed require Edge to keep running in the background for this profile (*Settings → System and performance → Continue running background extensions and apps*); otherwise pushes arrive while the window is open.
+
 ## Deploying to Cloudflare
 
 1. Create a D1 database (`npx wrangler d1 create ritim-db`) and fill in `account_id` and `database_id` in your local `wrangler.jsonc` (gitignored).
