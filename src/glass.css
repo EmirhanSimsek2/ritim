@@ -1,5 +1,5 @@
 /* Cam arayüz stili (Ayarlar › Görünüm › Arayüz stili: Cam).
-   Yalnızca :root[data-style=glass] altında çalışır; Klasik stil bu dosyadan etkilenmez.
+   :root[data-style=glass] altında çalışır; v3.1'den beri tek arayüz stili budur (Klasik kaldırıldı).
    Renkler palet değişkenlerinden türetilir (color-mix), böylece 7 palet × açık/koyu temada okunur kalır.
    Seçici öneki [data-palette][data-style=glass], sonradan yüklenen bölüm CSS'lerini özgüllükle geçer. */
 

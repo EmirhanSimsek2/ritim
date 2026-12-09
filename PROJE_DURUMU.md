@@ -12,7 +12,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
 - Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 606 sandbox birim (+1 HKCU) + 14 smoke, ilk paket ~211,7 kB gzip (`NoteEditor` 149,3 kB gzip, `ProjectsView` 10,2 kB gzip). Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
-- Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili `data-style` = `glass` (varsayılan, `src/glass.css`) | `classic`; `ritim-style` cihaz başına.
+- Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili yalnızca Cam (`data-style="glass"` sabit, `src/glass.css`; Klasik v3.1'de kaldırıldı, eski `ritim-style` kaydı yok sayılıp silinir).
 
 ## Tamamlananlar
 - [x] Faz 0: Build_System `web` profili/doctor düzeltmeleri, `agentctl init`, şartname ve fazlı TASKS.md.
@@ -175,6 +175,12 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   dinamik dersler, çizim editörü kaldırıldı) ve AGENTS.md (7 palet, i18n kuralı, tembel yükleme) güncellendi.
   Doğrulama: tsc, 609 test (608 geçti + 1 HKCU atlandı), smoke 14/14 (aralıklı `projects-focus` kararsızlığı, aşağıda), build
   (`index-*.js` 211,72 kB gzip; öncesi 211,67). Build/smoke artık ajan ortamında Linux kopyasında (`$HOME/work`) çalışır.
+- [x] **v3.1 Paket 0.5 — Klasik stil kaldırıldı** (2026-12-09, kullanıcı: "Klasik stili kullanmıyorum, kaldırsak dahi olur"):
+  `theme.tsx` stil seçicisi ve `ritim-style` okuma/yazma kalktı (`UI_STYLE = 'glass'`, eski kayıt silinir), `public/theme.js`
+  her zaman `data-style="glass"`, `custom-theme.css` Klasik'e özel köşe kuralı ve `theme.style*` TR/EN anahtarları silindi.
+  `[data-style=glass]` öneki CSS özgüllük düzeni bozulmasın diye bilerek korundu. Test: `appearance.test.mjs` (kayıtlı
+  `classic` → Cam; ThemeControl'de stil seçici yok). Doğrulama: tsc, 610 test (609 + 1 HKCU), smoke 14/14 (bilinen
+  `quick-shortcuts` kararsızlığı yeniden denemede geçti), build (211,47 kB gzip).
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.
