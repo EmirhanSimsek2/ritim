@@ -1,6 +1,8 @@
 import { BookOpen, Target, Moon, Sun, BookOpenText } from 'lucide-react';
-import { resolveCourses } from '../lib/academics';
-import { formatDate, getSleepHours } from '../lib/model';
+import { activeTerm, resolveCourses } from '../lib/academics';
+import type { MilestoneGoal } from '../lib/milestone-goals';
+import MilestoneGoalsSection from './MilestoneGoalsSection';
+import { formatDate, getSleepHours, today as todayIso } from '../lib/model';
 import type { TrackerState, Day } from '../lib/model';
 import {
   goalSchedule,
@@ -21,9 +23,11 @@ type Props = {
   date: string;
   readOnly?: boolean;
   onEditGoals: () => void;
+  /** v3.1 Paket 3: çıktı hedeflerini kaydeder (verilmezse bölüm gösterilmez). */
+  onSaveMilestones?: (next: MilestoneGoal[], message: string) => Promise<boolean>;
 };
 
-export default function GoalsView({ state, day, date, readOnly = false, onEditGoals }: Props) {
+export default function GoalsView({ state, day, date, readOnly = false, onEditGoals, onSaveMilestones }: Props) {
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
   const duration = (seconds: number) => localizedDuration(seconds, t);
@@ -50,6 +54,16 @@ export default function GoalsView({ state, day, date, readOnly = false, onEditGo
         <p className="goal-schedule-note">
           {t('goals.upcoming', { date: formatDate(upcoming.from, true, intl) })}
         </p>
+      )}
+      {onSaveMilestones && (
+        <MilestoneGoalsSection
+          goals={state.milestoneGoals ?? []}
+          projects={state.projects ?? []}
+          term={activeTerm(state)}
+          today={todayIso()}
+          readOnly={readOnly}
+          onSave={onSaveMilestones}
+        />
       )}
       {!goal || !hasGoalValues(goal) ? (
         <section className="card">

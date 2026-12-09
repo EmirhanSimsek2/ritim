@@ -19,6 +19,7 @@ import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
 import { linkPageRequest } from './link-page.ts';
 import { digest } from './crypto.ts';
 import { protectGoalHistory } from '../src/lib/goals.ts';
+import { hasFutureCompletion } from '../src/lib/milestone-goals.ts';
 
 export interface Env {
   DB: D1Database;
@@ -325,6 +326,9 @@ export default {
               patch.config.projects = oldConfig.projects ?? [];
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projectWipLimit'))
               patch.config.projectWipLimit = oldConfig.projectWipLimit;
+            // v3.1 Paket 3: Paket 3'ten önceki (Cache-First) istemciler çıktı hedeflerini bilmez; silmesin.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'milestoneGoals'))
+              patch.config.milestoneGoals = oldConfig.milestoneGoals;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
               patch.config.courses = oldConfig.courses;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))
@@ -411,6 +415,11 @@ export default {
           if (error) return reply({ error, code: 'sleep_invalid' }, 400);
         }
         const currentDay = today();
+        if (hasFutureCompletion(patch.config?.milestoneGoals, currentDay))
+          return reply(
+            { error: 'Gelecek bir güne çıktı kaydı ekleyemezsin.', code: 'future_date' },
+            400,
+          );
         if ((patch.entries?.upsert ?? []).some((e) => e.date > currentDay))
           return reply(
             { error: 'Gelecek bir güne oturum kaydı ekleyemezsin.', code: 'future_date' },

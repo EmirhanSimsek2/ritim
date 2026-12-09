@@ -41,6 +41,7 @@ import {
   type NotificationAction,
 } from './lib/notifications';
 import { lowStockItems } from './lib/inventory';
+import { addMilestoneCompletion, matchingGoalsForProject } from './lib/milestone-goals';
 import './notifications.css';
 import {
   createApiNotesClient,
@@ -277,6 +278,10 @@ export default function Tracker({
   const [notifDismissed, setNotifDismissed] = useState(() => readDismissed(today()));
   const [syncFailedCount, setSyncFailedCount] = useState(0);
   const [lowStockCount, setLowStockCount] = useState(0);
+  // v3.1 Paket 3: tamamlanan proje → eşleşen çıktı hedefine sayılsın mı? (onaylı köprü kuyruğu)
+  const [milestoneBridge, setMilestoneBridge] = useState<
+    { projectId: string; projectName: string; goalId: string; goalTitle: string }[]
+  >([]);
   const ALL_NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon, group: n.group }));
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((n) => n.id !== 'habits' || showHabits);
   function toggleShowHabits(next: boolean) {
@@ -933,6 +938,38 @@ export default function Tracker({
   }
   function dismissNotifs(ids: string[]) {
     setNotifDismissed((current) => dismissNotifications(ids, currentDay, current));
+  }
+  async function saveProjectsWithBridge(next: Project[], message: string) {
+    const before = latest.current.data!.projects ?? [];
+    const ok = await save({ ...latest.current.data!, projects: next }, message);
+    if (ok) {
+      const goals = latest.current.data?.milestoneGoals;
+      const queue = next
+        .filter((p) => p.status === 'done' && before.find((old) => old.id === p.id)?.status !== 'done')
+        .flatMap((p) =>
+          matchingGoalsForProject(goals, p).map((g) => ({
+            projectId: p.id,
+            projectName: p.name,
+            goalId: g.id,
+            goalTitle: g.title,
+          })),
+        );
+      if (queue.length) setMilestoneBridge(queue);
+    }
+    return ok;
+  }
+  async function acceptMilestoneBridge() {
+    const item = milestoneBridge[0];
+    if (!item) return;
+    const current = latest.current.data!;
+    const goals = addMilestoneCompletion(current.milestoneGoals ?? [], item.goalId, {
+      id: crypto.randomUUID(),
+      date: today(),
+      note: item.projectName.slice(0, 80),
+      projectId: item.projectId,
+    });
+    const ok = await save({ ...current, milestoneGoals: goals }, t('milestone.bridgeToast', { goal: item.goalTitle }));
+    if (ok) setMilestoneBridge((queue) => queue.slice(1));
   }
   function toggleShowNotifications(show: boolean) {
     writeShowNotifications(show);
@@ -2697,6 +2734,9 @@ export default function Tracker({
                 date={date}
                 readOnly={isOffline}
                 onEditGoals={() => setModal({ type: 'goals' })}
+                onSaveMilestones={(next, message) =>
+                  save({ ...latest.current.data!, milestoneGoals: next }, message)
+                }
               />
             </LazyTab>
           )}
@@ -2734,6 +2774,29 @@ export default function Tracker({
               </Suspense>
             </ErrorBoundary>
           )}
+          {tab === 'projects' && milestoneBridge.length > 0 && (
+            <div className="milestone-bridge" role="status" data-testid="milestone-bridge">
+              <span>
+                {t('milestone.bridgeText', {
+                  project: milestoneBridge[0].projectName,
+                  goal: milestoneBridge[0].goalTitle,
+                })}
+              </span>
+              <span className="milestone-bridge-actions">
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={saving || isOffline}
+                  onClick={() => void acceptMilestoneBridge()}
+                >
+                  {t('milestone.bridgeYes')}
+                </button>
+                <button type="button" className="button secondary" onClick={() => setMilestoneBridge((q) => q.slice(1))}>
+                  {t('milestone.bridgeSkip')}
+                </button>
+              </span>
+            </div>
+          )}
           {tab === 'projects' && (
             <ErrorBoundary scope="projects">
               <Suspense fallback={<TabLoading label={t('tabLoading.projects')} />}>
@@ -2754,7 +2817,7 @@ export default function Tracker({
                   inventoryClient={inventoryClient}
                   readOnly={isOffline}
                   saving={saving}
-                  onSaveProjects={(next, message) => save({ ...latest.current.data!, projects: next }, message)}
+                  onSaveProjects={saveProjectsWithBridge}
                   onOpenInventory={() => navigate('inventory')}
                   onNotice={setToast}
                 />
