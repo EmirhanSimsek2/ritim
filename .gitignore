@@ -8,6 +8,10 @@ wrangler.jsonc
 *.log
 *.tsbuildinfo
 
+# Elle alınan D1 yedekleri (kişisel veri) — C:\Projects\ritim-yedekler\ altında tutulur.
+# migrations/*.sql etkilenmez; desen yalnızca yedek adlarını kapsar.
+ritim-yedek-*.sql
+
 # Build_System otomatik rapor ve önbellekleri
 RUN_SUMMARY.md
 REVIEW_REPORT.md

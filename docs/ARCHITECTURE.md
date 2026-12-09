@@ -13,12 +13,12 @@ Cloudflare Worker (worker/index.ts, worker/import.ts)
    │
    │  Atomic D1 batches + shared Zod validation (src/lib/*.ts)
    ▼
-Cloudflare D1 / SQLite (migrations/0001 … 0007)      Cloudflare R2 (MEDIA)
+Cloudflare D1 / SQLite (migrations/0001 … 0012)      Cloudflare R2 (MEDIA)
 ```
 
 A native Windows helper (`desktop/quick-note/`) is a second, write-only client: it posts quick notes to `POST /api/quick-notes` with a bearer device token instead of the session cookie.
 
-- **Frontend (`src/`)**: React 19, TypeScript, Vite, Lucide icons, and custom CSS themes (6 palettes with light/dark/system modes applied pre-paint via `public/theme.js`).
+- **Frontend (`src/`)**: React 19, TypeScript, Vite, Lucide icons, and custom CSS themes (7 palettes with light/dark/system modes, the glass style and optional Theme Studio overrides, all applied pre-paint via `public/theme.js`).
 - **Backend (`worker/`)**: Handles authentication (`/api/login`, `/api/logout`, `/api/session`), state sync (`GET/PUT /api/state`), and staged backup imports (`/api/import/*`). All non-`/api/*` routes fall back to the SPA `ASSETS` fetcher.
 - **Database (`migrations/`)**: Stores configuration/revision metadata in `tracker_meta`, study/activity logs in `tracker_entries`, daily records (sleep, reading, mood/energy, planner blocks, plan moves, daily learnings) in `tracker_days`, habit logs in `tracker_habit_days`, sessions/rate-limits in `sessions` and `login_attempts`, and staged imports in `import_*` tables.
 
@@ -58,7 +58,7 @@ Restoring large JSON backups (`src/lib/import-backup.ts`, `src/lib/import-chunks
 - **Service Worker** (`public/sw.js`, filled with the hashed asset list at build time): stale-while-revalidate for the app shell, `/api/*` is never cached, no forced `skipWaiting` (an "update ready" prompt instead).
 - **IndexedDB** (`src/lib/local-db.ts`, database `ritim-local`): `state-cache`, `notes`, `scenes`, `media-blobs`, `outbox`. All access goes through a defensive `safe()` wrapper that falls back to memory when IndexedDB is unavailable; logout deletes the local database.
 - **Sync** (`src/lib/sync.ts`, `outbox.ts`, `inventory-offline.ts`): notes, media and inventory are writable offline through an ordered outbox with backoff, flushed on `online`, every 30 s and at start-up; `409` opens the conflict flow. The existing tabs (day, planner, habits…) are read-only offline from the cached state, and `PUT /api/state` semantics are unchanged.
-- **Quick capture**: manifest shortcuts `/?hizli=not|ses|cizim` (`public/manifest.webmanifest`).
+- **Quick capture**: manifest shortcuts `/?hizli=not|ses|cizim` (`public/manifest.webmanifest`); since v3 `cizim` falls back to a text note (the drawing editor was removed, legacy drawings stay as read-only previews).
 
 ### 7. Internationalisation (TR/EN)
 Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `satisfies Record<keyof typeof tr, string>` so a missing key fails compilation. The locale lives in `localStorage('ritim-locale')` and `<html lang>`; dates and numbers use `Intl`. Worker errors keep their Turkish `error` text and add a machine-readable `code` (e.g. `revision_conflict`, `session_expired`, `too_large`, `future_date`, `media_unavailable`) that the client translates when the UI is English. A test checks that both key sets match and that `en` has no Turkish characters.
@@ -72,8 +72,18 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
 - **No silent loss**: each note is written atomically (`.tmp` → flush → rename) to `%LOCALAPPDATA%\Ritim\outbox` before the window closes. A sender thread retries with backoff (5 s → 5 min), woken by `NotifyAddrChange` and resume from sleep: `2xx` deletes the file, `400/413` moves it to `failed\`, `401/403` pauses until re-pairing, anything else retries. The token is stored with DPAPI; autostart uses `HKCU\…\Run`, a named mutex keeps one instance.
 - **Pairing code**: `ritim1|<origin>|<token>|<palette>|<theme>` (`src/lib/desktop-devices.ts`, mirrored in C); the origin must be HTTPS (or HTTP on localhost) so the token is never sent in clear text.
 
+### 9. v3 modules (migrations `0008`–`0012`)
+- **Dynamic academics** (`src/lib/academics.ts`): `courses`, `terms`, `scheduleSlots`, `scheduleWeekSkips` live in the tracker config; like `projects`, `projectWipLimit` and `planTemplates`, the Worker copies them from D1 when an older open client omits them from its patch (`worker/index.ts`).
+- **Projects** (`src/lib/projects.ts`, `src/projects/`): WIP-limited focus hub stored in `state.projects`; no table of its own.
+- **Scoped device tokens** (`0008`): `quick-note`, `mcp-read`, `mcp-append`, `sleep-sync`, `mail-ingest`; every token route updates `last_used_at`, shown in Settings.
+- **Remote MCP** (`worker/mcp.ts`, `worker/mcp-oauth.ts`, `0011`): Streamable HTTP at `/mcp`, read-only tools plus safe append-only tools (no delete, no history edits); OAuth 2.1 with PKCE S256 and dynamic client registration for claude.ai connectors.
+- **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
+- **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
+- **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).
+- **AGÜ mail suggestions** (`worker/mail-ingest.ts`, `src/lib/mail-suggestions.ts`, `0012`): deterministic pre-filter → Workers AI JSON (daily neuron cap, rule-based fallback) → `mail_suggestions`; raw bodies are not stored and resolved rows are purged after 30 days. `0012` must be applied before deploying a Worker that reads `notification_prefs.mail_enabled`.
+
 ## Verification Strategy
 
 Unit and integration tests (`npm test`) run directly via Node's native test runner (`--experimental-strip-types --test`) with no external test framework. Worker and import tests use `tests/helpers/sqlite-d1.mjs`, which wraps Node's built-in `node:sqlite` and enforces D1 query-count budgets (`maxQueries`) across the real SQL migrations. Component tests render with `renderToStaticMarkup`, and `npm run test:smoke` mounts the built app (one state per file in `tests/smoke/`) to catch blank-screen regressions that `build` alone cannot. R2 is simulated in tests by an in-memory bucket (`tests/helpers`). The desktop helper has a `--selftest` mode run by `npm run build:desktop` and headless `--pair/--send/--flush` modes (with `RITIM_QN_HOME` pointing at a scratch folder) for end-to-end runs against a local `wrangler dev`.
 
-Production commands are never run by agents; the manual, ordered release procedure is in [CANLIYA_CIKIS.md](CANLIYA_CIKIS.md).
+Production commands are never run by agents without the owner's explicit permission; the ordered release procedure (SQL backup first) is in [CANLIYA_CIKIS.md](CANLIYA_CIKIS.md).

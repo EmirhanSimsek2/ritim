@@ -169,8 +169,14 @@ export default function SleepSyncSettings({ demo, readOnly }: Props) {
                   <div>
                     <strong>{d.name}</strong>
                     <small>
-                      sleep-sync ·{' '}
-                      {new Date(d.createdAt).toLocaleDateString(intl, { day: 'numeric', month: 'short' })}
+                      {d.lastUsedAt
+                        ? t('sleepSync.lastUsed', {
+                            time: new Intl.DateTimeFormat(intl, {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            }).format(new Date(d.lastUsedAt)),
+                          })
+                        : t('sleepSync.neverUsed')}
                     </small>
                   </div>
                   <button

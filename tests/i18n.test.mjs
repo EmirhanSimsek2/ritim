@@ -14,6 +14,14 @@ test('tr ve en anahtar kümeleri eşit; en değerlerinde Türkçe karakter yok',
   }
 });
 
+test('tr ve en: her anahtarda {param} yer tutucu kümeleri birebir aynı', () => {
+  const params = (value) => [...new Set(value.match(/\{[A-Za-z0-9_]+\}/g) ?? [])].sort();
+  const mismatches = Object.keys(tr)
+    .filter((key) => JSON.stringify(params(tr[key])) !== JSON.stringify(params(en[key] ?? '')))
+    .map((key) => `${key}: tr=${params(tr[key]).join(',')} en=${params(en[key] ?? '').join(',')}`);
+  assert.deepEqual(mismatches, []);
+});
+
 test('translate: parametre doldurur, bilinmeyen parametreyi korur, en seçilebilir', () => {
   assert.equal(translate('tr', 'language.current', { name: 'Türkçe' }), 'Seçili dil: Türkçe');
   assert.equal(translate('en', 'language.current', { name: 'English' }), 'Selected language: English');

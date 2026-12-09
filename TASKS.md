@@ -116,3 +116,17 @@ Kaldırılan arayüze (Fikir Panosu, aşama, tür, şablon düğmeleri, BOM/Bağ
 - [x] [claude] §11.5 README test sayısı + masaüstü bölümü; yol haritası §11 <!-- claude/opus -->
 - [x] [claude] Faz 7 yayını: SQL yedeği → `npm run deploy` → Version `be3621a3` (geri dönüş `d4e6fade`), migration yok <!-- claude/opus; kullanıcı izni 2026-12-06 "yayınla" -->
 - [ ] [DURAK] Aşama onayı: Faz 7 — canlıda ayıklama, Ayarlar'daki yedek satırı ve senkron kartı denenir
+
+## Faz 8 — v3.1 paketleri (plan: Antigravity v3.1 + Claude teknik değerlendirmesi, 2026-12-09)
+
+> Kullanıcı kararı (2026-12-09): tüm paketler uygulanır, Paket 5 (bileklik/uyku) ertelendi, **Klasik stil kaldırılır**.
+> Dal: `feat/v3.1-paketler` (`main`'den). Her paket ayrı commit; kapı: `tsc` → `npm test` → `test:smoke` → `build`.
+> Değerlendirmeyle plana eklenen düzeltmeler köşeli parantez içinde.
+
+- [x] [claude] Paket 0: `.gitignore` `ritim-yedek-*.sql` (kökteki yedek `C:\Projects\ritim-yedekler\`'e taşındı), Günüm acil mail bandı yalnızca acil sayısını gösterir, `SleepSyncSettings` "Son aktarım", `tests/i18n.test.mjs` `{param}` eşitliği, `_headers` yorumu, README/ARCHITECTURE/AGENTS.md v3 gerçekliği
+- [ ] [claude] Paket 0.5: Klasik stil kaldırılır; arayüz yalnızca Cam (`data-style="glass"` sabit, Ayarlar'daki stil seçici ve `ritim-style` okuma kalkar, eski `classic` değeri yok sayılır)
+- [ ] [claude] Paket 2: Bildirim Merkezi (`ritim-show-notifications` varsayılan açık; `src/lib/notifications.ts` saf toplayıcı; tembel `NotificationCenter`; Ayarlar › Görünüm anahtarı). [Senkron kaynağı `sync.ts` `failed` sayacı. Açıkken: acil mail bandı Günüm'de kalır, yedek bandı merkeze taşınır, `ActiveProjectsCard`/`LowStockCard` kendi kartlarında kalır ve merkez yalnızca özet satır gösterir. Kapalıyken: zil + Günüm uyarı bantları gizli. Zil yalnızca Cam ada menüsü + telefon sekme kapsülü için tasarlanır.]
+- [ ] [claude] Paket 3: Çıktı/görev hedefleri + Projeler köprüsü. [Sınırlar 250 KB tüm-config yamasına göre: `MAX_MILESTONE_GOALS = 30`, toplam tamamlama ≤ 300, not ≤ 120, id ≤ 40; en kötü durum boyut testi. Haftalık dönem anahtarı Pazartesi tarihi. MCP'de `get_overview` genişletilir.]
+- [ ] [claude] Paket 4: AGÜ mail — ek dosya adları + HTML yedeği, aksiyonlar (iptal → o haftanın ilgili ders **slotlarını** çiz; son tarih → okul projesi / gün planı), çözülenler geçmişi + geri al. [Geri al yalnızca öneri durumunu çevirir; eklenen sınav/çizim yerinde kalır ve arayüz bunu söyler. Sessiz durma uyarısı için Apps Script mail olmasa da nabız gönderir (boş liste kabul), eşik 48 saat. Yeni Apps Script kullanıcı tarafından yeniden yapıştırılmalı.]
+- [ ] [claude] Paket 1: `scripts/install-desktop-app.mjs` + `npm run install:app` (Edge `--app` + izole `--user-data-dir`, Masaüstü + Başlat kısayolu, saf komut üretici + test). [`--class` Windows'ta etkisiz, kullanılmaz. Görev çubuğu gruplaması ve pencere kapalıyken push gerçek makinede doğrulanır; README'de "Uygulama olarak yükle" alternatifi.]
+- [ ] [DURAK] Aşama onayı: Faz 8 — kapılar yeşil, GitHub push, SQL yedeği → yayın, canlı kontrol

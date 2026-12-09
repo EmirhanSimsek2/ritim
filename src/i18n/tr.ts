@@ -804,6 +804,8 @@ const tr = {
   'sleepSync.guide': 'iPhone kilitliyken Sağlık verisi okunamadığı için Kestirmeler otomasyonunu bileklik uygulaman kapanınca veya telefonun açık olduğu bir saatte çalıştır. Elle girdiğin uyku kayıtları ezilmez.',
   'sleepSync.onceHint': 'Bu anahtar yalnızca bir kez gösterilir. iOS Kestirmeler’deki "URL İçeriğini Al" adımına ekle:',
   'sleepSync.copyBtn': 'Kestirme bilgilerini kopyala',
+  'sleepSync.lastUsed': 'Son aktarım: {time}',
+  'sleepSync.neverUsed': 'Henüz aktarım yok',
   'sleepSync.errCreate': 'Uyku anahtarı oluşturulamadı.',
   'sleepSync.errRevoke': 'Uyku anahtarı kaldırılamadı.',
   'theme.group': 'Görünüm ayarları',
@@ -1910,7 +1912,7 @@ const tr = {
   'err.mail_rate_limit': 'Günlük mail aktarım sınırına ulaşıldı.',
 
   // AGÜ Mail önerileri ve ücretsiz Apps Script bağlantısı
-  'mail.bannerText': 'AGÜ maillerinden {count} yeni öneri bekliyor.',
+  'mail.bannerText': 'AGÜ maillerinden {count} acil öneri bekliyor.',
   'mail.bannerAction': 'İncele',
   'mail.suggestionsTitle': 'AGÜ mail önerileri',
   'mail.suggestionsSubtitle': 'Onayını bekleyen {count} öneri · Yalnızca seçtiklerin eklenir.',
