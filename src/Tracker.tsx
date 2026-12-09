@@ -10,13 +10,38 @@ import ReadingForm from './components/ReadingForm';
 import GoalsForm from './components/GoalsForm';
 import { goalsAt, goalsForWeek, goalsFromForm, readingGoalStatus, scheduleGoals } from './lib/goals';
 import OfflineBanner from './components/OfflineBanner';
-import BackupReminder from './components/BackupReminder';
-import { markBackup, readBackupInfo, shouldRemindBackup, snoozeBackup, type BackupInfo } from './lib/backup-reminder';
+import {
+  backupAgeDays,
+  markBackup,
+  readBackupInfo,
+  shouldRemindBackup,
+  snoozeBackup,
+  type BackupInfo,
+} from './lib/backup-reminder';
 import ErrorBoundary from './components/ErrorBoundary';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import CommandPalette from './components/CommandPalette';
-import { readShowHabits, readShowLowStock, writeShowHabits, writeShowLowStock } from './lib/nav-prefs';
+import {
+  readShowHabits,
+  readShowLowStock,
+  readShowNotifications,
+  writeShowHabits,
+  writeShowLowStock,
+  writeShowNotifications,
+} from './lib/nav-prefs';
+import {
+  buildNotifications,
+  dismissNotifications,
+  readCategoryPrefs,
+  readDismissed,
+  visibleNotifications,
+  writeCategoryPrefs,
+  type CategoryPrefs,
+  type NotificationAction,
+} from './lib/notifications';
+import { lowStockItems } from './lib/inventory';
+import './notifications.css';
 import {
   createApiNotesClient,
   createEmptyNote,
@@ -64,7 +89,14 @@ import SleepFocusCard from './components/SleepFocusCard';
 import { updateLearnings, type LearningAction } from './lib/learnings';
 import type { ProjectSpaceAction } from './lib/project-spaces';
 import { blocksSchema, type TimeBlock } from './lib/timeline';
-import { buildProjectPlanBlock, markProjectStepDone, upsertProject, type Project } from './lib/projects';
+import {
+  buildProjectPlanBlock,
+  markProjectStepDone,
+  staleActiveDays,
+  upcomingExamsWithin,
+  upsertProject,
+  type Project,
+} from './lib/projects';
 
 import { getPatch } from './lib/patch';
 import { fetchJson } from './lib/api';
@@ -118,6 +150,7 @@ import {
   CloudAlert,
   CloudOff,
   Mail,
+  Bell,
   NotebookPen,
 } from 'lucide-react';
 import {
@@ -202,6 +235,7 @@ const CoursePhotosSection = lazy(() => import('./components/CoursePhotosSection'
 const MailSuggestionsCard = lazy(() => import('./components/MailSuggestionsCard'));
 const GoalsView = lazy(() => import('./components/GoalsView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
+const NotificationCenter = lazy(() => import('./components/NotificationCenter'));
 
 /** Tembel sekme: yüklenirken palet uyumlu gösterge, çalışma hatasında yalnızca o bölümün hata ekranı. */
 function LazyTab({ scope, children }: { scope: string; children: ReactNode }) {
@@ -236,6 +270,13 @@ export default function Tracker({
   tRef.current = t;
   const [showHabits, setShowHabits] = useState(readShowHabits);
   const [showLowStock, setShowLowStock] = useState(readShowLowStock);
+  // v3.1 Paket 2: Bildirim Merkezi (varsayılan açık). Kapalıyken zil ve Günüm uyarı bantları görünmez.
+  const [showNotifications, setShowNotifications] = useState(readShowNotifications);
+  const [notifOpen, setNotifOpen] = useState(false);
+  const [notifCategories, setNotifCategories] = useState<CategoryPrefs>(() => readCategoryPrefs());
+  const [notifDismissed, setNotifDismissed] = useState(() => readDismissed(today()));
+  const [syncFailedCount, setSyncFailedCount] = useState(0);
+  const [lowStockCount, setLowStockCount] = useState(0);
   const ALL_NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon, group: n.group }));
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((n) => n.id !== 'habits' || showHabits);
   function toggleShowHabits(next: boolean) {
@@ -350,6 +391,38 @@ export default function Tracker({
     engine.start();
     return () => engine.stop();
   }, [demo]);
+  // v3.1 Paket 2: Bildirim Merkezi için kalıcı hatalı kuyruk işi sayısı (Ayarlar › Senkron ile aynı kaynak).
+  useEffect(() => {
+    if (demo) return;
+    const engine = getSyncEngine();
+    let alive = true;
+    void engine.failures().then(
+      (list) => alive && setSyncFailedCount(list.length),
+      () => undefined,
+    );
+    const unsubscribe = engine.subscribe((status) => alive && setSyncFailedCount(status.failed));
+    return () => {
+      alive = false;
+      unsubscribe();
+    };
+  }, [demo]);
+  // v3.1 Paket 2: azalan parça sayısı (LowStockCard ile aynı yol: yerel önbellek, önizlemede bellek-içi liste).
+  useEffect(() => {
+    if (!showNotifications) return;
+    let alive = true;
+    const read = () => {
+      const pending = inventoryClient.readCache
+        ? inventoryClient.readCache().then((snap) => snap.items)
+        : inventoryClient.list();
+      void pending.then((items) => alive && setLowStockCount(lowStockItems(items).length)).catch(() => {});
+    };
+    read();
+    const unsubscribe = inventoryClient.subscribe?.(read);
+    return () => {
+      alive = false;
+      unsubscribe?.();
+    };
+  }, [inventoryClient, showNotifications]);
   // §4.3 & §7.4: ?hizli= parametresi ve bekleyen kısayol yalnızca veriler yüklenip
   // yakalama arayüzü hazır olduğunda temizlenir; oturum düşerse giriş sonrasında korunur.
   useEffect(() => {
@@ -821,6 +894,51 @@ export default function Tracker({
     (e) => !e.start || (e.end || e.start) >= today(),
   );
   const weekGoals = goalsForWeek(state, week);
+  // v3.1 Paket 2: Bildirim Merkezi listesi (saf; her çizimde ucuz).
+  const currentDay = today();
+  const backupDue = !!backupInfo && !isOffline && shouldRemindBackup(backupInfo, now);
+  const notifications = buildNotifications({
+    mailSuggestions,
+    upcomingExams: upcomingExamsWithin(state.exams, currentDay, 7).map((exam) => ({
+      id: exam.id,
+      label: exam.label,
+      daysLeft: exam.daysLeft,
+      courseName: course(exam.course, allCourses)?.name ?? exam.course,
+    })),
+    readingStatus: readingGoalStatus(state.days[currentDay]?.pages, goalsAt(state, currentDay)?.pages, {
+      date: currentDay,
+    }),
+    backup: { due: backupDue, days: backupInfo ? backupAgeDays(backupInfo.lastAt, now) : null },
+    sync: { failed: syncFailedCount, error: !isOffline && !!syncError },
+    staleProjects: (state.projects ?? []).flatMap((project) => {
+      const days = staleActiveDays(project, now);
+      return days === null ? [] : [{ id: project.id, name: project.name, days }];
+    }),
+    lowStockCount,
+  });
+  const visibleNotifs = showNotifications
+    ? visibleNotifications(notifications, notifDismissed, notifCategories, currentDay)
+    : [];
+  const urgentNotifs = visibleNotifs.some((n) => n.level === 'urgent');
+  function handleNotificationAction(action: NotificationAction) {
+    setNotifOpen(false);
+    if (action.kind === 'navigate') navigate(action.tab);
+    else if (action.kind === 'reading') {
+      changeDate(currentDay);
+      navigate('today');
+      if (!isOffline) setModal({ type: 'reading' });
+    } else if (action.kind === 'backup') void exportData();
+    else if (action.kind === 'snoozeBackup')
+      setBackupInfo((info) => (info ? { ...info, snoozeUntil: snoozeBackup() } : info));
+  }
+  function dismissNotifs(ids: string[]) {
+    setNotifDismissed((current) => dismissNotifications(ids, currentDay, current));
+  }
+  function toggleShowNotifications(show: boolean) {
+    writeShowNotifications(show);
+    setShowNotifications(show);
+    if (!show) setNotifOpen(false);
+  }
   function openEntry(entry?: Entry, fromTimer = false, timerId?: string) {
     if (isOffline) return;
     setQuickOverlay(null);
@@ -1631,6 +1749,29 @@ export default function Tracker({
             </span>
           </span>
           <div className="sync">
+            {showNotifications && (
+              <button
+                type="button"
+                className="icon-button notif-bell"
+                data-testid="notif-bell"
+                aria-haspopup="dialog"
+                aria-expanded={notifOpen}
+                aria-label={
+                  visibleNotifs.length
+                    ? t('notif.bellAria', { count: visibleNotifs.length })
+                    : t('notif.bellAriaEmpty')
+                }
+                title={t('notif.title')}
+                onClick={() => setNotifOpen((open) => !open)}
+              >
+                <Bell size={17} />
+                {visibleNotifs.length > 0 && (
+                  <span className="notif-badge" data-urgent={urgentNotifs ? '1' : '0'} aria-hidden="true">
+                    {visibleNotifs.length > 9 ? '9+' : visibleNotifs.length}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               className={`sync-status ${!isOffline && syncError ? 'sync-failed' : ''}`}
               onClick={() => navigate('settings')}
@@ -1718,17 +1859,7 @@ export default function Tracker({
               </button>
             </div>
           )}
-          {tab === 'today' && backupInfo && !isOffline && shouldRemindBackup(backupInfo, now) && (
-            <BackupReminder
-              lastAt={backupInfo.lastAt}
-              now={now}
-              busy={saving}
-              onBackup={() => void exportData()}
-              onSnooze={() =>
-                setBackupInfo((info) => (info ? { ...info, snoozeUntil: snoozeBackup() } : info))
-              }
-            />
-          )}
+          {/* v3.1 Paket 2: Günüm'deki yedek bandı Bildirim Merkezi'ne taşındı (bölüm gizliyse hiç gösterilmez). */}
           <div className="page-heading">
             <div>
               <h1>
@@ -1769,7 +1900,7 @@ export default function Tracker({
           )}
           {tab === 'today' && (
             <>
-              {urgentMailCount > 0 && (
+              {showNotifications && urgentMailCount > 0 && (
                 <div className="mail-banner" role="status" data-testid="mail-urgent-banner">
                   <span className="mail-banner-left">
                     <Mail size={16} aria-hidden="true" />
@@ -2647,6 +2778,8 @@ export default function Tracker({
               showHabits={showHabits}
               onToggleShowHabits={toggleShowHabits}
               showLowStock={showLowStock}
+              showNotifications={showNotifications}
+              onToggleShowNotifications={toggleShowNotifications}
               onToggleShowLowStock={toggleShowLowStock}
               reload={load}
               sync={demo ? undefined : getSyncEngine()}
@@ -2706,6 +2839,27 @@ export default function Tracker({
             </div>
           )}
         </div>
+      )}
+      {showNotifications && notifOpen && (
+        <Suspense fallback={null}>
+          <NotificationCenter
+            notifications={visibleNotifs}
+            categories={notifCategories}
+            onToggleCategory={(category, enabled) => {
+              const next = { ...notifCategories, [category]: enabled };
+              writeCategoryPrefs(next);
+              setNotifCategories(next);
+            }}
+            onAction={handleNotificationAction}
+            onDismiss={(id) => dismissNotifs([id])}
+            onDismissAll={() => dismissNotifs(visibleNotifs.map((n) => n.id))}
+            onHideSection={() => {
+              toggleShowNotifications(false);
+              setToast(t('notif.hiddenToast'));
+            }}
+            onClose={() => setNotifOpen(false)}
+          />
+        </Suspense>
       )}
       <QuickCapture
         mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}

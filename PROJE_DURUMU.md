@@ -181,6 +181,17 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   `[data-style=glass]` öneki CSS özgüllük düzeni bozulmasın diye bilerek korundu. Test: `appearance.test.mjs` (kayıtlı
   `classic` → Cam; ThemeControl'de stil seçici yok). Doğrulama: tsc, 610 test (609 + 1 HKCU), smoke 14/14 (bilinen
   `quick-shortcuts` kararsızlığı yeniden denemede geçti), build (211,47 kB gzip).
+- [x] **v3.1 Paket 2 — Bildirim Merkezi** (2026-12-09): `src/lib/notifications.ts` saf toplayıcı (mail: acil tek tek + diğerleri
+  özet; sınav 0/1 gün acil, 2–3 uyarı, 4–7 bilgi; okuma `missed`; yedek 14+ gün; senkron `failed` kuyruk + son kayıt hatası;
+  7+ gün hareketsiz aktif proje ve azalan parça sayısı) → öncelik urgent→warning→info. Cihaz tercihleri: `ritim-show-notifications`
+  (varsayılan açık, `nav-prefs.ts`), `ritim-notif-dismissed` (yalnızca bugünün susturmaları geçerli), `ritim-notif-categories`.
+  Üst çubukta zil + sayaç rozeti (acil varsa `--danger`), tembel `NotificationCenter` paneli (`useDialogTrap`, Esc, "Tümünü okundu
+  say", "Bildirim bölümünü gizle" → toast, kategori anahtarları), `src/notifications.css` (yalnızca palet/cam değişkenleri).
+  Günüm: yedek bandı merkeze taşındı (`BackupReminder` Günüm'den kalktı, bileşen/test duruyor); acil mail bandı yalnızca merkez
+  açıkken görünür; `ActiveProjectsCard`/`LowStockCard` kendi kartlarında kalır. Ayarlar › Görünüm "Bildirim merkezini göster";
+  `PushSettings` kartına acil mail push anahtarı (`mailEnabled`, MailSyncSettings ile aynı sunucu alanı).
+  Doğrulama: tsc, 619 test (+9 `tests/notifications.test.mjs`), smoke 15/15 (+`notifications.smoke.mjs`), build: ilk paket
+  211,47 → 214,06 kB gzip (TR/EN metinleri + toplayıcı), panel ayrı `NotificationCenter` 1,15 kB gzip.
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.

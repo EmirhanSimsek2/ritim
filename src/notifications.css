@@ -1,0 +1,90 @@
+/* v3.1 Paket 2 — Bildirim Merkezi. Renkler yalnızca palet değişkenlerinden (7 palet × açık/koyu);
+   Cam yüzeyi glass.css değişkenleriyle, desteklenmeyen ortamda opak --paper'a düşer. */
+
+/* Zil düğmesi (üst çubukta, ilk açılış paketinde: Tracker'dan kullanılır) */
+.notif-bell { position: relative; }
+.notif-badge {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--green);
+  color: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 17px;
+  text-align: center;
+  pointer-events: none;
+}
+.notif-badge[data-urgent='1'] { background: var(--danger); color: var(--on-danger); }
+
+/* Panel */
+.notif-layer { position: fixed; inset: 0; z-index: 110; }
+.notif-panel {
+  position: absolute;
+  top: 70px;
+  right: 20px;
+  width: min(390px, calc(100vw - 24px));
+  max-height: min(72vh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--glass-fill-strong, var(--paper));
+  -webkit-backdrop-filter: var(--glass-blur, none);
+  backdrop-filter: var(--glass-blur, none);
+  border: 1px solid var(--glass-edge, var(--line));
+  border-radius: 20px;
+  box-shadow: var(--glass-shadow, 0 18px 40px -24px var(--ink));
+  color: var(--ink);
+  padding: 16px 16px 12px;
+  animation: notif-pop .28s cubic-bezier(.2, .8, .2, 1) backwards;
+}
+@keyframes notif-pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
+@media (prefers-reduced-motion: reduce) { .notif-panel { animation: none; } }
+@media (prefers-reduced-transparency: reduce) {
+  .notif-panel { background: var(--paper); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+.notif-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.notif-head h2 { font-size: 17px; }
+.notif-toolbar { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 6px 0 4px; }
+.notif-toolbar .text-button { color: var(--green); }
+.notif-toolbar .notif-hide { color: var(--muted); }
+.notif-toolbar .text-button:hover { text-decoration: underline; }
+
+.notif-empty { padding: 26px 8px; text-align: center; color: var(--muted); font-size: 13px; }
+
+.notif-list { list-style: none; margin: 0; padding: 0; }
+.notif-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 11px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.notif-item:last-child { border-bottom: 0; }
+.notif-dot { width: 8px; height: 8px; margin-top: 6px; border-radius: 50%; background: var(--accent-line); flex-shrink: 0; }
+.notif-item[data-level='urgent'] .notif-dot { background: var(--danger); }
+.notif-item[data-level='warning'] .notif-dot { background: var(--green); }
+.notif-item[data-level='info'] .notif-dot { background: var(--accent-line); }
+.notif-body { flex: 1; min-width: 0; }
+.notif-body strong { display: block; font-size: 13px; font-weight: 600; line-height: 1.45; color: var(--ink); }
+.notif-item[data-level='urgent'] .notif-body strong { color: var(--danger-text); }
+.notif-body small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.5; color: var(--muted); overflow-wrap: anywhere; }
+.notif-actions { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; }
+.notif-actions .text-button { color: var(--green); font-size: 12px; }
+.notif-actions .text-button:hover { text-decoration: underline; }
+.notif-dismiss { color: var(--muted); flex-shrink: 0; }
+
+.notif-categories { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); }
+.notif-categories > .text-button { color: var(--muted); }
+.notif-chevron { transition: transform .2s; }
+.notif-chevron.open { transform: rotate(180deg); }
+.notif-category-list { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; }
+.notif-category-list .settings-toggle { margin-top: 6px; padding-top: 6px; min-height: 36px; font-size: 12px; }
+
+@media (max-width: 720px) {
+  .notif-panel { top: 60px; right: 12px; left: 12px; width: auto; max-height: calc(100dvh - 160px); }
+}
