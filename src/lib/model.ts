@@ -12,6 +12,7 @@ import {
 } from './academics.ts';
 import { projectsSchema, projectWipLimitSchema } from './projects.ts';
 import { milestoneGoalsSchema } from './milestone-goals.ts';
+import { appearanceSchema } from './appearance-sync.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
@@ -258,6 +259,8 @@ export const stateSchema = z.object({
   projectWipLimit: projectWipLimitSchema.optional(),
   // v3.1 Paket 3: çıktı / görev bazlı hedefler (eski kayıtlarda yok; Worker eski istemcinin eksik alanını korur).
   milestoneGoals: milestoneGoalsSchema.optional(),
+  // v3.1 Paket 6: görünüm tercihlerinin hesapta tutulan kopyası (kaynak cihazın localStorage'ı).
+  appearance: appearanceSchema.optional(),
   // v3 Faz 2: dinamik dersler, akademik dönemler ve haftalık ders programı (eski kayıtlarda opsiyonel).
   courses: coursesSchema.optional(),
   terms: academicTermsSchema.optional(),

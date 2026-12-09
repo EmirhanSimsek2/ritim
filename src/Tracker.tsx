@@ -42,6 +42,18 @@ import {
 } from './lib/notifications';
 import { lowStockItems } from './lib/inventory';
 import { addMilestoneCompletion, matchingGoalsForProject } from './lib/milestone-goals';
+import {
+  backupLocalAppearance,
+  clearAppearanceBackup,
+  decideAppearanceSync,
+  readAppearanceBackup,
+  readAppearanceMarker,
+  readLocalAppearance,
+  sameAppearance,
+  writeAppearanceMarker,
+  writeLocalAppearance,
+  type AppearanceValues,
+} from './lib/appearance-sync';
 import './notifications.css';
 import {
   createApiNotesClient,
@@ -280,6 +292,13 @@ export default function Tracker({
   const [notifCategories, setNotifCategories] = useState<CategoryPrefs>(() => readCategoryPrefs());
   const [notifDismissed, setNotifDismissed] = useState(() => readDismissed(today()));
   const [syncFailedCount, setSyncFailedCount] = useState(0);
+  // v3.1 Paket 6: görünüm senkronu — açılışta bir kez karar, sonra yerel değişiklikler hesaba yazılır.
+  const appearanceSync = useRef<{ started: boolean; baseline: AppearanceValues | null; pushing: boolean }>({
+    started: false,
+    baseline: null,
+    pushing: false,
+  });
+  const [hasAppearanceBackup, setHasAppearanceBackup] = useState(() => readAppearanceBackup() !== null);
   const [lowStockCount, setLowStockCount] = useState(0);
   // v3.1 Paket 3: tamamlanan proje → eşleşen çıktı hedefine sayılsın mı? (onaylı köprü kuyruğu)
   const [milestoneBridge, setMilestoneBridge] = useState<
@@ -435,6 +454,68 @@ export default function Tracker({
       alive = false;
       unsubscribe();
     };
+  }, [demo]);
+  // v3.1 Paket 6: görünüm tercihlerini hesaba yazar (sessiz kayıt; meşgulse sonraki denemede tekrar).
+  async function pushAppearance(values: AppearanceValues) {
+    const current = latest.current.data;
+    if (!current || demo || appearanceSync.current.pushing) return false;
+    appearanceSync.current.pushing = true;
+    try {
+      const updatedAt = Date.now();
+      const ok = await save({ ...current, appearance: { values, updatedAt } }, '');
+      if (ok) {
+        writeAppearanceMarker(updatedAt);
+        appearanceSync.current.baseline = values;
+      }
+      return ok;
+    } finally {
+      appearanceSync.current.pushing = false;
+    }
+  }
+  // Açılışta bir kez: hesaptaki kopya bu cihazın son eşitlemesinden yeniyse uygula (yerel yedek alınır ve sayfa
+  // bir kez yenilenir; tema/dil/kart tercihleri ilk boyamada okunduğu için), yerelde değişiklik varsa hesaba yaz.
+  useEffect(() => {
+    // Çevrimdışı önbellekten açılışta karar verilmez: hesaptaki kopya eski olabilir.
+    if (demo || !data || isOffline || appearanceSync.current.started) return;
+    appearanceSync.current.started = true;
+    const local = readLocalAppearance();
+    const decision = decideAppearanceSync(data.appearance, local, readAppearanceMarker());
+    appearanceSync.current.baseline = local;
+    if (decision.kind === 'apply') {
+      backupLocalAppearance(local, Date.now());
+      writeLocalAppearance(decision.values);
+      writeAppearanceMarker(decision.updatedAt);
+      appearanceSync.current.baseline = decision.values;
+      setHasAppearanceBackup(readAppearanceBackup() !== null);
+      // Sonsuz yenileme olmasın: aynı uzak sürüm için oturumda en çok bir kez.
+      let reloaded = false;
+      try {
+        reloaded = sessionStorage.getItem('ritim-appearance-reload') === String(decision.updatedAt);
+        sessionStorage.setItem('ritim-appearance-reload', String(decision.updatedAt));
+      } catch {}
+      if (!reloaded) location.reload();
+    } else if (decision.kind === 'mark') {
+      writeAppearanceMarker(decision.updatedAt);
+    } else if (decision.kind === 'push') {
+      void pushAppearance(decision.values);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, demo, isOffline]);
+  // Yerel görünüm değişiklikleri (tema, Tema Stüdyosu, dil, kart anahtarları, Gmail hesabı) 15 sn'de bir kontrol edilir.
+  useEffect(() => {
+    if (demo) return;
+    const id = setInterval(() => {
+      const sync = appearanceSync.current;
+      if (!sync.started || sync.pushing || !isBrowserOnline()) return;
+      const local = readLocalAppearance();
+      if (sync.baseline && sameAppearance(local, sync.baseline)) return;
+      // Başka cihaz bu oturum sırasında daha yeni bir görünüm yazdıysa ezme: sonraki açılışta o uygulanır.
+      const remote = latest.current.data?.appearance;
+      if (remote && remote.updatedAt > readAppearanceMarker()) return;
+      void pushAppearance(local);
+    }, 15_000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [demo]);
   // v3.1 Paket 2: azalan parça sayısı (LowStockCard ile aynı yol: yerel önbellek, önizlemede bellek-içi liste).
   useEffect(() => {
@@ -996,6 +1077,19 @@ export default function Tracker({
     });
     const ok = await save({ ...current, milestoneGoals: goals }, t('milestone.bridgeToast', { goal: item.goalTitle }));
     if (ok) setMilestoneBridge((queue) => queue.slice(1));
+  }
+  async function forcePushAppearance() {
+    const ok = await pushAppearance(readLocalAppearance());
+    setToast(ok ? t('appearance.toastPushed') : t('appearance.toastFailed'));
+  }
+  async function restoreAppearanceBackup() {
+    const backup = readAppearanceBackup();
+    if (!backup) return;
+    writeLocalAppearance(backup.values);
+    clearAppearanceBackup();
+    setHasAppearanceBackup(false);
+    if (await pushAppearance(backup.values)) location.reload();
+    else setToast(t('appearance.toastFailed'));
   }
   function toggleShowNotifications(show: boolean) {
     writeShowNotifications(show);
@@ -2962,6 +3056,9 @@ export default function Tracker({
               showLowStock={showLowStock}
               showNotifications={showNotifications}
               onToggleShowNotifications={toggleShowNotifications}
+              onPushAppearance={demo ? undefined : () => void forcePushAppearance()}
+              hasAppearanceBackup={hasAppearanceBackup}
+              onRestoreAppearance={() => void restoreAppearanceBackup()}
               onToggleShowLowStock={toggleShowLowStock}
               reload={load}
               sync={demo ? undefined : getSyncEngine()}
