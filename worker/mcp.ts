@@ -25,6 +25,7 @@ import {
   type TrackerState,
 } from '../src/lib/model.ts';
 import { buildQuickTextNote, createNoteSchema, isTrashed, type Note } from '../src/lib/notes.ts';
+import { activeProjects, resolveProjectWipLimit } from '../src/lib/projects.ts';
 import { matchesQuery } from '../src/lib/search.ts';
 import { blockSchema } from '../src/lib/timeline.ts';
 import { guardedDayWrite } from './day-write.ts';
@@ -355,12 +356,17 @@ const CORE_TOOLS: ToolDef[] = [
   },
   {
     name: 'list_projects',
-    description: 'List personal engineering projects and their required/allocated parts.',
+    description: 'List personal engineering, software, and school projects with WIP focus status, next steps, and parts.',
     scope: 'mcp-read',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, env) => {
       const { config } = await loadMeta(env);
-      return textResult({ count: config.projects.length, projects: config.projects });
+      return textResult({
+        count: config.projects.length,
+        wipLimit: resolveProjectWipLimit(config.projectWipLimit),
+        activeCount: activeProjects(config.projects).length,
+        projects: config.projects,
+      });
     },
   },
   {

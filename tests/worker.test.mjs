@@ -107,11 +107,14 @@ test('Worker projeler: eski istemci eksik alanı korur, geçersiz proje 400, aç
     };
     const put = (revision, config) => db.call('/api/state', { method: 'PUT', cookie, body: { revision, patch: { config } } });
     const { entries, days, habitDays, ...config } = first.data;
-    assert.equal((await put(0, { ...config, projects: [project] })).status, 200);
+    assert.equal((await put(0, { ...config, projects: [project], projectWipLimit: 3 })).status, 200);
     const oldClient = { ...config, activities: [...config.activities, 'Lehim'] };
     delete oldClient.projects;
+    delete oldClient.projectWipLimit;
     assert.equal((await put(1, oldClient)).status, 200);
-    assert.deepEqual((await get()).data.projects, [project]);
+    const afterOld = (await get()).data;
+    assert.deepEqual(afterOld.projects, [project]);
+    assert.equal(afterOld.projectWipLimit, 3);
     assert.equal((await put(2, { ...config, projects: [{ ...project, parts: [{ ...project.parts[0], taken: 2 }] }] })).status, 400);
     assert.equal((await put(2, { ...config, projects: [] })).status, 200);
     assert.deepEqual((await get()).data.projects, []);

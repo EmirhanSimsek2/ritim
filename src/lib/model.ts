@@ -10,7 +10,7 @@ import {
   type ScheduleSlot,
   type ScheduleWeekSkips,
 } from './academics.ts';
-import { projectsSchema } from './projects.ts';
+import { projectsSchema, projectWipLimitSchema } from './projects.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
@@ -252,8 +252,9 @@ export const stateSchema = z.object({
       'Proje alanı kimlikleri tekrarlanamaz.',
     )
     .default([]),
-  // Projeler sekmesi (gerekli parçalar + envanterden aktarılanlar); eski kayıtlarda yok.
+  // Projeler sekmesi (odak/WIP kontrollü projeler + parça listesi); eski kayıtlarda yok.
   projects: projectsSchema.default([]),
+  projectWipLimit: projectWipLimitSchema.optional(),
   // v3 Faz 2: dinamik dersler, akademik dönemler ve haftalık ders programı (eski kayıtlarda opsiyonel).
   courses: coursesSchema.optional(),
   terms: academicTermsSchema.optional(),

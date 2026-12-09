@@ -1,0 +1,145 @@
+/* Günüm › Odak projeleri kartı. Renkler yalnızca palet değişkenlerinden. */
+.active-projects-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.active-projects-head p {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.active-projects-head p.is-over {
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.active-projects-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--light);
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.active-projects-list {
+  list-style: none;
+  margin: 0 0 10px;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.active-projects-item {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+}
+
+.active-projects-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.active-projects-name {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.active-projects-name:hover {
+  color: var(--green);
+}
+
+.active-projects-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.active-projects-pill {
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.active-projects-pill[data-tone='warn'] {
+  border-color: var(--danger-text);
+  color: var(--danger-text);
+  font-weight: 600;
+}
+
+.active-projects-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.active-projects-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 200px;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.active-projects-step.is-empty {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.active-projects-check {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  border: 1.5px solid var(--accent-line);
+  background: var(--paper);
+  color: var(--green);
+}
+
+.active-projects-check:hover:not(:disabled) {
+  background: var(--light);
+}
+
+.active-projects-plan {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  flex: none;
+}
+
+@media print {
+  .active-projects-card .text-button,
+  .active-projects-check {
+    display: none;
+  }
+}

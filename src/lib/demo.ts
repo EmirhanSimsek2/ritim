@@ -286,15 +286,25 @@ const taskList = (items: readonly (readonly [boolean, string])[]) => ({
   })),
 });
 
-// /onizleme örnek projesi: bir parça projede, bazıları envanterde var, bazıları eksik.
+// /onizleme örnek projeleri: aktif odak, parkta ve fikir havuzu + donanım parça eşleşmesi.
 export function demoProjects(now = Date.now()): Project[] {
   const t = Math.max(0, Math.trunc(now - 2 * 86_400_000));
+  const tOld = Math.max(0, Math.trunc(now - 5 * 86_400_000));
+  const dueSoon = shiftDate(today(), 6);
   return [
     {
       id: 'demo-project-sera',
       name: 'Akıllı Sera v2',
       note: 'Toprak nemine göre pompa çalıştıran ESP32 kontrolcüsü.',
       status: 'active',
+      kind: 'hardware',
+      location: 'C:\\Projects\\Akilli-Sera',
+      parkNote: 'ADC kalibrasyonu tamam, MOSFET kapı testi sırada.',
+      steps: [
+        { id: 'demo-step-1', text: 'Kapasitif sensör kuru/ıslak ADC kalibrasyonunu doğrula', done: true },
+        { id: 'demo-step-2', text: 'MOSFET kapı direnci ve pompa zaman aşımını test et', done: false },
+        { id: 'demo-step-3', text: '12 V pompa bağlantısını kutula', done: false },
+      ],
       spaceId: DEMO_PROJECT_SPACE_ID,
       parts: [
         { id: 'demo-part-1', name: 'ESP32 DevKit V1', quantity: 1, inventoryId: 'demo-inv-2', allocated: 1, taken: 1 },
@@ -305,6 +315,48 @@ export function demoProjects(now = Date.now()): Project[] {
       ],
       createdAt: t,
       updatedAt: t,
+    },
+    {
+      id: 'demo-project-term',
+      name: 'Sinyal İşleme Dönem Projesi',
+      note: 'MATLAB üzerinde FIR/IIR filtre karşılaştırma raporu.',
+      status: 'active',
+      kind: 'school',
+      courseId: 'ss',
+      dueDate: dueSoon,
+      location: 'C:\\Projects\\TermProject',
+      steps: [
+        { id: 'demo-term-1', text: 'Hann ve Hamming pencere spektrum grafiklerini çıkar', done: false },
+        { id: 'demo-term-2', text: 'Raporun sonuç bölümünü yaz', done: false },
+      ],
+      parts: [],
+      createdAt: tOld,
+      updatedAt: t,
+    },
+    {
+      id: 'demo-project-calc',
+      name: 'Web Elektronik Hesaplayıcı',
+      note: 'RC filtre ve voltaj bölücü hesaplayan küçük web aracı.',
+      status: 'parked',
+      kind: 'software',
+      location: 'C:\\Projects\\Demo_Web_ElekCalc',
+      parkNote: 'Vizeler bitince Bode grafik ekranıyla devam edilecek.',
+      steps: [
+        { id: 'demo-calc-1', text: 'Bode kazanç/faz grafiği bileşenini ekle', done: false },
+      ],
+      parts: [],
+      createdAt: tOld,
+      updatedAt: tOld,
+    },
+    {
+      id: 'demo-project-idea',
+      name: 'KiCad BOM Eşleştirici',
+      note: 'KiCad şemasından otomatik envanter eksik listesi çıkaran araç.',
+      status: 'idea',
+      kind: 'software',
+      parts: [],
+      createdAt: tOld,
+      updatedAt: tOld,
     },
   ];
 }

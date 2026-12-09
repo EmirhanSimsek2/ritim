@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRightLeft,
   Boxes,
+  CalendarClock,
   Check,
   ClipboardCopy,
+  FolderOpen,
   FolderPlus,
+  Lightbulb,
   NotebookText,
   PackageCheck,
+  PauseCircle,
   Plus,
   RotateCcw,
   ShoppingCart,
@@ -20,32 +25,64 @@ import { guessCategory } from '../inventory/bulk';
 import type { InventoryClient } from '../lib/inventory-api';
 import {
   MAX_PART_QUANTITY,
+  MAX_PROJECT_WIP_LIMIT,
+  MIN_PROJECT_WIP_LIMIT,
+  PROJECT_KINDS,
+  PROJECT_STATUSES,
+  activeProjects,
+  addProjectStep,
   applyReturn,
   applyTransfer,
   createPart,
   createProject,
+  daysUntilDate,
+  defaultCreateStatus,
   findInventoryMatch,
+  isBomExpandedByDefault,
+  needsWipSwap,
+  nextProjectStep,
   partStatus,
   planTransfer,
   projectProgress,
   projectsSchema,
   remainingQuantity,
+  removeProjectStep,
+  resolveProjectWipLimit,
   sortProjects,
+  staleActiveDays,
+  stepProgress,
   suggestInventory,
+  swapActiveProject,
+  toggleProjectStep,
+  upcomingExamsWithin,
   upsertProject,
+  type ExamLike,
   type Project,
+  type ProjectKind,
   type ProjectPart,
   type ProjectStatus,
 } from '../lib/projects';
-import type { ProjectSpace } from '../lib/model';
+import { today, type Course, type ProjectSpace } from '../lib/model';
 import { useT, LocalText } from '../i18n/index.ts';
+import ProjectStepsSection from './ProjectStepsSection';
+import WipSwapDialog from './WipSwapDialog';
 import '../projects.css';
+
+type ListView = 'open' | 'done' | 'archived';
+type KindFilter = 'all' | ProjectKind;
 
 type Props = {
   projects: readonly Project[];
+  wipLimit?: number;
+  onSaveWipLimit?: (limit: number) => Promise<boolean>;
+  courses?: readonly Course[];
+  exams?: readonly ExamLike[];
+  todayDate?: string;
+  nowMs?: number;
   /** Notlar & Fikirler proje alanları: projeye bağlanıp notları açmak için. */
   projectSpaces?: readonly ProjectSpace[];
   onOpenNotes?: (spaceId: string) => void;
+  onAddToPlan?: (project: Project) => Promise<boolean>;
   inventoryClient: InventoryClient;
   readOnly?: boolean;
   saving?: boolean;
@@ -65,8 +102,15 @@ const newId = () =>
 
 export default function ProjectsView({
   projects,
+  wipLimit,
+  onSaveWipLimit,
+  courses = [],
+  exams = [],
+  todayDate,
+  nowMs,
   projectSpaces = [],
   onOpenNotes,
+  onAddToPlan,
   inventoryClient,
   readOnly = false,
   saving = false,
@@ -79,6 +123,10 @@ export default function ProjectsView({
   const t = useT();
   const tRef = useRef(t);
   tRef.current = t;
+  const currentToday = todayDate ?? today();
+  const currentNow = nowMs ?? Date.now();
+  const resolvedLimit = resolveProjectWipLimit(wipLimit);
+
   const [items, setItems] = useState<InventoryItem[]>(initialInventory ?? []);
   const [loadingItems, setLoadingItems] = useState(initialInventory === undefined);
   const [error, setError] = useState('');
@@ -86,6 +134,10 @@ export default function ProjectsView({
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>(initialSelectedId ? 'detail' : 'list');
   const [working, setWorking] = useState(false);
   const [newName, setNewName] = useState('');
+  const [newKind, setNewKind] = useState<ProjectKind | ''>('');
+  const [listView, setListView] = useState<ListView>('open');
+  const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
   const [partName, setPartName] = useState('');
   const [partQty, setPartQty] = useState('1');
   const [linkedItemId, setLinkedItemId] = useState<string | null>(null);
@@ -171,7 +223,14 @@ export default function ProjectsView({
   }
 
   const sorted = useMemo(() => sortProjects(projects), [projects]);
+  const activeList = useMemo(() => activeProjects(projects), [projects]);
+  const wipFull = activeList.length >= resolvedLimit;
+  const wipOver = activeList.length > resolvedLimit;
+  const upcomingExams = useMemo(() => upcomingExamsWithin(exams, currentToday), [exams, currentToday]);
+  const nearestExam = upcomingExams[0] ?? null;
+
   const selected = projects.find((p) => p.id === selectedId) ?? null;
+  const swapTarget = swapTargetId ? projects.find((p) => p.id === swapTargetId) ?? null : null;
 
   function upsertItem(item: InventoryItem) {
     const list = itemsRef.current;
@@ -182,7 +241,6 @@ export default function ProjectsView({
     setItems(next);
   }
 
-  // Envanter adedini kaydeder (sürüm kilidiyle). Başarılıysa gerçek uygulanan değişimi (delta), başarısızsa null döner.
   async function adjustInventory(itemId: string, delta: number): Promise<number | null> {
     const current = itemsRef.current.find((entry) => entry.id === itemId);
     if (!current) return null;
@@ -218,7 +276,6 @@ export default function ProjectsView({
     return onSaveProjects(parsed.data, message);
   }
 
-  // Envanter değişikliği + proje kaydı birlikte: proje kaydı başarısız olursa envanter geri alınır.
   async function withInventory(
     build: (adjust: (itemId: string, delta: number) => Promise<boolean>) => Promise<Project[] | null>,
     message: string,
@@ -274,14 +331,11 @@ export default function ProjectsView({
     );
   }
 
-  // "Aldım": eksik adet envantere eklenir (parça yoksa oluşturulur) ve ardından projeye aktarılır.
-  // Aynı envanter parçasına bağlı birden fazla satır varsa toplam ihtiyaç birlikte hesaplanır.
   async function stockUpParts(project: Project, parts: ProjectPart[]) {
     let current = project;
     const bought = new Set<string>();
     let hadError = false;
 
-    // 1. Mevcut envanter parçasına eşleşen satırları parça kimliği başına gruplayıp tek seferde tamamla.
     const byExisting = new Map<string, ProjectPart[]>();
     const unmatched: ProjectPart[] = [];
     for (const part of parts) {
@@ -315,7 +369,6 @@ export default function ProjectsView({
       }
     }
 
-    // 2. Envanterde hiç olmayan parçaları oluştur (aynı ad tekrar ediyorsa toplam adedi ekle).
     if (!hadError) {
       for (const part of unmatched) {
         const existingNow = findInventoryMatch(part, itemsRef.current);
@@ -400,11 +453,17 @@ export default function ProjectsView({
     event.preventDefault();
     const name = newName.trim();
     if (!name || !beginWork()) return;
-    const project = createProject(name, Date.now(), newId());
+    const status = defaultCreateStatus(projectsRef.current, resolvedLimit);
+    const project = createProject(name, Date.now(), newId(), {
+      status,
+      kind: newKind || undefined,
+    });
     try {
       const ok = await saveProjects([project, ...projectsRef.current], t('proj.toastCreated'));
       if (ok) {
         setNewName('');
+        setNewKind('');
+        setListView('open');
         setSelectedId(project.id);
         setMobilePane('detail');
       }
@@ -417,6 +476,86 @@ export default function ProjectsView({
     if (!beginWork()) return;
     try {
       await saveProjects(upsertProject(projectsRef.current, { ...project, ...patch, updatedAt: Date.now() }), message);
+    } finally {
+      endWork();
+    }
+  }
+
+  function requestStatusChange(project: Project, nextStatus: ProjectStatus) {
+    if (nextStatus === project.status) return;
+    if (needsWipSwap(projectsRef.current, project.id, nextStatus, resolvedLimit)) {
+      setSwapTargetId(project.id);
+      return;
+    }
+    const toast = nextStatus === 'parked' ? t('proj.toastParked', { name: project.name }) : t('proj.toastSaved');
+    void updateProject(project, { status: nextStatus }, toast);
+  }
+
+  async function handleWipSwap(parkId: string, parkNote: string) {
+    if (!swapTarget || !beginWork()) return;
+    const parkedProject = projectsRef.current.find((p) => p.id === parkId);
+    const next = swapActiveProject(projectsRef.current, swapTarget.id, parkId, parkNote, Date.now());
+    try {
+      const ok = await saveProjects(
+        next,
+        t('proj.toastSwapped', { parked: parkedProject?.name ?? '', activated: swapTarget.name }),
+      );
+      if (ok) setSwapTargetId(null);
+    } finally {
+      endWork();
+    }
+  }
+
+  async function handleWipOverride() {
+    if (!swapTarget || !beginWork()) return;
+    const next = upsertProject(projectsRef.current, { ...swapTarget, status: 'active', updatedAt: Date.now() });
+    try {
+      const ok = await saveProjects(next, t('proj.toastSaved'));
+      if (ok) setSwapTargetId(null);
+    } finally {
+      endWork();
+    }
+  }
+
+  async function handleWipLimitChange(nextLimit: number) {
+    if (!onSaveWipLimit || busy) return;
+    if (!beginWork()) return;
+    try {
+      await onSaveWipLimit(nextLimit);
+    } finally {
+      endWork();
+    }
+  }
+
+  async function handleAddStep(project: Project, text: string) {
+    if (!beginWork()) return;
+    try {
+      const updated = addProjectStep(project, text, newId(), Date.now());
+      await saveProjects(upsertProject(projectsRef.current, updated), t('proj.toastStepAdded'));
+    } finally {
+      endWork();
+    }
+  }
+
+  async function handleToggleStep(project: Project, stepId: string) {
+    if (!beginWork()) return;
+    try {
+      const prevStep = project.steps?.find((s) => s.id === stepId);
+      const updated = toggleProjectStep(project, stepId, Date.now());
+      await saveProjects(
+        upsertProject(projectsRef.current, updated),
+        prevStep?.done ? t('proj.toastStepUndone') : t('proj.toastStepDone'),
+      );
+    } finally {
+      endWork();
+    }
+  }
+
+  async function handleRemoveStep(project: Project, stepId: string) {
+    if (!beginWork()) return;
+    try {
+      const updated = removeProjectStep(project, stepId, Date.now());
+      await saveProjects(upsertProject(projectsRef.current, updated), t('proj.toastStepRemoved'));
     } finally {
       endWork();
     }
@@ -500,18 +639,159 @@ export default function ProjectsView({
 
   const statusLabel: Record<ProjectStatus, string> = {
     active: t('proj.statusActive'),
+    parked: t('proj.statusParked'),
+    idea: t('proj.statusIdea'),
     done: t('proj.statusDone'),
     archived: t('proj.statusArchived'),
   };
+
+  const kindLabel: Record<ProjectKind, string> = {
+    school: t('proj.kindSchool'),
+    hardware: t('proj.kindHardware'),
+    software: t('proj.kindSoftware'),
+    other: t('proj.kindOther'),
+  };
+
+  const viewCounts = useMemo(
+    () => ({
+      open: sorted.filter((p) => p.status === 'active' || p.status === 'parked' || p.status === 'idea').length,
+      done: sorted.filter((p) => p.status === 'done').length,
+      archived: sorted.filter((p) => p.status === 'archived').length,
+    }),
+    [sorted],
+  );
+
+  const visibleProjects = useMemo(() => {
+    const byView = sorted.filter((p) => {
+      if (listView === 'done') return p.status === 'done';
+      if (listView === 'archived') return p.status === 'archived';
+      return p.status === 'active' || p.status === 'parked' || p.status === 'idea';
+    });
+    if (kindFilter === 'all') return byView;
+    return byView.filter((p) => (p.kind ?? 'other') === kindFilter);
+  }, [sorted, listView, kindFilter]);
+
+  const openGroups: { status: ProjectStatus; title: string; list: Project[] }[] = useMemo(() => {
+    if (listView !== 'open') return [];
+    const groups: { status: ProjectStatus; title: string; list: Project[] }[] = [
+      { status: 'active', title: t('proj.groupActive'), list: visibleProjects.filter((p) => p.status === 'active') },
+      { status: 'parked', title: t('proj.groupParked'), list: visibleProjects.filter((p) => p.status === 'parked') },
+      { status: 'idea', title: t('proj.groupIdea'), list: visibleProjects.filter((p) => p.status === 'idea') },
+    ];
+    return groups.filter((group) => group.list.length > 0);
+  }, [listView, visibleProjects, t]);
+
+  function formatDueLabel(dueDate: string): { label: string; tone: 'ok' | 'warn' } {
+    const diff = daysUntilDate(dueDate, currentToday);
+    if (diff < 0) return { label: t('proj.dueOverdue', { days: Math.abs(diff) }), tone: 'warn' };
+    if (diff === 0) return { label: t('proj.dueToday'), tone: 'warn' };
+    return { label: t('proj.dueInDays', { days: diff }), tone: diff <= 3 ? 'warn' : 'ok' };
+  }
+
+  function renderProjectItem(project: Project) {
+    const { ready, total } = projectProgress(project);
+    const missing = project.parts.filter(
+      (part) => partStatus(part, findInventoryMatch(part, items)) === 'missing',
+    ).length;
+    const nextStep = nextProjectStep(project);
+    const steps = stepProgress(project);
+    const staleDays = staleActiveDays(project, currentNow);
+    const showDue = Boolean(project.dueDate && project.status !== 'done' && project.status !== 'archived');
+    const dueInfo = showDue && project.dueDate ? formatDueLabel(project.dueDate) : null;
+
+    return (
+      <li key={project.id} className="project-item">
+        <button
+          type="button"
+          className={`project-card ${project.id === selected?.id ? 'active' : ''}`}
+          data-project-id={project.id}
+          data-status={project.status}
+          data-kind={project.kind ?? 'other'}
+          aria-current={project.id === selected?.id ? 'true' : undefined}
+          onClick={() => {
+            setSelectedId(project.id);
+            setMobilePane('detail');
+            setPartName('');
+            setLinkedItemId(null);
+          }}
+        >
+          <span className="project-card-top">
+            <strong>{project.name}</strong>
+            <span className="project-card-badges">
+              {project.kind && (
+                <span className="project-kind-pill" data-kind={project.kind}>
+                  {kindLabel[project.kind]}
+                </span>
+              )}
+              {dueInfo && (
+                <span className="project-due-pill" data-tone={dueInfo.tone}>
+                  {dueInfo.label}
+                </span>
+              )}
+              {(project.status === 'done' || project.status === 'archived') && (
+                <span className="project-status-pill" data-status={project.status}>
+                  {statusLabel[project.status]}
+                </span>
+              )}
+            </span>
+          </span>
+          {nextStep ? (
+            <span className="project-card-next">
+              <span className="project-card-next-label">{t('proj.nextStepPrefix')}</span> {nextStep.text}
+            </span>
+          ) : project.status === 'parked' && project.parkNote ? (
+            <span className="project-card-park-note">{project.parkNote}</span>
+          ) : null}
+          <span className="project-card-meta">
+            {steps.total > 0 && <span>{t('proj.stepsProgress', { done: steps.done, total: steps.total })}</span>}
+            {total > 0 ? (
+              <span>{t('proj.progress', { ready, total })}</span>
+            ) : steps.total === 0 ? (
+              <span>{t('proj.noParts')}</span>
+            ) : null}
+            {missing > 0 && <span className="project-card-missing">{t('proj.missingCount', { count: missing })}</span>}
+          </span>
+          {(steps.total > 0 || total > 0) && (
+            <span className="project-progress" aria-hidden="true">
+              <span
+                style={{
+                  width: `${Math.round(
+                    ((steps.total > 0 ? steps.done : ready) / (steps.total > 0 ? steps.total : total)) * 100,
+                  )}%`,
+                }}
+              />
+            </span>
+          )}
+        </button>
+        {staleDays !== null && (
+          <div className="project-stale-bar" data-testid={`project-stale-${project.id}`}>
+            <span>{t('proj.staleBadge', { days: staleDays })}</span>
+            <button
+              type="button"
+              className="text-button"
+              data-park-stale={project.id}
+              disabled={busy}
+              onClick={() => requestStatusChange(project, 'parked')}
+            >
+              <PauseCircle size={13} aria-hidden="true" />
+              {t('proj.staleParkAction')}
+            </button>
+          </div>
+        )}
+      </li>
+    );
+  }
 
   const detail = selected ? (
     <ProjectDetail
       key={selected.id}
       project={selected}
       items={items}
+      courses={courses}
       loadingItems={loadingItems}
       busy={busy}
       statusLabel={statusLabel}
+      kindLabel={kindLabel}
       partName={partName}
       partQty={partQty}
       linkedItem={linkedItem}
@@ -523,7 +803,28 @@ export default function ProjectsView({
       onNote={(note) => {
         if (note !== selected.note) void updateProject(selected, { note }, t('proj.toastSaved'));
       }}
-      onStatus={(status) => void updateProject(selected, { status }, t('proj.toastSaved'))}
+      onStatus={(status) => requestStatusChange(selected, status)}
+      onKind={(kind) =>
+        void updateProject(
+          selected,
+          { kind: kind || undefined, courseId: kind === 'school' ? selected.courseId : undefined },
+          t('proj.toastSaved'),
+        )
+      }
+      onCourse={(courseId) => void updateProject(selected, { courseId: courseId || undefined }, t('proj.toastSaved'))}
+      onDueDate={(dueDate) => void updateProject(selected, { dueDate: dueDate || undefined }, t('proj.toastSaved'))}
+      onLocation={(location) => {
+        const clean = location.trim() || undefined;
+        if (clean !== selected.location) void updateProject(selected, { location: clean }, t('proj.toastSaved'));
+      }}
+      onParkNote={(parkNote) => {
+        const clean = parkNote.trim() || undefined;
+        if (clean !== selected.parkNote) void updateProject(selected, { parkNote: clean }, t('proj.toastSaved'));
+      }}
+      onAddStep={(text) => void handleAddStep(selected, text)}
+      onToggleStep={(stepId) => void handleToggleStep(selected, stepId)}
+      onRemoveStep={(stepId) => void handleRemoveStep(selected, stepId)}
+      onAddToPlan={onAddToPlan ? () => void onAddToPlan(selected) : undefined}
       spaces={projectSpaces}
       onSpace={(spaceId) => void updateProject(selected, { spaceId: spaceId ?? undefined }, t('proj.toastSaved'))}
       onOpenNotes={onOpenNotes}
@@ -562,6 +863,54 @@ export default function ProjectsView({
           </button>
         </div>
       )}
+
+      <section className="card projects-focus-bar" data-testid="projects-focus-bar">
+        <div className="projects-focus-row">
+          <div className="projects-focus-meter">
+            <span
+              className="projects-wip-pill"
+              data-tone={wipOver ? 'warn' : 'ok'}
+              data-testid="projects-wip-badge"
+            >
+              {wipOver
+                ? t('proj.focusOver', { active: activeList.length, limit: resolvedLimit })
+                : t('proj.focusCount', { active: activeList.length, limit: resolvedLimit })}
+            </span>
+          </div>
+          {onSaveWipLimit && (
+            <label className="projects-wip-control">
+              <span>{t('proj.wipLimitLabel')}</span>
+              <select
+                value={resolvedLimit}
+                aria-label={t('proj.wipLimitLabel')}
+                data-testid="projects-wip-select"
+                disabled={busy}
+                onChange={(event) => void handleWipLimitChange(Number(event.target.value))}
+              >
+                {Array.from(
+                  { length: MAX_PROJECT_WIP_LIMIT - MIN_PROJECT_WIP_LIMIT + 1 },
+                  (_, index) => MIN_PROJECT_WIP_LIMIT + index,
+                ).map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {nearestExam && (
+          <p className="projects-exam-banner" data-testid="projects-exam-warning">
+            <AlertTriangle size={15} aria-hidden="true" />
+            <span>
+              {nearestExam.daysLeft === 0
+                ? t('proj.examWarnToday', { label: nearestExam.label })
+                : t('proj.examWarnDays', { days: nearestExam.daysLeft, label: nearestExam.label })}
+            </span>
+          </p>
+        )}
+      </section>
+
       <div
         className={`projects-workspace ${detail ? '' : 'is-single'}`}
         data-mobile-pane={selected ? mobilePane : 'list'}
@@ -576,63 +925,99 @@ export default function ProjectsView({
               disabled={busy}
               onChange={(event) => setNewName(event.target.value)}
             />
+            <select
+              className="projects-new-kind"
+              value={newKind}
+              aria-label={t('proj.kindLabel')}
+              disabled={busy}
+              onChange={(event) => setNewKind(event.target.value as ProjectKind | '')}
+            >
+              <option value="">{t('proj.kindLabel')}</option>
+              {PROJECT_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kindLabel[kind]}
+                </option>
+              ))}
+            </select>
             <button type="submit" className="button primary" disabled={busy || !newName.trim()} data-testid="project-create-btn">
-              <FolderPlus size={16} aria-hidden="true" />
-              <span>{t('proj.create')}</span>
+              {wipFull ? <Lightbulb size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
+              <span>{wipFull ? t('proj.createIdea') : t('proj.create')}</span>
             </button>
           </form>
+          {wipFull && (
+            <p className="projects-wip-hint" data-testid="projects-wip-idea-hint">
+              {t('proj.newAsIdeaHint')}
+            </p>
+          )}
+
+          {projects.length > 0 && (
+            <div className="projects-filters">
+              <div className="projects-view-tabs" role="tablist" aria-label={t('proj.listLabel')}>
+                {(['open', 'done', 'archived'] as const).map((view) => (
+                  <button
+                    key={view}
+                    type="button"
+                    role="tab"
+                    aria-selected={listView === view}
+                    className={`projects-filter-pill ${listView === view ? 'is-active' : ''}`}
+                    data-view-tab={view}
+                    onClick={() => setListView(view)}
+                  >
+                    {view === 'open' ? t('proj.viewOpen') : view === 'done' ? t('proj.viewDone') : t('proj.viewArchived')}
+                    <span>{viewCounts[view]}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="projects-kind-tabs">
+                {(['all', 'school', 'hardware', 'software'] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    className={`projects-kind-filter ${kindFilter === kind ? 'is-active' : ''}`}
+                    data-kind-filter={kind}
+                    onClick={() => setKindFilter(kind)}
+                  >
+                    {kind === 'all' ? t('proj.kindAll') : kindLabel[kind]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
           {sorted.length === 0 ? (
             <Empty>{t('proj.emptyAll')}</Empty>
+          ) : visibleProjects.length === 0 ? (
+            <Empty>{t('proj.emptyFilter')}</Empty>
+          ) : listView === 'open' ? (
+            <div className="projects-groups">
+              {openGroups.map((group) => (
+                <div key={group.status} className="projects-group" data-group={group.status}>
+                  <h4 className="projects-group-title">
+                    <span>{group.title}</span>
+                    <small>{group.list.length}</small>
+                  </h4>
+                  <ul className="projects-list">{group.list.map(renderProjectItem)}</ul>
+                </div>
+              ))}
+            </div>
           ) : (
-            <ul className="projects-list">
-              {sorted.map((project) => {
-                const { ready, total } = projectProgress(project);
-                const missing = project.parts.filter(
-                  (part) => partStatus(part, findInventoryMatch(part, items)) === 'missing',
-                ).length;
-                return (
-                  <li key={project.id}>
-                    <button
-                      type="button"
-                      className={`project-card ${project.id === selected?.id ? 'active' : ''}`}
-                      data-project-id={project.id}
-                      data-status={project.status}
-                      aria-current={project.id === selected?.id ? 'true' : undefined}
-                      onClick={() => {
-                        setSelectedId(project.id);
-                        setMobilePane('detail');
-                        setPartName('');
-                        setLinkedItemId(null);
-                      }}
-                    >
-                      <span className="project-card-top">
-                        <strong>{project.name}</strong>
-                        {project.status !== 'active' && (
-                          <span className="project-status-pill" data-status={project.status}>
-                            {statusLabel[project.status]}
-                          </span>
-                        )}
-                      </span>
-                      <span className="project-card-meta">
-                        {total === 0
-                          ? t('proj.noParts')
-                          : t('proj.progress', { ready, total })}
-                        {missing > 0 && <span className="project-card-missing">{t('proj.missingCount', { count: missing })}</span>}
-                      </span>
-                      {total > 0 && (
-                        <span className="project-progress" aria-hidden="true">
-                          <span style={{ width: `${Math.round((ready / total) * 100)}%` }} />
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            <ul className="projects-list">{visibleProjects.map(renderProjectItem)}</ul>
           )}
         </section>
         {detail}
       </div>
+
+      {swapTarget && (
+        <WipSwapDialog
+          target={swapTarget}
+          activeList={activeList}
+          wipLimit={resolvedLimit}
+          busy={busy}
+          onSwap={(parkId, parkNote) => void handleWipSwap(parkId, parkNote)}
+          onOverride={() => void handleWipOverride()}
+          onCancel={() => setSwapTargetId(null)}
+        />
+      )}
     </div>
   );
 }
@@ -640,9 +1025,11 @@ export default function ProjectsView({
 type DetailProps = {
   project: Project;
   items: InventoryItem[];
+  courses: readonly Course[];
   loadingItems: boolean;
   busy: boolean;
   statusLabel: Record<ProjectStatus, string>;
+  kindLabel: Record<ProjectKind, string>;
   partName: string;
   partQty: string;
   linkedItem: InventoryItem | null;
@@ -651,6 +1038,15 @@ type DetailProps = {
   onRename: (name: string) => void;
   onNote: (note: string) => void;
   onStatus: (status: ProjectStatus) => void;
+  onKind: (kind: ProjectKind | '') => void;
+  onCourse: (courseId: string) => void;
+  onDueDate: (dueDate: string) => void;
+  onLocation: (location: string) => void;
+  onParkNote: (parkNote: string) => void;
+  onAddStep: (text: string) => void;
+  onToggleStep: (stepId: string) => void;
+  onRemoveStep: (stepId: string) => void;
+  onAddToPlan?: () => void;
   spaces: readonly ProjectSpace[];
   onSpace: (spaceId: string | null) => void;
   onOpenNotes?: (spaceId: string) => void;
@@ -671,9 +1067,11 @@ type DetailProps = {
 function ProjectDetail({
   project,
   items,
+  courses,
   loadingItems,
   busy,
   statusLabel,
+  kindLabel,
   partName,
   partQty,
   linkedItem,
@@ -682,6 +1080,15 @@ function ProjectDetail({
   onRename,
   onNote,
   onStatus,
+  onKind,
+  onCourse,
+  onDueDate,
+  onLocation,
+  onParkNote,
+  onAddStep,
+  onToggleStep,
+  onRemoveStep,
+  onAddToPlan,
   spaces,
   onSpace,
   onOpenNotes,
@@ -701,8 +1108,17 @@ function ProjectDetail({
   const t = useT();
   const [name, setName] = useState(project.name);
   const [note, setNote] = useState(project.note);
+  const [parkNote, setParkNote] = useState(project.parkNote ?? '');
+  const [location, setLocation] = useState(project.location ?? '');
+  const [bomOpen, setBomOpen] = useState(() => isBomExpandedByDefault(project));
+
   useEffect(() => setName(project.name), [project.name]);
   useEffect(() => setNote(project.note), [project.note]);
+  useEffect(() => setParkNote(project.parkNote ?? ''), [project.parkNote]);
+  useEffect(() => setLocation(project.location ?? ''), [project.location]);
+  useEffect(() => {
+    if (isBomExpandedByDefault(project)) setBomOpen(true);
+  }, [project.kind, project.parts.length]);
 
   const rows = project.parts.map((part) => {
     const item = findInventoryMatch(part, items);
@@ -714,9 +1130,10 @@ function ProjectDetail({
     .map((row) => row.part);
   const missingCount = missingParts.length;
   const { ready, total } = projectProgress(project);
-  // Arşivlenmiş alan yalnızca zaten bağlıysa listede kalır.
   const visibleSpaces = spaces.filter((space) => !space.archived || space.id === project.spaceId);
   const linkedSpace = project.spaceId ? (spaces.find((space) => space.id === project.spaceId) ?? null) : null;
+  const visibleCourses = courses.filter((course) => !course.archived || course.id === project.courseId);
+  const showCourseField = (project.kind === 'school' || Boolean(project.courseId)) && visibleCourses.length > 0;
   const typed = partName.trim();
 
   return (
@@ -742,16 +1159,108 @@ function ProjectDetail({
           className="projects-status-select"
           value={project.status}
           aria-label={t('proj.statusLabel')}
+          data-testid="project-status-select"
           disabled={busy}
           onChange={(event) => onStatus(event.target.value as ProjectStatus)}
         >
-          {(['active', 'done', 'archived'] as const).map((status) => (
+          {PROJECT_STATUSES.map((status) => (
             <option key={status} value={status}>
               {statusLabel[status]}
             </option>
           ))}
         </select>
       </div>
+
+      <div className="projects-meta-grid">
+        <label className="projects-meta-field">
+          <span>{t('proj.kindLabel')}</span>
+          <select
+            value={project.kind ?? ''}
+            aria-label={t('proj.kindLabel')}
+            data-testid="project-kind-select"
+            disabled={busy}
+            onChange={(event) => onKind(event.target.value as ProjectKind | '')}
+          >
+            <option value="">{t('proj.kindOther')}</option>
+            {PROJECT_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {kindLabel[kind]}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {showCourseField && (
+          <label className="projects-meta-field">
+            <span>{t('proj.courseLabel')}</span>
+            <select
+              value={project.courseId ?? ''}
+              aria-label={t('proj.courseLabel')}
+              data-testid="project-course-select"
+              disabled={busy}
+              onChange={(event) => onCourse(event.target.value)}
+            >
+              <option value="">{t('proj.courseNone')}</option>
+              {visibleCourses.map((course) => (
+                <option key={course.id} value={course.id}>
+                  {course.code} · {course.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <label className="projects-meta-field">
+          <span>
+            <CalendarClock size={12} aria-hidden="true" /> {t('proj.dueDateLabel')}
+          </span>
+          <input
+            type="date"
+            value={project.dueDate ?? ''}
+            aria-label={t('proj.dueDateLabel')}
+            data-testid="project-due-input"
+            disabled={busy}
+            onChange={(event) => onDueDate(event.target.value)}
+          />
+        </label>
+
+        <label className="projects-meta-field projects-meta-wide">
+          <span>
+            <FolderOpen size={12} aria-hidden="true" /> {t('proj.locationLabel')}
+          </span>
+          <input
+            value={location}
+            maxLength={240}
+            placeholder={t('proj.locationPlaceholder')}
+            aria-label={t('proj.locationLabel')}
+            data-testid="project-location-input"
+            disabled={busy}
+            onChange={(event) => setLocation(event.target.value)}
+            onBlur={() => onLocation(location)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
+          />
+        </label>
+      </div>
+
+      <label className={`projects-park-box ${project.status === 'parked' ? 'is-parked' : ''}`}>
+        <span>{t('proj.parkNoteLabel')}</span>
+        <input
+          value={parkNote}
+          maxLength={300}
+          placeholder={t('proj.parkNotePlaceholder')}
+          aria-label={t('proj.parkNoteLabel')}
+          data-testid="project-park-note-input"
+          disabled={busy}
+          onChange={(event) => setParkNote(event.target.value)}
+          onBlur={() => onParkNote(parkNote)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur();
+          }}
+        />
+      </label>
+
       <textarea
         className="projects-note"
         rows={2}
@@ -763,6 +1272,7 @@ function ProjectDetail({
         onChange={(event) => setNote(event.target.value)}
         onBlur={() => onNote(note)}
       />
+
       {visibleSpaces.length > 0 && (
         <div className="projects-space-row">
           <label className="projects-space-label">
@@ -795,194 +1305,215 @@ function ProjectDetail({
         </div>
       )}
 
-      <div className="projects-parts-head">
-        <h3>
-          {t('proj.partsHeading')}
+      <ProjectStepsSection
+        project={project}
+        busy={busy}
+        onAddStep={onAddStep}
+        onToggleStep={onToggleStep}
+        onRemoveStep={onRemoveStep}
+        onAddToPlan={onAddToPlan}
+      />
+
+      <details
+        className="projects-bom-details"
+        data-testid="project-bom-details"
+        open={bomOpen}
+        onToggle={(event) => setBomOpen(event.currentTarget.open)}
+      >
+        <summary className="projects-bom-summary">
+          <span>{total > 0 ? t('proj.bomToggle') : t('proj.bomToggleEmpty')}</span>
           {total > 0 && <span className="projects-parts-count">{t('proj.progress', { ready, total })}</span>}
-        </h3>
-        <div className="projects-parts-actions">
-          {missingCount > 0 && (
-            <button type="button" className="text-button" onClick={onCopyMissing} title={t('proj.copyMissingHint')}>
-              <ClipboardCopy size={14} aria-hidden="true" />
-              {t('proj.copyMissing')}
-            </button>
-          )}
-          {missingCount > 1 && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="project-buy-all"
-              title={t('proj.buyHint')}
-              disabled={busy}
-              onClick={() => onBuy(missingParts)}
-            >
-              <ShoppingCart size={15} aria-hidden="true" />
-              {t('proj.buyAll', { count: missingCount })}
-            </button>
-          )}
-          {transferable.length > 1 && (
-            <button
-              type="button"
-              className="button secondary"
-              data-testid="project-transfer-all"
-              disabled={busy}
-              onClick={() => onTransfer(transferable)}
-            >
-              <ArrowRightLeft size={15} aria-hidden="true" />
-              {t('proj.transferAll', { count: transferable.length })}
-            </button>
-          )}
-        </div>
-      </div>
+        </summary>
 
-      <form className="projects-add-part" onSubmit={onAddPart}>
-        <div className="projects-add-row">
-          <input
-            className="projects-part-input"
-            value={partName}
-            maxLength={80}
-            placeholder={t('proj.partPlaceholder')}
-            aria-label={t('proj.partPlaceholder')}
-            autoComplete="off"
-            disabled={busy}
-            onChange={(event) => onPartName(event.target.value)}
-          />
-          <input
-            className="projects-qty-input"
-            type="number"
-            inputMode="numeric"
-            min={1}
-            max={MAX_PART_QUANTITY}
-            value={partQty}
-            aria-label={t('proj.qtyLabel')}
-            disabled={busy}
-            onChange={(event) => onPartQty(event.target.value)}
-          />
-          <button type="submit" className="button primary" disabled={busy || !typed} data-testid="project-add-part">
-            <Plus size={16} aria-hidden="true" />
-            <span>{t('proj.addPart')}</span>
-          </button>
+        <div className="projects-parts-head">
+          <h3>
+            {t('proj.partsHeading')}
+            {total > 0 && <span className="projects-parts-count">{t('proj.progress', { ready, total })}</span>}
+          </h3>
+          <div className="projects-parts-actions">
+            {missingCount > 0 && (
+              <button type="button" className="text-button" onClick={onCopyMissing} title={t('proj.copyMissingHint')}>
+                <ClipboardCopy size={14} aria-hidden="true" />
+                {t('proj.copyMissing')}
+              </button>
+            )}
+            {missingCount > 1 && (
+              <button
+                type="button"
+                className="button secondary"
+                data-testid="project-buy-all"
+                title={t('proj.buyHint')}
+                disabled={busy}
+                onClick={() => onBuy(missingParts)}
+              >
+                <ShoppingCart size={15} aria-hidden="true" />
+                {t('proj.buyAll', { count: missingCount })}
+              </button>
+            )}
+            {transferable.length > 1 && (
+              <button
+                type="button"
+                className="button secondary"
+                data-testid="project-transfer-all"
+                disabled={busy}
+                onClick={() => onTransfer(transferable)}
+              >
+                <ArrowRightLeft size={15} aria-hidden="true" />
+                {t('proj.transferAll', { count: transferable.length })}
+              </button>
+            )}
+          </div>
         </div>
-        {linkedItem ? (
-          <p className="projects-hint is-linked">
-            <PackageCheck size={14} aria-hidden="true" />
-            {t('proj.linked', { name: linkedItem.spec ? `${linkedItem.name} · ${linkedItem.spec}` : linkedItem.name, qty: linkedItem.quantity })}
-            <button type="button" className="text-button" onClick={onClearLink}>
-              {t('proj.unlink')}
+
+        <form className="projects-add-part" onSubmit={onAddPart}>
+          <div className="projects-add-row">
+            <input
+              className="projects-part-input"
+              value={partName}
+              maxLength={80}
+              placeholder={t('proj.partPlaceholder')}
+              aria-label={t('proj.partPlaceholder')}
+              autoComplete="off"
+              disabled={busy}
+              onChange={(event) => onPartName(event.target.value)}
+            />
+            <input
+              className="projects-qty-input"
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={MAX_PART_QUANTITY}
+              value={partQty}
+              aria-label={t('proj.qtyLabel')}
+              disabled={busy}
+              onChange={(event) => onPartQty(event.target.value)}
+            />
+            <button type="submit" className="button primary" disabled={busy || !typed} data-testid="project-add-part">
+              <Plus size={16} aria-hidden="true" />
+              <span>{t('proj.addPart')}</span>
             </button>
-          </p>
-        ) : typed.length >= 2 && !loadingItems ? (
-          suggestions.length > 0 ? (
-            <ul className="projects-suggestions" aria-label={t('proj.suggestionsLabel')}>
-              {suggestions.map((item) => (
-                <li key={item.id}>
-                  <button type="button" className="projects-suggestion" onClick={() => onPickSuggestion(item)}>
-                    <span className="projects-suggestion-name">
-                      {item.name}
-                      {item.spec && <small>{item.spec}</small>}
-                    </span>
-                    <span className="projects-chip" data-tone={item.quantity > 0 || item.reusable ? 'ok' : 'warn'}>
-                      {item.reusable
-                        ? t('proj.inStockReusable')
-                        : item.quantity > 0
-                          ? t('proj.inStock', { qty: item.quantity })
-                          : t('proj.outOfStock')}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="projects-hint" data-testid="project-not-in-inventory">
-              <Boxes size={14} aria-hidden="true" />
-              {t('proj.notInInventory')}
+          </div>
+          {linkedItem ? (
+            <p className="projects-hint is-linked">
+              <PackageCheck size={14} aria-hidden="true" />
+              {t('proj.linked', { name: linkedItem.spec ? `${linkedItem.name} · ${linkedItem.spec}` : linkedItem.name, qty: linkedItem.quantity })}
+              <button type="button" className="text-button" onClick={onClearLink}>
+                {t('proj.unlink')}
+              </button>
             </p>
-          )
-        ) : null}
-      </form>
+          ) : typed.length >= 2 && !loadingItems ? (
+            suggestions.length > 0 ? (
+              <ul className="projects-suggestions" aria-label={t('proj.suggestionsLabel')}>
+                {suggestions.map((item) => (
+                  <li key={item.id}>
+                    <button type="button" className="projects-suggestion" onClick={() => onPickSuggestion(item)}>
+                      <span className="projects-suggestion-name">
+                        {item.name}
+                        {item.spec && <small>{item.spec}</small>}
+                      </span>
+                      <span className="projects-chip" data-tone={item.quantity > 0 || item.reusable ? 'ok' : 'warn'}>
+                        {item.reusable
+                          ? t('proj.inStockReusable')
+                          : item.quantity > 0
+                            ? t('proj.inStock', { qty: item.quantity })
+                            : t('proj.outOfStock')}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="projects-hint" data-testid="project-not-in-inventory">
+                <Boxes size={14} aria-hidden="true" />
+                {t('proj.notInInventory')}
+              </p>
+            )
+          ) : null}
+        </form>
 
-      {rows.length === 0 ? (
-        <Empty>{t('proj.emptyParts')}</Empty>
-      ) : (
-        <ul className="projects-parts">
-          {rows.map(({ part, item, status, plan }) => (
-            <li key={part.id} className="projects-part" data-part-status={status} data-part-id={part.id}>
-              <div className="projects-part-main">
-                <span className="projects-part-name">
-                  <span className="projects-part-qty">{part.quantity}×</span> {part.name}
-                </span>
-                {item && item.name !== part.name && status !== 'missing' && (
-                  <small className="projects-part-linked">→ {item.spec ? `${item.name} · ${item.spec}` : item.name}</small>
-                )}
-              </div>
-              <div className="projects-part-side">
-                <span className="projects-chip" data-tone={status === 'ready' || status === 'available' ? 'ok' : status === 'partial' ? 'warn' : 'missing'}>
-                  {status === 'ready' && (
-                    <>
-                      <Check size={13} aria-hidden="true" />
-                      {t('proj.inProject')}
-                    </>
+        {rows.length === 0 ? (
+          <Empty>{t('proj.emptyParts')}</Empty>
+        ) : (
+          <ul className="projects-parts">
+            {rows.map(({ part, item, status, plan }) => (
+              <li key={part.id} className="projects-part" data-part-status={status} data-part-id={part.id}>
+                <div className="projects-part-main">
+                  <span className="projects-part-name">
+                    <span className="projects-part-qty">{part.quantity}×</span> {part.name}
+                  </span>
+                  {item && item.name !== part.name && status !== 'missing' && (
+                    <small className="projects-part-linked">→ {item.spec ? `${item.name} · ${item.spec}` : item.name}</small>
                   )}
-                  {status === 'available' &&
-                    (item?.reusable ? t('proj.inStockReusable') : t('proj.inStock', { qty: item?.quantity ?? 0 }))}
-                  {status === 'partial' && t('proj.partialStock', { qty: item?.quantity ?? 0 })}
-                  {status === 'empty' && t('proj.outOfStock')}
-                  {status === 'missing' && t('proj.missing')}
-                </span>
-                {plan && (
-                  <button
-                    type="button"
-                    className="button primary projects-transfer"
-                    data-transfer={part.id}
-                    disabled={busy}
-                    onClick={() => onTransfer([part])}
-                  >
-                    <ArrowRightLeft size={14} aria-hidden="true" />
-                    {status === 'partial' ? t('proj.transferSome', { count: plan.allocate }) : t('proj.transfer')}
-                  </button>
-                )}
-                {(status === 'missing' || status === 'empty' || status === 'partial') && (
-                  <button
-                    type="button"
-                    className="button secondary projects-buy"
-                    data-buy={part.id}
-                    title={t('proj.buyHint')}
-                    disabled={busy}
-                    onClick={() => onBuy([part])}
-                  >
-                    <ShoppingCart size={14} aria-hidden="true" />
-                    {t('proj.buy')}
-                  </button>
-                )}
-                {part.allocated > 0 && status !== 'ready' && (
-                  <span className="projects-part-allocated">{t('proj.allocated', { count: part.allocated })}</span>
-                )}
-                {part.allocated > 0 && (
+                </div>
+                <div className="projects-part-side">
+                  <span className="projects-chip" data-tone={status === 'ready' || status === 'available' ? 'ok' : status === 'partial' ? 'warn' : 'missing'}>
+                    {status === 'ready' && (
+                      <>
+                        <Check size={13} aria-hidden="true" />
+                        {t('proj.inProject')}
+                      </>
+                    )}
+                    {status === 'available' &&
+                      (item?.reusable ? t('proj.inStockReusable') : t('proj.inStock', { qty: item?.quantity ?? 0 }))}
+                    {status === 'partial' && t('proj.partialStock', { qty: item?.quantity ?? 0 })}
+                    {status === 'empty' && t('proj.outOfStock')}
+                    {status === 'missing' && t('proj.missing')}
+                  </span>
+                  {plan && (
+                    <button
+                      type="button"
+                      className="button primary projects-transfer"
+                      data-transfer={part.id}
+                      disabled={busy}
+                      onClick={() => onTransfer([part])}
+                    >
+                      <ArrowRightLeft size={14} aria-hidden="true" />
+                      {status === 'partial' ? t('proj.transferSome', { count: plan.allocate }) : t('proj.transfer')}
+                    </button>
+                  )}
+                  {(status === 'missing' || status === 'empty' || status === 'partial') && (
+                    <button
+                      type="button"
+                      className="button secondary projects-buy"
+                      data-buy={part.id}
+                      title={t('proj.buyHint')}
+                      disabled={busy}
+                      onClick={() => onBuy([part])}
+                    >
+                      <ShoppingCart size={14} aria-hidden="true" />
+                      {t('proj.buy')}
+                    </button>
+                  )}
+                  {part.allocated > 0 && status !== 'ready' && (
+                    <span className="projects-part-allocated">{t('proj.allocated', { count: part.allocated })}</span>
+                  )}
+                  {part.allocated > 0 && (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t('proj.returnPart', { name: part.name })}
+                      title={t('proj.returnPart', { name: part.name })}
+                      disabled={busy}
+                      onClick={() => onReturn(part)}
+                    >
+                      <RotateCcw size={15} aria-hidden="true" />
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={t('proj.returnPart', { name: part.name })}
-                    title={t('proj.returnPart', { name: part.name })}
+                    aria-label={t('proj.removePart', { name: part.name })}
                     disabled={busy}
-                    onClick={() => onReturn(part)}
+                    onClick={() => onRemovePart(part)}
                   >
-                    <RotateCcw size={15} aria-hidden="true" />
+                    <X size={15} aria-hidden="true" />
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t('proj.removePart', { name: part.name })}
-                  disabled={busy}
-                  onClick={() => onRemovePart(part)}
-                >
-                  <X size={15} aria-hidden="true" />
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
 
       <div className="projects-detail-foot">
         {onOpenInventory && (
