@@ -751,6 +751,7 @@ const en = {
   // Settings
   'settings.appearance': 'Appearance',
   'settings.showHabits': 'Show Habits tab in navigation',
+  'settings.showLowStock': 'Show Running low card on Today',
   'mcp.title': 'AI / MCP access',
   'mcp.subtitle': 'Connect Claude Code, Antigravity, and Claude Desktop with no extra API cost.',
   'mcp.demoNote': 'MCP keys cannot be created in preview mode.',
@@ -1095,6 +1096,7 @@ const en = {
   'proj.stepsHeading': 'Steps',
   'proj.stepPlaceholder': 'Write the next small step…',
   'proj.addStep': 'Add step',
+  'proj.stepLimitReached': 'At most {max} steps can be added.',
   'proj.emptySteps': 'No steps yet. Add the first small step; it shows as Next step here and on Today.',
   'proj.stepToggle': 'Toggle step “{text}”',
   'proj.stepRemove': 'Remove step “{text}”',

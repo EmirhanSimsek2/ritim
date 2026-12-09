@@ -754,6 +754,7 @@ const tr = {
   // Ayarlar
   'settings.appearance': 'Görünüm',
   'settings.showHabits': 'Alışkanlıklar sekmesini menüde göster',
+  'settings.showLowStock': 'Günüm ekranında Azalan parçalar kartını göster',
   'mcp.title': 'AI / MCP erişimi',
   'mcp.subtitle': 'Claude Code, Antigravity ve Claude Desktop için ek API maliyetsiz bağlantı.',
   'mcp.demoNote': 'Önizleme modunda MCP anahtarı oluşturulamaz.',
@@ -1098,6 +1099,7 @@ const tr = {
   'proj.stepsHeading': 'Adımlar',
   'proj.stepPlaceholder': 'Sıradaki küçük adımı yaz…',
   'proj.addStep': 'Adım ekle',
+  'proj.stepLimitReached': 'En fazla {max} adım eklenebilir.',
   'proj.emptySteps': 'Henüz adım yok. İlk küçük adımı yaz; kartta ve Günüm’de sıradaki adım olarak öne çıkar.',
   'proj.stepToggle': '“{text}” adımını işaretle',
   'proj.stepRemove': '“{text}” adımını sil',

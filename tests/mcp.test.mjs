@@ -249,6 +249,20 @@ test('MCP uçtan uca: initialize, salt okunur araçlar ve dar kapsamlı ekleme a
     ).json();
     assert.equal(ov.result.isError, false);
     assert.ok(JSON.parse(ov.result.content[0].text).upcomingExams.some((e) => e.label === 'Quiz 3'));
+
+    const projRes = await (
+      await callMcp(env, full.token, {
+        jsonrpc: '2.0',
+        id: 12,
+        method: 'tools/call',
+        params: { name: 'list_projects', arguments: {} },
+      })
+    ).json();
+    assert.equal(projRes.result.isError, false);
+    const projPayload = JSON.parse(projRes.result.content[0].text);
+    assert.equal(projPayload.wipLimit, 2);
+    assert.equal(projPayload.activeCount, 0);
+    assert.deepEqual(projPayload.projects, []);
   } finally {
     close();
   }

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRightLeft, PauseCircle, X } from 'lucide-react';
 import type { Project } from '../lib/projects';
 import { useDialogTrap } from '../components/useDialogTrap';
@@ -28,6 +28,13 @@ export default function WipSwapDialog({
   const [selectedParkId, setSelectedParkId] = useState<string>(activeList[0]?.id ?? '');
   const [parkNote, setParkNote] = useState('');
 
+  // Diyalog açıkken başka cihazdan senkron gelirse seçili aktif projeyi güncel listeyle uyumlu tut.
+  useEffect(() => {
+    if (!activeList.some((item) => item.id === selectedParkId)) {
+      setSelectedParkId(activeList[0]?.id ?? '');
+    }
+  }, [activeList, selectedParkId]);
+
   useDialogTrap({ active: true, dialogRef, onClose: onCancel, disabled: busy });
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -37,10 +44,16 @@ export default function WipSwapDialog({
   }
 
   return (
-    <div className="projects-swap-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget && !busy) onCancel(); }}>
+    <div
+      className="modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
       <div
         ref={dialogRef}
-        className="card projects-swap-dialog"
+        className="modal projects-swap-dialog"
         role="dialog"
         aria-modal="true"
         aria-labelledby="projects-swap-title"

@@ -16,7 +16,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import CommandPalette from './components/CommandPalette';
-import { readShowHabits, writeShowHabits } from './lib/nav-prefs';
+import { readShowHabits, readShowLowStock, writeShowHabits, writeShowLowStock } from './lib/nav-prefs';
 import {
   createApiNotesClient,
   createEmptyNote,
@@ -64,7 +64,7 @@ import SleepFocusCard from './components/SleepFocusCard';
 import { updateLearnings, type LearningAction } from './lib/learnings';
 import type { ProjectSpaceAction } from './lib/project-spaces';
 import { blocksSchema, type TimeBlock } from './lib/timeline';
-import { buildProjectPlanBlock, toggleProjectStep, upsertProject, type Project } from './lib/projects';
+import { buildProjectPlanBlock, markProjectStepDone, upsertProject, type Project } from './lib/projects';
 
 import { getPatch } from './lib/patch';
 import { fetchJson } from './lib/api';
@@ -235,11 +235,16 @@ export default function Tracker({
   const tRef = useRef(t);
   tRef.current = t;
   const [showHabits, setShowHabits] = useState(readShowHabits);
+  const [showLowStock, setShowLowStock] = useState(readShowLowStock);
   const ALL_NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon, group: n.group }));
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((n) => n.id !== 'habits' || showHabits);
   function toggleShowHabits(next: boolean) {
     setShowHabits(next);
     writeShowHabits(next);
+  }
+  function toggleShowLowStock(next: boolean) {
+    setShowLowStock(next);
+    writeShowLowStock(next);
   }
   const [data, setData] = useState<TrackerState | null>(null),
     [revision, setRevision] = useState(0),
@@ -687,6 +692,7 @@ export default function Tracker({
     }
   }
   function navigate(next: string) {
+    if (next !== 'projects') setFocusProjectId(null);
     setTab(next);
     closeModal();
     window.scrollTo({ top: 0 });
@@ -923,7 +929,8 @@ export default function Tracker({
     const currentProjects = current.projects ?? [];
     const live = currentProjects.find((p) => p.id === project.id);
     if (!live) return false;
-    const updated = toggleProjectStep(live, stepId, Date.now());
+    const updated = markProjectStepDone(live, stepId, Date.now());
+    if (updated === live) return true;
     return save({ ...current, projects: upsertProject(currentProjects, updated) }, t('proj.toastStepDone'));
   }
   async function addProjectToTodayPlan(project: Project) {
@@ -936,12 +943,13 @@ export default function Tracker({
         ? crypto.randomUUID()
         : `pb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const block = buildProjectPlanBlock(project, blockId, {
-      validCourseIds: resolveCourses(current).map((c) => c.id),
+      validCourseIds: activeCourses(current).map((c) => c.id),
       fallbackActivity: current.activities.includes('Kişisel proje') ? 'Kişisel proje' : current.activities[0],
     });
     const parsed = blocksSchema.safeParse([...(targetDay.blocks ?? []), block]);
     if (!parsed.success) {
-      setToast(t('proj.planFull'));
+      const issue = parsed.error.issues[0];
+      setToast(issue?.code === 'too_big' ? t('proj.planFull') : lt(issue?.message ?? t('proj.planFull')));
       return false;
     }
     return save(
@@ -2135,7 +2143,7 @@ export default function Tracker({
                 }}
               />
               <LearningReviewCard state={state} date={date} />
-              <LowStockCard client={inventoryClient} onOpenInventory={() => navigate('inventory')} />
+              {showLowStock && <LowStockCard client={inventoryClient} onOpenInventory={() => navigate('inventory')} />}
             </>
           )}
           {tab === 'focus' && (
@@ -2636,6 +2644,8 @@ export default function Tracker({
               onEditActivities={() => setModal({ type: 'activities' })}
               showHabits={showHabits}
               onToggleShowHabits={toggleShowHabits}
+              showLowStock={showLowStock}
+              onToggleShowLowStock={toggleShowLowStock}
               reload={load}
               sync={demo ? undefined : getSyncEngine()}
               backup={

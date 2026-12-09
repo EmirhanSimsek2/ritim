@@ -1,13 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { CalendarPlus, Check, Plus, X } from 'lucide-react';
-import type { Project } from '../lib/projects';
-import { nextProjectStep, stepProgress } from '../lib/projects';
+import { MAX_STEPS_PER_PROJECT, nextProjectStep, stepProgress, type Project } from '../lib/projects';
 import { useT } from '../i18n/index.ts';
 
 type Props = {
   project: Project;
   busy: boolean;
-  onAddStep: (text: string) => void;
+  onAddStep: (text: string) => Promise<boolean>;
   onToggleStep: (stepId: string) => void;
   onRemoveStep: (stepId: string) => void;
   onAddToPlan?: () => void;
@@ -26,13 +25,14 @@ export default function ProjectStepsSection({
   const steps = project.steps ?? [];
   const next = nextProjectStep(project);
   const { done, total } = stepProgress(project);
+  const atLimit = steps.length >= MAX_STEPS_PER_PROJECT;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const clean = text.trim();
-    if (!clean || busy) return;
-    onAddStep(clean);
-    setText('');
+    if (!clean || busy || atLimit) return;
+    const ok = await onAddStep(clean);
+    if (ok) setText('');
   }
 
   return (
@@ -56,26 +56,31 @@ export default function ProjectStepsSection({
         )}
       </div>
 
-      <form className="projects-step-form" onSubmit={handleSubmit}>
+      <form className="projects-step-form" onSubmit={(event) => void handleSubmit(event)}>
         <input
           className="projects-step-input"
           value={text}
           maxLength={160}
           placeholder={t('proj.stepPlaceholder')}
           aria-label={t('proj.stepPlaceholder')}
-          disabled={busy}
+          disabled={busy || atLimit}
           onChange={(event) => setText(event.target.value)}
         />
         <button
           type="submit"
           className="button secondary"
           data-testid="project-add-step-btn"
-          disabled={busy || !text.trim()}
+          disabled={busy || atLimit || !text.trim()}
         >
           <Plus size={15} aria-hidden="true" />
           <span>{t('proj.addStep')}</span>
         </button>
       </form>
+      {atLimit && (
+        <p className="projects-steps-empty" data-testid="project-step-limit">
+          {t('proj.stepLimitReached', { max: MAX_STEPS_PER_PROJECT })}
+        </p>
+      )}
 
       {steps.length === 0 ? (
         <p className="projects-steps-empty">{t('proj.emptySteps')}</p>

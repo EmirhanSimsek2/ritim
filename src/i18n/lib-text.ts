@@ -210,6 +210,7 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Geçerli bir hedef tarihi gir.': 'Enter a valid due date.',
   'Adım boş olamaz.': 'The step cannot be empty.',
   'Adım kimlikleri tekrarlanamaz.': 'Step IDs cannot repeat.',
+  'Bir projede en fazla {0} adım olabilir.': 'A project can have at most {0} steps.',
   'Tüm projelerde en fazla {0} adım olabilir.': 'All projects together can hold at most {0} steps.',
   'Proje alanı adı 1–60 karakter olmalı.': 'A project space name must be 1–60 characters.',
   'Kısa kod 1–12 karakter olmalı.': 'A short code must be 1–12 characters.',
