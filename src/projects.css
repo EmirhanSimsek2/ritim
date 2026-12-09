@@ -442,11 +442,17 @@
 }
 
 @media print {
+  .projects-focus-bar,
+  .projects-filters,
   .projects-new,
+  .projects-step-form,
+  .projects-step-remove,
+  .project-stale-bar,
   .projects-add-part,
   .projects-transfer,
   .projects-buy,
-  .projects-detail-foot {
+  .projects-detail-foot,
+  .projects-swap-dialog {
     display: none !important;
   }
 }
@@ -831,10 +837,6 @@
   background: var(--light);
 }
 
-.projects-step-row.is-done {
-  opacity: .72;
-}
-
 .projects-step-row.is-done .projects-step-text {
   text-decoration: line-through;
   color: var(--muted);
@@ -902,16 +904,6 @@
 
 .projects-bom-details[open] > .projects-bom-summary {
   margin-bottom: 6px;
-}
-
-.projects-swap-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: rgba(0, 0, 0, 0.45);
 }
 
 .projects-swap-dialog {
@@ -999,6 +991,8 @@
   .projects-step-form .button span {
     display: none;
   }
+  .projects-new-kind,
+  .projects-wip-control select,
   .projects-meta-field select,
   .projects-meta-field input,
   .projects-park-box input,

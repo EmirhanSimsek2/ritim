@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { COURSE_ID_RE } from './academics.ts';
 import type { InventoryItem } from './inventory.ts';
 import { foldTr } from './search.ts';
 import { matchesInventory } from './inventory.ts';
@@ -18,6 +19,8 @@ export const MIN_PROJECT_WIP_LIMIT = 1;
 export const MAX_PROJECT_WIP_LIMIT = 5;
 export const STALE_ACTIVE_DAYS = 7;
 export const UPCOMING_EXAM_WARN_DAYS = 7;
+export const MIN_DUE_YEAR = 2000;
+export const MAX_DUE_YEAR = 2100;
 
 export const PROJECT_STATUSES = ['active', 'parked', 'idea', 'done', 'archived'] as const;
 export type ProjectStatus = (typeof PROJECT_STATUSES)[number];
@@ -27,11 +30,13 @@ export type ProjectKind = (typeof PROJECT_KINDS)[number];
 
 const idSchema = z.string().min(1).max(100);
 const timestamp = z.number().finite().nonnegative();
-const courseIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,60}$/, 'Geçersiz ders kimliği.');
+const courseIdSchema = z.string().regex(COURSE_ID_RE, 'Geçersiz ders kimliği.');
 const dueDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Geçerli bir hedef tarihi gir.')
   .refine((value) => {
+    const year = Number(value.slice(0, 4));
+    if (year < MIN_DUE_YEAR || year > MAX_DUE_YEAR) return false;
     const parsed = new Date(value + 'T12:00:00Z');
     return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
   }, 'Geçerli bir hedef tarihi gir.');
@@ -78,7 +83,7 @@ export const projectSchema = z.object({
   parkNote: z.string().trim().max(300).optional(),
   steps: z
     .array(projectStepSchema)
-    .max(MAX_STEPS_PER_PROJECT)
+    .max(MAX_STEPS_PER_PROJECT, `Bir projede en fazla ${MAX_STEPS_PER_PROJECT} adım olabilir.`)
     .refine((steps) => new Set(steps.map((s) => s.id)).size === steps.length, 'Adım kimlikleri tekrarlanamaz.')
     .optional(),
   // Notlar & Fikirler'deki bağlı proje alanı (ProjectSpace.id); eski kayıtlarda yok.
@@ -212,6 +217,18 @@ export function toggleProjectStep(project: Project, stepId: string, now: number)
   return {
     ...project,
     steps: steps.map((step) => (step.id === stepId ? { ...step, done: !step.done } : step)),
+    updatedAt: now,
+  };
+}
+
+/** Günüm kartından tek tıkla tamamlama: zaten tamamlandıysa yeniden açmaz (idempotent). */
+export function markProjectStepDone(project: Project, stepId: string, now: number): Project {
+  const steps = project.steps ?? [];
+  const target = steps.find((step) => step.id === stepId);
+  if (!target || target.done) return project;
+  return {
+    ...project,
+    steps: steps.map((step) => (step.id === stepId ? { ...step, done: true } : step)),
     updatedAt: now,
   };
 }

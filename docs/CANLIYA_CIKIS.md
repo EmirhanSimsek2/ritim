@@ -95,6 +95,17 @@ npx wrangler rollback <önceki-version-id>
 Önceki sürüme döner. Service Worker bir kez kurulmuş tarayıcılarda eski sürümün gelmesi için sayfayı bir iki kez yenilemek
 gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedekten geri yükle** ile yükle.
 
+### Proje & Odak Merkezi (`feat/project-focus-hub`) için özel yayın ve geri dönüş notu
+Bu özellik yeni migration gerektirmez; ancak `Project.status` değer kümesine `parked` ve `idea` ile isteğe bağlı alanlar
+(`kind`, `courseId`, `dueDate`, `location`, `parkNote`, `steps`, `projectWipLimit`) eklenir.
+- **Yayın öncesi:** Mutlaka JSON + SQL yedeği al (`wrangler d1 export ritim-db --remote --output ...`).
+- **Önerilen 2 adımlı yayın (sıfır veri kayıplı geri dönüş için):** Önce `5869b90` üzerine yalnızca şemayı genişleten uyumluluk
+  sürümü çıkılıp geri dönüş hedefi yapılır, ardından tam arayüz sürümü yayınlanır.
+- **Tek adımda yayınlanıp `5869b90` öncesi bir sürüme dönülecekse:** Eski Worker şeması `parked`/`idea` durumlarını `400` ile
+  reddeder ve bilinmeyen yeni alanları ilk kayıtta soyar (`strip`). Bu nedenle geri alma öncesi ya 1. adımdaki SQL/JSON yedeğine
+  dönülmeli ya da `tracker_meta.config` içindeki `parked`/`idea` projeleri önce `active`/`archived` durumuna çekilmelidir.
+- **Geçiş anı:** Açık kalmış eski tarayıcı sekmelerinin yeni Worker ile proje düzenlemeden önce sayfayı yenilemesi gerekir.
+
 ## Yayın kayıtları
 
 | Tarih | İçerik | Version ID | Geri dönüş için önceki sürüm |

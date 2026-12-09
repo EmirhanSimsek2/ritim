@@ -42,6 +42,8 @@ type Props = {
   onEditActivities: () => void;
   showHabits?: boolean;
   onToggleShowHabits?: (show: boolean) => void;
+  showLowStock?: boolean;
+  onToggleShowLowStock?: (show: boolean) => void;
   reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
   /** §11.1: Çevrimdışı kuyruk motoru (önizlemede yok). */
   sync?: Pick<SyncEngine, 'failures' | 'retryFailed' | 'discardFailed' | 'subscribe'>;
@@ -63,6 +65,8 @@ export default function SettingsView({
   onEditActivities,
   showHabits = false,
   onToggleShowHabits,
+  showLowStock = true,
+  onToggleShowLowStock,
   reload,
   sync,
   backup,
@@ -87,6 +91,17 @@ export default function SettingsView({
               onChange={(event) => onToggleShowHabits(event.target.checked)}
             />
             <span>{t('settings.showHabits')}</span>
+          </label>
+        )}
+        {onToggleShowLowStock && (
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={showLowStock}
+              data-testid="settings-toggle-low-stock"
+              onChange={(event) => onToggleShowLowStock(event.target.checked)}
+            />
+            <span>{t('settings.showLowStock')}</span>
           </label>
         )}
       </section>

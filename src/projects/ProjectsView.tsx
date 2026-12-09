@@ -493,12 +493,30 @@ export default function ProjectsView({
 
   async function handleWipSwap(parkId: string, parkNote: string) {
     if (!swapTarget || !beginWork()) return;
-    const parkedProject = projectsRef.current.find((p) => p.id === parkId);
-    const next = swapActiveProject(projectsRef.current, swapTarget.id, parkId, parkNote, Date.now());
     try {
+      const currentList = projectsRef.current;
+      const liveTarget = currentList.find((p) => p.id === swapTarget.id);
+      if (!liveTarget || liveTarget.status === 'active') {
+        setSwapTargetId(null);
+        return;
+      }
+      if (!needsWipSwap(currentList, liveTarget.id, 'active', resolvedLimit)) {
+        const ok = await saveProjects(
+          upsertProject(currentList, { ...liveTarget, status: 'active', updatedAt: Date.now() }),
+          t('proj.toastSaved'),
+        );
+        if (ok) setSwapTargetId(null);
+        return;
+      }
+      const livePark = currentList.find((p) => p.id === parkId && p.status === 'active');
+      if (!livePark) {
+        setSwapTargetId(null);
+        return;
+      }
+      const next = swapActiveProject(currentList, liveTarget.id, livePark.id, parkNote, Date.now());
       const ok = await saveProjects(
         next,
-        t('proj.toastSwapped', { parked: parkedProject?.name ?? '', activated: swapTarget.name }),
+        t('proj.toastSwapped', { parked: livePark.name, activated: liveTarget.name }),
       );
       if (ok) setSwapTargetId(null);
     } finally {
@@ -508,8 +526,13 @@ export default function ProjectsView({
 
   async function handleWipOverride() {
     if (!swapTarget || !beginWork()) return;
-    const next = upsertProject(projectsRef.current, { ...swapTarget, status: 'active', updatedAt: Date.now() });
     try {
+      const liveTarget = projectsRef.current.find((p) => p.id === swapTarget.id);
+      if (!liveTarget) {
+        setSwapTargetId(null);
+        return;
+      }
+      const next = upsertProject(projectsRef.current, { ...liveTarget, status: 'active', updatedAt: Date.now() });
       const ok = await saveProjects(next, t('proj.toastSaved'));
       if (ok) setSwapTargetId(null);
     } finally {
@@ -527,11 +550,20 @@ export default function ProjectsView({
     }
   }
 
-  async function handleAddStep(project: Project, text: string) {
-    if (!beginWork()) return;
+  async function handleAddStep(project: Project, text: string): Promise<boolean> {
+    if (!beginWork()) return false;
     try {
       const updated = addProjectStep(project, text, newId(), Date.now());
-      await saveProjects(upsertProject(projectsRef.current, updated), t('proj.toastStepAdded'));
+      return await saveProjects(upsertProject(projectsRef.current, updated), t('proj.toastStepAdded'));
+    } finally {
+      endWork();
+    }
+  }
+
+  async function handleAddToPlan(project: Project): Promise<boolean> {
+    if (!onAddToPlan || !beginWork()) return false;
+    try {
+      return await onAddToPlan(project);
     } finally {
       endWork();
     }
@@ -821,10 +853,10 @@ export default function ProjectsView({
         const clean = parkNote.trim() || undefined;
         if (clean !== selected.parkNote) void updateProject(selected, { parkNote: clean }, t('proj.toastSaved'));
       }}
-      onAddStep={(text) => void handleAddStep(selected, text)}
+      onAddStep={(text) => handleAddStep(selected, text)}
       onToggleStep={(stepId) => void handleToggleStep(selected, stepId)}
       onRemoveStep={(stepId) => void handleRemoveStep(selected, stepId)}
-      onAddToPlan={onAddToPlan ? () => void onAddToPlan(selected) : undefined}
+      onAddToPlan={onAddToPlan ? () => void handleAddToPlan(selected) : undefined}
       spaces={projectSpaces}
       onSpace={(spaceId) => void updateProject(selected, { spaceId: spaceId ?? undefined }, t('proj.toastSaved'))}
       onOpenNotes={onOpenNotes}
@@ -952,13 +984,12 @@ export default function ProjectsView({
 
           {projects.length > 0 && (
             <div className="projects-filters">
-              <div className="projects-view-tabs" role="tablist" aria-label={t('proj.listLabel')}>
+              <div className="projects-view-tabs" role="group" aria-label={t('proj.listLabel')}>
                 {(['open', 'done', 'archived'] as const).map((view) => (
                   <button
                     key={view}
                     type="button"
-                    role="tab"
-                    aria-selected={listView === view}
+                    aria-pressed={listView === view}
                     className={`projects-filter-pill ${listView === view ? 'is-active' : ''}`}
                     data-view-tab={view}
                     onClick={() => setListView(view)}
@@ -968,11 +999,12 @@ export default function ProjectsView({
                   </button>
                 ))}
               </div>
-              <div className="projects-kind-tabs">
-                {(['all', 'school', 'hardware', 'software'] as const).map((kind) => (
+              <div className="projects-kind-tabs" role="group" aria-label={t('proj.kindLabel')}>
+                {(['all', ...PROJECT_KINDS] as const).map((kind) => (
                   <button
                     key={kind}
                     type="button"
+                    aria-pressed={kindFilter === kind}
                     className={`projects-kind-filter ${kindFilter === kind ? 'is-active' : ''}`}
                     data-kind-filter={kind}
                     onClick={() => setKindFilter(kind)}
@@ -1043,7 +1075,7 @@ type DetailProps = {
   onDueDate: (dueDate: string) => void;
   onLocation: (location: string) => void;
   onParkNote: (parkNote: string) => void;
-  onAddStep: (text: string) => void;
+  onAddStep: (text: string) => Promise<boolean>;
   onToggleStep: (stepId: string) => void;
   onRemoveStep: (stepId: string) => void;
   onAddToPlan?: () => void;
@@ -1108,12 +1140,14 @@ function ProjectDetail({
   const t = useT();
   const [name, setName] = useState(project.name);
   const [note, setNote] = useState(project.note);
+  const [dueDate, setDueDate] = useState(project.dueDate ?? '');
   const [parkNote, setParkNote] = useState(project.parkNote ?? '');
   const [location, setLocation] = useState(project.location ?? '');
   const [bomOpen, setBomOpen] = useState(() => isBomExpandedByDefault(project));
 
   useEffect(() => setName(project.name), [project.name]);
   useEffect(() => setNote(project.note), [project.note]);
+  useEffect(() => setDueDate(project.dueDate ?? ''), [project.dueDate]);
   useEffect(() => setParkNote(project.parkNote ?? ''), [project.parkNote]);
   useEffect(() => setLocation(project.location ?? ''), [project.location]);
   useEffect(() => {
@@ -1216,11 +1250,19 @@ function ProjectDetail({
           </span>
           <input
             type="date"
-            value={project.dueDate ?? ''}
+            min="2000-01-01"
+            max="2100-12-31"
+            value={dueDate}
             aria-label={t('proj.dueDateLabel')}
             data-testid="project-due-input"
             disabled={busy}
-            onChange={(event) => onDueDate(event.target.value)}
+            onChange={(event) => setDueDate(event.target.value)}
+            onBlur={() => {
+              if (dueDate !== (project.dueDate ?? '')) onDueDate(dueDate);
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') event.currentTarget.blur();
+            }}
           />
         </label>
 

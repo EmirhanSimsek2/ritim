@@ -102,7 +102,17 @@ test('Worker projeler: eski istemci eksik alanı korur, geçersiz proje 400, aç
     const first = await get();
     assert.deepEqual(first.data.projects, []);
     const project = {
-      id: 'proj-1', name: 'Sera', note: '', status: 'active', createdAt: 1, updatedAt: 1,
+      id: 'proj-1',
+      name: 'Sera',
+      note: 'Test notu',
+      status: 'active',
+      kind: 'hardware',
+      dueDate: '2026-12-25',
+      location: 'C:\\Projects\\Sera',
+      parkNote: 'Şema bitti',
+      steps: [{ id: 'st-1', text: 'MOSFET testi', done: false }],
+      createdAt: 1,
+      updatedAt: 1,
       parts: [{ id: 'a', name: 'ESP32', quantity: 1, inventoryId: 'inv-1', allocated: 1, taken: 1 }],
     };
     const put = (revision, config) => db.call('/api/state', { method: 'PUT', cookie, body: { revision, patch: { config } } });
@@ -116,6 +126,15 @@ test('Worker projeler: eski istemci eksik alanı korur, geçersiz proje 400, aç
     assert.deepEqual(afterOld.projects, [project]);
     assert.equal(afterOld.projectWipLimit, 3);
     assert.equal((await put(2, { ...config, projects: [{ ...project, parts: [{ ...project.parts[0], taken: 2 }] }] })).status, 400);
+    assert.equal((await put(2, { ...config, projects: [{ ...project, status: 'unknown' }] })).status, 400);
+    assert.equal((await put(2, { ...config, projects: [{ ...project, dueDate: '0002-12-09' }] })).status, 400);
+    const tooManySteps = Array.from({ length: 14 }, (_, i) => ({
+      ...project,
+      id: `p-${i}`,
+      parts: [],
+      steps: Array.from({ length: 30 }, (_, j) => ({ id: `s-${i}-${j}`, text: 'Adım', done: false })),
+    }));
+    assert.equal((await put(2, { ...config, projects: tooManySteps })).status, 400);
     assert.equal((await put(2, { ...config, projects: [] })).status, 200);
     assert.deepEqual((await get()).data.projects, []);
   } finally { db.close(); }

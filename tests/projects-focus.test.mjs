@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { Window } from 'happy-dom';
 import {
   DEFAULT_PROJECT_WIP_LIMIT,
+  MAX_STEPS_PER_PROJECT,
   activeProjects,
   addProjectStep,
   buildProjectPlanBlock,
@@ -12,6 +13,7 @@ import {
   daysUntilDate,
   defaultCreateStatus,
   isBomExpandedByDefault,
+  markProjectStepDone,
   needsWipSwap,
   nextProjectStep,
   projectWipLimitSchema,
@@ -24,6 +26,9 @@ import {
   toggleProjectStep,
   upcomingExamsWithin,
 } from '../src/lib/projects.ts';
+import { stateSchema } from '../src/lib/model.ts';
+import { blocksSchema } from '../src/lib/timeline.ts';
+import { readShowLowStock, writeShowLowStock, SHOW_LOW_STOCK_KEY } from '../src/lib/nav-prefs.ts';
 import { demoInventory, demoProjects, demoState } from '../src/lib/demo.ts';
 import { createMemoryInventoryClient } from '../src/lib/inventory-api.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
@@ -38,7 +43,7 @@ function makeDomEnv() {
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
     Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
   };
-  for (const key of ['HTMLElement', 'HTMLInputElement', 'HTMLSelectElement', 'Element', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent', 'PointerEvent'])
+  for (const key of ['HTMLElement', 'HTMLInputElement', 'HTMLSelectElement', 'Element', 'Node', 'Event', 'FocusEvent', 'KeyboardEvent', 'MouseEvent', 'PointerEvent'])
     setGlobal(key, win[key]);
   setGlobal('window', win);
   setGlobal('document', win.document);
@@ -59,7 +64,8 @@ function makeDomEnv() {
   };
 }
 
-test('WIP mantığı: varsayılan limit 2, doluysa yeni kayıt Fikir açılır, takas atomik çalışır', () => {
+test('WIP mantığı: varsayılan limit 2, doluysa yeni kayıt Fikir açılır, takas atomik çalışır ve undefined korunur', () => {
+  assert.deepEqual(activeProjects(undefined), []);
   assert.equal(resolveProjectWipLimit(undefined), DEFAULT_PROJECT_WIP_LIMIT);
   assert.equal(resolveProjectWipLimit(99), 5);
   assert.equal(resolveProjectWipLimit(0), 1);
@@ -86,7 +92,7 @@ test('WIP mantığı: varsayılan limit 2, doluysa yeni kayıt Fikir açılır, 
   assert.equal(s3.updatedAt, NOW + 100);
 });
 
-test('adımlar, sessiz aktif proje, yaklaşan sınav, BOM varsayılanı ve Gün Planı bloğu', () => {
+test('adımlar, idempotent tamamlama, sessiz aktif proje, yaklaşan sınav, BOM, arşivli ders ve şema sınırları', () => {
   let proj = createProject('PrePlay', NOW - 9 * DAY_MS, 'p-pre', { status: 'active', kind: 'software' });
   assert.equal(isBomExpandedByDefault(proj), false);
   assert.equal(staleActiveDays(proj, NOW), 9);
@@ -98,11 +104,15 @@ test('adımlar, sessiz aktif proje, yaklaşan sınav, BOM varsayılanı ve Gün 
   assert.equal(nextProjectStep(proj)?.id, 's1');
   assert.deepEqual(stepProgress(proj), { done: 0, total: 2 });
 
-  proj = toggleProjectStep(proj, 's1', NOW + 2);
+  // markProjectStepDone idempotent: ikinci çağrı adımı geri açmaz.
+  proj = markProjectStepDone(proj, 's1', NOW + 2);
   assert.equal(nextProjectStep(proj)?.id, 's2');
-  assert.deepEqual(stepProgress(proj), { done: 1, total: 2 });
+  assert.equal(markProjectStepDone(proj, 's1', NOW + 3), proj);
 
-  proj = removeProjectStep(proj, 's2', NOW + 3);
+  proj = toggleProjectStep(proj, 's1', NOW + 4);
+  assert.equal(nextProjectStep(proj)?.id, 's1');
+  proj = toggleProjectStep(proj, 's1', NOW + 5);
+  proj = removeProjectStep(proj, 's2', NOW + 6);
   assert.equal(nextProjectStep(proj), null);
 
   const block = buildProjectPlanBlock(
@@ -113,6 +123,11 @@ test('adımlar, sessiz aktif proje, yaklaşan sınav, BOM varsayılanı ve Gün 
   assert.equal(block.flexible, true);
   assert.equal(block.category, 'personal');
 
+  // 60 blok sınırı blocksSchema tarafından reddedilir.
+  const sixty = Array.from({ length: 60 }, (_, i) => buildProjectPlanBlock(proj, `b-${i}`));
+  assert.equal(blocksSchema.safeParse(sixty).success, true);
+  assert.equal(blocksSchema.safeParse([...sixty, buildProjectPlanBlock(proj, 'b-60')]).success, false);
+
   const schoolProj = {
     ...createProject('Dönem Projesi', NOW, 'p-sch', { status: 'active', kind: 'school' }),
     courseId: 'ss',
@@ -120,6 +135,9 @@ test('adımlar, sessiz aktif proje, yaklaşan sınav, BOM varsayılanı ve Gün 
   const schoolBlock = buildProjectPlanBlock(schoolProj, 'blk-2', { validCourseIds: ['ss'] });
   assert.equal(schoolBlock.category, 'study');
   assert.equal(schoolBlock.subject, 'ss');
+  // Arşivli ders validCourseIds listesinde olmadığında kişisel blok olarak düşer.
+  const archivedCourseBlock = buildProjectPlanBlock(schoolProj, 'blk-3', { validCourseIds: ['de'] });
+  assert.equal(archivedCourseBlock.category, 'personal');
 
   const exams = [
     { id: 'e1', course: 'ss', label: 'Sinyal Vize', start: '2026-12-12' },
@@ -130,14 +148,23 @@ test('adımlar, sessiz aktif proje, yaklaşan sınav, BOM varsayılanı ve Gün 
   assert.deepEqual(near.map((e) => [e.id, e.daysLeft]), [['e1', 3]]);
   assert.equal(daysUntilDate('2026-12-09', '2026-12-09'), 0);
 
-  // Şema doğrulaması: tekrar eden adım kimliği ve geçersiz teslim tarihi reddedilir.
+  // Şema doğrulaması: tekrar eden adım, 30 adım üstü Türkçe mesaj ve yıl aralığı (2000–2100).
   const badSteps = { ...proj, steps: [{ id: 'dup', text: 'A', done: false }, { id: 'dup', text: 'B', done: false }] };
   assert.equal(projectsSchema.safeParse([badSteps]).success, false);
-  const badDue = { ...proj, dueDate: '2026-02-31' };
-  assert.equal(projectsSchema.safeParse([badDue]).success, false);
+  const overSteps = {
+    ...proj,
+    steps: Array.from({ length: MAX_STEPS_PER_PROJECT + 1 }, (_, i) => ({ id: `st-${i}`, text: 'Adım', done: false })),
+  };
+  const overRes = projectsSchema.safeParse([overSteps]);
+  assert.equal(overRes.success, false);
+  assert.match(overRes.error.issues[0].message, /Bir projede en fazla 30 adım olabilir\./);
+  assert.equal(projectsSchema.safeParse([{ ...proj, dueDate: '2026-02-31' }]).success, false);
+  assert.equal(projectsSchema.safeParse([{ ...proj, dueDate: '0002-12-09' }]).success, false);
+  assert.equal(projectsSchema.safeParse([{ ...proj, dueDate: '2101-01-01' }]).success, false);
+  assert.equal(projectsSchema.safeParse([{ ...proj, dueDate: '2026-12-15' }]).success, true);
 });
 
-test('ProjectsView SSR: odak çubuğu, sınav uyarısı, gruplar, sessiz proje ve katlanabilir BOM', () => {
+test('ProjectsView SSR: odak çubuğu, sınav uyarısı, gruplar, sessiz proje, Diğer filtresi ve katlanabilir BOM', () => {
   const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
   const projects = demoProjects(NOW).map((p) =>
     p.id === 'demo-project-term' ? { ...p, updatedAt: NOW - 10 * DAY_MS } : p,
@@ -163,9 +190,9 @@ test('ProjectsView SSR: odak çubuğu, sınav uyarısı, gruplar, sessiz proje v
   assert.match(html, /data-group="active"/);
   assert.match(html, /data-group="parked"/);
   assert.match(html, /data-group="idea"/);
+  assert.match(html, /data-kind-filter="other"/);
   assert.match(html, /data-testid="project-stale-demo-project-term"/);
   assert.match(html, /10 gündür sessiz/);
-  // Yazılım projesinde (demo-project-calc, 0 parça) BOM kapalı (open özniteliği yok).
   assert.match(html, /<details class="projects-bom-details" data-testid="project-bom-details">/);
 });
 
@@ -201,7 +228,7 @@ test('ActiveProjectsCard: yalnızca aktif projeleri gösterir, boşsa null döne
   assert.match(html, /data-plan-project="demo-project-sera"/);
 });
 
-test('ProjectsView etkileşim: WIP doluyken Aktif seçimi takas diyalogu açar ve park notuyla yer değiştirir', async () => {
+test('ProjectsView etkileşim: takas, override, sessiz proje park etme, WIP limiti, dueDate onBlur ve başarısız adımda metin korunması', async () => {
   const { win, cleanup } = makeDomEnv();
   try {
     const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
@@ -211,53 +238,121 @@ test('ProjectsView etkileşim: WIP doluyken Aktif seçimi takas diyalogu açar v
     const root = createRoot(host);
 
     let saved = null;
-    const projects = demoProjects(NOW);
-    const activeBefore = activeProjects(projects);
+    let savedLimit = null;
+    let allowSave = true;
+    const baseProjects = demoProjects(NOW).map((p) =>
+      p.id === 'demo-project-term' ? { ...p, updatedAt: NOW - 10 * DAY_MS } : p,
+    );
+    const activeBefore = activeProjects(baseProjects);
     assert.equal(activeBefore.length, 2);
 
-    await act(async () => {
-      root.render(
-        createElement(ProjectsView, {
-          projects,
-          wipLimit: 2,
-          inventoryClient: createMemoryInventoryClient(() => demoInventory(NOW)),
-          initialInventory: demoInventory(NOW),
-          initialSelectedId: 'demo-project-calc',
-          onSaveProjects: async (next) => {
-            saved = next;
-            return true;
-          },
-        }),
-      );
-    });
+    const render = (projects = baseProjects, selectedId = 'demo-project-calc') =>
+      act(async () => {
+        root.render(
+          createElement(ProjectsView, {
+            projects,
+            wipLimit: 2,
+            nowMs: NOW,
+            onSaveWipLimit: async (limit) => {
+              savedLimit = limit;
+              return true;
+            },
+            inventoryClient: createMemoryInventoryClient(() => demoInventory(NOW)),
+            initialInventory: demoInventory(NOW),
+            initialSelectedId: selectedId,
+            onSaveProjects: async (next) => {
+              if (!allowSave) return false;
+              saved = next;
+              return true;
+            },
+          }),
+        );
+      });
 
-    const select = host.querySelector('[data-testid="project-status-select"]');
-    assert.ok(select, 'Durum seçici bulunmalı');
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(select, 'active');
-      select.dispatchEvent(new win.Event('change', { bubbles: true }));
-    });
+    await render();
 
+    // 1. WIP limit seçici değişimi
+    const wipSelect = host.querySelector('[data-testid="projects-wip-select"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(wipSelect, '3');
+      wipSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.equal(savedLimit, 3);
+
+    // 2. dueDate change'de kaydetmez, blur'da kaydeder (Ö1)
+    saved = null;
+    const dueInput = host.querySelector('[data-testid="project-due-input"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(dueInput, '2026-12-28');
+      dueInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 10));
+    });
+    assert.equal(saved, null, 'dueDate input sırasında erken kayıt atmamalı');
+    await act(async () => {
+      dueInput.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 15));
+    });
+    assert.equal(saved?.find((p) => p.id === 'demo-project-calc')?.dueDate, '2026-12-28');
+
+    // 3. Başarısız adımda yazılan metin kaybolmaz (Ö4)
+    allowSave = false;
+    const stepInput = host.querySelector('.projects-step-input');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(stepInput, 'Kayıt başarısız adımı');
+      stepInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      host.querySelector('.projects-step-form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+      await new Promise((r) => setTimeout(r, 15));
+    });
+    assert.equal(host.querySelector('.projects-step-input').value, 'Kayıt başarısız adımı');
+    allowSave = true;
+
+    // 4. Takas diyalogu: park notuyla yer değiştirme
+    saved = null;
+    const statusSelect = host.querySelector('[data-testid="project-status-select"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(statusSelect, 'active');
+      statusSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+    });
     const dialog = host.querySelector('[data-testid="wip-swap-dialog"]');
     assert.ok(dialog, 'WIP sınırı doluyken takas diyalogu açılmalı');
+    assert.ok(host.querySelector('.modal-backdrop'), 'modal-backdrop sınıfı kullanılmalı');
 
     const noteInput = dialog.querySelector('.projects-swap-note');
     await act(async () => {
       Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(noteInput, 'Hafta sonu devam');
       noteInput.dispatchEvent(new win.Event('input', { bubbles: true }));
     });
-
     await act(async () => {
       dialog.querySelector('[data-testid="wip-swap-confirm"]').click();
       await new Promise((r) => setTimeout(r, 20));
     });
-
-    assert.ok(saved, 'Takas sonrası onSaveProjects çağrılmalı');
-    const activated = saved.find((p) => p.id === 'demo-project-calc');
+    assert.equal(saved.find((p) => p.id === 'demo-project-calc').status, 'active');
     const parked = saved.find((p) => p.id === activeBefore[0].id);
-    assert.equal(activated.status, 'active');
     assert.equal(parked.status, 'parked');
     assert.equal(parked.parkNote, 'Hafta sonu devam');
+
+    // 5. Override ("Sınırı bilerek aş") yolu
+    saved = null;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(statusSelect, 'active');
+      statusSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+    });
+    await act(async () => {
+      host.querySelector('[data-testid="wip-swap-override"]').click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(saved.filter((p) => p.status === 'active').length, 3, 'override ile 3 aktif proje olabilmeli');
+
+    // 6. Sessiz aktif proje "Parka al" tıklaması
+    saved = null;
+    await act(async () => {
+      host.querySelector('[data-park-stale="demo-project-term"]').click();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(saved.find((p) => p.id === 'demo-project-term').status, 'parked');
 
     await act(async () => root.unmount());
   } finally {
@@ -265,8 +360,47 @@ test('ProjectsView etkileşim: WIP doluyken Aktif seçimi takas diyalogu açar v
   }
 });
 
-test('demoState yeni proje alanları ve WIP ile şemadan geçer', () => {
+test('nav-prefs showLowStock tercihi ve SettingsView görünürlük anahtarı', () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, v); },
+  };
+  assert.equal(readShowLowStock(storage), true, 'varsayılan açık olmalı');
+  writeShowLowStock(false, storage);
+  assert.equal(store.get(SHOW_LOW_STOCK_KEY), '0');
+  assert.equal(readShowLowStock(storage), false);
+  writeShowLowStock(true, storage);
+  assert.equal(store.get(SHOW_LOW_STOCK_KEY), '1');
+  assert.equal(readShowLowStock(storage), true);
+  assert.equal(readShowLowStock(null), true);
+
+  const { default: SettingsView } = loadComponent('../src/components/SettingsView.tsx', import.meta.url);
+  const html = renderToStaticMarkup(
+    createElement(SettingsView, {
+      state: demoState(),
+      revision: 1,
+      demo: true,
+      saving: false,
+      syncError: '',
+      syncLabel: '',
+      exportData: () => {},
+      logout: () => {},
+      onEditActivities: () => {},
+      showHabits: false,
+      onToggleShowHabits: () => {},
+      showLowStock: false,
+      onToggleShowLowStock: () => {},
+      reload: async () => true,
+    }),
+  );
+  assert.match(html, /data-testid="settings-toggle-low-stock"/);
+  assert.match(html, /Günüm ekranında Azalan parçalar kartını göster/);
+});
+
+test('demoState yeni proje alanları ve WIP ile stateSchema doğrulamasından geçer', () => {
   const s = demoState();
+  assert.equal(stateSchema.safeParse(s).success, true);
   assert.ok(s.projects.some((p) => p.status === 'parked'));
   assert.ok(s.projects.some((p) => p.status === 'idea'));
 });
