@@ -9,6 +9,7 @@ type PushPrefs = {
   readingHour: number;
   examEnabled: boolean;
   examDaysBefore: number[];
+  mailEnabled?: boolean;
 };
 
 type PushConfig = {
@@ -42,6 +43,8 @@ export default function PushSettings({ demo, readOnly }: Props) {
   const [readingEnabled, setReadingEnabled] = useState(true);
   const [readingHour, setReadingHour] = useState(21);
   const [examEnabled, setExamEnabled] = useState(true);
+  // Acil AGÜ maili push tercihi (MailSyncSettings'teki anahtarla aynı sunucu alanı: notification_prefs.mail_enabled).
+  const [mailEnabled, setMailEnabled] = useState(true);
   const [examDaysText, setExamDaysText] = useState('3, 1');
 
   const supported =
@@ -66,6 +69,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
         setReadingEnabled(cfg.prefs.readingEnabled);
         setReadingHour(cfg.prefs.readingHour);
         setExamEnabled(cfg.prefs.examEnabled);
+        setMailEnabled(cfg.prefs.mailEnabled ?? true);
         setExamDaysText(cfg.prefs.examDaysBefore.join(', '));
 
         if (supported && cfg.configured && cfg.publicKey) {
@@ -184,6 +188,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
             readingHour,
             examEnabled,
             examDaysBefore: examDaysBefore.length ? examDaysBefore : [3, 1],
+            mailEnabled,
           }),
         },
         t('push.errPrefs'),
@@ -310,6 +315,16 @@ export default function PushSettings({ demo, readOnly }: Props) {
               onChange={(e) => setExamEnabled(e.target.checked)}
             />
             <span>{t('push.examToggle')}</span>
+          </label>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={mailEnabled}
+              disabled={readOnly || busy}
+              data-testid="push-mail-toggle"
+              onChange={(e) => setMailEnabled(e.target.checked)}
+            />
+            <span>{t('push.mailToggle')}</span>
           </label>
           <div style={{ marginTop: '12px' }}>
             <button

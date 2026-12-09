@@ -44,6 +44,8 @@ type Props = {
   onToggleShowHabits?: (show: boolean) => void;
   showLowStock?: boolean;
   onToggleShowLowStock?: (show: boolean) => void;
+  showNotifications?: boolean;
+  onToggleShowNotifications?: (show: boolean) => void;
   reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
   /** §11.1: Çevrimdışı kuyruk motoru (önizlemede yok). */
   sync?: Pick<SyncEngine, 'failures' | 'retryFailed' | 'discardFailed' | 'subscribe'>;
@@ -67,6 +69,8 @@ export default function SettingsView({
   onToggleShowHabits,
   showLowStock = true,
   onToggleShowLowStock,
+  showNotifications = true,
+  onToggleShowNotifications,
   reload,
   sync,
   backup,
@@ -102,6 +106,17 @@ export default function SettingsView({
               onChange={(event) => onToggleShowLowStock(event.target.checked)}
             />
             <span>{t('settings.showLowStock')}</span>
+          </label>
+        )}
+        {onToggleShowNotifications && (
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={showNotifications}
+              data-testid="settings-toggle-notifications"
+              onChange={(event) => onToggleShowNotifications(event.target.checked)}
+            />
+            <span>{t('settings.showNotifications')}</span>
           </label>
         )}
       </section>

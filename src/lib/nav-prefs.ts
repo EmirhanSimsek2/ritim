@@ -1,12 +1,13 @@
 export const SHOW_HABITS_KEY = 'ritim-show-habits';
 export const SHOW_LOW_STOCK_KEY = 'ritim-show-low-stock';
+export const SHOW_NOTIFICATIONS_KEY = 'ritim-show-notifications';
 
 export interface PrefStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
-function defaultStorage(): PrefStorage | null {
+export function defaultStorage(): PrefStorage | null {
   try {
     return typeof globalThis.localStorage !== 'undefined' ? globalThis.localStorage : null;
   } catch {
@@ -47,6 +48,25 @@ export function writeShowLowStock(show: boolean, storage: PrefStorage | null = d
   if (!storage) return;
   try {
     storage.setItem(SHOW_LOW_STOCK_KEY, show ? '1' : '0');
+  } catch {
+    // Depolama kısıtında sessizce bellek durumuna düşülür.
+  }
+}
+
+/** v3.1 Paket 2: Bildirim Merkezi varsayılan açıktır; kapatılınca zil ve Günüm uyarı bantları gizlenir. */
+export function readShowNotifications(storage: PrefStorage | null = defaultStorage()): boolean {
+  if (!storage) return true;
+  try {
+    return storage.getItem(SHOW_NOTIFICATIONS_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function writeShowNotifications(show: boolean, storage: PrefStorage | null = defaultStorage()): void {
+  if (!storage) return;
+  try {
+    storage.setItem(SHOW_NOTIFICATIONS_KEY, show ? '1' : '0');
   } catch {
     // Depolama kısıtında sessizce bellek durumuna düşülür.
   }
