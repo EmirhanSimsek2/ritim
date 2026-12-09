@@ -226,6 +226,19 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   + `scripts/install-desktop-app.mjs` + `npm run install:app` (`--url=`, `--no-launch`). README "PID as a desktop app": ilk girişte
   anahtar, görev çubuğu gruplaması için "Bu siteyi uygulama olarak yükle" alternatifi, pencere kapalıyken push için Edge arka plan ayarı.
   Doğrulama: tsc, 641 test (+6 `tests/install-desktop-app.test.mjs`), smoke 16/16, build (ilk paket değişmedi, 218,60 kB).
+- [x] **v3.1 Paket 6 — Görünüm tercihlerini hesapla eşitleme** (2026-12-09, kullanıcı isteği: Edge uygulamasında Zen'deki tema
+  yoktu; migration yok): `src/lib/appearance-sync.ts` — eşitlenen anahtarlar `ritim-theme`, `ritim-palette`, `ritim-custom-theme`,
+  `ritim-custom-theme-templates`, `ritim-locale`, `ritim-show-habits/low-stock/notifications`, `ritim-notif-categories`,
+  `ritim-rail-courses`, `ritim.mailGmailAccount` (cihaza özel susturma/yedek bilgisi eşitlenmez); `stateSchema.appearance`
+  `{ values, updatedAt }` (değer ≤16 kB, toplam ≤40 kB), Worker eski istemci koruması. Kaynak yine localStorage (tema ilk boyamada
+  `theme.js`'ten okunur): açılışta hesaptaki kopya bu cihazın son eşitlemesinden (`ritim-appearance-synced-at`) yeniyse önce yerel
+  yedek (`ritim-appearance-backup`) alınır, değerler yazılır ve sayfa oturumda en çok bir kez yenilenir; hesapta kopya yoksa
+  yerelde ayar varsa yazılır (ilk açan cihaz başlatır); sonra 15 sn'de bir yerel değişiklik sessizce hesaba yazılır (son değiştiren
+  kazanır; oturum sırasında başka cihaz yazdıysa ezilmez). Ayarlar › Görünüm: açıklama, "Bu cihazın görünümünü tüm cihazlara uygula",
+  yedek varsa "Bu cihazın önceki görünümüne dön". Önizleme ve çevrimdışı önbellekten açılışta senkron yok.
+  `notifications.smoke.mjs` yük altında Esc'i odak tuzağı bağlanmadan gönderiyordu (aralıklı); artık önce panelin odağı alması beklenir.
+  Doğrulama: tsc, 647 test (+6 `tests/appearance-sync.test.mjs`), smoke 16/16 (yalnızca bilinen `quick-shortcuts` aralıklı),
+  build: ilk paket 218,60 → 220,05 kB gzip.
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.

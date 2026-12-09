@@ -46,6 +46,10 @@ type Props = {
   onToggleShowLowStock?: (show: boolean) => void;
   showNotifications?: boolean;
   onToggleShowNotifications?: (show: boolean) => void;
+  /** v3.1 Paket 6: görünüm tercihleri hesapla eşitlenir (önizlemede yok). */
+  onPushAppearance?: () => void;
+  hasAppearanceBackup?: boolean;
+  onRestoreAppearance?: () => void;
   reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
   /** §11.1: Çevrimdışı kuyruk motoru (önizlemede yok). */
   sync?: Pick<SyncEngine, 'failures' | 'retryFailed' | 'discardFailed' | 'subscribe'>;
@@ -71,6 +75,9 @@ export default function SettingsView({
   onToggleShowLowStock,
   showNotifications = true,
   onToggleShowNotifications,
+  onPushAppearance,
+  hasAppearanceBackup = false,
+  onRestoreAppearance,
   reload,
   sync,
   backup,
@@ -118,6 +125,21 @@ export default function SettingsView({
             />
             <span>{t('settings.showNotifications')}</span>
           </label>
+        )}
+        {onPushAppearance && (
+          <div className="appearance-sync" data-testid="appearance-sync">
+            <p className="helper">{t('appearance.syncHelp')}</p>
+            <div className="appearance-sync-actions">
+              <button type="button" className="button secondary" disabled={readOnly || saving} onClick={onPushAppearance}>
+                {t('appearance.pushNow')}
+              </button>
+              {hasAppearanceBackup && onRestoreAppearance && (
+                <button type="button" className="text-button" disabled={readOnly || saving} onClick={onRestoreAppearance}>
+                  {t('appearance.restore')}
+                </button>
+              )}
+            </div>
+          </div>
         )}
       </section>
       <Suspense fallback={null}>

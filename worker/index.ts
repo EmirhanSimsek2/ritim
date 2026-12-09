@@ -329,6 +329,9 @@ export default {
             // v3.1 Paket 3: Paket 3'ten önceki (Cache-First) istemciler çıktı hedeflerini bilmez; silmesin.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'milestoneGoals'))
               patch.config.milestoneGoals = oldConfig.milestoneGoals;
+            // v3.1 Paket 6: görünüm senkronunu bilmeyen istemci hesaptaki görünüm kopyasını silmesin.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'appearance'))
+              patch.config.appearance = oldConfig.appearance;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
               patch.config.courses = oldConfig.courses;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))

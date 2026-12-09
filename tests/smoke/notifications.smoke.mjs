@@ -24,6 +24,9 @@ test('/onizleme Bildirim Merkezi: zil paneli açar, Esc kapatır, bölüm gizlen
     const panel = root.ownerDocument.querySelector('[data-testid="notification-center"]');
     assert.match(panel.textContent ?? '', /Bildirimler/);
     assert.equal(bell().getAttribute('aria-expanded'), 'true');
+    // Odak tuzağı (useDialogTrap) açılışta paneldeki ilk öğeye odaklanır; Esc dinleyicisi o zaman bağlıdır.
+    // Yük altında panel DOM'a dinleyiciden önce gelebildiği için Esc'ten önce odağın panele geçmesi beklenir.
+    await waitFor(() => panel.contains(root.ownerDocument.activeElement), 'Panel odağı almadı');
 
     panel.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await waitFor(() => !root.ownerDocument.querySelector('[data-testid="notification-center"]'), 'Esc paneli kapatmadı');
