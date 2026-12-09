@@ -283,10 +283,14 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
 - Faz 7 canlıda (2026-12-06 01:10, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects\ritim-yedekler\ritim-yedek-FAZ7-ONCESI-2026-12-06.sql`, migration yok, Version `be3621a3-7935-4928-bae4-eb25dbcb79ba` (geri dönüş `d4e6fade`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, `/api/quick-notes` anahtarsız 401, ana paket yerel build ile aynı. Kullanıcının canlıda ayıklama / Ayarlar yedek satırı / senkron kartını denemesi bekleniyor.
 
 ## Açık Sorular / Riskler
-- **v3.1 yayını bekliyor (2026-12-09):** `feat/v3.1-paketler` (Paket 0, 0.5, 2, 3, 4, 1) `main`'e hızlı ileri alındı, migration yok.
-  Ajan ortamında Cloudflare API izin listesinde değil, GitHub kimliği yok, terminale yazma kapalı. Kullanıcı kendi terminalinden:
-  push → `npm test` + `test:smoke` → SQL yedeği (`ritim-yedek-V31-ONCESI-2026-12-09.sql`) → `npm run deploy` → `npm run install:app`.
-  Version ID ve geri dönüş sürümü (`20174af0`) buraya yazılacak. Sonra: yeni AGÜ Apps Script (yeni anahtar → kodu değiştir → eskiyi iptal).
+- **v3.1 canlıda (2026-12-09 20:10, kullanıcı kendi terminalinden, ajan adım adım yönlendirdi; migration yok):** push `54adf07..bb8fa2f`
+  (`main` + `feat/v3.1-paketler`) → Windows'ta `npm test` 641/641 (HKCU dahil, atlanan yok) + `test:smoke` 16/16 → yedek
+  `C:\Projects\ritim-yedekler\ritim-yedek-V31-ONCESI-2026-12-09.sql` (110 627 bayt; 26 tablo, 242 kayıt, son migration `0012`) →
+  `npm run deploy` → **Version `ff88404f-037c-4e59-8eef-c94a71dceae7`**, geri dönüş `20174af0-8066-4a16-9791-b5d5a3de33c3`.
+  Canlı kontrol (yerleşik tarayıcı): ana paket `index-BUtG3q5U.js` yerel build ile aynı, `data-style="glass"`, `/api/state` 401
+  (GET ve oturumsuz PUT), `/sw.js` 200, `/mcp` GET 405; `/onizleme?bolum=hedefler` Çıktı hedefi kartı + geçmiş şeridi, zil →
+  Bildirim Merkezi paneli açıldı, hata sınırı yok. Bekleyen kullanıcı adımları: `npm run install:app`; yeni AGÜ Apps Script
+  (yeni anahtar → kodu değiştir → eski anahtarı iptal).
 - `tests/smoke/projects-focus.smoke.mjs` aralıklı düşüyor (`main`'de 14 denemede 3; Paket 0'dan bağımsız): önizleme envanteri
   yüklenince `ProjectDetail` BOM satırındaki "Envanterde yok" çipi ve satın al düğmesi happy-dom'da **ikinci kez** kaldırılmaya
   çalışılıyor (`removeChild … not a child`, parent zaten `null`) → hata sınırı → "Maximum update depth". `<details>` `toggle`
