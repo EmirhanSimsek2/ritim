@@ -16,16 +16,20 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Day View (`Günüm`)**: Log study sessions (duration, topic, method, self-rated focus, learning outcome, attempted/correct questions, obstacles) and untimed/timed non-study activities, plus sleep intervals, morning/evening mood & energy, book reading, and daily learnings (*"Bugün neler öğrendim?"*).
 - **Focus Timer (`Odaklan`)**: Persistent stopwatch and 25-minute Pomodoro timer synced through account state, with direct saving into study logs or scheduled plan blocks.
 - **Day Planner (`Gün planı`)**: Agenda and interactive hourly timeline with drag/resize blocks, 15-minute keyboard adjustments, day templates, overdue backlog (*"Geçmişten kalanlar"*), atomic block rescheduling (`planMoves`), and completion outcomes.
-- **Goal Periods (`Hedeflerim`)**: Weekly total or daily-schedule study targets per course, daily reading/sleep targets, and immutable historical goal periods (`goalHistory`).
+- **Goal Periods (`Hedeflerim`)**: Weekly total or daily-schedule study targets per course, daily reading/sleep targets with a coloured status indicator, and immutable historical goal periods (`goalHistory`).
 - **Habit Tracker (`Alışkanlıklar`)**: Build/break habits with cue, environment, minimum step, schedule revisions (`reviseSchedule`), pause ranges, daily status logging, and weekly reviews.
-- **Weekly Overview & Courses (`Haftalık bakış`, `Dersler & takvim`)**: Weekly study breakdown, focus/question accuracy stats, habit matrix, weekly learnings roll-up, course totals, and syllabus exam tracking.
-- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, photo/PDF attachments, Excalidraw drawings, voice recordings (optional AI transcription), Markdown export and print. Quick capture via command palette and PWA shortcuts. **Inbox triage** (*Ayıkla*): go through Inbox notes one by one with the keyboard – `1`–`9` move to a course/project, `K` take out of the Inbox, `A` archive, `S` skip, `D` delete, `Enter` open.
-- **Inventory (`Envanter`)**: Stock of electronic components (name, category, spec, quantity) with per-record conflict detection.
+- **Weekly Overview & Courses (`Haftalık bakış`, `Dersler & takvim`)**: Weekly study breakdown, focus/question accuracy stats, habit matrix, weekly learnings roll-up, course totals and exam tracking. Courses are **dynamic** (`state.courses`, archivable), with academic terms/weeks (`state.terms`), a weekly class schedule (`state.scheduleSlots`) and per-week skips (`state.scheduleWeekSkips`). **Course photos** (board/whiteboard shots with EXIF date, ZIP export) live in R2.
+- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, trash, photo/PDF attachments, voice recordings (optional AI transcription), Markdown export and print. Drawings from older notes stay visible as read-only previews (the drawing editor was removed in v3). Quick capture via command palette and PWA shortcuts. **Inbox triage** (*Ayıkla*): go through Inbox notes one by one with the keyboard – `1`–`9` move to a course/project, `K` take out of the Inbox, `A` archive, `S` skip, `D` delete, `Enter` open.
+- **Projects (`Projeler`)**: Focus hub with a WIP limit (`projectWipLimit`, default 2), statuses `active/parked/idea/done/archived`, steps, due dates, a swap dialog when the limit is reached, parts lists linked to the inventory, and an *Active projects* card on the Today screen.
+- **Inventory (`Envanter`)**: Stock of electronic components (name, category, spec, quantity, low-stock threshold) with per-record conflict detection, bulk add from shopping lists, photos, PDF invoices or product links (optional Gemini/Groq recognition).
+- **AGÜ mail suggestions**: A free Google Apps Script forwards university emails to `POST /api/mail-ingest`; Workers AI (with a rule-based fallback) turns them into exam/deadline/cancellation suggestions you accept or dismiss. Raw email bodies are never stored.
+- **Remote MCP + OAuth 2.1**: `/mcp` exposes read-only and safe append-only tools to MCP clients such as claude.ai Custom Connectors (PKCE S256 + dynamic client registration, scoped device tokens).
+- **Web Push & sleep sync**: Hourly reminders (reading goal, upcoming exams, urgent mail) via dependency-free VAPID Web Push; iPhone Apple Health sleep imported through an iOS Shortcut (`POST /api/sleep-sync`) without overwriting manual records.
 - **Offline PWA**: Installable app shell, notes/media/inventory writable offline through an IndexedDB outbox that syncs when back online; other tabs are read-only offline. Changes the server keeps rejecting are listed under *Hesap ve ayarlar → Senkron* with *Yeniden dene* (retry); an attachment that can never be uploaded can be discarded there so it no longer blocks later note saves.
 - **Desktop Quick Note (Windows)**: A tiny native tray helper (`desktop/quick-note/`, ~70 KB, ~3.5 MB RAM idle) opens a note window from anywhere with **Win+Alt+N** (changeable from the tray menu), works keyboard-only, starts with Windows and queues notes on disk while offline. Notes land in the Notes inbox.
 - **Turkish / English UI**: Switchable language (`src/i18n/`), Turkish by default.
 - **Free-tier guard**: R2 and Workers AI usage is capped inside the Worker (`worker/usage-budget.ts`) so the free quota is never exceeded.
-- **Backup & Appearance**: Full JSON export with a gentle reminder (*Son yedeğin X gün önce*, after 14 days on the Today screen; snooze 7 days), chunked transactional backup import, and 6 color palettes with dark/light/system modes.
+- **Backup & Appearance**: Full JSON export with a gentle reminder (*Son yedeğin X gün önce*, after 14 days on the Today screen; snooze 7 days), chunked transactional backup import, 7 colour palettes with dark/light/system modes, a glass interface style and a **Theme Studio** (custom ambient light, accent/background/card colours with WCAG AA contrast).
 
 ## Tech Stack & Engineering Highlights
 
@@ -33,7 +37,7 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Backend**: Cloudflare Workers (`worker/index.ts`, `worker/import.ts`) + Cloudflare D1 (`migrations/`).
 - **Optimistic Concurrency**: Diff-based patches (`src/lib/patch.ts`) and atomic `D1.batch()` revision checks (`HTTP 409` conflict protection) prevent stale tabs from overwriting newer data.
 - **Shared Validation**: Identical Zod schemas validate data on the client, API boundaries, and staged backup imports.
-- **Testing**: 400+ automated unit, component and Worker/D1 integration tests (`npm test`), plus one smoke test per UI state that mounts the built app (`npm run test:smoke`), using Node's native `--experimental-strip-types --test` runner and an in-memory `node:sqlite` D1 adapter.
+- **Testing**: 600+ automated unit, component and Worker/D1 integration tests (`npm test`), plus one smoke test per UI state that mounts the built app (`npm run test:smoke`), using Node's native `--experimental-strip-types --test` runner and an in-memory `node:sqlite` D1 adapter (all 12 real migrations).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the data model, revision locking, chunked import pipeline, and security model.
 
@@ -52,7 +56,7 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the data model, 
 └── .dev.vars.example
 ```
 
-> **Course Configuration:** Semester courses are currently defined in `COURSES` inside [`src/lib/model.ts`](src/lib/model.ts) alongside the term anchor in [`src/lib/exams.ts`](src/lib/exams.ts).
+> **Course Configuration:** Courses, terms and the weekly schedule are user data (`state.courses`, `state.terms`, `state.scheduleSlots`), edited in *Dersler & takvim*; the schemas live in [`src/lib/academics.ts`](src/lib/academics.ts). The six original course IDs are kept for older records.
 >
 > **App Icon Generation:** [`scripts/generate-app-icons.mjs`](scripts/generate-app-icons.mjs) imports `sharp` (intentionally omitted from `package.json`); install it temporarily (`npm install --no-save sharp`) if you want to regenerate PNG icons from [`public/favicon.svg`](public/favicon.svg).
 
@@ -71,7 +75,7 @@ npm run test:smoke
 npm run build
 ```
 
-`npm run build` runs `tsc --noEmit`, `vite build` and copies the Excalidraw assets. `npm run test:smoke` mounts the built app to catch blank-screen regressions.
+`npm run build` runs `tsc --noEmit` and `vite build` (which also generates the Service Worker asset list and shortcut icons). `npm run test:smoke` mounts the built app to catch blank-screen regressions.
 
 ### 2. Configure local Worker environment
 

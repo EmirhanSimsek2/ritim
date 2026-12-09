@@ -320,6 +320,8 @@ export default function Tracker({
   const [paletteLoading, setPaletteLoading] = useState(false);
   const [paletteError, setPaletteError] = useState('');
   const [mailSuggestions, setMailSuggestions] = useState<MailSuggestion[]>([]);
+  // Günüm bandı yalnızca acil önerilerde görünür; sayı da yalnızca acilleri gösterir (toplamı değil).
+  const urgentMailCount = mailSuggestions.filter((s) => s.urgency === 'high').length;
   const [mailBusyId, setMailBusyId] = useState<string | null>(null);
   const loadMailSuggestions = useCallback(async () => {
     if (demo || !isBrowserOnline()) return;
@@ -1767,11 +1769,11 @@ export default function Tracker({
           )}
           {tab === 'today' && (
             <>
-              {mailSuggestions.some((s) => s.urgency === 'high') && (
+              {urgentMailCount > 0 && (
                 <div className="mail-banner" role="status" data-testid="mail-urgent-banner">
                   <span className="mail-banner-left">
                     <Mail size={16} aria-hidden="true" />
-                    <span>{t('mail.bannerText', { count: mailSuggestions.length })}</span>
+                    <span>{t('mail.bannerText', { count: urgentMailCount })}</span>
                   </span>
                   <button
                     type="button"

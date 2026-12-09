@@ -1,6 +1,6 @@
 # Proje Durumu — ritim
 
-- **Profil:** `web` · **Dal:** `feat/project-focus-hub` · **Son güncelleme:** 2026-12-09
+- **Profil:** `web` · **Dal:** `feat/v3.1-paketler` (`main`'den; `feat/project-focus-hub` birleşti) · **Son güncelleme:** 2026-12-09
 
 ## Özet
 PID v3.0.0: React 19 + TS + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`). **Canlıda gerçek kişisel
@@ -166,6 +166,16 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
 - [x] Gmail bağlantısı düzeltmesi (2026-12-07 20:05, migration yok): Ayarlar'daki Gmail hesabı alanına kullanıcının AGÜ hesabı girildi; canlı denemede `/mail/u/<e-posta>/` Gmail'de 404 verdi, bağlantı `?authuser=<e-posta>` biçimine çevrildi ve doğru hesapta aramanın maili bulduğu doğrulandı. 599/599 birim testi, 13/13 smoke. Yayın: Version `5cdebfba-67ac-4636-8401-77180e7e6b8a`, geri dönüş `ecb7b057-ab36-4aad-a7d5-3d93c6812aba`, yedek `C:\Projects\ritim-yedekler\ritim-yedek-GMAIL-LINK-ONCESI-2026-12-07.sql` (96 518 bayt).
 - [x] **Proje & Odak Merkezi (`feat/project-focus-hub`) + Günüm Azalan parçalar görünürlük anahtarı** (2026-12-09 16:28; commits `448b19a`, `2a3daf9`, `c5f3459`; migration yok; kullanıcı kendi terminalinden yayınladı): `src/lib/projects.ts` + `model.ts` + `worker/index.ts` + `worker/mcp.ts` (`active/parked/idea/done/archived`, `projectWipLimit` 1–5 varsayılan 2, `kind/courseId/dueDate/location/parkNote/steps`, eski istemci koruması, MCP `wipLimit/activeCount`); `ProjectsView` + `ProjectStepsSection` + `WipSwapDialog` (üst odak çubuğu, yaklaşan sınav uyarısı, gruplu liste & tür filtresi, takas diyalogu + yumuşak aşım, 7+ gün sessiz aktif proje park etme, katlanabilir BOM); Günüm `ActiveProjectsCard` (idempotent adım tamamlama + bugünkü Gün Planı esnek blok ekleme); `nav-prefs.ts` + `SettingsView` + `Tracker` (`ritim-show-low-stock` ile Günüm › Azalan parçalar gizle/göster). Claude Code incelemesi (`Ö1–Ö5`, `Ö-A`, `Ö-B` + mutasyon testi) sonrası 606/606 sandbox birim testi, 14/14 smoke testi, `npm run build` (`index-BdrWWHpE.js` 211,67 kB gzip). Yayın: Version `20174af0-8066-4a16-9791-b5d5a3de33c3`, geri dönüş `5cdebfba-67ac-4636-8401-77180e7e6b8a` *(dönüş öncesi JSON dışa aktarımı gerekir; bkz. `docs/CANLIYA_CIKIS.md`)*, yedek `C:\Projects\ritim-yedekler\ritim-yedek-PROJE-ODAK-ONCESI-2026-12-09.sql`, Git geri dönüş etiketi `backup/before-project-focus` (`5869b90`).
 
+- [x] **v3.1 Paket 0 — güvenlik, küçük düzeltmeler, belge senkronu** (2026-12-09, dal `feat/v3.1-paketler`; plan TASKS.md Faz 8):
+  kökteki `ritim-yedek-ONCESI.sql` `C:\Projects\ritim-yedekler\ritim-yedek-ONCESI-2026-12-05.sql`'e taşındı (bayt bayt
+  doğrulandı) ve `.gitignore`'a `ritim-yedek-*.sql`; Günüm acil mail bandı artık toplam öneri değil **acil** öneri sayısını
+  gösterir (`urgentMailCount`, metin "acil öneri"); `SleepSyncSettings` anahtar satırında "Son aktarım: …" / "Henüz aktarım
+  yok" (`sleepSync.lastUsed/neverUsed`); `tests/i18n.test.mjs` her anahtarda TR/EN `{param}` kümesi eşitliği (mevcut
+  anahtarların hepsi zaten tutarlıydı); `_headers` yorumu; README/ARCHITECTURE (v3 modülleri §9, 12 migrasyon, 7 palet,
+  dinamik dersler, çizim editörü kaldırıldı) ve AGENTS.md (7 palet, i18n kuralı, tembel yükleme) güncellendi.
+  Doğrulama: tsc, 609 test (608 geçti + 1 HKCU atlandı), smoke 14/14 (aralıklı `projects-focus` kararsızlığı, aşağıda), build
+  (`index-*.js` 211,72 kB gzip; öncesi 211,67). Build/smoke artık ajan ortamında Linux kopyasında (`$HOME/work`) çalışır.
+
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.
 - İngilizce eksikleri canlıda (2026-12-06 18:30, kullanıcının "hepsini yap" izniyle; commit `367949c`, Version `01ff402d-ede3-4885-ae55-17414e394b12`, geri dönüş `8c2a8e84`, yedek `ritim-yedek-INGILIZCE-ONCESI-2026-12-06.sql`, migration yok; canlı kontrol: ana sayfa 200, ana paket yerel build ile aynı ve EN metinlerini içeriyor, `/api/state` 401, yabancı köken 403, `/api/quick-notes` anahtarsız 401):
@@ -222,6 +232,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
 - Faz 7 canlıda (2026-12-06 01:10, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects\ritim-yedekler\ritim-yedek-FAZ7-ONCESI-2026-12-06.sql`, migration yok, Version `be3621a3-7935-4928-bae4-eb25dbcb79ba` (geri dönüş `d4e6fade`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, `/api/quick-notes` anahtarsız 401, ana paket yerel build ile aynı. Kullanıcının canlıda ayıklama / Ayarlar yedek satırı / senkron kartını denemesi bekleniyor.
 
 ## Açık Sorular / Riskler
+- `tests/smoke/projects-focus.smoke.mjs` aralıklı düşüyor (`main`'de 14 denemede 3; Paket 0'dan bağımsız): önizleme envanteri
+  yüklenince `ProjectDetail` BOM satırındaki "Envanterde yok" çipi ve satın al düğmesi happy-dom'da **ikinci kez** kaldırılmaya
+  çalışılıyor (`removeChild … not a child`, parent zaten `null`) → hata sınırı → "Maximum update depth". `<details>` `toggle`
+  olayını görev olarak ertelemek çözmedi. Gerçek tarayıcıda görülmedi; ajan kapısı yalnızca bu dosyayı en çok 2 kez yeniden dener.
 - Proje & Odak Merkezi (`feat/project-focus-hub`) 2026-12-09'da tek adımda canlıya çıktı (`20174af0-8066-4a16-9791-b5d5a3de33c3`): `5869b90` (`5cdebfba`) sürümüne geri dönülmesi gerekirse eski Worker `parked`/`idea` durumlu projelerde yapılandırma kaydını 400 ile reddeder ve yeni proje alanlarını siler; geri dönmeden önce **Ayarlar → Verilerimi indir** ile JSON yedeği alınmalıdır (ayrıntı: `docs/CANLIYA_CIKIS.md`).
 - Bu bilgisayarda `HKCU\...\CurrentVersion\Run` altında yalnızca `RitimQuickNote` kalmış: önceki Kıvılcım kurulumları (Ö12 hatası) diğer uygulamaların açılış kayıtlarını büyük olasılıkla silmiş. Yedek yok; etkilenen uygulamalar kendi ayarlarından "Windows ile başlat" yeniden açılarak geri getirilir.
 - iOS Safari'de "Kaydet & bir tane daha çek": async yükleme bittikten sonra kamerayı programatik `click()` ile açmak kullanıcı etkileşimi (user activation) süresi dolduğu için engellenebilir; gerçek iPhone'da denenmedi.

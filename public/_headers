@@ -7,7 +7,7 @@
   Permissions-Policy: camera=(), microphone=(self), geolocation=()
   # media-src blob:      -> yerel (henüz yüklenmemiş) ses klibi <audio> ile oynatılır.
   # font-src data:       -> paketlenmiş/gömülü (data: URI) yazı tipleri.
-  # worker-src blob:     -> Service Worker (self) ve blob tabanlı web worker'lar (Excalidraw vb.).
+  # worker-src blob:     -> Service Worker (self) ve blob tabanlı web worker'lar.
   # manifest-src self    -> PWA manifest'i.
   # connect-src Gemini/Groq -> §5.4 B: kullanıcının kendi anahtarıyla tarayıcıdan doğrudan yazıya dökme.
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self' data:; worker-src 'self' blob:; manifest-src 'self'; connect-src 'self' https://generativelanguage.googleapis.com https://api.groq.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'

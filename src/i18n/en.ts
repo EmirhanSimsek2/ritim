@@ -801,6 +801,8 @@ const en = {
   'sleepSync.guide': 'Apple Health cannot be read while iPhone is locked; trigger your Shortcut when your band app closes or while the phone is unlocked. Manually entered sleep records are never overwritten.',
   'sleepSync.onceHint': 'This key is shown only once. Use it in the "Get Contents of URL" action in iOS Shortcuts:',
   'sleepSync.copyBtn': 'Copy Shortcut details',
+  'sleepSync.lastUsed': 'Last sync: {time}',
+  'sleepSync.neverUsed': 'No sync yet',
   'sleepSync.errCreate': 'Could not create sleep key.',
   'sleepSync.errRevoke': 'Could not revoke sleep key.',
   'theme.group': 'Appearance settings',
@@ -1899,7 +1901,7 @@ const en = {
   'err.mail_rate_limit': 'Daily mail ingest limit reached.',
 
   // AGU mail suggestions and free Apps Script bridge
-  'mail.bannerText': '{count} new suggestions from AGU emails are waiting.',
+  'mail.bannerText': '{count} urgent suggestions from AGU emails are waiting.',
   'mail.bannerAction': 'Review',
   'mail.suggestionsTitle': 'AGU mail suggestions',
   'mail.suggestionsSubtitle': '{count} pending review · Nothing is added until you approve.',
