@@ -24,8 +24,10 @@ import { MAX_QUANTITY, inventoryItemSchema, type InventoryItem } from '../lib/in
 import { guessCategory } from '../inventory/bulk';
 import type { InventoryClient } from '../lib/inventory-api';
 import {
+  MAX_DUE_YEAR,
   MAX_PART_QUANTITY,
   MAX_PROJECT_WIP_LIMIT,
+  MIN_DUE_YEAR,
   MIN_PROJECT_WIP_LIMIT,
   PROJECT_KINDS,
   PROJECT_STATUSES,
@@ -472,10 +474,10 @@ export default function ProjectsView({
     }
   }
 
-  async function updateProject(project: Project, patch: Partial<Project>, message: string) {
-    if (!beginWork()) return;
+  async function updateProject(project: Project, patch: Partial<Project>, message: string): Promise<boolean> {
+    if (!beginWork()) return false;
     try {
-      await saveProjects(upsertProject(projectsRef.current, { ...project, ...patch, updatedAt: Date.now() }), message);
+      return await saveProjects(upsertProject(projectsRef.current, { ...project, ...patch, updatedAt: Date.now() }), message);
     } finally {
       endWork();
     }
@@ -498,6 +500,7 @@ export default function ProjectsView({
       const liveTarget = currentList.find((p) => p.id === swapTarget.id);
       if (!liveTarget || liveTarget.status === 'active') {
         setSwapTargetId(null);
+        onNotice?.(t('proj.swapStale'));
         return;
       }
       if (!needsWipSwap(currentList, liveTarget.id, 'active', resolvedLimit)) {
@@ -511,6 +514,7 @@ export default function ProjectsView({
       const livePark = currentList.find((p) => p.id === parkId && p.status === 'active');
       if (!livePark) {
         setSwapTargetId(null);
+        onNotice?.(t('proj.swapStale'));
         return;
       }
       const next = swapActiveProject(currentList, liveTarget.id, livePark.id, parkNote, Date.now());
@@ -530,6 +534,7 @@ export default function ProjectsView({
       const liveTarget = projectsRef.current.find((p) => p.id === swapTarget.id);
       if (!liveTarget) {
         setSwapTargetId(null);
+        onNotice?.(t('proj.swapStale'));
         return;
       }
       const next = upsertProject(projectsRef.current, { ...liveTarget, status: 'active', updatedAt: Date.now() });
@@ -844,7 +849,7 @@ export default function ProjectsView({
         )
       }
       onCourse={(courseId) => void updateProject(selected, { courseId: courseId || undefined }, t('proj.toastSaved'))}
-      onDueDate={(dueDate) => void updateProject(selected, { dueDate: dueDate || undefined }, t('proj.toastSaved'))}
+      onDueDate={(dueDate) => updateProject(selected, { dueDate: dueDate || undefined }, t('proj.toastSaved'))}
       onLocation={(location) => {
         const clean = location.trim() || undefined;
         if (clean !== selected.location) void updateProject(selected, { location: clean }, t('proj.toastSaved'));
@@ -1072,7 +1077,7 @@ type DetailProps = {
   onStatus: (status: ProjectStatus) => void;
   onKind: (kind: ProjectKind | '') => void;
   onCourse: (courseId: string) => void;
-  onDueDate: (dueDate: string) => void;
+  onDueDate: (dueDate: string) => Promise<boolean>;
   onLocation: (location: string) => void;
   onParkNote: (parkNote: string) => void;
   onAddStep: (text: string) => Promise<boolean>;
@@ -1250,15 +1255,20 @@ function ProjectDetail({
           </span>
           <input
             type="date"
-            min="2000-01-01"
-            max="2100-12-31"
+            min={`${MIN_DUE_YEAR}-01-01`}
+            max={`${MAX_DUE_YEAR}-12-31`}
             value={dueDate}
             aria-label={t('proj.dueDateLabel')}
             data-testid="project-due-input"
             disabled={busy}
             onChange={(event) => setDueDate(event.target.value)}
             onBlur={() => {
-              if (dueDate !== (project.dueDate ?? '')) onDueDate(dueDate);
+              const saved = project.dueDate ?? '';
+              if (dueDate === saved) return;
+              // Kayıt reddedilirse (ör. 2000–2100 dışı yıl) alan kayıtlı değere döner; ekran ile veri ayrışmaz.
+              void onDueDate(dueDate).then((ok) => {
+                if (!ok) setDueDate(saved);
+              });
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') event.currentTarget.blur();

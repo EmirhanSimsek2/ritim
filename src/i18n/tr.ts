@@ -1087,6 +1087,7 @@ const tr = {
   'proj.swapConfirm': 'Yer değiştir',
   'proj.swapOverride': 'Sınırı bilerek aş',
   'proj.swapCancel': 'Vazgeç',
+  'proj.swapStale': 'Proje listesi bu arada değişti; takas yapılmadı. Durumu yeniden seç.',
   'proj.toastSwapped': '“{parked}” parka alındı, “{activated}” aktif edildi',
   'proj.toastParked': '“{name}” parka alındı',
   'proj.courseLabel': 'Ders',

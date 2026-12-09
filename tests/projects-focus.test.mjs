@@ -360,6 +360,115 @@ test('ProjectsView etkileşim: takas, override, sessiz proje park etme, WIP limi
   }
 });
 
+test('ProjectsView takas yarışları: diyalog açıkken liste değişirse bayat seçimle işlem yapılmaz; reddedilen tarih geri alınır', async () => {
+  const { win, cleanup } = makeDomEnv();
+  try {
+    const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
+    const { createRoot } = await import('react-dom/client');
+    const host = win.document.createElement('div');
+    win.document.body.appendChild(host);
+    const root = createRoot(host);
+
+    // updatedAt sırası activeProjects sıralamasını belirler: A ilk aktif, dolayısıyla diyalogda varsayılan park adayı.
+    const A = createProject('A', NOW + 3, 'pa', { status: 'active' });
+    const B = createProject('B', NOW + 2, 'pb', { status: 'active' });
+    const C = createProject('C', NOW + 1, 'pc', { status: 'idea' });
+    const D = createProject('D', NOW, 'pd', { status: 'parked' });
+
+    let saved = null;
+    const render = (projects) =>
+      act(async () => {
+        root.render(
+          createElement(ProjectsView, {
+            projects,
+            wipLimit: 2,
+            nowMs: NOW,
+            inventoryClient: createMemoryInventoryClient(() => demoInventory(NOW)),
+            initialInventory: demoInventory(NOW),
+            initialSelectedId: 'pc',
+            onSaveProjects: async (next) => {
+              saved = next;
+              return true;
+            },
+          }),
+        );
+      });
+    const dialog = () => host.querySelector('[data-testid="wip-swap-dialog"]');
+    const pickedPark = () => dialog()?.querySelector('input[type="radio"]:checked')?.value ?? null;
+    const openSwap = async () => {
+      const select = host.querySelector('[data-testid="project-status-select"]');
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(select, 'active');
+        select.dispatchEvent(new win.Event('change', { bubbles: true }));
+      });
+      assert.ok(dialog(), 'WIP doluyken takas diyalogu açılmalı');
+    };
+    const confirmSwap = () =>
+      act(async () => {
+        dialog().querySelector('[data-testid="wip-swap-confirm"]').click();
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    const byId = (list, id) => list.find((p) => p.id === id);
+
+    // 1. Seçili park adayı başka cihazda "done" oldu, sınır hâlâ dolu (B + D aktif).
+    await render([A, B, C, D]);
+    await openSwap();
+    assert.equal(pickedPark(), 'pa');
+    await render([{ ...A, status: 'done' }, B, C, { ...D, status: 'active' }]);
+    const repicked = pickedPark();
+    assert.ok(repicked === 'pb' || repicked === 'pd', `seçim güncel aktif projeye kaymalı, gelen: ${repicked}`);
+    await confirmSwap();
+    assert.ok(saved, 'takas kaydedilmeli');
+    assert.equal(byId(saved, 'pa').status, 'done', 'biten proje yeniden parka alınmamalı');
+    assert.equal(byId(saved, 'pc').status, 'active');
+    assert.equal(byId(saved, repicked).status, 'parked');
+    assert.equal(saved.filter((p) => p.status === 'active').length, 2, 'WIP sınırı aşılmamalı');
+    assert.equal(dialog(), null);
+
+    // 2. Diyalog açıkken sınır artık dolu değil (A parka alındı): park yapılmadan yalnızca hedef aktifleşir.
+    saved = null;
+    await render([A, B, C, D]);
+    await openSwap();
+    await render([{ ...A, status: 'parked' }, B, C, D]);
+    assert.equal(pickedPark(), 'pb');
+    await confirmSwap();
+    assert.ok(saved, 'aktifleştirme kaydedilmeli');
+    assert.equal(byId(saved, 'pc').status, 'active');
+    assert.equal(byId(saved, 'pb').status, 'active', 'sınır boşken başka proje parka alınmamalı');
+    assert.equal(byId(saved, 'pb').parkNote, undefined);
+    assert.equal(byId(saved, 'pa').status, 'parked');
+
+    // 3. Hedef proje diyalog açıkken silindi: diyalog kapanır, hiçbir şey kaydedilmez.
+    saved = null;
+    await render([A, B, C, D]);
+    await openSwap();
+    await render([A, B, D]);
+    assert.equal(dialog(), null, 'hedef silinince diyalog kapanmalı');
+    assert.equal(saved, null);
+
+    // 4. Şemanın reddettiği teslim tarihi (2000–2100 dışı) kayıtlı değere geri döner.
+    await render([A, B, C, D]);
+    const dueInput = host.querySelector('[data-testid="project-due-input"]');
+    assert.equal(dueInput.getAttribute('min'), '2000-01-01');
+    assert.equal(dueInput.getAttribute('max'), '2100-12-31');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(dueInput, '2150-01-01');
+      dueInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+    });
+    await act(async () => {
+      dueInput.dispatchEvent(new win.FocusEvent('focusout', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(saved, null, 'geçersiz tarih kaydedilmemeli');
+    assert.ok(host.querySelector('[role="alert"]'), 'hata bandı görünmeli');
+    assert.equal(host.querySelector('[data-testid="project-due-input"]').value, '', 'alan kayıtlı değere dönmeli');
+
+    await act(async () => root.unmount());
+  } finally {
+    cleanup();
+  }
+});
+
 test('nav-prefs showLowStock tercihi ve SettingsView görünürlük anahtarı', () => {
   const store = new Map();
   const storage = {
@@ -374,6 +483,13 @@ test('nav-prefs showLowStock tercihi ve SettingsView görünürlük anahtarı', 
   assert.equal(store.get(SHOW_LOW_STOCK_KEY), '1');
   assert.equal(readShowLowStock(storage), true);
   assert.equal(readShowLowStock(null), true);
+  // Depolama erişimi hata fırlatırsa (ör. gizli mod kısıtı) varsayılan açık kalır, yazma sessizce yutulur.
+  const throwing = {
+    getItem: () => { throw Error('SecurityError'); },
+    setItem: () => { throw Error('QuotaExceededError'); },
+  };
+  assert.equal(readShowLowStock(throwing), true);
+  assert.doesNotThrow(() => writeShowLowStock(false, throwing));
 
   const { default: SettingsView } = loadComponent('../src/components/SettingsView.tsx', import.meta.url);
   const html = renderToStaticMarkup(

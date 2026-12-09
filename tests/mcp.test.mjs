@@ -263,6 +263,50 @@ test('MCP uçtan uca: initialize, salt okunur araçlar ve dar kapsamlı ekleme a
     assert.equal(projPayload.wipLimit, 2);
     assert.equal(projPayload.activeCount, 0);
     assert.deepEqual(projPayload.projects, []);
+
+    // Kayıtlı WIP sınırı ve gerçek aktif proje sayısı list_projects çıktısına yansır.
+    const stateRes = await (
+      await worker.fetch(new Request(`${ORIGIN}/api/state`, { headers: { origin: ORIGIN, cookie } }), env)
+    ).json();
+    const { entries: _e, days: _d, habitDays: _h, ...stateConfig } = stateRes.data;
+    const mkProject = (id, status) => ({
+      id, name: id, note: '', status, parts: [], createdAt: 1, updatedAt: 1,
+      steps: [{ id: `${id}-s1`, text: 'İlk adım', done: false }],
+    });
+    const putRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/state`, {
+        method: 'PUT',
+        headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
+        body: JSON.stringify({
+          revision: stateRes.revision,
+          patch: {
+            config: {
+              ...stateConfig,
+              projectWipLimit: 3,
+              projects: [mkProject('p-active', 'active'), mkProject('p-parked', 'parked'), mkProject('p-idea', 'idea')],
+            },
+          },
+        }),
+      }),
+      env,
+    );
+    assert.equal(putRes.status, 200);
+    const projRes2 = await (
+      await callMcp(env, full.token, {
+        jsonrpc: '2.0',
+        id: 13,
+        method: 'tools/call',
+        params: { name: 'list_projects', arguments: {} },
+      })
+    ).json();
+    assert.equal(projRes2.result.isError, false);
+    const projPayload2 = JSON.parse(projRes2.result.content[0].text);
+    assert.equal(projPayload2.wipLimit, 3);
+    assert.equal(projPayload2.activeCount, 1);
+    assert.equal(projPayload2.count, 3);
+    assert.deepEqual(projPayload2.projects.find((p) => p.id === 'p-active').steps, [
+      { id: 'p-active-s1', text: 'İlk adım', done: false },
+    ]);
   } finally {
     close();
   }
