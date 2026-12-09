@@ -97,14 +97,29 @@ gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedek
 
 ### Proje & Odak Merkezi (`feat/project-focus-hub`) için özel yayın ve geri dönüş notu
 Bu özellik yeni migration gerektirmez; ancak `Project.status` değer kümesine `parked` ve `idea` ile isteğe bağlı alanlar
-(`kind`, `courseId`, `dueDate`, `location`, `parkNote`, `steps`, `projectWipLimit`) eklenir.
-- **Yayın öncesi:** Mutlaka JSON + SQL yedeği al (`wrangler d1 export ritim-db --remote --output ...`).
-- **Önerilen 2 adımlı yayın (sıfır veri kayıplı geri dönüş için):** Önce `5869b90` üzerine yalnızca şemayı genişleten uyumluluk
-  sürümü çıkılıp geri dönüş hedefi yapılır, ardından tam arayüz sürümü yayınlanır.
-- **Tek adımda yayınlanıp `5869b90` öncesi bir sürüme dönülecekse:** Eski Worker şeması `parked`/`idea` durumlarını `400` ile
-  reddeder ve bilinmeyen yeni alanları ilk kayıtta soyar (`strip`). Bu nedenle geri alma öncesi ya 1. adımdaki SQL/JSON yedeğine
-  dönülmeli ya da `tracker_meta.config` içindeki `parked`/`idea` projeleri önce `active`/`archived` durumuna çekilmelidir.
-- **Geçiş anı:** Açık kalmış eski tarayıcı sekmelerinin yeni Worker ile proje düzenlemeden önce sayfayı yenilemesi gerekir.
+(`kind`, `courseId`, `dueDate`, `location`, `parkNote`, `steps`) ve yapılandırmaya `projectWipLimit` eklenir. `5869b90` ve
+daha eski Worker sürümleri bu değerleri tanımaz.
+- **Yayın öncesi:** Mutlaka JSON (**Ayarlar → Verilerimi indir**) + SQL yedeği al
+  (`npx wrangler d1 export <veritabanı> --remote --output <dosya>.sql`).
+- **Önerilen 2 adımlı yayın (veri kaybı olmadan geri dönebilmek için):**
+  1. `5869b90` üzerine yalnızca şemayı genişleten bir **uyumluluk sürümü** çık; bu sürümün Version ID'sini geri dönüş hedefi
+     olarak yayın kayıtlarına yaz. Arayüz değişmez; içermesi gerekenler:
+     - `src/lib/projects.ts`: `PROJECT_STATUSES` içinde `parked` ve `idea`; `projectSchema` içinde opsiyonel `kind`, `courseId`,
+       `dueDate`, `location`, `parkNote`, `steps` (ve `MAX_STEPS_PER_PROJECT` / `MAX_TOTAL_STEPS` sınırları); `projectWipLimitSchema`.
+     - `src/lib/model.ts`: `stateSchema` içinde `projectWipLimit: projectWipLimitSchema.optional()`.
+     - `worker/index.ts`: `projectWipLimit` göndermeyen istemcide eski değeri koruyan satır.
+     - Eski arayüzün çökmemesi için `sortProjects` sıra tablosunda ve durum etiketlerinde `parked` / `idea` karşılıkları.
+  2. Uyumluluk sürümü canlıda doğrulandıktan sonra tam arayüz sürümünü yayınla. Geri dönüş gerekirse hedef 1. adımdaki sürümdür.
+- **Tek adımda yayınlanıp `5869b90`'a ya da daha eski bir sürüme dönülecekse:**
+  - Eski Worker, `parked` / `idea` durumlu tek bir proje bile varsa yapılandırmaya dokunan her kaydı (alışkanlık, hedef, ders,
+    şablon…) `400` ile reddeder; eski arayüz bunu kendi başına düzeltemez.
+  - Durumlar `active` / `archived`'a çekilse bile eski Worker ilk yapılandırma kaydında `steps`, `kind`, `courseId`, `dueDate`,
+    `location`, `parkNote` ve `projectWipLimit` alanlarını **sessizce siler** (`strip`). Yani durum dönüşümü veri kaybını önlemez.
+  - Bu yüzden geri dönmeden hemen önce **Ayarlar → Verilerimi indir** ile yeni bir JSON yedeği al. Bu dosya eski sürüme yüklenemez (eski şema
+    `parked` / `idea` durumlarını reddeder); yeni sürüme yeniden çıkıldığında **Ayarlar → Yedekten geri yükle** ile yüklenerek
+    kaybolan proje alanları geri getirilir. Yayın öncesi SQL yedeğine dönmek, yayından sonra girilen tüm verinin kaybı demektir.
+- **Geçiş anı:** Açık kalmış eski tarayıcı sekmeleri yeni Worker ile proje düzenleyemez (istemci tarafındaki eski şema
+  `parked`'ı reddeder); proje düzenlemeden önce sayfa yenilenmelidir.
 
 ## Yayın kayıtları
 

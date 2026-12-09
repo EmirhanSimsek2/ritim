@@ -1084,6 +1084,7 @@ const en = {
   'proj.swapConfirm': 'Swap',
   'proj.swapOverride': 'Exceed limit anyway',
   'proj.swapCancel': 'Cancel',
+  'proj.swapStale': 'The project list changed in the meantime; no swap was made. Choose the status again.',
   'proj.toastSwapped': 'Parked “{parked}” and activated “{activated}”',
   'proj.toastParked': 'Moved “{name}” to Parked',
   'proj.courseLabel': 'Course',

@@ -126,15 +126,24 @@ test('Worker projeler: eski istemci eksik alanı korur, geçersiz proje 400, aç
     assert.deepEqual(afterOld.projects, [project]);
     assert.equal(afterOld.projectWipLimit, 3);
     assert.equal((await put(2, { ...config, projects: [{ ...project, parts: [{ ...project.parts[0], taken: 2 }] }] })).status, 400);
-    assert.equal((await put(2, { ...config, projects: [{ ...project, status: 'unknown' }] })).status, 400);
-    assert.equal((await put(2, { ...config, projects: [{ ...project, dueDate: '0002-12-09' }] })).status, 400);
+    // Reddin nedeni de doğrulanır: başka bir alan yüzünden 400 dönse test yanlışlıkla geçmesin.
+    const badStatus = await put(2, { ...config, projects: [{ ...project, status: 'unknown' }] });
+    assert.equal(badStatus.status, 400);
+    assert.equal(badStatus.data.code, 'validation_failed');
+    const badDue = await put(2, { ...config, projects: [{ ...project, dueDate: '0002-12-09' }] });
+    assert.equal(badDue.status, 400);
+    assert.equal(badDue.data.code, 'validation_failed');
+    assert.equal(badDue.data.error, 'Geçerli bir hedef tarihi gir.');
     const tooManySteps = Array.from({ length: 14 }, (_, i) => ({
       ...project,
       id: `p-${i}`,
       parts: [],
       steps: Array.from({ length: 30 }, (_, j) => ({ id: `s-${i}-${j}`, text: 'Adım', done: false })),
     }));
-    assert.equal((await put(2, { ...config, projects: tooManySteps })).status, 400);
+    const overSteps = await put(2, { ...config, projects: tooManySteps });
+    assert.equal(overSteps.status, 400);
+    assert.equal(overSteps.data.code, 'validation_failed');
+    assert.equal(overSteps.data.error, 'Tüm projelerde en fazla 400 adım olabilir.');
     assert.equal((await put(2, { ...config, projects: [] })).status, 200);
     assert.deepEqual((await get()).data.projects, []);
   } finally { db.close(); }
