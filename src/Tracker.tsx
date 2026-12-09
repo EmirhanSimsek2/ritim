@@ -1,4 +1,4 @@
-import { activeCourses, activeTerm, resolveCourses } from './lib/academics';
+import { activeCourses, activeTerm, resolveCourses, skipCourseSlotsForWeek } from './lib/academics';
 import { course, decimal, localizedDuration, localizedSubject } from './lib/display';
 import Empty from './components/Empty';
 import FocusView from './components/FocusView';
@@ -74,6 +74,7 @@ import {
   type QuickCaptureMode,
 } from './lib/quick-capture';
 import { buildQuickTextNote, type Note } from './lib/notes';
+import { buildMailPlanBlock, isMailSyncSilent } from './lib/mail-actions';
 import type { MailSuggestion } from './lib/mail-suggestions';
 import { resolveMailSuggestionRemote } from './lib/mail-suggestions-api';
 import { sortExams } from './lib/exams';
@@ -92,7 +93,9 @@ import type { ProjectSpaceAction } from './lib/project-spaces';
 import { blocksSchema, type TimeBlock } from './lib/timeline';
 import {
   buildProjectPlanBlock,
+  createProject,
   markProjectStepDone,
+  projectsSchema,
   staleActiveDays,
   upcomingExamsWithin,
   upsertProject,
@@ -369,16 +372,19 @@ export default function Tracker({
   // Günüm bandı yalnızca acil önerilerde görünür; sayı da yalnızca acilleri gösterir (toplamı değil).
   const urgentMailCount = mailSuggestions.filter((s) => s.urgency === 'high').length;
   const [mailBusyId, setMailBusyId] = useState<string | null>(null);
+  // v3.1 Paket 4: son 14 günde çözülen öneriler (geri al) ve "mail aktarımı 2+ gündür sessiz" uyarısı.
+  const [mailResolved, setMailResolved] = useState<MailSuggestion[]>([]);
+  const [mailSilent, setMailSilent] = useState(false);
   const loadMailSuggestions = useCallback(async () => {
     if (demo || !isBrowserOnline()) return;
     try {
-      const { response, data } = await fetchJson<{ suggestions?: MailSuggestion[] }>(
-        '/api/mail-suggestions',
-        { method: 'GET' },
-        '',
-      );
+      const { response, data } = await fetchJson<{
+        suggestions?: MailSuggestion[];
+        recentResolved?: MailSuggestion[];
+      }>('/api/mail-suggestions?includeResolved=1', { method: 'GET' }, '');
       if (response.ok && Array.isArray(data.suggestions)) {
         setMailSuggestions(data.suggestions);
+        setMailResolved(Array.isArray(data.recentResolved) ? data.recentResolved : []);
       }
     } catch {
       // Ağ hatası ana akışı bloklamaz
@@ -388,6 +394,25 @@ export default function Tracker({
     if (demo || isOffline) return;
     void loadMailSuggestions();
   }, [demo, isOffline, loadMailSuggestions]);
+  // v3.1 Paket 4: etkin mail-ingest anahtarı 48 saattir hiç istek almadıysa Bildirim Merkezi uyarır.
+  useEffect(() => {
+    if (demo || isOffline || !showNotifications) return;
+    let alive = true;
+    void fetchJson<{ devices?: { scopes?: string[]; createdAt: number; lastUsedAt: number | null }[] }>(
+      '/api/devices',
+      { method: 'GET' },
+      '',
+    )
+      .then(({ response, data }) => {
+        if (!alive || !response.ok || !Array.isArray(data.devices)) return;
+        const mailKeys = data.devices.filter((d) => d.scopes?.includes('mail-ingest'));
+        setMailSilent(mailKeys.length > 0 && mailKeys.every((d) => isMailSyncSilent(d.lastUsedAt, d.createdAt)));
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [demo, isOffline, showNotifications]);
   // §7.3: Oturum açıkken outbox senkronizasyonu (açılış, online olayı, 30 sn). Önizlemede ağ yok.
   useEffect(() => {
     if (demo) return;
@@ -920,6 +945,7 @@ export default function Tracker({
       return days === null ? [] : [{ id: project.id, name: project.name, days }];
     }),
     lowStockCount,
+    mailSilent,
   });
   const visibleNotifs = showNotifications
     ? visibleNotifications(notifications, notifDismissed, notifCategories, currentDay)
@@ -1371,10 +1397,97 @@ export default function Tracker({
         return false;
       }
       setMailSuggestions((prev) => prev.filter((item) => item.id !== id));
+      const resolvedItem = mailSuggestions.find((item) => item.id === id);
+      if (resolvedItem) {
+        setMailResolved((prev) =>
+          [{ ...resolvedItem, status, resolvedAt: Date.now() }, ...prev.filter((item) => item.id !== id)].slice(0, 20),
+        );
+      }
       return true;
     } finally {
       setMailBusyId((prev) => (prev === id ? null : prev));
     }
+  }
+  // v3.1 Paket 4: geri al — öneri bekleyenlere döner; kabulde eklenen kayıt/çizim yerinde kalır.
+  async function undoMailSuggestion(suggestion: MailSuggestion) {
+    if (demo || isOffline || mailBusyId === suggestion.id) return;
+    setMailBusyId(suggestion.id);
+    try {
+      const result = await resolveMailSuggestionRemote(suggestion.id, 'pending', t('mail.errResolve'));
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      setMailResolved((prev) => prev.filter((item) => item.id !== suggestion.id));
+      setMailSuggestions((prev) =>
+        [...prev.filter((item) => item.id !== suggestion.id), { ...suggestion, status: 'pending' as const, resolvedAt: null }].sort(
+          (a, b) => (a.urgency === b.urgency ? b.receivedAt - a.receivedAt : a.urgency === 'high' ? -1 : 1),
+        ),
+      );
+      setToast(t('mail.toastUndone'));
+    } finally {
+      setMailBusyId((prev) => (prev === suggestion.id ? null : prev));
+    }
+  }
+  async function crossWeekFromMail(suggestion: MailSuggestion) {
+    if (isOffline || !suggestion.courseId || mailBusyId === suggestion.id) return;
+    const current = latest.current.data!;
+    const week = weekStart(suggestion.startDate ?? today());
+    const { skips, count } = skipCourseSlotsForWeek(
+      current.scheduleWeekSkips,
+      current.scheduleSlots ?? [],
+      suggestion.courseId,
+      week,
+    );
+    if (count === 0) return;
+    const ok = await save(
+      { ...current, scheduleWeekSkips: skips },
+      t('mail.toastWeekCrossed', { date: formatDate(week, false, intl), count }),
+    );
+    if (ok) await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
+  }
+  async function openProjectFromMail(suggestion: MailSuggestion) {
+    if (isOffline || mailBusyId === suggestion.id) return;
+    const current = latest.current.data!;
+    const id = crypto.randomUUID();
+    const validCourse = suggestion.courseId && activeCourses(current).some((c) => c.id === suggestion.courseId);
+    const project: Project = {
+      ...createProject(suggestion.title.slice(0, 60), Date.now(), id, { status: 'idea', kind: 'school' }),
+      note: suggestion.summary.slice(0, 1000),
+      ...(validCourse ? { courseId: suggestion.courseId! } : {}),
+      ...(suggestion.startDate ? { dueDate: suggestion.startDate } : {}),
+    };
+    const parsed = projectsSchema.safeParse([...(current.projects ?? []), project]);
+    if (!parsed.success) {
+      setError(lt(parsed.error.issues[0]?.message ?? t('mail.errResolve')));
+      return;
+    }
+    const ok = await save({ ...current, projects: parsed.data }, t('mail.toastProjectOpened'));
+    if (!ok) return;
+    await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
+    setFocusProjectId(id);
+    navigate('projects');
+  }
+  async function addMailToPlan(suggestion: MailSuggestion) {
+    if (isOffline || mailBusyId === suggestion.id) return;
+    const current = latest.current.data!;
+    const targetDate = today();
+    const targetDay = current.days[targetDate] ?? blankDay();
+    const block = buildMailPlanBlock(suggestion, crypto.randomUUID(), {
+      validCourseIds: activeCourses(current).map((c) => c.id),
+      fallbackActivity: current.activities.includes('Kişisel proje') ? 'Kişisel proje' : current.activities[0],
+    });
+    const parsed = blocksSchema.safeParse([...(targetDay.blocks ?? []), block]);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      setError(issue?.code === 'too_big' ? t('proj.planFull') : lt(issue?.message ?? t('proj.planFull')));
+      return;
+    }
+    const ok = await save(
+      { ...current, days: { ...current.days, [targetDate]: { ...targetDay, blocks: parsed.data } } },
+      t('mail.toastAddedToPlan'),
+    );
+    if (ok) await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
   }
   function openExamFromMail(suggestion: MailSuggestion) {
     if (isOffline) return;
@@ -2699,7 +2812,7 @@ export default function Tracker({
                   navigate('focus');
                 }}
                 mailSection={
-                  mailSuggestions.length > 0 ? (
+                  mailSuggestions.length > 0 || mailResolved.length > 0 ? (
                     <Suspense fallback={null}>
                       <MailSuggestionsCard
                         suggestions={mailSuggestions}
@@ -2709,6 +2822,12 @@ export default function Tracker({
                         onAddExam={openExamFromMail}
                         onAddNote={saveNoteFromMail}
                         onDismiss={dismissMailSuggestion}
+                        scheduleSlots={state.scheduleSlots ?? []}
+                        recentResolved={mailResolved}
+                        onCrossWeek={(s) => void crossWeekFromMail(s)}
+                        onOpenProject={(s) => void openProjectFromMail(s)}
+                        onAddToPlan={(s) => void addMailToPlan(s)}
+                        onUndo={(s) => void undoMailSuggestion(s)}
                       />
                     </Suspense>
                   ) : null

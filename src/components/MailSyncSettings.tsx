@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Mail, Plus, Trash2 } from 'lucide-react';
 import { fetchJson } from '../lib/api';
-import { buildAppsScriptSnippet } from '../lib/mail-suggestions';
+import { buildAppsScriptSnippet, isMailSyncSilent } from '../lib/mail-suggestions';
 import { isValidMailAccount, readMailAccount, writeMailAccount } from '../lib/mail-link.ts';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import '../desktop-devices.css';
@@ -260,6 +260,12 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
 
           {devices.length > 0 && (
             <>
+              {devices.every((d) => isMailSyncSilent(d.lastUsedAt, d.createdAt)) && (
+                <div className="error-banner" role="alert" data-testid="mail-silent-warning">
+                  {t('mailSet.silentWarn')}
+                </div>
+              )}
+              <p className="helper">{t('mailSet.scriptV2')}</p>
               <h3>{t('mailSet.connected')}</h3>
               <ul className="desktop-device-list">
                 {devices.map((d) => (

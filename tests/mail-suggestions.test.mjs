@@ -655,8 +655,7 @@ test('preFilterEmail: bülten kalıpları acil üretmez, "ara sınav" tarih say�
   assert.equal(clampPastUrgency({ ...base, startDate: null }, ref).urgency, 'high');
 });
 
-function runAppsScript(code, { messages, respond }) {
-  const props = new Map();
+function runAppsScript(code, { messages, respond, props = new Map() }) {
   const sent = [];
   const logs = [];
   const PropertiesService = {
@@ -674,6 +673,8 @@ function runAppsScript(code, { messages, respond }) {
             getFrom: () => 'dr@agu.edu.tr',
             getSubject: () => m.subject ?? 'DE Sınav',
             getPlainBody: () => m.body ?? 'Sınav 18.12.2026',
+            getBody: () => m.html ?? '',
+            getAttachments: () => (m.attachments ?? []).map((name) => ({ getName: () => name })),
             getDate: () => new Date(1796650000000),
           })),
       },
@@ -692,7 +693,7 @@ function runAppsScript(code, { messages, respond }) {
     `${code}\nreturn syncAguMailsToPid;`,
   )(GmailApp, PropertiesService, UrlFetchApp, Utilities, Logger);
   sync();
-  return { sent, logs, seen: JSON.parse(props.get('PID_SEEN_IDS') ?? '[]') };
+  return { sent, logs, props, seen: JSON.parse(props.get('PID_SEEN_IDS') ?? '[]') };
 }
 
 test('Apps Script şablonu: kalıcı 4xx partiyi atlar, 429/401/5xx/ağ hatasında yeniden dener, bayt sınırına sığar', () => {
