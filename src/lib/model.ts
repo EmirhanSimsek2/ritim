@@ -11,6 +11,7 @@ import {
   type ScheduleWeekSkips,
 } from './academics.ts';
 import { projectsSchema, projectWipLimitSchema } from './projects.ts';
+import { milestoneGoalsSchema } from './milestone-goals.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
@@ -255,6 +256,8 @@ export const stateSchema = z.object({
   // Projeler sekmesi (odak/WIP kontrollü projeler + parça listesi); eski kayıtlarda yok.
   projects: projectsSchema.default([]),
   projectWipLimit: projectWipLimitSchema.optional(),
+  // v3.1 Paket 3: çıktı / görev bazlı hedefler (eski kayıtlarda yok; Worker eski istemcinin eksik alanını korur).
+  milestoneGoals: milestoneGoalsSchema.optional(),
   // v3 Faz 2: dinamik dersler, akademik dönemler ve haftalık ders programı (eski kayıtlarda opsiyonel).
   courses: coursesSchema.optional(),
   terms: academicTermsSchema.optional(),

@@ -26,6 +26,7 @@ import {
 } from '../src/lib/model.ts';
 import { buildQuickTextNote, createNoteSchema, isTrashed, type Note } from '../src/lib/notes.ts';
 import { activeProjects, resolveProjectWipLimit } from '../src/lib/projects.ts';
+import { milestoneProgress } from '../src/lib/milestone-goals.ts';
 import { matchesQuery } from '../src/lib/search.ts';
 import { blockSchema } from '../src/lib/timeline.ts';
 import { guardedDayWrite } from './day-write.ts';
@@ -161,7 +162,7 @@ export function registerMcpTool(def: ToolDef) {
 const CORE_TOOLS: ToolDef[] = [
   {
     name: 'get_overview',
-    description: 'Get today summary: active academic term & week, upcoming exams, active goals, reading status, and last 7 days study/sleep overview.',
+    description: 'Get today summary: active academic term & week, upcoming exams, active goals, output/milestone goals with current-period progress, reading status, and last 7 days study/sleep overview.',
     scope: 'mcp-read',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, env) => {
@@ -190,6 +191,12 @@ const CORE_TOOLS: ToolDef[] = [
         weekStart: week,
         term: { name: term.name, week: weekInfo.week, isBreak: weekInfo.isBreak, holiday: weekInfo.holiday },
         goals: goal ?? null,
+        milestoneGoals: (state.milestoneGoals ?? [])
+          .filter((g) => !g.archived)
+          .map((g) => {
+            const p = milestoneProgress(g, nowDate, term);
+            return { title: g.title, period: g.period, unit: g.unit, done: p.done, target: p.target, met: p.met };
+          }),
         readingToday: {
           pages: todayDay.pages,
           book: todayDay.book || null,

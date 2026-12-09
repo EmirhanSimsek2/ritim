@@ -192,6 +192,18 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   `PushSettings` kartına acil mail push anahtarı (`mailEnabled`, MailSyncSettings ile aynı sunucu alanı).
   Doğrulama: tsc, 619 test (+9 `tests/notifications.test.mjs`), smoke 15/15 (+`notifications.smoke.mjs`), build: ilk paket
   211,47 → 214,06 kB gzip (TR/EN metinleri + toplayıcı), panel ayrı `NotificationCenter` 1,15 kB gzip.
+- [x] **v3.1 Paket 3 — Çıktı / görev hedefleri + Projeler köprüsü** (2026-12-09, migration yok): `src/lib/milestone-goals.ts`
+  (Zod şeması; sınırlar tüm-config yamasına göre: 30 hedef, hedef başına 120 / toplam 200 kayıt, başlık 80, not 80, birim 20,
+  id `[A-Za-z0-9_-]{1,40}` → en kötü durum < 100 kB, testle ölçülüyor; dönem anahtarları: aylık `YYYY-MM`, haftalık Pazartesi
+  tarihi, dönemlik `term:<id>` (14 hafta + tatil haftaları), tek seferlik `once`; `milestoneProgress`, `recentPeriodHistory`,
+  idempotent `matchingGoalsForProject` / `addMilestoneCompletion`), `stateSchema.milestoneGoals` (opsiyonel), Worker: eski istemci
+  koruması (`milestoneGoals` anahtarı yoksa D1'deki korunur) + gelecek tarihli kayıt `400 future_date`; MCP `get_overview`
+  `milestoneGoals` özeti. Arayüz: Hedeflerim'de süre hedefinden bağımsız `MilestoneGoalsSection` (dönem rozeti, ilerleme,
+  son 6 dönem şeridi, "Çıktı kaydet" mini formu + tamamlanmış projeden seçim, düzenle/arşivle/kalıcı sil, boşken örnek şablon).
+  Köprü: Projeler'de bir proje `done` olunca eşleşen türdeki hedef için "«Proje» tamamlandı — «Hedef» hedefine sayılsın mı?
+  [Evet, ekle] [Geç]" şeridi (`saveProjectsWithBridge`, onaysız yazım yok). Önizleme: örnek PCB hedefi (geçen ay tuttu).
+  Doğrulama: tsc, 627 test (+8 `tests/milestone-goals.test.mjs`, Worker gerçek migrasyonlarla), smoke 16/16 (+`milestone-goals.smoke.mjs`),
+  build: ilk paket 214,06 → 216,64 kB gzip (şema `model.ts` üzerinden + TR/EN metinleri).
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.

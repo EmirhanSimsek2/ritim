@@ -12,6 +12,7 @@ import { movePlanBlock } from './plan-actions.ts';
 import { noteText, type Note } from './notes.ts';
 import type { InventoryItem } from './inventory.ts';
 import type { Project } from './projects.ts';
+import { exampleMilestoneGoal, type MilestoneGoal } from './milestone-goals.ts';
 
 export const DEMO_PROJECT_SPACE_ID = 'demo-space-sera';
 
@@ -31,6 +32,7 @@ export function demoState(planner = false, goals = false): TrackerState {
   let state = initialState();
   state.projectSpaces = demoProjectSpaces();
   state.projects = demoProjects();
+  state.milestoneGoals = demoMilestoneGoals();
   state.days[today()] = {
     ...blankDay(),
     pages: 3,
@@ -285,6 +287,18 @@ const taskList = (items: readonly (readonly [boolean, string])[]) => ({
     content: [paragraph(text)],
   })),
 });
+
+// v3.1 Paket 3: /onizleme örnek çıktı hedefi (geçen ay tuttu, bu ay henüz yok).
+export function demoMilestoneGoals(now = Date.now()): MilestoneGoal[] {
+  const lastMonth = shiftDate(today().slice(0, 8) + '01', -1);
+  return [
+    {
+      ...exampleMilestoneGoal('demo-milestone-pcb', Math.max(0, Math.trunc(now - 70 * 86_400_000))),
+      title: 'Aylık en az 1 fiziksel ürün (PCB / perfboard)',
+      completions: [{ id: 'demo-milestone-c1', date: lastMonth.slice(0, 8) + '18', note: 'LED sürücü perfboard' }],
+    },
+  ];
+}
 
 // /onizleme örnek projeleri: aktif odak, parkta ve fikir havuzu + donanım parça eşleşmesi.
 export function demoProjects(now = Date.now()): Project[] {
