@@ -8,6 +8,7 @@ import { patchSchema } from '../src/lib/patch.ts';
 import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
+import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
@@ -197,6 +198,11 @@ export default {
         const result = await importRequest(path, await body(request), env.DB, env.MEDIA);
         const { status, ...data } = result;
         return reply(data, status);
+      }
+      // Yalnız oturum çereziyle (cihaz anahtarı kabul edilmez): kişisel medya listesinin tamamını döndürür.
+      if (path === MEDIA_MANIFEST_PATH) {
+        const response = await mediaManifestRequest(request, env);
+        if (response) return response;
       }
       if (path.startsWith('/api/media/')) {
         const response = await mediaRequest(request, path, env);

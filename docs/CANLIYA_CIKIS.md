@@ -29,6 +29,20 @@ giriş → not oluştur → ses yükle → çevrimdışı → tekrar çevrimiçi
    npx wrangler d1 export ritim-db --remote --output ritim-yedek-ONCESI.sql
    ```
    Dosya kişisel veri içerir: GitHub'a ekleme, güvenli bir klasöre taşı.
+3. **R2 medya yedeği** (not ekleri: fotoğraf/ses/PDF + ders fotoğrafları). JSON yedeği ve SQL kopyası bu dosyaları
+   **içermez**; yalnızca okur, artımlıdır (daha önce inen dosyalar atlanır):
+   ```
+   npm run backup:media -- --dry-run
+   npm run backup:media
+   ```
+   - Varsayılan klasör `C:\Projects\ritim-yedekler\media` (`--out <klasör>` ile değişir); dosyalar `notes/` ve
+     `course-photos/<ders>/w<hafta>/` altına, liste `manifest.json`'a yazılır. Sunucudan silinen dosyalar yerelde
+     silinmez, `manifest.json`'da `onServer: false` olarak kalır.
+   - Adres ve giriş anahtarı çevre değişkeninden okunur, yoksa terminal sorar (anahtar ekranda görünmez, diske yazılmaz):
+     `$env:RITIM_URL='https://<canlı-adres>'`. Betik geçici bir oturum açar ve bitince kapatır.
+   - Her dosya bir R2 B sınıfı okumasıdır (aylık 5 milyon sınır); sınır dolarsa betik durur, sonraki ay kaldığı yerden devam eder.
+   - **Neden önemli:** **Ayarlar → Yedekten geri yükle** notları değiştirirken yedekte olmayan notların eklerini
+     R2'den kalıcı olarak siler. Eski bir JSON yedeğini geri yüklemeden önce mutlaka bu adımı çalıştır.
 
 ## 2. R2'yi etkinleştir ve bucket'ı oluştur (bir kez)
 
@@ -93,7 +107,8 @@ npx wrangler deployments list
 npx wrangler rollback <önceki-version-id>
 ```
 Önceki sürüme döner. Service Worker bir kez kurulmuş tarayıcılarda eski sürümün gelmesi için sayfayı bir iki kez yenilemek
-gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedekten geri yükle** ile yükle.
+gerekebilir. Veri kaybı olursa: 1. adımdaki JSON yedeğini **Ayarlar → Yedekten geri yükle** ile yükle (önce
+`npm run backup:media`; geri yükleme yedekte olmayan notların eklerini siler).
 
 ### Proje & Odak Merkezi (`feat/project-focus-hub`) için özel yayın ve geri dönüş notu
 Bu özellik yeni migration gerektirmez; ancak `Project.status` değer kümesine `parked` ve `idea` ile isteğe bağlı alanlar
