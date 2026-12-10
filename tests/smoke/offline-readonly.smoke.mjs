@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { Window } from 'happy-dom';
 import { IDBFactory } from 'fake-indexeddb';
+import { teardown, trackReactRoots } from './harness.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -144,6 +145,8 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
   };
 
   try {
+    // Kök pencere kapanmadan kaldırılsın diye (bkz. harness.mjs) DOM globallerinden sonra izlenir.
+    trackReactRoots();
     const entryUrl = pathToFileURL(resolve('node_modules/.smoke/entry.js')).href;
     await import(entryUrl);
 
@@ -222,8 +225,8 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
     );
     assert.deepEqual(errors, [], `konsola hata yazıldı:\n${errors.join('\n')}`);
   } finally {
+    await teardown(win);
     console.error = originalError;
     globalThis.fetch = originalFetch;
-    await win.happyDOM.close();
   }
 });
