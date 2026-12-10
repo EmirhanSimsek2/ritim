@@ -174,7 +174,7 @@ If the window loses focus while it contains text (a stray click, Alt+Tab, a noti
    npm run deploy
    ```
 
-For an existing live instance with real data, follow the ordered, manual checklist in [docs/CANLIYA_CIKIS.md](docs/CANLIYA_CIKIS.md) (backup first, then migrations, then deploy).
+For an existing live instance with real data, follow the ordered checklist in [docs/DEPLOY.md](docs/DEPLOY.md) (backup first, then migrations, then deploy).
 
 ## License
 
