@@ -52,6 +52,8 @@ type Props = {
   onBusyChange?: (busy: boolean) => void;
   onDone: () => void;
   onCancel: () => void;
+  /** Kıvılcım alan seçicisinin değeri; not kayıt anında oluşturulduğu için son seçim geçerlidir. */
+  space?: Note['space'];
 };
 
 type Phase = 'idle' | 'recording' | 'review';
@@ -62,6 +64,7 @@ export default function VoiceCapture({
   onBusyChange,
   onDone,
   onCancel,
+  space = null,
 }: Props) {
   const TEXT = useText();
   const [phase, setPhase] = useState<Phase>('idle');
@@ -249,7 +252,7 @@ export default function VoiceCapture({
     setError('');
     try {
       if (!noteRef.current) {
-        const created = await createNote(buildVoiceNote());
+        const created = await createNote(buildVoiceNote({ space }));
         if (!created.ok) {
           setError(created.error);
           setFailed(true);

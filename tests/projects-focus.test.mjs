@@ -520,3 +520,402 @@ test('demoState yeni proje alanları ve WIP ile stateSchema doğrulamasından ge
   assert.ok(s.projects.some((p) => p.status === 'parked'));
   assert.ok(s.projects.some((p) => p.status === 'idea'));
 });
+
+// ── Proje ↔ Not alanı çift yönlü 1:1 bağ (arayüz) ───────────────────────────────────────
+const LINK_SPACES = [
+  { id: 'demo-space-sera', name: 'Akıllı Sera', code: 'SERA', color: '#3c8c6c', archived: false },
+  { id: 'sp-free', name: 'Boş Alan', code: 'BOS', color: '#6c7be4', archived: false },
+];
+
+test('ProjectsView SSR: hiç alan yokken bile "+ Not alanı oluştur" ve yeni proje formunda kapalı "Not alanı da oluştur"', () => {
+  const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
+  const base = {
+    projects: demoProjects(NOW).map((p) => ({ ...p, spaceId: undefined })),
+    wipLimit: 2,
+    nowMs: NOW,
+    inventoryClient: createMemoryInventoryClient(() => demoInventory(NOW)),
+    initialInventory: demoInventory(NOW),
+    initialSelectedId: 'demo-project-calc',
+    onSaveProjects: async () => true,
+  };
+  const html = renderToStaticMarkup(
+    createElement(ProjectsView, { ...base, projectSpaces: [], onSaveProjectsAndSpaces: async () => true }),
+  );
+  assert.match(html, /data-testid="project-space-row"/);
+  assert.match(html, /data-testid="project-create-space"[^>]*>.*Not alanı oluştur/);
+  assert.doesNotMatch(html, /data-testid="project-space-select"/);
+  assert.match(html, /<input type="checkbox"[^>]*data-testid="project-create-with-space"/);
+  assert.doesNotMatch(html, /data-testid="project-create-with-space"[^>]*checked/);
+  assert.match(html, /Not alanı da oluştur/);
+
+  // Geri çağrı yoksa oluşturma kontrolleri gizli; satır yine görünür.
+  const plain = renderToStaticMarkup(createElement(ProjectsView, { ...base, projectSpaces: [] }));
+  assert.match(plain, /data-testid="project-space-row"/);
+  assert.doesNotMatch(plain, /project-create-space|project-create-with-space/);
+
+  // Bağlı alan varsa "+ Not alanı oluştur" yerine "notlarını aç"; başka projeye bağlı alan etikette belirtilir.
+  const linked = renderToStaticMarkup(
+    createElement(ProjectsView, {
+      ...base,
+      projects: demoProjects(NOW),
+      initialSelectedId: 'demo-project-calc',
+      projectSpaces: LINK_SPACES,
+      onOpenNotes: () => {},
+      onSaveProjectsAndSpaces: async () => true,
+    }),
+  );
+  assert.match(linked, /SERA · Akıllı Sera \(Akıllı Sera projesine bağlı\)|SERA · Akıllı Sera \([^)]*projesine bağlı\)/);
+  assert.match(linked, /data-testid="project-create-space"/, 'calc projesinin bağlı alanı yok');
+  const seraHtml = renderToStaticMarkup(
+    createElement(ProjectsView, {
+      ...base,
+      projects: demoProjects(NOW),
+      initialSelectedId: 'demo-project-sera',
+      projectSpaces: LINK_SPACES,
+      onOpenNotes: () => {},
+      onSaveProjectsAndSpaces: async () => true,
+    }),
+  );
+  assert.match(seraHtml, /data-testid="project-open-notes"/);
+  assert.doesNotMatch(seraHtml, /data-testid="project-create-space"/);
+});
+
+test('ProjectsView etkileşim: tek tıkla not alanı, proje+alan birlikte oluşturma ve başka projeye bağlı alanı 1:1 taşıma', async () => {
+  const { win, cleanup } = makeDomEnv();
+  try {
+    const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
+    const { createRoot } = await import('react-dom/client');
+    const host = win.document.createElement('div');
+    win.document.body.appendChild(host);
+    const root = createRoot(host);
+    let projects = demoProjects(NOW);
+    let spaces = [...LINK_SPACES];
+    const calls = [];
+    const render = () =>
+      act(async () => {
+        root.render(
+          createElement(ProjectsView, {
+            projects,
+            wipLimit: 2,
+            nowMs: NOW,
+            inventoryClient: createMemoryInventoryClient(() => demoInventory(NOW)),
+            initialInventory: demoInventory(NOW),
+            initialSelectedId: 'demo-project-calc',
+            projectSpaces: spaces,
+            onSaveProjects: async (next, message) => {
+              calls.push({ kind: 'projects', message });
+              projects = next;
+              return true;
+            },
+            onSaveProjectsAndSpaces: async (nextProjects, nextSpaces, message) => {
+              calls.push({ kind: 'both', message });
+              projects = nextProjects;
+              spaces = nextSpaces;
+              return true;
+            },
+          }),
+        );
+      });
+    const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    await render();
+
+    // 1. Tek tıkla not alanı: proje adı + türetilmiş kod + kullanılmayan renk, atomik kayıt.
+    await act(async () => {
+      host.querySelector('[data-testid="project-create-space"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+    assert.equal(calls.at(-1).kind, 'both');
+    const calc = projects.find((p) => p.id === 'demo-project-calc');
+    const created = spaces.find((s) => s.id === calc.spaceId);
+    assert.ok(created, 'proje yeni alana bağlanmalı');
+    assert.equal(created.name, calc.name);
+    assert.ok(created.code.length >= 1 && created.code.length <= 12);
+    assert.ok(!LINK_SPACES.some((s) => s.color === created.color), 'kullanılmayan renk seçilmeli');
+    await render();
+    assert.equal(host.querySelector('[data-testid="project-create-space"]'), null);
+
+    // 2. Başka projeye (sera) bağlı alanı seçmek bağı bu projeye taşır.
+    const select = host.querySelector('[data-testid="project-space-select"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLSelectElement.prototype, 'value').set.call(select, 'demo-space-sera');
+      select.dispatchEvent(new win.Event('change', { bubbles: true }));
+    });
+    await flush();
+    assert.equal(projects.find((p) => p.id === 'demo-project-calc').spaceId, 'demo-space-sera');
+    assert.equal(projects.find((p) => p.id === 'demo-project-sera').spaceId, undefined);
+    await render();
+
+    // 3. Yeni proje + "Not alanı da oluştur" → tek atomik kayıt; onay kutusu sonra kapanır.
+    const nameInput = host.querySelector('.projects-new input:not([type="checkbox"])');
+    const checkbox = host.querySelector('[data-testid="project-create-with-space"]');
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set.call(nameInput, 'Işık Sensörü');
+      nameInput.dispatchEvent(new win.Event('input', { bubbles: true }));
+      checkbox.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    });
+    assert.equal(checkbox.checked, true);
+    const before = calls.length;
+    await act(async () => {
+      host.querySelector('.projects-new').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    });
+    await flush();
+    assert.equal(calls.length, before + 1);
+    assert.equal(calls.at(-1).kind, 'both');
+    const newProject = projects.find((p) => p.name === 'Işık Sensörü');
+    assert.ok(newProject);
+    assert.equal(newProject.status, 'idea', 'WIP limiti doluyken Fikir açılır');
+    const newSpace = spaces.find((s) => s.id === newProject.spaceId);
+    assert.equal(newSpace.code, 'IS');
+    await render();
+    assert.equal(host.querySelector('[data-testid="project-create-with-space"]').checked, false);
+
+    await act(async () => root.unmount());
+  } finally {
+    cleanup();
+  }
+});
+
+test('ProjectSpaceManager: bağlı proje rozeti, oluşturmada proje seçici + kapalı "yeni proje" kutusu, düzenlemede bağ', async () => {
+  const { default: ProjectSpaceManager } = loadComponent('../src/notes/ProjectSpaceManager.tsx', import.meta.url);
+  const projects = demoProjects(NOW);
+  const html = renderToStaticMarkup(
+    createElement(ProjectSpaceManager, {
+      projectSpaces: LINK_SPACES,
+      spaceCounts: {},
+      selectedSpaceKey: null,
+      busy: false,
+      onSelectSpace: () => {},
+      onAction: async () => true,
+      projects,
+      onOpenProject: () => {},
+    }),
+  );
+  assert.match(html, /data-testid="space-project-badge-demo-space-sera"/);
+  assert.doesNotMatch(html, /space-project-badge-sp-free/);
+
+  const { win, cleanup } = makeDomEnv();
+  try {
+    const { createRoot } = await import('react-dom/client');
+    const host = win.document.createElement('div');
+    win.document.body.appendChild(host);
+    const root = createRoot(host);
+    const actions = [];
+    let opened = null;
+    const render = (props = {}) =>
+      act(async () => {
+        root.render(
+          createElement(ProjectSpaceManager, {
+            projectSpaces: LINK_SPACES,
+            spaceCounts: {},
+            selectedSpaceKey: null,
+            busy: false,
+            onSelectSpace: () => {},
+            onAction: async (action) => {
+              actions.push(action);
+              return true;
+            },
+            projects,
+            onOpenProject: (id) => {
+              opened = id;
+            },
+            ...props,
+          }),
+        );
+      });
+    const click = (el) => act(async () => { el.dispatchEvent(new win.MouseEvent('click', { bubbles: true })); });
+    const setValue = (el, proto, value, type = 'input') =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(proto, 'value').set.call(el, value);
+        el.dispatchEvent(new win.Event(type, { bubbles: true }));
+      });
+    const submit = () =>
+      act(async () => {
+        host.querySelector('form.notes-space-form').dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, 5));
+      });
+
+    await render();
+    await click(host.querySelector('[data-testid="space-project-badge-demo-space-sera"]'));
+    assert.equal(opened, 'demo-project-sera');
+
+    // Oluşturma: proje seçici + varsayılan kapalı kutu; işaretleyince seçici pasifleşir.
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent.includes('Yeni proje alanı')));
+    const select = host.querySelector('[data-testid="space-linked-project"]');
+    assert.ok(select);
+    assert.match(select.innerHTML, /Akıllı Sera alanına bağlı/);
+    const box = host.querySelector('[data-testid="space-create-project"]');
+    assert.equal(box.checked, false);
+    const [nameInput, codeInput] = host.querySelectorAll('.notes-space-form input[type="text"]');
+    await setValue(nameInput, win.HTMLInputElement.prototype, 'Drone');
+    await setValue(codeInput, win.HTMLInputElement.prototype, 'DRN');
+    await click(box);
+    assert.equal(host.querySelector('[data-testid="space-linked-project"]').disabled, true);
+    await submit();
+    assert.equal(actions.at(-1).type, 'create');
+    assert.equal(actions.at(-1).createProject, true);
+
+    // Oluşturma + mevcut projeye bağla.
+    await click([...host.querySelectorAll('button')].find((b) => b.textContent.includes('Yeni proje alanı')));
+    const [n2, c2] = host.querySelectorAll('.notes-space-form input[type="text"]');
+    await setValue(n2, win.HTMLInputElement.prototype, 'Hesap');
+    await setValue(c2, win.HTMLInputElement.prototype, 'HSP');
+    await setValue(host.querySelector('[data-testid="space-linked-project"]'), win.HTMLSelectElement.prototype, 'demo-project-calc', 'change');
+    await submit();
+    assert.equal(actions.at(-1).linkedProjectId, 'demo-project-calc');
+    assert.equal(actions.at(-1).createProject, undefined);
+
+    await act(async () => root.unmount());
+
+    // Düzenleme kipinde doğrudan açılış (initialEditSpaceId): bağsız alanda "+ Proje oluştur" tek tık.
+    const root2 = createRoot(host);
+    await act(async () => {
+      root2.render(
+        createElement(ProjectSpaceManager, {
+          projectSpaces: LINK_SPACES,
+          spaceCounts: {},
+          selectedSpaceKey: null,
+          busy: false,
+          onSelectSpace: () => {},
+          onAction: async (action) => {
+            actions.push(action);
+            return true;
+          },
+          projects,
+          initialEditSpaceId: 'sp-free',
+        }),
+      );
+    });
+    assert.equal(host.querySelector('[data-testid="space-linked-project"]').value, '');
+    await click(host.querySelector('[data-testid="space-create-project-now"]'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 5)); });
+    assert.deepEqual(
+      { type: actions.at(-1).type, id: actions.at(-1).id, createProject: actions.at(-1).createProject },
+      { type: 'edit', id: 'sp-free', createProject: true },
+    );
+    await act(async () => root2.unmount());
+
+    // Bağlı alanın düzenlemesi: mevcut proje seçili gelir; "Bağlı değil" bağı koparır.
+    const root3 = createRoot(host);
+    await act(async () => {
+      root3.render(
+        createElement(ProjectSpaceManager, {
+          projectSpaces: LINK_SPACES,
+          spaceCounts: {},
+          selectedSpaceKey: null,
+          busy: false,
+          onSelectSpace: () => {},
+          onAction: async (action) => {
+            actions.push(action);
+            return true;
+          },
+          projects,
+          initialEditSpaceId: 'demo-space-sera',
+        }),
+      );
+    });
+    assert.equal(host.querySelector('[data-testid="space-linked-project"]').value, 'demo-project-sera');
+    assert.equal(host.querySelector('[data-testid="space-create-project-now"]'), null);
+    await setValue(host.querySelector('[data-testid="space-linked-project"]'), win.HTMLSelectElement.prototype, '', 'change');
+    await submit();
+    assert.equal(actions.at(-1).linkedProjectId, null);
+    await act(async () => root3.unmount());
+  } finally {
+    cleanup();
+  }
+});
+
+test('NotesView: seçili proje alanında "«Proje» projesini aç" / bağsız alanda "Projeye bağla" düzenleme kipini açar', async () => {
+  const { win, cleanup } = makeDomEnv();
+  try {
+    const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', import.meta.url, {
+      './NoteEditor': { default: () => null },
+    });
+    const { createRoot } = await import('react-dom/client');
+    const host = win.document.createElement('div');
+    win.document.body.appendChild(host);
+    const root = createRoot(host);
+    let opened = null;
+    const render = (spaceKey, nonce, extra = {}) =>
+      act(async () => {
+        root.render(
+          createElement(NotesView, {
+            demo: true,
+            projectSpaces: LINK_SPACES,
+            initialNotes: [],
+            projects: demoProjects(NOW),
+            onOpenProject: (id) => {
+              opened = id;
+            },
+            onProjectSpaceAction: async () => true,
+            focusSpace: { key: spaceKey, nonce },
+            ...extra,
+          }),
+        );
+        await new Promise((r) => setTimeout(r, 10));
+      });
+
+    await render('project:demo-space-sera', 1);
+    const openBtn = host.querySelector('[data-testid="notes-open-linked-project"]');
+    assert.ok(openBtn);
+    assert.match(openBtn.textContent, /«.+» projesini aç/);
+    assert.equal(host.querySelector('[data-testid="notes-link-project"]'), null);
+    await act(async () => openBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true })));
+    assert.equal(opened, 'demo-project-sera');
+
+    await render('project:sp-free', 2);
+    assert.equal(host.querySelector('[data-testid="notes-open-linked-project"]'), null);
+    const linkBtn = host.querySelector('[data-testid="notes-link-project"]');
+    assert.ok(linkBtn);
+    await act(async () => {
+      linkBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    const dialog = host.querySelector('[data-testid="project-spaces-dialog"]');
+    assert.ok(dialog, 'Alan Yöneticisi açılmalı');
+    assert.ok(dialog.querySelector('form.notes-space-form'), 'doğrudan düzenleme formuyla açılmalı');
+    assert.equal(dialog.querySelector('form.notes-space-form input[type="text"]').value, 'Boş Alan');
+    assert.ok(dialog.querySelector('[data-testid="space-create-project-now"]'));
+
+    // Salt-okunur (çevrimdışı): bağlama devre dışı, bağlı projeye gezinme açık.
+    await render('project:sp-free', 3, { onProjectSpaceAction: undefined });
+    assert.equal(host.querySelector('[data-testid="notes-link-project"]').disabled, true);
+    await render('project:demo-space-sera', 4, { onProjectSpaceAction: undefined });
+    assert.equal(host.querySelector('[data-testid="notes-open-linked-project"]').disabled, false);
+
+    await act(async () => root.unmount());
+  } finally {
+    cleanup();
+  }
+});
+
+test('ProjectsView: tamamlanmış/arşivli projeye doğrudan açılışta sol liste sekmesi ayrıntıyla uyumlu başlar', () => {
+  const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
+  const projects = [
+    ...demoProjects(NOW),
+    { ...createProject('Bitmiş Proje', NOW, 'p-done', { status: 'done' }) },
+    { ...createProject('Rafa Kalkan', NOW, 'p-arch', { status: 'archived' }) },
+  ];
+  const render = (initialSelectedId) =>
+    renderToStaticMarkup(
+      createElement(ProjectsView, {
+        projects,
+        wipLimit: 2,
+        nowMs: NOW,
+        inventoryClient: createMemoryInventoryClient(() => demoInventory(NOW)),
+        initialInventory: demoInventory(NOW),
+        initialSelectedId,
+        onSaveProjects: async () => true,
+      }),
+    );
+  const activeTab = (html) => html.match(/aria-pressed="true"[^>]*data-view-tab="(\w+)"/)?.[1];
+
+  const done = render('p-done');
+  assert.equal(activeTab(done), 'done');
+  assert.match(done, /aria-label="Bitmiş Proje"/);
+  const archived = render('p-arch');
+  assert.equal(activeTab(archived), 'archived');
+  assert.match(archived, /aria-label="Rafa Kalkan"/);
+  assert.equal(activeTab(render('demo-project-calc')), 'open');
+  assert.equal(activeTab(render(null)), 'open');
+  assert.equal(activeTab(render('yok')), 'open');
+});

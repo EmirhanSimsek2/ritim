@@ -421,3 +421,49 @@ export function sortProjects(projects: readonly Project[]): Project[] {
   const order: Record<ProjectStatus, number> = { active: 0, parked: 1, idea: 2, done: 3, archived: 4 };
   return [...projects].sort((a, b) => order[a.status] - order[b.status] || b.updatedAt - a.updatedAt);
 }
+
+// ── Proje ↔ Not alanı 1:1 bağı ──────────────────────────────────────────────────────────
+// Tek gerçek kaynak `Project.spaceId`'dir (ek migrasyon yok). Bir alan en çok bir projeye bağlanır.
+
+/**
+ * `spaceId` alanını `projectId` projesine 1:1 bağlar: aynı alana bağlı diğer projelerin bağı düşer.
+ * `projectId === null` ise yalnızca alanın bütün bağları kopar. Değişiklik yoksa aynı dizi döner.
+ */
+export function linkProjectToSpace(
+  projects: readonly Project[],
+  projectId: string | null,
+  spaceId: string,
+  now: number,
+): Project[] {
+  let changed = false;
+  const next = projects.map((project) => {
+    if (projectId !== null && project.id === projectId) {
+      if (project.spaceId === spaceId) return project;
+      changed = true;
+      return { ...project, spaceId, updatedAt: now };
+    }
+    if (project.spaceId === spaceId) {
+      changed = true;
+      const { spaceId: _dropped, ...rest } = project;
+      return { ...rest, updatedAt: now };
+    }
+    return project;
+  });
+  return changed ? next : (projects as Project[]);
+}
+
+/** Alana bağlı projeyi bulur; eski verideki çoklu bağda arşivli olmayan ve en son güncellenen kazanır. */
+export function findProjectForSpace(projects: readonly Project[], spaceId: string): Project | null {
+  let best: Project | null = null;
+  for (const project of projects) {
+    if (project.spaceId !== spaceId) continue;
+    if (!best) {
+      best = project;
+      continue;
+    }
+    const bestArchived = best.status === 'archived';
+    const archived = project.status === 'archived';
+    if (bestArchived !== archived ? bestArchived : project.updatedAt > best.updatedAt) best = project;
+  }
+  return best;
+}

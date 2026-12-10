@@ -41,6 +41,7 @@ import {
   defaultCreateStatus,
   findInventoryMatch,
   isBomExpandedByDefault,
+  linkProjectToSpace,
   needsWipSwap,
   nextProjectStep,
   partStatus,
@@ -65,6 +66,7 @@ import {
   type ProjectStatus,
 } from '../lib/projects';
 import { today, type Course, type ProjectSpace } from '../lib/model';
+import { createSpaceForProject } from '../lib/project-spaces';
 import { useT, LocalText } from '../i18n/index.ts';
 import ProjectStepsSection from './ProjectStepsSection';
 import WipSwapDialog from './WipSwapDialog';
@@ -91,6 +93,8 @@ type Props = {
   initialInventory?: InventoryItem[];
   initialSelectedId?: string | null;
   onSaveProjects: (next: Project[], message: string) => Promise<boolean>;
+  /** Proje + not alanı birlikte (oluştur & bağla) tek atomik kayıt; yoksa alan oluşturma kontrolleri gizlenir. */
+  onSaveProjectsAndSpaces?: (projects: Project[], spaces: ProjectSpace[], message: string) => Promise<boolean>;
   onOpenInventory?: () => void;
   onNotice?: (message: string) => void;
 };
@@ -119,6 +123,7 @@ export default function ProjectsView({
   initialInventory,
   initialSelectedId = null,
   onSaveProjects,
+  onSaveProjectsAndSpaces,
   onOpenInventory,
   onNotice,
 }: Props) {
@@ -137,7 +142,12 @@ export default function ProjectsView({
   const [working, setWorking] = useState(false);
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<ProjectKind | ''>('');
-  const [listView, setListView] = useState<ListView>('open');
+  const [createWithSpace, setCreateWithSpace] = useState(false);
+  // Notlar/Günüm'den tamamlanmış veya arşivli projeye atlanınca sol liste sekmesi sağdaki ayrıntıyla uyumlu açılır.
+  const [listView, setListView] = useState<ListView>(() => {
+    const status = initialSelectedId ? projects.find((p) => p.id === initialSelectedId)?.status : undefined;
+    return status === 'done' ? 'done' : status === 'archived' ? 'archived' : 'open';
+  });
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
   const [partName, setPartName] = useState('');
@@ -148,6 +158,8 @@ export default function ProjectsView({
   itemsRef.current = items;
   const projectsRef = useRef(projects);
   projectsRef.current = projects;
+  const spacesRef = useRef(projectSpaces);
+  spacesRef.current = projectSpaces;
   const clientRef = useRef(inventoryClient);
   clientRef.current = inventoryClient;
   const workingRef = useRef(false);
@@ -461,14 +473,55 @@ export default function ProjectsView({
       kind: newKind || undefined,
     });
     try {
-      const ok = await saveProjects([project, ...projectsRef.current], t('proj.toastCreated'));
+      const ok =
+        createWithSpace && onSaveProjectsAndSpaces
+          ? await saveWithSpace([project, ...projectsRef.current], project.id, t('proj.toastCreatedWithSpace'))
+          : await saveProjects([project, ...projectsRef.current], t('proj.toastCreated'));
       if (ok) {
         setNewName('');
         setNewKind('');
+        setCreateWithSpace(false);
         setListView('open');
         setSelectedId(project.id);
         setMobilePane('detail');
       }
+    } finally {
+      endWork();
+    }
+  }
+
+  // Proje adı + türetilmiş kod/renkle not alanı oluşturup projeye bağlar; tek atomik kayıt.
+  async function saveWithSpace(nextProjects: readonly Project[], projectId: string, message: string): Promise<boolean> {
+    if (!onSaveProjectsAndSpaces) return false;
+    try {
+      const built = createSpaceForProject(nextProjects, spacesRef.current, projectId, Date.now());
+      setError('');
+      return await onSaveProjectsAndSpaces(built.projects, built.projectSpaces, message);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t('proj.invalid'));
+      return false;
+    }
+  }
+
+  async function handleCreateSpace(project: Project) {
+    if (!beginWork()) return;
+    try {
+      await saveWithSpace(projectsRef.current, project.id, t('proj.toastSpaceCreated', { name: project.name }));
+    } finally {
+      endWork();
+    }
+  }
+
+  // 1:1: başka projeye bağlı alan seçilirse bağ bu projeye taşınır.
+  async function handleSpace(project: Project, spaceId: string | null) {
+    if (spaceId === null) {
+      await updateProject(project, { spaceId: undefined }, t('proj.toastSaved'));
+      return;
+    }
+    if (!beginWork()) return;
+    try {
+      const next = linkProjectToSpace(projectsRef.current, project.id, spaceId, Date.now());
+      if (next !== projectsRef.current) await saveProjects(next, t('proj.toastSpaceLinked'));
     } finally {
       endWork();
     }
@@ -863,7 +916,9 @@ export default function ProjectsView({
       onRemoveStep={(stepId) => void handleRemoveStep(selected, stepId)}
       onAddToPlan={onAddToPlan ? () => void handleAddToPlan(selected) : undefined}
       spaces={projectSpaces}
-      onSpace={(spaceId) => void updateProject(selected, { spaceId: spaceId ?? undefined }, t('proj.toastSaved'))}
+      allProjects={projects}
+      onSpace={(spaceId) => void handleSpace(selected, spaceId)}
+      onCreateSpace={onSaveProjectsAndSpaces ? () => void handleCreateSpace(selected) : undefined}
       onOpenNotes={onOpenNotes}
       onPartName={(value) => {
         setPartName(value);
@@ -980,6 +1035,18 @@ export default function ProjectsView({
               {wipFull ? <Lightbulb size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
               <span>{wipFull ? t('proj.createIdea') : t('proj.create')}</span>
             </button>
+            {onSaveProjectsAndSpaces && (
+              <label className="projects-new-space">
+                <input
+                  type="checkbox"
+                  checked={createWithSpace}
+                  disabled={busy}
+                  data-testid="project-create-with-space"
+                  onChange={(event) => setCreateWithSpace(event.target.checked)}
+                />
+                <span>{t('proj.createWithSpace')}</span>
+              </label>
+            )}
           </form>
           {wipFull && (
             <p className="projects-wip-hint" data-testid="projects-wip-idea-hint">
@@ -1085,7 +1152,9 @@ type DetailProps = {
   onRemoveStep: (stepId: string) => void;
   onAddToPlan?: () => void;
   spaces: readonly ProjectSpace[];
+  allProjects: readonly Project[];
   onSpace: (spaceId: string | null) => void;
+  onCreateSpace?: () => void;
   onOpenNotes?: (spaceId: string) => void;
   onPartName: (value: string) => void;
   onPartQty: (value: string) => void;
@@ -1127,7 +1196,9 @@ function ProjectDetail({
   onRemoveStep,
   onAddToPlan,
   spaces,
+  allProjects,
   onSpace,
+  onCreateSpace,
   onOpenNotes,
   onPartName,
   onPartQty,
@@ -1325,37 +1396,58 @@ function ProjectDetail({
         onBlur={() => onNote(note)}
       />
 
-      {visibleSpaces.length > 0 && (
-        <div className="projects-space-row">
+      <div className="projects-space-row" data-testid="project-space-row">
+        {visibleSpaces.length > 0 ? (
           <label className="projects-space-label">
             <span>{t('proj.spaceLabel')}</span>
             <select
-              value={project.spaceId ?? ''}
+              value={linkedSpace ? linkedSpace.id : ''}
               disabled={busy}
               data-testid="project-space-select"
               onChange={(event) => onSpace(event.target.value || null)}
             >
               <option value="">{t('proj.spaceNone')}</option>
-              {visibleSpaces.map((space) => (
-                <option key={space.id} value={space.id}>
-                  {space.code} · {space.name}
-                </option>
-              ))}
+              {visibleSpaces.map((space) => {
+                const owner = allProjects.find((p) => p.id !== project.id && p.spaceId === space.id);
+                const label = `${space.code} · ${space.name}`;
+                return (
+                  <option key={space.id} value={space.id}>
+                    {owner ? t('proj.spaceLinkedOther', { space: label, project: owner.name }) : label}
+                  </option>
+                );
+              })}
             </select>
           </label>
-          {linkedSpace && onOpenNotes && (
-            <button
-              type="button"
-              className="text-button"
-              data-testid="project-open-notes"
-              onClick={() => onOpenNotes(linkedSpace.id)}
-            >
-              <NotebookText size={14} aria-hidden="true" />
-              {t('proj.openNotes', { name: linkedSpace.name })}
-            </button>
-          )}
-        </div>
-      )}
+        ) : (
+          <span className="projects-space-label">
+            <span>{t('proj.spaceLabel')}</span>
+            <span>{t('proj.spaceNone')}</span>
+          </span>
+        )}
+        {!linkedSpace && onCreateSpace && (
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy}
+            data-testid="project-create-space"
+            onClick={onCreateSpace}
+          >
+            <Plus size={14} aria-hidden="true" />
+            {t('proj.createSpace')}
+          </button>
+        )}
+        {linkedSpace && onOpenNotes && (
+          <button
+            type="button"
+            className="text-button"
+            data-testid="project-open-notes"
+            onClick={() => onOpenNotes(linkedSpace.id)}
+          >
+            <NotebookText size={14} aria-hidden="true" />
+            {t('proj.openNotes', { name: linkedSpace.name })}
+          </button>
+        )}
+      </div>
 
       <ProjectStepsSection
         project={project}

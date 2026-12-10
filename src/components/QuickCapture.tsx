@@ -8,6 +8,8 @@ import {
 } from 'react';
 import { FileText, Mic, Plus, X } from 'lucide-react';
 import { parseInlineTags, type Note } from '../lib/notes';
+import type { Course, ProjectSpace } from '../lib/model';
+import { listSpaces, resolveSpace } from '../notes/filter';
 import {
   buildQuickTextNote,
   type QuickCaptureMode,
@@ -15,6 +17,7 @@ import {
 import { useT, LocalText } from '../i18n/index.ts';
 import { useDialogTrap } from './useDialogTrap';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
+import QuickSpacePicker, { cycleQuickSpace } from './QuickSpacePicker';
 
 // Metinler i18n anahtarlarından (quick.*) seçili dilde üretilir.
 function useText() {
@@ -47,6 +50,8 @@ function useText() {
   );
 }
 
+const NO_SPACES: readonly ProjectSpace[] = [];
+
 export type QuickSaveResult =
   | { ok: true; note: Note }
   | { ok: false; error: string };
@@ -62,6 +67,9 @@ type Props = {
     media: Note['media'][number],
     blob: Blob,
   ) => Promise<VoiceSaveResult>;
+  /** Alan seçici: aktif proje alanları ve kullanıcının dersleri (`resolveCourses(state)`). */
+  projectSpaces?: readonly ProjectSpace[];
+  courses?: readonly Course[];
 };
 
 export default function QuickCapture({
@@ -71,8 +79,20 @@ export default function QuickCapture({
   onClose,
   onSaveTextNote,
   onAttachAudio,
+  projectSpaces = NO_SPACES,
+  courses,
 }: Props) {
   const TEXT = useText();
+  const t = useT();
+  // null = Gelen Kutusu. Pencere her açıldığında Gelen Kutusu'na sıfırlanır.
+  const [space, setSpace] = useState<Note['space']>(null);
+  const [coursesOpen, setCoursesOpen] = useState(false);
+  const prevModeRef = useRef<QuickCaptureMode | null>(mode);
+  const spaceLists = useMemo(() => listSpaces(projectSpaces, courses), [projectSpaces, courses]);
+  const selectedSpace = useMemo(
+    () => resolveSpace(space, projectSpaces, courses),
+    [space, projectSpaces, courses],
+  );
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
@@ -91,7 +111,23 @@ export default function QuickCapture({
       setMenuOpen(false);
       setError('');
     }
+    if (prevModeRef.current === null && mode !== null) {
+      setSpace(null);
+      setCoursesOpen(false);
+    }
+    prevModeRef.current = mode;
   }, [mode]);
+
+  // Seçili alan arşivlenir/silinirse Gelen Kutusu'na düş (resolveSpace arşivliyi `archived: true` ile döndürür).
+  useEffect(() => {
+    if (space && (!selectedSpace || selectedSpace.archived)) setSpace(null);
+  }, [space, selectedSpace]);
+
+  // Derse geçilince Dersler grubu bir kez açılır; sonradan daraltmak kullanıcıya kalır.
+  function selectSpace(next: Note['space']) {
+    setSpace(next);
+    if (next?.type === 'course') setCoursesOpen(true);
+  }
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -151,7 +187,7 @@ export default function QuickCapture({
 
   async function submitDraft() {
     if (saving) return;
-    const note = buildQuickTextNote(draft);
+    const note = buildQuickTextNote(draft, { space });
     if (!note) {
       setError(TEXT.emptyError);
       textareaRef.current?.focus();
@@ -175,6 +211,17 @@ export default function QuickCapture({
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void submitDraft();
+  }
+
+  // PC: Ctrl+Tab / Ctrl+Shift+Tab ile Gelen Kutusu → proje alanları (→ dersler) arasında döngü.
+  function handleDialogKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== 'Tab' || !event.ctrlKey || event.altKey || event.metaKey) return;
+    event.preventDefault();
+    if (saving) return;
+    const includeCourses = coursesOpen || space?.type === 'course';
+    selectSpace(
+      cycleQuickSpace(space, spaceLists.projects, spaceLists.courses, includeCourses, event.shiftKey),
+    );
   }
 
   function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -249,6 +296,7 @@ export default function QuickCapture({
             aria-labelledby="quick-capture-title"
             data-testid="quick-capture-dialog"
             data-mode={mode}
+            onKeyDown={handleDialogKeyDown}
           >
             <header className="quick-dialog-header">
               <div>
@@ -265,6 +313,17 @@ export default function QuickCapture({
                 <X size={19} aria-hidden="true" />
               </button>
             </header>
+
+            <QuickSpacePicker
+              value={space}
+              projects={spaceLists.projects}
+              courses={spaceLists.courses}
+              selected={selectedSpace}
+              coursesOpen={coursesOpen}
+              disabled={saving}
+              onChange={selectSpace}
+              onCoursesOpenChange={setCoursesOpen}
+            />
 
             {mode === 'note' ? (
               <form className="quick-note-form" onSubmit={handleSubmit}>
@@ -306,7 +365,11 @@ export default function QuickCapture({
                 )}
 
                 <div className="quick-dialog-footer">
-                  <small className="quick-hint">{TEXT.inboxHint}</small>
+                  <small className="quick-hint" data-testid="quick-space-hint">
+                    {selectedSpace
+                      ? t('quick.spaceHint', { space: selectedSpace.name })
+                      : TEXT.inboxHint}
+                  </small>
                   <div className="quick-dialog-actions">
                     <button
                       type="button"
@@ -331,6 +394,7 @@ export default function QuickCapture({
                 createNote={onSaveTextNote}
                 attachAudio={onAttachAudio}
                 onBusyChange={setSaving}
+                space={space}
                 onDone={onClose}
                 onCancel={onClose}
               />

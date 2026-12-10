@@ -184,6 +184,7 @@ import {
   today,
   weekStart,
   type TrackerState,
+  type ProjectSpace,
   type Entry,
   type Day,
   type Exam,
@@ -1047,8 +1048,19 @@ export default function Tracker({
     setNotifDismissed((current) => dismissNotifications(ids, currentDay, current));
   }
   async function saveProjectsWithBridge(next: Project[], message: string) {
+    return saveProjectStateWithBridge({ projects: next }, message);
+  }
+  // Proje + not alanı birlikte (oluştur & bağla): tek atomik save, kilometre taşı köprüsü korunur.
+  async function saveProjectsAndSpaces(projects: Project[], projectSpaces: ProjectSpace[], message: string) {
+    return saveProjectStateWithBridge({ projects, projectSpaces }, message);
+  }
+  async function saveProjectStateWithBridge(
+    patch: { projects: Project[]; projectSpaces?: ProjectSpace[] },
+    message: string,
+  ) {
+    const next = patch.projects;
     const before = latest.current.data!.projects ?? [];
-    const ok = await save({ ...latest.current.data!, projects: next }, message);
+    const ok = await save({ ...latest.current.data!, ...patch }, message);
     if (ok) {
       const goals = latest.current.data?.milestoneGoals;
       const queue = next
@@ -1103,6 +1115,19 @@ export default function Tracker({
   }
   // Önizlemede (demo) bildirimin başına "Önizleme · " eklenir.
   const quickToast = (message: string) => (demo ? t('demo.prefix', { message }) : message);
+  // Kıvılcım bir alana kaydedildiyse bildirim alan adını söyler; yoksa gelen kutusu metni kalır.
+  function quickSpaceToast(note: Note, spaceKey: MessageKey, inboxKey: MessageKey) {
+    // notes/filter burada statik içe aktarılmaz (§0.8: Tracker src/notes/ modüllerini ana pakete çekmez).
+    const current = latest.current.data;
+    const space = note.space;
+    const name =
+      current && space
+        ? space.type === 'project'
+          ? current.projectSpaces?.find((item) => item.id === space.id)?.name
+          : resolveCourses(current).find((course) => course.id === space.id)?.name
+        : undefined;
+    return name ? t(spaceKey, { space: name }) : t(inboxKey);
+  }
   async function saveQuickTextNote(note: Note) {
     const result = await notesClient.save(note, 0);
     if (!result.ok) {
@@ -1113,7 +1138,7 @@ export default function Tracker({
       result.note,
       ...prev.filter((item) => item.id !== result.note.id),
     ]);
-    setToast(quickToast(t('quick.toastNote')));
+    setToast(quickToast(quickSpaceToast(result.note, 'quick.toastNoteSpace', 'quick.toastNote')));
     return { ok: true as const, note: result.note };
   }
   async function attachQuickAudio(
@@ -1149,7 +1174,7 @@ export default function Tracker({
       result.note,
       ...prev.filter((item) => item.id !== result.note.id),
     ]);
-    setToast(quickToast(t('quick.toastVoice')));
+    setToast(quickToast(quickSpaceToast(result.note, 'quick.toastVoiceSpace', 'quick.toastVoice')));
     return { ok: true as const };
   }
   function openInventoryFromPalette(add: boolean) {
@@ -1187,7 +1212,9 @@ export default function Tracker({
       const current = latest.current.data!;
       const next = updateProjectSpaces(current, action);
       const message =
-        action.type === 'create'
+        action.type !== 'archive' && action.createProject
+          ? t('trk.spaceProjectCreated')
+          : action.type === 'create'
           ? t('trk.spaceCreated')
           : action.type === 'archive'
             ? action.archived
@@ -2967,6 +2994,11 @@ export default function Tracker({
                   focusNote={focusNote}
                   focusSpace={focusSpace}
                   onProjectSpaceAction={isOffline ? undefined : changeProjectSpace}
+                  projects={state.projects ?? []}
+                  onOpenProject={(projectId) => {
+                    setFocusProjectId(projectId);
+                    navigate('projects');
+                  }}
                   onEditingChange={setHabitEditing}
                   onNotice={setToast}
                   onOpenSettings={() => navigate('settings')}
@@ -3031,6 +3063,7 @@ export default function Tracker({
                   readOnly={isOffline}
                   saving={saving}
                   onSaveProjects={saveProjectsWithBridge}
+                  onSaveProjectsAndSpaces={saveProjectsAndSpaces}
                   onOpenInventory={() => navigate('inventory')}
                   onNotice={setToast}
                 />
@@ -3149,6 +3182,8 @@ export default function Tracker({
         onClose={() => setQuickOverlay(closeCaptureOverlay)}
         onSaveTextNote={saveQuickTextNote}
         onAttachAudio={attachQuickAudio}
+        projectSpaces={state.projectSpaces}
+        courses={allCourses}
       />
       <CommandPalette
         open={quickOverlay?.type === 'palette'}

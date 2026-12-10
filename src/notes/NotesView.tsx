@@ -7,7 +7,9 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   ClipboardPaste,
   Download,
   FileText,
+  FolderOpen,
   Image as ImageIcon,
+  Link2,
   Mic,
   MoreHorizontal,
   Pin,
@@ -39,6 +41,7 @@ import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from
 import { enqueueMediaDelete, enqueueNotePut } from '../lib/outbox';
 import { downloadNoteMarkdown } from '../lib/note-export';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
+import { findProjectForSpace, type Project } from '../lib/projects';
 import type { TranscribeResult } from '../lib/transcribe';
 import {
   createApiNotesClient,
@@ -130,6 +133,8 @@ function useText() {
       clearFilters: t('notes.clearFilters'),
       removeTagFilter: (tag: string) => t('notes.removeTagFilter', { tag }),
       manageSpacesTitle: t('notes.manageSpaces'),
+      openLinkedProject: (project: string) => t('notes.openLinkedProject', { project }),
+      linkProject: t('notes.linkProject'),
       closeDialog: t('notes.closeDialog'),
       priorities: {
         high: t('notes.priorityHigh'),
@@ -214,7 +219,12 @@ type Props = {
   onEditingChange?: (editing: boolean) => void;
   onNotice?: (message: string) => void;
   onOpenSettings?: () => void;
+  /** Proje ↔ Alan 1:1 bağı: bağlı projeyi göstermek ve Projeler sekmesinde açmak için. */
+  projects?: readonly Project[];
+  onOpenProject?: (projectId: string) => void;
 };
+
+const NO_PROJECTS: readonly Project[] = [];
 
 const IDLE_SAVER_STATE: SaverState = {
   status: 'idle',
@@ -249,6 +259,8 @@ export default function NotesView({
   onEditingChange,
   onNotice,
   onOpenSettings,
+  projects = NO_PROJECTS,
+  onOpenProject,
 }: Props) {
   const TEXT = useText();
   const intl = INTL_LOCALES[useLocale().locale];
@@ -268,6 +280,8 @@ export default function NotesView({
   );
   const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
   const [spacesDialogOpen, setSpacesDialogOpen] = useState(false);
+  // "Projeye bağla": Alan Yöneticisi bu alanın düzenleme formuyla açılır.
+  const [spacesDialogEditId, setSpacesDialogEditId] = useState<string | null>(null);
   const [triageOpen, setTriageOpen] = useState(false);
   const [editorEpoch, setEditorEpoch] = useState(0);
   const [saverStateEntry, setSaverStateEntry] = useState<{ key: string; state: SaverState }>({
@@ -316,9 +330,14 @@ export default function NotesView({
   useDialogTrap({
     active: spacesDialogOpen,
     dialogRef: spacesDialogRef,
-    onClose: () => setSpacesDialogOpen(false),
+    onClose: () => closeSpacesDialog(),
     disabled: savingSpaces,
   });
+
+  function closeSpacesDialog() {
+    setSpacesDialogOpen(false);
+    setSpacesDialogEditId(null);
+  }
 
   useEffect(() => {
     mountedRef.current = true;
@@ -580,6 +599,13 @@ export default function NotesView({
     editorRef.current?.focus?.();
   }
 
+  const selectedProjectSpaceId = filter.spaceKey?.startsWith('project:')
+    ? filter.spaceKey.slice('project:'.length)
+    : null;
+  const linkedProject = useMemo(
+    () => (selectedProjectSpaceId ? findProjectForSpace(projects, selectedProjectSpaceId) : null),
+    [projects, selectedProjectSpaceId],
+  );
   const hasActiveFilters =
     filter.query.trim() !== '' ||
     filter.spaceKey !== null ||
@@ -1527,6 +1553,37 @@ export default function NotesView({
                 </select>
               </div>
 
+              {selectedProjectSpaceId && (
+                <div className="notes-linked-project-row" data-testid="notes-linked-project-row">
+                  {linkedProject ? (
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-testid="notes-open-linked-project"
+                      disabled={!onOpenProject}
+                      onClick={() => onOpenProject?.(linkedProject.id)}
+                    >
+                      <FolderOpen size={14} aria-hidden="true" />
+                      {TEXT.openLinkedProject(linkedProject.name)}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-button"
+                      data-testid="notes-link-project"
+                      disabled={!onProjectSpaceAction || savingSpaces}
+                      onClick={() => {
+                        setSpacesDialogEditId(selectedProjectSpaceId);
+                        setSpacesDialogOpen(true);
+                      }}
+                    >
+                      <Link2 size={14} aria-hidden="true" />
+                      {TEXT.linkProject}
+                    </button>
+                  )}
+                </div>
+              )}
+
               {(filter.tag !== null || hasActiveFilters) && (
                 <div className="notes-active-filters">
                   {filter.tag !== null && (
@@ -1758,7 +1815,7 @@ export default function NotesView({
           className="modal-backdrop"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !savingSpaces) {
-              setSpacesDialogOpen(false);
+              closeSpacesDialog();
             }
           }}
         >
@@ -1777,7 +1834,7 @@ export default function NotesView({
                 className="icon-button"
                 disabled={savingSpaces}
                 aria-label={TEXT.closeDialog}
-                onClick={() => setSpacesDialogOpen(false)}
+                onClick={closeSpacesDialog}
               >
                 <X size={18} aria-hidden="true" />
               </button>
@@ -1789,10 +1846,20 @@ export default function NotesView({
               busy={savingSpaces}
               onSelectSpace={(spaceKey) => {
                 handleSelectSpace(spaceKey);
-                setSpacesDialogOpen(false);
+                closeSpacesDialog();
               }}
               onAction={onProjectSpaceAction}
               onEditingChange={onEditingChange}
+              projects={projects}
+              initialEditSpaceId={spacesDialogEditId}
+              onOpenProject={
+                onOpenProject
+                  ? (projectId) => {
+                      closeSpacesDialog();
+                      onOpenProject(projectId);
+                    }
+                  : undefined
+              }
             />
           </div>
         </div>
