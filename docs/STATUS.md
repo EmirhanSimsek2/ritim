@@ -48,8 +48,8 @@ No feature task is queued. Pending **user** steps:
 - **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
   not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
   menu always work.
-- **npm audit (2026-12-10, after wrangler 4.173.0 + happy-dom 21.0.4):** 2 high remain — `zod` 3 (fix needs breaking
-  4.x upgrade, deferred) and `vite` 8.0.13 (dev server advisories; fixed in 8.4.2 within 8.x, not yet upgraded).
+- **npm audit (2026-12-10, after wrangler 4.173.0, happy-dom 21.0.4, vite 8.4.2):** 1 high remains — `zod` 3 (fix needs
+  breaking 4.x upgrade, deferred).
 - **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
   edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
   version digest to `import_jobs`; deferred for live-schema safety.
