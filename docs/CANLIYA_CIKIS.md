@@ -1,6 +1,6 @@
 # Canlıya Çıkış — Faz 0–4 (Notlar, Envanter, çevrimdışı/PWA)
 
-Bu komutları **sen**, sırayla ve `C:\Projects\ritim` içinde çalıştırırsın. Build_System ve ajanlar bu komutları
+Bu komutları **sen**, sırayla ve `C:\Projects\ritim` içinde çalıştırırsın. AI ajanları bu komutları
 asla çalıştırmaz (canlıda gerçek kişisel veri var). Faz 5 (TR/EN dil desteği) bittiğinde bu belge güncellenir.
 
 ## 0. Ön koşullar (bir kez)

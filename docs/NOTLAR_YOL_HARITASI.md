@@ -1,7 +1,7 @@
 # Notlar & Fikirler, Sesli Not, Çizim, Medya, Offline PWA ve TR/EN — Teknik Şartname
 
-> Bu belge `TASKS.md` görevlerinin ayrıntısıdır. Her görev yalnızca atıf yaptığı bölümü (§) uygular.
-> Kapsam dışına çıkma; şartnamede olmayan bir karar gerekiyorsa `PROJE_DURUMU.md` → "Açık Sorular"a yaz.
+> Bu belge eski görev kuyruğunun (`docs/archive/TASKS_ARSIV.md`) ayrıntısıdır. Her görev yalnızca atıf yaptığı bölümü (§) uygular.
+> Kapsam dışına çıkma; şartnamede olmayan bir karar gerekiyorsa `docs/STATUS.md` → "Open questions"a yaz.
 
 ## §0 Değişmez kurallar (her görevde geçerli)
 
@@ -14,7 +14,7 @@
    Sabit hex renk yazma (ders renkleri `COURSES[].color` ve proje alanı rengi hariç). 6 palet × açık/koyu/sistem tema elle kontrol edilir.
 5. **Paylaşılan doğrulama:** Zod şemaları `src/lib/*.ts` içinde, hem istemci hem Worker aynı şemayı kullanır.
    Testler Node yerleşik koşucusuyla (`node --experimental-strip-types --test`), `.ts` uzantılı importlarla yazılır.
-6. **Yeni paket** yalnızca `package.json`'a **tam sürümle** eklenir (kurulumu Build_System kapısı yapar). Postinstall isteyen paketten kaçın.
+6. **Yeni paket** yalnızca `package.json`'a **tam sürümle** eklenir (`npm install` kullanıcı onayıyla çalıştırılır). Postinstall isteyen paketten kaçın.
 7. **Gizlilik:** AI API anahtarları yalnızca kullanıcının cihazında (localStorage) durur; sunucuya, yedeğe, loga gitmez.
 8. **Büyük bağımlılıklar tembel yüklenir** (`React.lazy` / dinamik `import()`): Excalidraw, TipTap kod renklendirme dilleri.
    İlk açılış paketi (index-*.js) için **uyarı eşiği**: gzip ~163 kB (v2.8.0'daki 123 kB + 40 kB). Bu katı bir kural değildir;

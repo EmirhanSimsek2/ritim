@@ -1,6 +1,6 @@
 {
   "name": "ritim",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "description": "Personal study, day-planning, habit, and daily reflection tracker built with React 19, TypeScript, Cloudflare Workers, and Cloudflare D1.",
   "license": "MIT",
   "private": true,
