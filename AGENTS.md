@@ -4,6 +4,7 @@ Shared rules for every AI agent working in this repo (Claude Code, Antigravity, 
 
 ## Communication
 - Always reply to the user in **Turkish** (code, file paths and standard technical terms may stay in English).
+- Write new code comments, commit messages, and technical docs in **English** (saves tokens and improves rule clarity).
 - Briefly explain the "why" behind key engineering decisions in 1–2 sentences.
 - Keep changes minimal and strictly within task scope; do not touch unrelated files.
 - Do not invent assumptions; if something is unclear, ask or record it under "Open questions" in `docs/STATUS.md`.
@@ -12,7 +13,7 @@ Shared rules for every AI agent working in this repo (Claude Code, Antigravity, 
 The app runs in production with real personal data.
 - Remote Cloudflare commands (`wrangler deploy`, `npm run deploy`, `wrangler d1/r2 ... --remote`, `wrangler secret ...`)
   and `git push` are permitted **only when the user explicitly requests them** — never run them automatically at the end
-  of a coding task. Always take a D1 backup before remote migrations or deploy (`docs/CANLIYA_CIKIS.md`), and verify
+  of a coding task. Always take a D1 backup before remote migrations or deploy (`docs/DEPLOY.md`), and verify
   normal development changes with in-memory test doubles or local `wrangler dev`.
 - Never edit applied migrations; schema changes require a new numbered `migrations/00NN_*.sql` file.
 - Never hardcode secrets or read/commit `.dev.vars` / `.env*`; use `.dev.vars.example`.

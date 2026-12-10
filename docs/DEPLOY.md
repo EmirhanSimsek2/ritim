@@ -1,0 +1,80 @@
+# Production Deployment — ritim (PID)
+
+Run these commands in order from `C:\Projects\ritim`. AI agents run remote Cloudflare commands **only when the user explicitly requests them** (production holds real personal data; always take a backup before remote migrations or deploy).
+
+Full historical deployment log (2026-11-19 to 2026-12-09, Turkish): `docs/archive/CANLIYA_CIKIS_ARSIV.md`.
+
+## 0. Prerequisites (one-time)
+- `npx wrangler whoami` must point to the Cloudflare account hosting `ritim-habit-tracker` and `ritim-db` (`1531` email). Otherwise run `npx wrangler logout` then `npx wrangler login`.
+- Root `wrangler.jsonc` must exist (gitignored; copied from `wrangler.example.jsonc` with real `account_id` and `database_id`).
+- Dry-run check (uploads nothing): `npm run build` then `npx wrangler deploy --dry-run`. Verify bindings: `env.DB`, `env.MEDIA`, `env.AI`, `env.ASSETS`.
+
+## 1. Local verification (before deploy)
+```powershell
+npm test
+npm run test:smoke
+npm run build
+```
+All three must pass. Optional local end-to-end check: `npx wrangler d1 migrations apply ritim-db --local` and `npm run dev`.
+
+## 2. Backups (mandatory before deploy or migration)
+1. **JSON export (in app):** Settings → *Download my data*. Save safely outside the repo.
+2. **D1 SQL dump (read-only):**
+   ```powershell
+   npx wrangler d1 export ritim-db --remote --output C:\Projects\ritim-yedekler\ritim-yedek-YYYY-MM-DD.sql
+   ```
+   Contains personal data — never commit to GitHub.
+3. **R2 media backup (note attachments + course photos):** JSON and SQL backups do **not** include R2 binaries. Incremental and read-only (skips files already present locally with matching size):
+   ```powershell
+   $env:RITIM_URL='https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev'
+   npm run backup:media -- --dry-run
+   npm run backup:media
+   ```
+   - Default output: `C:\Projects\ritim-yedekler\media` (`--out <dir>` to override). Saves under `notes/` and `course-photos/<course>/w<week>/` with a local `manifest.json`. Local files are never deleted (`onServer: false` if removed on server).
+   - Prompts for the personal login key silently (never echoed or written to disk), opens a temporary session, and logs out on exit.
+   - **Important:** *Settings → Restore from backup* deletes R2 attachments for notes absent from the backup. Always run `npm run backup:media` before restoring an older JSON backup.
+
+## 3. Database migrations (only if new `migrations/00NN_*.sql` files exist)
+Always apply migrations **before** deploying the Worker:
+```powershell
+npx wrangler d1 migrations apply ritim-db --remote
+```
+Check `git diff <last-deployed-commit> -- migrations/` first; skip this step when no new migration exists.
+
+## 4. Deploy
+```powershell
+npm run deploy
+```
+(`npm run build && wrangler deploy`.) Record the new **Version ID** printed at the end in the table below and in `docs/STATUS.md`.
+
+## 5. Post-deploy sanity check (2–5 min)
+- Open `https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev`, log in, and confirm core tabs (Today, Focus, Notes, Inventory, Projects, Settings) load with existing data.
+- Verify any changed feature (e.g., new media upload, offline banner, Quick Note helper, push).
+
+## 6. Rollback
+```powershell
+npx wrangler deployments list
+npx wrangler rollback <previous-version-id>
+```
+- **Schema warning:** Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves if any project has status `parked` or `idea`, and silently strips `steps`/`kind`/`courseId`/`dueDate`/`location`/`parkNote`/`projectWipLimit`. Always export a fresh JSON backup before rolling back across that boundary.
+
+## Free-tier quota guards (`worker/usage-budget.ts`)
+Cloudflare R2 and Workers AI lack hard billing caps, so the Worker reserves budget locally and returns HTTP 429/507 before exceeding free tiers:
+
+| Resource | Cloudflare Free Tier | App Cap | On Limit |
+| --- | --- | --- | --- |
+| R2 storage | 10 GB | 9 GB (`media` sum) | Reject upload (507); deletes allowed |
+| R2 Class A (writes) | 1M / month | 500k / month | Reject writes (429) until next month |
+| R2 Class B (reads) | 10M / month | 5M / month | Reject reads (429) until next month |
+| Workers AI (transcribe/mail) | 10k neurons / day | 8k neurons / day | Reject AI calls (429) until next day |
+
+R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Workers & Pages → Plans`) so overages fail cleanly instead of billing.
+
+## Recent deployments
+*(Older deployments archived in `docs/archive/CANLIYA_CIKIS_ARSIV.md`.)*
+
+| Date | Summary | Version ID | Rollback Target |
+| --- | --- | --- | --- |
+| 2026-12-10 | Refactor & hardening (R2 media backup manifest, i18n domain split, `Tracker.tsx` split, smoke CI fix, wrangler/happy-dom/vite bumps); no migration. Backup: `ritim-yedek-2026-12-10-refactor-sonrasi.sql`. Commit `7f60885`. | `f3c293df-175f-4726-9c6f-ee968b7722de` | `61d23040-c2d1-461b-bb97-38b3467d38a4` |
+| 2026-12-10 | Spark space picker + bidirectional link; no migration. Backup: `ritim-yedek-SPARK-BAG-ONCESI-2026-12-10.sql`. Commit `e2c275b`. | `61d23040-c2d1-461b-bb97-38b3467d38a4` | `604af716-3f57-44b2-be0f-b942468dbdfc` |
+| 2026-12-09 | Project & Focus Hub + low-stock visibility toggle; no migration. Backup: `ritim-yedek-PROJE-ODAK-ONCESI-2026-12-09.sql`. *(Pre-`20174af0` rollback requires JSON export first.)* | `20174af0-8066-4a16-9791-b5d5a3de33c3` | `5cdebfba-67ac-4636-8401-77180e7e6b8a` |

@@ -267,7 +267,7 @@ sonra parametre korunarak yakalama açılır.
 - Yerel uçtan uca: `wrangler.jsonc` (gitignore'da) yerel kimliklerle, `wrangler d1 migrations apply ritim-db --local`,
   `npm run dev` (yerel D1 + yerel R2 simülasyonu); giriş → not oluştur → ses yükle → çevrimdışı → tekrar çevrimiçi senkron.
 - `docs/ARCHITECTURE.md` ve `README.md` (yalnızca ilgili bölümler eklenerek) güncellenir; canlıya çıkış komutları
-  `docs/CANLIYA_CIKIS.md` içinde **sırayla ve elle çalıştırılmak üzere** listelenir (bu oturumda çalıştırılmaz).
+  `docs/DEPLOY.md` içinde **sırayla** listelenir (bu oturumda çalıştırılmaz).
 
 ## §9 Faz 3b kararları (kullanıcı, 2026-12-05)
 Kullanıcı geri bildirimi: Notlar sekmesi "çok karmaşık, neyin ne olduğu anlaşılmıyor, göz yoruyor". Kararlar:

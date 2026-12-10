@@ -24,7 +24,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - Renaming: display name is **PID**, Quick Note is **Kıvılcım** (EN **Spark**). Internal `ritim-*` storage keys, package
   name, Worker name, backup file names and the desktop helper's mutex/Run key (`RitimQuickNote`) intentionally unchanged.
 - Deploy order rule: apply a new migration to remote D1 **before** deploying the Worker (user runs both; see
-  `docs/CANLIYA_CIKIS.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
+  `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
 - Current: **Version `f3c293df-175f-4726-9c6f-ee968b7722de`** (2026-12-10, commit `7f60885`, no migration).
