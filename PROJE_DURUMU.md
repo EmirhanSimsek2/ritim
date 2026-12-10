@@ -263,7 +263,10 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   Doğrulama: tsc, 663 test (+16: `quick-capture`, `voice`, `project-spaces`, `projects-focus`), smoke 16/16 sırayla
   (`--test-concurrency=1`; 4'lü koşuda bilinen `quick-shortcuts` / `projects-focus` aralıklı, HEAD'de de aynı), build: ilk paket
   220,05 → 223,38 kB gzip (+3,3: seçici bileşeni, iki dildeki metinler, 3 ikon); `project-spaces` ayrı parça (1,58 kB gzip),
-  `ProjectsView` 10,05 → 10,42, `NotesView` 24,76 → 24,90 kB gzip. Henüz commit/yayın yok.
+  `ProjectsView` 10,05 → 10,42, `NotesView` 24,76 → 24,90 kB gzip.
+  Yayın (2026-12-10 14:06, kullanıcı terminalinden; commit `e2c275b`, migration yok): yedek
+  `C:\Projects\ritim-yedekler\ritim-yedek-SPARK-BAG-ONCESI-2026-12-10.sql` → **Version `61d23040-c2d1-461b-bb97-38b3467d38a4`**,
+  geri dönüş `604af716-3f57-44b2-be0f-b942468dbdfc`. *(Cloudflare hesabı notu: `1531`'li e-posta.)*
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.
