@@ -1,0 +1,69 @@
+# Status — ritim (PID)
+
+- **Version:** 3.1.0 · **Branch:** `feat/v3.1-paketler` (from `main`) · **Last updated:** 2026-12-10
+- History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
+
+## Summary
+PID (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
+latest `0012`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
+calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
+TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
+
+## Critical context
+- State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
+- Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
+  (real migrations + `maxQueries` budget) and in-memory R2.
+- Baseline: 663 unit tests (662 + 1 skipped HKCU registry test outside Windows) + 16 smoke tests.
+  First bundle 223.38 kB gzip (`NoteEditor` 149.3 kB, `ProjectsView` 10.42 kB gzip, both lazy).
+- Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
+- Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
+  (`data-style="glass"` fixed, `src/glass.css`; Classic removed in v3.1, old `ritim-style` key is ignored and deleted).
+- Single source of truth for Project ↔ Note space link: `Project.spaceId` (1:1, `linkProjectToSpace`).
+- Appearance prefs sync to the account (`src/lib/appearance-sync.ts`, `stateSchema.appearance`); localStorage stays the
+  source for first paint (`public/theme.js`).
+- Renaming: display name is **PID**, Quick Note is **Kıvılcım** (EN **Spark**). Internal `ritim-*` storage keys, package
+  name, Worker name, backup file names and the desktop helper's mutex/Run key (`RitimQuickNote`) intentionally unchanged.
+- Deploy order rule: apply a new migration to remote D1 **before** deploying the Worker (user runs both; see
+  `docs/CANLIYA_CIKIS.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
+
+## Live deployment
+- Current: **Version `61d23040-c2d1-461b-bb97-38b3467d38a4`** (2026-12-10, commit `e2c275b`, no migration).
+- Rollback target: `604af716-3f57-44b2-be0f-b942468dbdfc`. Backup: `ritim-yedek-SPARK-BAG-ONCESI-2026-12-10.sql`.
+- Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
+  backup (Settings → Download my data) first.
+
+## Next target
+No feature task is queued. Pending **user** steps:
+1. Phase 8 (v3.1) approval: run `npm run install:app` on the real machine (Edge app mode shortcut; verify taskbar
+   grouping and push while the window is closed).
+2. Install the new AGÜ Apps Script: Settings › AGÜ Mail → create new key → replace code on script.google.com → revoke old key.
+3. Phase 7 approval: try inbox triage, the backup row in Settings and the sync card on live.
+
+## Open items (from the old task queue)
+- [ ] Phase 7 stage approval — live check of triage, backup row and sync card.
+- [ ] Phase 8 stage approval — gates green, deployed (`ff88404f` and later); waiting for user approval and `install:app`.
+- Deferred by user: Package 5 (wristband / sleep).
+
+## Open questions / risks
+- **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
+  not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
+  menu always work.
+- **Flaky smoke tests** (happy-dom + React/TipTap `removeChild` → error boundary → "Maximum update depth"; not seen in a
+  real browser): `tests/smoke/projects-focus.smoke.mjs` (~3/14 on `main`) and `tests/smoke/quick-shortcuts.smoke.mjs`
+  (under heavy parallel load). `test:smoke` runs with `--test-concurrency=4`; on a single failure rerun once.
+- **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
+  edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
+  version digest to `import_jobs`; deferred for live-schema safety.
+- **HKCU Run key:** on this PC only `RitimQuickNote` remains under `HKCU\...\CurrentVersion\Run`; earlier helper installs
+  probably removed other apps' startup entries (fixed since). No backup; affected apps must re-enable "start with Windows".
+- **iOS Safari** "Save & take another": programmatic camera `click()` after an async upload may be blocked (user activation
+  expired); untested on a real iPhone.
+- **Custom theme:** if only `bg` is set and `paper` left empty, card text contrast cannot be computed (presets set both).
+- **Gemini model deprecations:** current model `gemini-3.6-flash` (`src/lib/transcribe.ts` `GEMINI_MODEL`); watch
+  `aistudio.google.com/docs/deprecations`. Link/PDF/photo recognition not tested with a real Gemini key; bot-protected
+  stores may not open.
+- **Manual desktop shortcut:** `PID.lnk` + `%LOCALAPPDATA%\Programs\Ritim\pid.ico` must be refreshed by hand if branding changes.
+
+## Deferred review notes (user decision 2026-12-05: "not now")
+- `src/main.tsx`: on 401 only `state-cache` is cleared; keeping local note/inventory data (outbox protection) should be documented.
+- First bundle is dominated by react-dom after lazy tabs; further splitting has limited payoff.
