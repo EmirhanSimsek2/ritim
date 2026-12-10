@@ -22,8 +22,9 @@ The app runs in production with real personal data.
 ## Verification (tiered)
 - While developing: run the targeted test file (`node --experimental-strip-types --test tests/<name>.test.mjs`).
 - Before finishing: run `npm test` and `npm run build`. If UI changed, also run `npm run test:smoke`.
-- Known flaky smoke tests: `tests/smoke/projects-focus.smoke.mjs` and `tests/smoke/quick-shortcuts.smoke.mjs`
-  (on a single failure, rerun once before investigating).
+- `npm run test:smoke` runs in CI. In smoke tests wait with `waitFor` / `actUntil` from `tests/smoke/harness.mjs`
+  (no fixed `setTimeout` sleeps), and always tear down via `cleanup()` / `teardown()` (unmounts React before closing
+  the happy-dom window).
 - New npm packages: pin exact version in `package.json`, avoid packages with `postinstall` scripts, and ask the user
   before running `npm install`.
 

@@ -13,7 +13,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 663 unit tests (662 + 1 skipped HKCU registry test outside Windows) + 16 smoke tests.
+- Baseline: 663 unit tests (662 + 1 skipped HKCU registry test outside Windows) + 17 smoke tests (run in CI).
   First bundle 223.38 kB gzip (`NoteEditor` 149.3 kB, `ProjectsView` 10.42 kB gzip, both lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
@@ -48,9 +48,8 @@ No feature task is queued. Pending **user** steps:
 - **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
   not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
   menu always work.
-- **Flaky smoke tests** (happy-dom + React/TipTap `removeChild` → error boundary → "Maximum update depth"; not seen in a
-  real browser): `tests/smoke/projects-focus.smoke.mjs` (~3/14 on `main`) and `tests/smoke/quick-shortcuts.smoke.mjs`
-  (under heavy parallel load). `test:smoke` runs with `--test-concurrency=4`; on a single failure rerun once.
+- **npm audit (2026-12-10, after wrangler 4.173.0 + happy-dom 21.0.4):** 2 high remain — `zod` 3 (fix needs breaking
+  4.x upgrade, deferred) and `vite` 8.0.13 (dev server advisories; fixed in 8.4.2 within 8.x, not yet upgraded).
 - **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
   edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
   version digest to `import_jobs`; deferred for live-schema safety.
