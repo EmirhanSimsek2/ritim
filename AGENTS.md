@@ -8,11 +8,12 @@ Shared rules for every AI agent working in this repo (Claude Code, Antigravity, 
 - Keep changes minimal and strictly within task scope; do not touch unrelated files.
 - Do not invent assumptions; if something is unclear, ask or record it under "Open questions" in `docs/STATUS.md`.
 
-## Never do (live data & safety)
+## Live data & safety
 The app runs in production with real personal data.
-- Never run remote Cloudflare commands (`wrangler deploy`, `npm run deploy`, `wrangler d1/r2 ... --remote`,
-  `wrangler secret put`), and never add them to scripts. Deployments are run manually by the user (`docs/CANLIYA_CIKIS.md`).
-  Verify Worker/D1/R2 only with in-memory test doubles or local `wrangler dev`.
+- Remote Cloudflare commands (`wrangler deploy`, `npm run deploy`, `wrangler d1/r2 ... --remote`, `wrangler secret ...`)
+  and `git push` are permitted **only when the user explicitly requests them** — never run them automatically at the end
+  of a coding task. Always take a D1 backup before remote migrations or deploy (`docs/CANLIYA_CIKIS.md`), and verify
+  normal development changes with in-memory test doubles or local `wrangler dev`.
 - Never edit applied migrations; schema changes require a new numbered `migrations/00NN_*.sql` file.
 - Never hardcode secrets or read/commit `.dev.vars` / `.env*`; use `.dev.vars.example`.
 - Never delete or weaken existing tests; preserve `PUT /api/state` + 409 lock, future-date guards, sleep validation,

@@ -1,7 +1,7 @@
 # Canlıya Çıkış — Faz 0–4 (Notlar, Envanter, çevrimdışı/PWA)
 
-Bu komutları **sen**, sırayla ve `C:\Projects\ritim` içinde çalıştırırsın. AI ajanları bu komutları
-asla çalıştırmaz (canlıda gerçek kişisel veri var). Faz 5 (TR/EN dil desteği) bittiğinde bu belge güncellenir.
+Bu komutları sırayla `C:\Projects\ritim` içinde çalıştır (AI ajanları bu komutları yalnızca kullanıcının açık
+isteğiyle çalıştırır; canlıda gerçek kişisel veri var, yayından önce her zaman yedek al). Faz 5 (TR/EN dil desteği) bittiğinde bu belge güncellenir.
 
 ## 0. Ön koşullar (bir kez)
 
