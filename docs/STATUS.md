@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/CANLIYA_CIKIS.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `61d23040-c2d1-461b-bb97-38b3467d38a4`** (2026-12-10, commit `e2c275b`, no migration).
-- Rollback target: `604af716-3f57-44b2-be0f-b942468dbdfc`. Backup: `ritim-yedek-SPARK-BAG-ONCESI-2026-12-10.sql`.
+- Current: **Version `f3c293df-175f-4726-9c6f-ee968b7722de`** (2026-12-10, commit `7f60885`, no migration).
+- Rollback target: `61d23040-c2d1-461b-bb97-38b3467d38a4`. Backup: `ritim-yedek-2026-12-10-refactor-sonrasi.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
