@@ -54,6 +54,9 @@ No feature task is queued. Pending **user** steps:
 - **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
   edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
   version digest to `import_jobs`; deferred for live-schema safety.
+- **R2 medya yedeği tek yönlü:** `npm run backup:media` (`GET /api/backup/media-manifest`) dosyaları yerele indirir,
+  ama yerel yedekten R2'ye geri yükleme aracı yok. Silinen bir ek gerekirse elle yeniden eklenmeli; ihtiyaç olursa
+  `manifest.json` üzerinden çalışan bir geri yükleme betiği yazılabilir.
 - **HKCU Run key:** on this PC only `RitimQuickNote` remains under `HKCU\...\CurrentVersion\Run`; earlier helper installs
   probably removed other apps' startup entries (fixed since). No backup; affected apps must re-enable "start with Windows".
 - **iOS Safari** "Save & take another": programmatic camera `click()` after an async upload may be blocked (user activation
