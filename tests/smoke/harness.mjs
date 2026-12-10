@@ -23,6 +23,8 @@ export async function mountPreview(url, readySelector, options = {}) {
   const root = win.document.createElement('div');
   root.id = 'root';
   win.document.body.appendChild(root);
+  // İsteğe bağlı: uygulama yüklenmeden önce pencereyi hazırla (ör. localStorage tercihi).
+  options.beforeMount?.(win);
 
   const globals = {
     window: win,

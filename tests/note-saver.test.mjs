@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { allSourceFiles, moduleImports, srcRel } from './helpers/import-graph.mjs';
 import { createNoteSaver } from '../src/notes/note-saver.ts';
 import { applyNoteTemplate } from '../src/lib/note-templates.ts';
 import { createEmptyNote, createMemoryNotesClient } from '../src/lib/notes-api.ts';
@@ -302,10 +302,52 @@ test('§9.1 409 çakışmasında yerel başlık ve gövde taslağı birlikte kor
   });
 });
 
-test('§4.4 NoteEditor lowlight common (37 dil) yerine yalnızca desteklenen 6 dili yükler', () => {
-  const src = readFileSync(new URL('../src/notes/NoteEditor.tsx', import.meta.url), 'utf8');
-  assert.ok(!/import\s*\{[^}]*\bcommon\b[^}]*\}\s*from\s*['"]lowlight['"]/.test(src), 'lowlight common 37 dili birden yüklememeli');
-  for (const lang of ['c', 'cpp', 'python', 'arduino', 'bash', 'matlab']) {
-    assert.ok(src.includes(`highlight.js/lib/languages/${lang}`), `dil içe aktarımı eksik: ${lang}`);
+test('§4.4 lowlight common (37 dil) hiçbir modülde yüklenmez; yalnızca desteklenen 6 highlight.js dili içe aktarılır', () => {
+  const lowlightCommon = [];
+  const languages = new Set();
+  for (const file of allSourceFiles()) {
+    for (const { specifier, names } of moduleImports(file).packages) {
+      if (specifier === 'lowlight' && names.includes('common')) lowlightCommon.push(srcRel(file));
+      if (specifier === 'lowlight/lib/common' || specifier === 'lowlight/lib/all') lowlightCommon.push(srcRel(file));
+      const lang = specifier.match(/^highlight\.js\/lib\/languages\/([\w-]+)$/)?.[1];
+      if (lang) languages.add(lang);
+      if (specifier === 'highlight.js' || specifier === 'highlight.js/lib/common') lowlightCommon.push(srcRel(file));
+    }
   }
+  assert.deepEqual(lowlightCommon, [], 'lowlight common / tüm highlight.js paketi yüklenmemeli');
+  assert.deepEqual([...languages].sort(), ['arduino', 'bash', 'c', 'cpp', 'matlab', 'python']);
+});
+
+// (faz2-review.test.mjs'ten taşındı) pause() ile duraklatılan kaydedici.
+async function setupCounting() {
+  const ctx = await setup();
+  let calls = 0;
+  const original = ctx.client.save.bind(ctx.client);
+  ctx.client.save = (...args) => {
+    calls += 1;
+    return original(...args);
+  };
+  return { saver: ctx.saver, calls: () => calls };
+}
+
+test('pause() kalıcıdır: duraklatılmışken yazılan metin zamanlayıcı kurmaz', async () => {
+  const { saver, calls } = await setupCounting();
+  saver.pause();
+  saver.edit(docOf('eski'), 'eski');
+  await sleep(80);
+  assert.equal(calls(), 0, 'duraklatılmışken otomatik kayıt olmamalı');
+  assert.equal(saver.hasPending(), true, 'taslak korunur');
+  saver.resume();
+  await sleep(80);
+  assert.equal(calls(), 1, 'resume sonrası bekleyen taslak kaydedilir');
+});
+
+test('pause() sonrası discard: silinen notta taslak asla gönderilmez', async () => {
+  const { saver, calls } = await setupCounting();
+  saver.pause();
+  saver.edit(docOf('yazıldı'), 'yazıldı');
+  saver.discard();
+  saver.resume();
+  await sleep(80);
+  assert.equal(calls(), 0);
 });
