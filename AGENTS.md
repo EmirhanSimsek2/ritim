@@ -34,8 +34,8 @@ The app runs in production with real personal data.
 - **Tests:** Node built-in test runner with `.ts` imports. Component tests use `renderToStaticMarkup` and
   `loadComponent(path, import.meta.url, mocks)` from `tests/helpers/load-tsx.mjs`. Never duplicate the loader; only mock
   heavy/lazy modules such as TipTap (unmapped local imports resolve automatically).
-- **i18n:** Default UI language is Turkish. Every new UI string goes into both `src/i18n/tr.ts` and `src/i18n/en.ts` with
-  identical keys and `{param}` placeholders (enforced by `tests/i18n.test.mjs`).
+- **i18n:** Default UI language is Turkish. Every new UI string goes into the matching domain file in both `src/i18n/tr/<domain>.ts` and
+  `src/i18n/en/<domain>.ts` (prefix map in `src/i18n/tr.ts`) with identical keys and `{param}` placeholders (enforced by `tests/i18n.test.mjs`).
 - **Code splitting:** Heavy dependencies and new tabs/panels/settings cards load via `React.lazy` / dynamic `import()`;
   the initial bundle must not grow needlessly.
 - **Smoke tests:** One `tests/smoke/<case>.smoke.mjs` file per mounted state, using `tests/smoke/harness.mjs`. Never mount
