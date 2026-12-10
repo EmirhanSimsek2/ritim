@@ -454,3 +454,199 @@ footer {
   color: var(--green);
   font-weight: 600;
 }
+
+/* Kıvılcım alan seçici (masaüstü Kıvılcım ile aynı akış). Renk yalnızca palet değişkenleri;
+   kullanıcı alan rengi satır içi --space-color ile yalnızca noktaya uygulanır. */
+.quick-space-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: -4px 0 14px;
+}
+
+.quick-space-picker {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+
+.quick-space-pill,
+.quick-space-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--field-bg, var(--bg));
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background 0.14s, border-color 0.14s;
+}
+
+.quick-space-pill > svg {
+  color: var(--muted);
+}
+
+.quick-space-pill-name {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.quick-space-pill:hover:not(:disabled),
+.quick-space-chip:hover:not(:disabled),
+.quick-space-pill[aria-expanded='true'] {
+  border-color: var(--accent-line, var(--line));
+  background: var(--light);
+}
+
+.quick-space-chip[aria-pressed='true'] {
+  border-color: var(--green);
+  background: var(--light);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--green);
+}
+
+.quick-space-pill:disabled,
+.quick-space-chip:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.quick-space-dot {
+  flex: 0 0 auto;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--space-color, var(--muted));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.quick-space-chips {
+  flex: 1 1 0;
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 2px;
+}
+
+.quick-space-menu {
+  /* Akış içinde, çubuğun altında tam satır: diyaloğun overflow kırpmasına takılmaz. */
+  flex: 1 1 100%;
+  display: grid;
+  gap: 2px;
+  max-height: min(280px, 45dvh);
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 14px 36px color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+.quick-space-group {
+  display: grid;
+  gap: 2px;
+  padding-top: 4px;
+  margin-top: 2px;
+  border-top: 1px solid var(--line);
+}
+
+.quick-space-group-label {
+  padding: 2px 10px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.quick-space-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 13px;
+  text-align: left;
+}
+
+.quick-space-option > svg {
+  flex: 0 0 auto;
+  color: var(--muted);
+}
+
+.quick-space-option[aria-checked='true'] > svg:last-child {
+  color: var(--green);
+}
+
+.quick-space-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quick-space-option small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.quick-space-option:hover,
+.quick-space-option:focus-visible,
+.quick-space-option[aria-checked='true'] {
+  background: var(--light);
+}
+
+@media (max-width: 720px) {
+  .quick-space-bar {
+    margin-bottom: 12px;
+  }
+
+  .quick-space-pill,
+  .quick-space-chip {
+    min-height: 40px;
+    min-width: 40px;
+    justify-content: center;
+  }
+
+  .quick-space-option {
+    min-height: 40px;
+  }
+
+  .quick-space-pill-name {
+    max-width: 120px;
+  }
+
+  .quick-space-chips {
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quick-space-pill,
+  .quick-space-chip {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .quick-space-chip[aria-pressed='true'] {
+    outline: 2px solid Highlight;
+  }
+
+  .quick-space-dot {
+    forced-color-adjust: none;
+  }
+}

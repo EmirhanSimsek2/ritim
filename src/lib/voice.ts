@@ -40,14 +40,17 @@ export function voiceFileName(mime: string, now = Date.now()): string {
   return `ses-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
 }
 
-// Sesli not: başlık + gelen kutusu; medya yüklenince `attachMediaToNote` ile eklenir.
-export function buildVoiceNote(options: { id?: string; now?: number } = {}): Note {
+// Sesli not: başlık + seçili alan (yoksa gelen kutusu); medya yüklenince `attachMediaToNote` ile eklenir.
+export function buildVoiceNote(
+  options: { id?: string; now?: number; space?: Note['space'] } = {},
+): Note {
+  const space = options.space ?? null;
   const now = options.now ?? Date.now();
   const d = new Date(now);
   const pad = (n: number) => String(n).padStart(2, '0');
   const title = `Sesli not ${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   return {
-    ...createEmptyNote({ id: options.id, kind: 'note', space: null, inbox: true, now }),
+    ...createEmptyNote({ id: options.id, kind: 'note', space, inbox: space === null, now }),
     title,
   };
 }

@@ -219,6 +219,10 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'En fazla {0} proje alanı ekleyebilirsin.': 'You can add at most {0} project spaces.',
   'Bu proje alanı zaten mevcut.': 'This project space already exists.',
   'Bu proje alanı artık mevcut değil. Güncel listeyi kontrol et.': 'This project space no longer exists. Check the current list.',
+  'Bu proje artık mevcut değil.': 'This project no longer exists.',
+  'Bu proje zaten mevcut.': 'This project already exists.',
+  'Bağlanacak proje artık mevcut değil.': 'The project to link no longer exists.',
+  'Proje bilgilerini kontrol et.': 'Check the project details.',
   // notes-api.ts, inventory-api.ts, inventory-offline.ts, sync.ts
   'Notlar yüklenemedi.': 'Notes could not be loaded.',
   'Çizim sahnesi yüklenemedi.': 'The drawing scene could not be loaded.',

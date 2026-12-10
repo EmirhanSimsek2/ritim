@@ -1,6 +1,6 @@
 # Proje Durumu — ritim
 
-- **Profil:** `web` · **Dal:** `feat/v3.1-paketler` (`main`'den; `feat/project-focus-hub` birleşti) · **Son güncelleme:** 2026-12-09
+- **Profil:** `web` · **Dal:** `feat/v3.1-paketler` (`main`'den; `feat/project-focus-hub` birleşti) · **Son güncelleme:** 2026-12-10
 
 ## Özet
 PID v3.0.0: React 19 + TS + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`). **Canlıda gerçek kişisel
@@ -11,7 +11,7 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
 - Durum: `GET/PUT /api/state`, diff yaması (`src/lib/patch.ts`, en çok 35 kayıt), revizyon kilidi → HTTP 409.
 - Doğrulama: Zod şemaları `src/lib/*.ts` içinde, istemci + Worker ortak. Testler `node --experimental-strip-types --test tests/*.test.mjs`,
   Worker testleri `tests/helpers/sqlite-d1.mjs` (gerçek migrasyonlar + `maxQueries` bütçesi).
-- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 606 sandbox birim (+1 HKCU) + 14 smoke, ilk paket ~211,7 kB gzip (`NoteEditor` 149,3 kB gzip, `ProjectsView` 10,2 kB gzip). Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
+- Temel çizgi: başlangıçta 107 test (hepsi korunuyor); şu an 663 birim (662 + 1 atlanan HKCU) + 16 smoke, ilk paket 223,38 kB gzip (`NoteEditor` 149,3 kB gzip, `ProjectsView` 10,42 kB gzip). Gezinme: `src/Tracker.tsx` `NAV_ITEMS`. Önizleme: `/onizleme` → `src/lib/demo.ts`.
 - Tema: `src/palettes.css` 7 palet (Gece eklendi) × açık/koyu; renkler yalnızca CSS değişkenleriyle. Arayüz stili yalnızca Cam (`data-style="glass"` sabit, `src/glass.css`; Klasik v3.1'de kaldırıldı, eski `ritim-style` kaydı yok sayılıp silinir).
 
 ## Tamamlananlar
@@ -242,6 +242,28 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
   Yayın (2026-12-09 20:55, kullanıcı terminalinden): yedek `ritim-yedek-V31b-ONCESI-2026-12-09.sql` (110 768 bayt) →
   **Version `604af716-3f57-44b2-be0f-b942468dbdfc`**, geri dönüş `ff88404f-037c-4e59-8eef-c94a71dceae7`. Canlı ana paket
   `index-_paGzEin.js` yerel build ile aynı, `/api/state` 401. İlk eşitleme sırası: önce Zen (tema hesaba yazılır), sonra Edge.
+- [x] Kıvılcım alan seçici + Proje ↔ Not alanı çift yönlü 1:1 bağ (2026-12-10, migration yok; tek gerçek kaynak `Project.spaceId`):
+  **Kıvılcım (web/Edge, telefon-tablet-PC):** `QuickSpacePicker` (seçili alan hapı + `role="menu"` açılır menü: Gelen Kutusu,
+  aktif proje alanları, varsayılan kapalı Dersler grubu; ok/Home/End/Enter, Esc yalnız menüyü kapatır; menü diyaloğun kaydırma
+  kırpmasına takılmasın diye çubuğun altına akış içinde açılır) + tek dokunuşluk proje çipleri (seçili çipe tekrar basınca Gelen
+  Kutusu, telefonda yatay kayar, ≥ 40px). Metin ve ses kipinde görünür, her açılışta Gelen Kutusu'na sıfırlanır; PC'de
+  `Ctrl+Tab` / `Ctrl+Shift+Tab` döngüsü. `buildVoiceNote({ space })`, `VoiceCapture` `space` prop'u; alt ipucu `quick.spaceHint`,
+  bildirim `quick.toastNoteSpace` / `quick.toastVoiceSpace` (Tracker alan adını `notes/filter` içe aktarmadan çözer, §0.8).
+  **Bağ:** `lib/projects.ts` `linkProjectToSpace` (1:1, değişiklik yoksa aynı dizi) + `findProjectForSpace`; `lib/project-spaces.ts`
+  `deriveSpaceCode` (Türkçe büyük harf, rakamlı kelime korunur, boşsa `PRJ`), `pickNextSpaceColor`, `createSpaceForProject`,
+  `ProjectSpaceAction` `create`/`edit` için `linkedProjectId` (undefined/null/string) + `createProject` (WIP doluysa `idea`).
+  Projeler: yeni proje formunda varsayılan kapalı "Not alanı da oluştur"; ayrıntıda alan satırı alan yokken de görünür, başka
+  projeye bağlı alan etikette belirtilir ve seçilince bağ taşınır, bağsız projede "+ Not alanı oluştur". Proje + alan birlikte
+  `saveProjectsAndSpaces` ile tek atomik `save` (kilometre taşı köprüsü korunur). Notlar: Alan Yöneticisi'nde bağlı proje rozeti,
+  oluşturma/düzenlemede "Bağlı proje" seçici, "Bu adla yeni proje de oluştur", bağsız alanda "+ Proje oluştur"; liste üst çubuğunda
+  "«Proje» projesini aç" (`onOpenProject` → `focusProjectId`) / "Projeye bağla" (Alan Yöneticisi doğrudan düzenleme kipinde).
+  Çevrimdışında oluşturma/bağlama kapalı, bağlı projeye gezinme açık. Ad değişikliği/arşiv/silme iki tarafta bağımsız.
+  İnceleme düzeltmeleri: ders seçiliyken Dersler grubu menüden daraltılabilir (grup yalnızca derse geçiş anında açılır),
+  arşivlenen seçili alan Gelen Kutusu'na düşer, tamamlanmış/arşivli projeye doğrudan açılışta liste sekmesi uyumlu başlar.
+  Doğrulama: tsc, 663 test (+16: `quick-capture`, `voice`, `project-spaces`, `projects-focus`), smoke 16/16 sırayla
+  (`--test-concurrency=1`; 4'lü koşuda bilinen `quick-shortcuts` / `projects-focus` aralıklı, HEAD'de de aynı), build: ilk paket
+  220,05 → 223,38 kB gzip (+3,3: seçici bileşeni, iki dildeki metinler, 3 ikon); `project-spaces` ayrı parça (1,58 kB gzip),
+  `ProjectsView` 10,05 → 10,42, `NotesView` 24,76 → 24,90 kB gzip. Henüz commit/yayın yok.
 
 ## Sıradaki Hedef
 - ~~v3 inceleme ÖNERİ maddeleri (Ö1–Ö13) kullanıcı kararını bekliyor~~ — 2026-12-07 uygulandı (yukarıda): tepsi simgesi GDI sızıntısı, push `fetch` zaman aşımı/uç nokta doğrulaması, `notificationclick` url, MCP `get_course_photo` B sınıfı bütçe, `courseId` biçimi, ZIP bellek/`revokeObjectURL`/500 sınırı, lightbox erişilebilirliği, ThemeStudio `pointermove`, `theme.js` `s.x || 50`, OAuth POST Origin/`code_challenge`, popover kaydırma + uzun ad tamponları, `install-desktop.mjs` StartupApproved, Notlar arayüzünde yalnızca eski ders listesi.
@@ -299,6 +321,9 @@ verilerle çalışıyor.** Bu dalda Notlar & Fikirler, sesli not, R2 medya, çev
 - Faz 7 canlıda (2026-12-06 01:10, kullanıcının "yayınla" izniyle): SQL yedeği `C:\Projects\ritim-yedekler\ritim-yedek-FAZ7-ONCESI-2026-12-06.sql`, migration yok, Version `be3621a3-7935-4928-bae4-eb25dbcb79ba` (geri dönüş `d4e6fade`). Girişsiz canlı kontrol: ana sayfa 200, `/api/state` 401, `/api/quick-notes` anahtarsız 401, ana paket yerel build ile aynı. Kullanıcının canlıda ayıklama / Ayarlar yedek satırı / senkron kartını denemesi bekleniyor.
 
 ## Açık Sorular / Riskler
+- Kıvılcım `Ctrl+Tab`: Chrome/Edge normal sekmede bu kısayolu sekme değiştirmek için ayırır, sayfaya hiç ulaşmayabilir. Edge App
+  (bağımsız pencere) modunda ulaşıp ulaşmadığı gerçek cihazda denenmedi; ulaşmazsa alternatif kısayol (ör. `Alt+]` / `Alt+[`; `Alt+→` tarayıcının İleri kısayoluyla çakışır) gerekir.
+  Çipler ve menü her durumda çalışır.
 - **v3.1 canlıda (2026-12-09 20:10, kullanıcı kendi terminalinden, ajan adım adım yönlendirdi; migration yok):** push `54adf07..bb8fa2f`
   (`main` + `feat/v3.1-paketler`) → Windows'ta `npm test` 641/641 (HKCU dahil, atlanan yok) + `test:smoke` 16/16 → yedek
   `C:\Projects\ritim-yedekler\ritim-yedek-V31-ONCESI-2026-12-09.sql` (110 627 bayt; 26 tablo, 242 kayıt, son migration `0012`) →

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useT, type MessageKey, LocalText } from '../i18n/index.ts';
-import { Archive, ArchiveRestore, Check, Palette, Pencil, Plus, X } from 'lucide-react';
+import { Archive, ArchiveRestore, Check, FolderOpen, FolderPlus, Palette, Pencil, Plus, X } from 'lucide-react';
 import type { ProjectSpace } from '../lib/model';
+import { findProjectForSpace, type Project } from '../lib/projects';
 import {
   DEFAULT_PROJECT_SPACE_COLOR,
   PROJECT_SPACE_COLORS,
@@ -59,6 +60,13 @@ function useText() {
       archivedSummary: (count: number) => t('spaces.archivedSummary', { count }),
       nameRequired: t('spaces.nameRequired'),
       codeRequired: t('spaces.codeRequired'),
+      linkedProjectLabel: t('spaces.linkedProject'),
+      linkedNone: t('spaces.linkedNone'),
+      linkedElsewhere: (project: string, space: string) =>
+        t('spaces.projectLinkedElsewhere', { project, space }),
+      createProjectToo: t('spaces.createProjectToo'),
+      createProjectNow: t('spaces.createProjectNow'),
+      openProject: (project: string) => t('spaces.openProject', { project }),
     }),
     [t],
   );
@@ -74,7 +82,14 @@ type Props = {
   onSelectSpace: (spaceKey: string | null) => void;
   onAction?: (action: ProjectSpaceAction) => Promise<boolean>;
   onEditingChange?: (editing: boolean) => void;
+  /** Proje ↔ Alan 1:1 bağı (tek gerçek kaynak `Project.spaceId`). */
+  projects?: readonly Project[];
+  onOpenProject?: (projectId: string) => void;
+  /** Diyalog doğrudan bu alanın düzenleme formuyla açılır ("Projeye bağla"). */
+  initialEditSpaceId?: string | null;
 };
+
+const NO_PROJECTS: readonly Project[] = [];
 
 export default function ProjectSpaceManager({
   projectSpaces,
@@ -84,13 +99,36 @@ export default function ProjectSpaceManager({
   onSelectSpace,
   onAction,
   onEditingChange,
+  projects = NO_PROJECTS,
+  onOpenProject,
+  initialEditSpaceId = null,
 }: Props) {
   const TEXT = useText();
-  const [mode, setMode] = useState<FormMode>(null);
-  const [name, setName] = useState('');
-  const [code, setCode] = useState('');
-  const [color, setColor] = useState<string>(DEFAULT_PROJECT_SPACE_COLOR);
+  const initialEdit =
+    onAction && initialEditSpaceId
+      ? (projectSpaces.find((space) => space.id === initialEditSpaceId) ?? null)
+      : null;
+  const [mode, setMode] = useState<FormMode>(() => (initialEdit ? { type: 'edit', space: initialEdit } : null));
+  const [name, setName] = useState(initialEdit?.name ?? '');
+  const [code, setCode] = useState(initialEdit?.code ?? '');
+  const [color, setColor] = useState<string>(initialEdit?.color ?? DEFAULT_PROJECT_SPACE_COLOR);
   const [formError, setFormError] = useState('');
+  const [linkedId, setLinkedId] = useState(
+    () => (initialEdit ? (findProjectForSpace(projects, initialEdit.id)?.id ?? '') : ''),
+  );
+  const [createProjectToo, setCreateProjectToo] = useState(false);
+  const editingSpaceId = mode?.type === 'edit' ? mode.space.id : null;
+  const originalLinkedId = editingSpaceId ? (findProjectForSpace(projects, editingSpaceId)?.id ?? '') : '';
+  const spaceById = useMemo(() => new Map(projectSpaces.map((space) => [space.id, space])), [projectSpaces]);
+  const projectOptions = useMemo(
+    () =>
+      [...projects].sort((a, b) => {
+        const aArchived = a.status === 'archived' ? 1 : 0;
+        const bArchived = b.status === 'archived' ? 1 : 0;
+        return aArchived - bArchived || a.name.localeCompare(b.name, 'tr');
+      }),
+    [projects],
+  );
 
   const activeSpaces = projectSpaces.filter((space) => !space.archived);
   const archivedSpaces = projectSpaces.filter((space) => space.archived);
@@ -112,6 +150,8 @@ export default function ProjectSpaceManager({
     setCode('');
     setColor(DEFAULT_PROJECT_SPACE_COLOR);
     setFormError('');
+    setLinkedId('');
+    setCreateProjectToo(false);
   }
 
   function openEdit(space: ProjectSpace) {
@@ -120,6 +160,8 @@ export default function ProjectSpaceManager({
     setCode(space.code);
     setColor(space.color);
     setFormError('');
+    setLinkedId(findProjectForSpace(projects, space.id)?.id ?? '');
+    setCreateProjectToo(false);
   }
 
   function closeForm() {
@@ -129,6 +171,11 @@ export default function ProjectSpaceManager({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    await submitForm(mode?.type === 'create' && createProjectToo);
+  }
+
+  // `createProject`: alan adıyla yeni proje oluşturup bağlar (oluşturma onay kutusu / düzenlemede "+ Proje oluştur").
+  async function submitForm(createProject: boolean) {
     if (!onAction || !mode || busy) return;
     const trimmedName = name.trim();
     const trimmedCode = code.trim();
@@ -141,10 +188,19 @@ export default function ProjectSpaceManager({
       return;
     }
     setFormError('');
+    const link = createProject
+      ? { createProject: true }
+      : mode.type === 'create'
+        ? linkedId
+          ? { linkedProjectId: linkedId }
+          : {}
+        : linkedId !== originalLinkedId
+          ? { linkedProjectId: linkedId || null }
+          : {};
     const action: ProjectSpaceAction =
       mode.type === 'create'
-        ? { type: 'create', name: trimmedName, code: trimmedCode, color }
-        : { type: 'edit', id: mode.space.id, name: trimmedName, code: trimmedCode, color };
+        ? { type: 'create', name: trimmedName, code: trimmedCode, color, ...link }
+        : { type: 'edit', id: mode.space.id, name: trimmedName, code: trimmedCode, color, ...link };
     if (await onAction(action)) {
       closeForm();
     }
@@ -161,6 +217,25 @@ export default function ProjectSpaceManager({
         closeForm();
       }
     }
+  }
+
+  function renderProjectBadge(space: ProjectSpace) {
+    const linked = findProjectForSpace(projects, space.id);
+    if (!linked) return null;
+    return (
+      <button
+        type="button"
+        className="notes-space-project-badge"
+        data-testid={`space-project-badge-${space.id}`}
+        aria-label={TEXT.openProject(linked.name)}
+        title={TEXT.openProject(linked.name)}
+        disabled={!onOpenProject}
+        onClick={() => onOpenProject?.(linked.id)}
+      >
+        <FolderOpen size={13} aria-hidden="true" />
+        <span>{linked.name}</span>
+      </button>
+    );
   }
 
   return (
@@ -198,6 +273,7 @@ export default function ProjectSpaceManager({
                   <small>{space.code}</small>
                   <span className="notes-count">{spaceCounts[key] ?? 0}</span>
                 </button>
+                {renderProjectBadge(space)}
                 {onAction && (
                   <button
                     type="button"
@@ -305,6 +381,55 @@ export default function ProjectSpaceManager({
               </label>
             </div>
           </div>
+          <div className="notes-space-link">
+            <label className="field notes-meta-field">
+              <span>{TEXT.linkedProjectLabel}</span>
+              <select
+                value={linkedId}
+                disabled={busy || createProjectToo}
+                data-testid="space-linked-project"
+                onChange={(event) => setLinkedId(event.target.value)}
+              >
+                <option value="">{TEXT.linkedNone}</option>
+                {projectOptions.map((project) => {
+                  const other =
+                    project.spaceId && project.spaceId !== editingSpaceId
+                      ? spaceById.get(project.spaceId)
+                      : undefined;
+                  return (
+                    <option key={project.id} value={project.id}>
+                      {other ? TEXT.linkedElsewhere(project.name, other.name) : project.name}
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            {mode.type === 'create' ? (
+              <label className="notes-space-create-project">
+                <input
+                  type="checkbox"
+                  checked={createProjectToo}
+                  disabled={busy}
+                  data-testid="space-create-project"
+                  onChange={(event) => setCreateProjectToo(event.target.checked)}
+                />
+                <span>{TEXT.createProjectToo}</span>
+              </label>
+            ) : (
+              !originalLinkedId && (
+                <button
+                  type="button"
+                  className="text-button notes-space-create-project-btn"
+                  disabled={busy}
+                  data-testid="space-create-project-now"
+                  onClick={() => void submitForm(true)}
+                >
+                  <FolderPlus size={14} aria-hidden="true" />
+                  {TEXT.createProjectNow}
+                </button>
+              )
+            )}
+          </div>
           {formError && (
             <p className="notes-inline-error danger" role="alert">
               <LocalText text={formError} />
@@ -356,6 +481,7 @@ export default function ProjectSpaceManager({
                     <small>{space.code}</small>
                     <span className="notes-count">{spaceCounts[key] ?? 0}</span>
                   </span>
+                  {renderProjectBadge(space)}
                   {onAction && (
                     <div className="notes-archived-space-actions">
                       <button

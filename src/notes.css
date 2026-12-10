@@ -1625,3 +1625,99 @@ button.idea-card-tag.selected {
 .note-editor-slot {
   display: contents;
 }
+
+/* Proje ↔ Alan bağı: bağlı proje rozeti, alan formundaki proje seçici, liste üst çubuğu. */
+.notes-space-project-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 160px;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line, var(--line));
+  background: var(--light);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.notes-space-project-badge > svg {
+  flex: 0 0 auto;
+  color: var(--green);
+}
+
+.notes-space-project-badge span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notes-space-project-badge:hover:not(:disabled) {
+  border-color: var(--green);
+}
+
+.notes-space-project-badge:disabled {
+  cursor: default;
+}
+
+.notes-space-link {
+  display: grid;
+  gap: 8px;
+}
+
+.notes-space-link select {
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.notes-space-create-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notes-space-create-project input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--green);
+}
+
+.notes-space-create-project-btn,
+.notes-linked-project-row .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  justify-self: start;
+}
+
+.notes-linked-project-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .notes-space-project-badge,
+  .notes-space-create-project,
+  .notes-space-create-project-btn,
+  .notes-linked-project-row .text-button {
+    min-height: 40px;
+  }
+
+  .notes-space-link select {
+    min-height: 40px;
+    font-size: 16px;
+  }
+}

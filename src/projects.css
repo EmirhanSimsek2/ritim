@@ -421,7 +421,7 @@
   .projects-detail {
     padding: 14px 12px;
   }
-  .projects-new input,
+  .projects-new input:not([type='checkbox']),
   .projects-part-input,
   .projects-qty-input,
   .projects-note,
@@ -753,6 +753,34 @@
   color: var(--muted);
 }
 
+/* "Not alanı da oluştur" onay kutusu: satırın altına tam genişlikte iner. */
+.projects-new .projects-new-space {
+  flex: 1 1 100%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.projects-new .projects-new-space input {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  min-height: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+
+.projects-space-row .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+}
+
 .projects-space-label select {
   min-height: 34px;
   padding: 4px 10px;
@@ -999,5 +1027,12 @@
   .projects-step-input,
   .projects-swap-note {
     font-size: 16px;
+  }
+}
+
+@media (max-width: 720px) {
+  .projects-new .projects-new-space,
+  .projects-space-row .text-button {
+    min-height: 40px;
   }
 }

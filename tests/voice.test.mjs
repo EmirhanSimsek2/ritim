@@ -205,3 +205,18 @@ test('VoiceCapture: getUserMedia beklenirken unmount ve çift tıklamada akış 
     await win.happyDOM.close();
   }
 });
+
+test('buildVoiceNote: alan seçiliyken inbox=false + space, Gelen Kutusu seçiliyken inbox=true + null', () => {
+  const now = Date.UTC(2026, 11, 10, 9, 5);
+  const inSpace = buildVoiceNote({ now, space: { type: 'project', id: 'space-sera' } });
+  assert.equal(inSpace.inbox, false);
+  assert.deepEqual(inSpace.space, { type: 'project', id: 'space-sera' });
+  assert.equal(noteSchema.safeParse(inSpace).success, true);
+
+  const inbox = buildVoiceNote({ now, space: null });
+  assert.equal(inbox.inbox, true);
+  assert.equal(inbox.space, null);
+  const legacy = buildVoiceNote({ now });
+  assert.equal(legacy.inbox, true);
+  assert.equal(legacy.space, null);
+});
