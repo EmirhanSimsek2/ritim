@@ -6,7 +6,7 @@ asla çalıştırmaz (canlıda gerçek kişisel veri var). Faz 5 (TR/EN dil dest
 ## 0. Ön koşullar (bir kez)
 
 - `npx wrangler whoami` → Ritim'in bulunduğu Cloudflare hesabını göstermeli (`ritim-habit-tracker` Worker'ı ve `ritim-db`
-  bu hesapta). Değilse: `npx wrangler logout` ve ardından `npx wrangler login`.
+  bu hesapta; Cloudflare hesabı: **`1531`'li e-posta**). Değilse: `npx wrangler logout` ve ardından `npx wrangler login`.
 - Kök dizinde `wrangler.jsonc` olmalı (gitignore'da; `wrangler.example.jsonc`'den, gerçek `account_id` ve `database_id` ile).
 - Doğrulama (hiçbir şey yüklemez): `npm run build` ve ardından `npx wrangler deploy --dry-run`. Bağlamalar listesinde
   `env.DB`, `env.MEDIA`, `env.AI` ve `env.ASSETS` görünmeli.
