@@ -84,6 +84,7 @@
 #define T_HOTKEY_EMPTY      L"Önce yeni tuş birleşimine bas."
 #define T_HOTKEY_SAVED      L"Yeni kısayol: %ls"
 #define T_EMPTY             L"Boş not kaydedilemez."
+#define T_PASTE_TRUNCATED   L"Metin 20.000 karakter sınırını aştı; fazlası kırpıldı."
 #define T_ESC_CONFIRM       L"Yazdığın silinecek. Silmek için Esc'ye tekrar bas; devam etmek için yazmayı sürdür."
 #define T_SAVE_FAILED       L"Not diske yazılamadı."
 #define T_PAIR_INVALID      L"Bu bir PID bağlantı kodu değil."
@@ -209,6 +210,7 @@ typedef struct {
 static HINSTANCE g_inst;
 static HWND g_wnd, g_edit, g_popWnd;
 static WNDPROC g_editProc;
+static int g_editFirstLine = 0;
 static HFONT g_font, g_fontSmall, g_fontEyebrow, g_fontPill;
 /* Kaydet düğmesi, hedef alan hapı ve başlık renkli yuvarlakları; açılış animasyonu. */
 static RECT g_btnRect, g_pillRect;
@@ -1345,8 +1347,8 @@ static void layout(void) {
   RECT rc;
   GetClientRect(g_wnd, &rc);
   int pad = S(22);
-  /* Çerçevesiz yazı alanı: başlık satırının altından etiket satırının üstüne kadar. */
-  MoveWindow(g_edit, pad + S(2), S(60), rc.right - 2 * pad - S(4), rc.bottom - S(100) - S(60), TRUE);
+  /* Borderless edit field: from below the header to above the tag row, leaving room on the right for the thin scrollbar indicator. */
+  MoveWindow(g_edit, pad + S(2), S(60), rc.right - 2 * pad - S(12), rc.bottom - S(100) - S(60), TRUE);
 }
 
 /* Açılış: pencere 9 karede saydamdan belirir ve birkaç piksel yukarı süzülür (katmanlı pencere yalnızca
@@ -1628,16 +1630,119 @@ static void cycle_space(int dir) {
   InvalidateRect(g_wnd, NULL, FALSE);
 }
 
+/* Normalize clipboard line endings (LF / lone CR -> CRLF) for the Win32 multiline EDIT control. */
+static wchar_t *normalize_paste_crlf(const wchar_t *src) {
+  if (!src) return NULL;
+  size_t outLen = 0;
+  for (size_t i = 0; src[i]; i++) {
+    if (src[i] == L'\r') {
+      outLen += 2;
+      if (src[i + 1] == L'\n') i++;
+    } else if (src[i] == L'\n') {
+      outLen += 2;
+    } else {
+      outLen++;
+    }
+  }
+  wchar_t *out = malloc((outLen + 1) * sizeof(wchar_t));
+  if (!out) return NULL;
+  size_t j = 0;
+  for (size_t i = 0; src[i]; i++) {
+    if (src[i] == L'\r') {
+      out[j++] = L'\r';
+      out[j++] = L'\n';
+      if (src[i + 1] == L'\n') i++;
+    } else if (src[i] == L'\n') {
+      out[j++] = L'\r';
+      out[j++] = L'\n';
+    } else {
+      out[j++] = src[i];
+    }
+  }
+  out[j] = 0;
+  return out;
+}
+
+static void sync_edit_scroll_indicator(HWND h) {
+  int first = (int)SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0);
+  if (first != g_editFirstLine) {
+    g_editFirstLine = first;
+    if (g_wnd) InvalidateRect(g_wnd, NULL, FALSE);
+  }
+}
+
+static void edit_wheel_scroll(HWND h, short delta) {
+  static int accum = 0;
+  if ((accum > 0 && delta < 0) || (accum < 0 && delta > 0)) accum = 0;
+  accum += delta;
+  int steps = accum / WHEEL_DELTA;
+  if (steps == 0) return;
+  accum -= steps * WHEEL_DELTA;
+  UINT lines = 3;
+  SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+  if (lines == 0) lines = 3;
+  if (lines == WHEEL_PAGESCROLL) lines = 8;
+  SendMessageW(h, EM_LINESCROLL, 0, (LPARAM)(-(int)lines * steps));
+  sync_edit_scroll_indicator(h);
+}
+
+static BOOL edit_paste_normalized(HWND h) {
+  if (!OpenClipboard(h)) return FALSE;
+  HANDLE hData = GetClipboardData(CF_UNICODETEXT);
+  wchar_t *norm = NULL;
+  if (hData) {
+    const wchar_t *clip = (const wchar_t *)GlobalLock(hData);
+    if (clip) {
+      norm = normalize_paste_crlf(clip);
+      GlobalUnlock(hData);
+    }
+  }
+  CloseClipboard();
+  if (!norm) return FALSE;
+  DWORD selStart = 0, selEnd = 0;
+  SendMessageW(h, EM_GETSEL, (WPARAM)&selStart, (LPARAM)&selEnd);
+  int curLen = GetWindowTextLengthW(h);
+  int selLen = selEnd > selStart ? (int)(selEnd - selStart) : 0;
+  int limit = g_mode == MODE_NOTE ? MAX_TEXT : 1000;
+  int avail = limit - (curLen - selLen);
+  if (avail < 0) avail = 0;
+  size_t normLen = wcslen(norm);
+  BOOL truncated = FALSE;
+  if (normLen > (size_t)avail) {
+    size_t cut = (size_t)avail;
+    if (cut > 0 && norm[cut - 1] == L'\r') cut--;
+    norm[cut] = 0;
+    truncated = TRUE;
+  }
+  SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)norm);
+  free(norm);
+  SendMessageW(h, EM_SCROLLCARET, 0, 0);
+  if (truncated && g_mode == MODE_NOTE) set_status(T_PASTE_TRUNCATED, TRUE);
+  g_editFirstLine = (int)SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0);
+  if (g_wnd) InvalidateRect(g_wnd, NULL, FALSE);
+  return TRUE;
+}
+
 static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   BOOL shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
   switch (msg) {
     case WM_SYSKEYDOWN:
     case WM_SYSCHAR:
-    case WM_PASTE:
     case WM_CONTEXTMENU:
-      /* Kısayol kipinde Alt'lı birleşimler yakalanır; yapıştırma ve sağ tık menüsü metni bozmasın. */
+      /* Kısayol kipinde Alt'lı birleşimler yakalanır; sağ tık menüsü metni bozmasın. */
       if (g_mode == MODE_HOTKEY) {
         if (msg == WM_SYSKEYDOWN) hotkey_key((UINT)wp);
+        return 0;
+      }
+      break;
+    case WM_PASTE:
+      if (g_mode == MODE_HOTKEY) return 0;
+      if (g_escArmedAt) { g_escArmedAt = 0; set_status(NULL, FALSE); }
+      if (edit_paste_normalized(h)) return 0;
+      break;
+    case WM_MOUSEWHEEL:
+      if (g_mode != MODE_HOTKEY) {
+        edit_wheel_scroll(h, GET_WHEEL_DELTA_WPARAM(wp));
         return 0;
       }
       break;
@@ -1665,12 +1770,22 @@ static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (g_escArmedAt) { g_escArmedAt = 0; set_status(NULL, FALSE); } /* Başka bir tuş uyarıyı iptal eder. */
       if (ctrl && wp == 'A') { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
       if (ctrl && wp == VK_BACK) { edit_delete_word(h); return 0; }
-      break;
+      {
+        LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
+        sync_edit_scroll_indicator(h);
+        return r;
+      }
     case WM_CHAR:
       if (g_mode == MODE_HOTKEY) return 0;
       /* Enter/Esc/Ctrl+A/Ctrl+Backspace karakterleri metne girmesin (bip sesi de olmaz). */
       if ((wp == L'\r' && (g_mode == MODE_PAIR || !shift)) || wp == 27 || wp == 1 || wp == 0x7f) return 0;
       break;
+    case WM_VSCROLL:
+    case WM_LBUTTONUP: {
+      LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
+      sync_edit_scroll_indicator(h);
+      return r;
+    }
     case WM_PAINT: {
       LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
       if (GetWindowTextLengthW(h) == 0) {
@@ -1807,6 +1922,38 @@ static void draw_tags(HDC dc, int left, int right, int cy) {
   free(text);
 }
 
+/* Thin theme-matched scrollbar thumb drawn only when the edit text overflows vertically. */
+static void draw_edit_scrollbar(HDC dc, const RECT *client, int pad) {
+  if (!g_edit || g_mode == MODE_HOTKEY) return;
+  int total = (int)SendMessageW(g_edit, EM_GETLINECOUNT, 0, 0);
+  RECT er;
+  SendMessageW(g_edit, EM_GETRECT, 0, (LPARAM)&er);
+  TEXTMETRICW tm;
+  HGDIOBJ old = SelectObject(dc, g_font);
+  GetTextMetricsW(dc, &tm);
+  SelectObject(dc, old);
+  int lineH = tm.tmHeight > 0 ? tm.tmHeight : S(18);
+  int vis = (er.bottom - er.top) / lineH;
+  if (vis < 1) vis = 1;
+  if (total <= vis) return;
+  int first = (int)SendMessageW(g_edit, EM_GETFIRSTVISIBLELINE, 0, 0);
+  int maxFirst = total - vis;
+  if (first < 0) first = 0;
+  if (first > maxFirst) first = maxFirst;
+  int top = S(62), bot = client->bottom - S(102);
+  int trackH = bot - top;
+  if (trackH <= S(16)) return;
+  int w = S(4);
+  if (w < 3) w = 3;
+  int right = client->right - pad;
+  int left = right - w;
+  int thumbH = (trackH * vis) / total;
+  if (thumbH < S(22)) thumbH = S(22);
+  if (thumbH > trackH) thumbH = trackH;
+  int thumbY = top + (maxFirst > 0 ? ((trackH - thumbH) * first) / maxFirst : 0);
+  aa_shape_bg(dc, left, thumbY, right, thumbY + thumbH, w / 2, RGBHEX(g_c.muted), NULL, FALSE, RGBHEX(g_c.paper));
+}
+
 static void paint(HWND hwnd) {
   PAINTSTRUCT ps;
   HDC screen = BeginPaint(hwnd, &ps);
@@ -1909,6 +2056,9 @@ static void paint(HWND hwnd) {
     draw_text(dc, sync, &sr, RGBHEX(syncAlert ? g_c.ink : g_c.muted), g_fontSmall,
               DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
   }
+
+  /* Thin scrollbar indicator on the right edge when text overflows the visible edit area. */
+  draw_edit_scrollbar(dc, &rc, pad);
 
   /* Etiket hapları yazı alanının hemen altında. */
   if (g_mode == MODE_NOTE) draw_tags(dc, pad, rc.right - pad, rc.bottom - S(78));
@@ -2464,6 +2614,12 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
       }
       break;
+    case WM_MOUSEWHEEL:
+      if (g_edit && g_mode != MODE_HOTKEY) {
+        edit_wheel_scroll(g_edit, GET_WHEEL_DELTA_WPARAM(wp));
+        return 0;
+      }
+      break;
     case WM_PAINT:
       paint(hwnd);
       return 0;
@@ -2790,6 +2946,19 @@ static int selftest(void) {
   CHECK(token_unprotect(hex, back) && strcmp(back, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
   CHECK(wcsstr(hex, L"0123456789abcdef") == NULL);
   CHECK(!token_unprotect(L"zz", back));
+
+  wchar_t *p1 = normalize_paste_crlf(L"a\nb\nc");
+  CHECK(p1 && wcscmp(p1, L"a\r\nb\r\nc") == 0);
+  free(p1);
+  wchar_t *p2 = normalize_paste_crlf(L"a\r\nb\nc\rd");
+  CHECK(p2 && wcscmp(p2, L"a\r\nb\r\nc\r\nd") == 0);
+  free(p2);
+  wchar_t *p3 = normalize_paste_crlf(L"plain");
+  CHECK(p3 && wcscmp(p3, L"plain") == 0);
+  free(p3);
+  wchar_t *p4 = normalize_paste_crlf(L"");
+  CHECK(p4 && p4[0] == 0);
+  free(p4);
 
   out(g_fails ? L"selftest: %d hata" : L"selftest: tamam", g_fails);
   return g_fails ? 1 : 0;
