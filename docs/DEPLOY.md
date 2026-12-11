@@ -75,6 +75,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-11 | MCP habit / daily-record tools (`list_habits`, `get_habit_logs`, `get_daily_records`, `log_habit`, `add_daily_entry`, `append_day_note`); no migration. Backup: `ritim-yedek-MCP-ALISKANLIK-ONCESI-2026-12-11.sql`. Commit `d3bcc70` (deployed from identical working tree). | `230b583f-0d82-4379-88e5-0bcbd93c092b` | `f3c293df-175f-4726-9c6f-ee968b7722de` |
 | 2026-12-10 | Refactor & hardening (R2 media backup manifest, i18n domain split, `Tracker.tsx` split, smoke CI fix, wrangler/happy-dom/vite bumps); no migration. Backup: `ritim-yedek-2026-12-10-refactor-sonrasi.sql`. Commit `7f60885`. | `f3c293df-175f-4726-9c6f-ee968b7722de` | `61d23040-c2d1-461b-bb97-38b3467d38a4` |
 | 2026-12-10 | Spark space picker + bidirectional link; no migration. Backup: `ritim-yedek-SPARK-BAG-ONCESI-2026-12-10.sql`. Commit `e2c275b`. | `61d23040-c2d1-461b-bb97-38b3467d38a4` | `604af716-3f57-44b2-be0f-b942468dbdfc` |
 | 2026-12-09 | Project & Focus Hub + low-stock visibility toggle; no migration. Backup: `ritim-yedek-PROJE-ODAK-ONCESI-2026-12-09.sql`. *(Pre-`20174af0` rollback requires JSON export first.)* | `20174af0-8066-4a16-9791-b5d5a3de33c3` | `5cdebfba-67ac-4636-8401-77180e7e6b8a` |
