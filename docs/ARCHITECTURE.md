@@ -80,6 +80,10 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   Habit / daily-record tools live in `worker/mcp-habits.ts` (`list_habits`, `get_habit_logs`, `get_daily_records`;
   append: `log_habit`, `add_daily_entry`, `append_day_note`). Appends accept only today or yesterday (Europe/Istanbul),
   never overwrite an existing habit log, and go through the revision lock (`guardedRowWrite` in `worker/day-write.ts`).
+  Read-only Canvas LMS tools live in `worker/mcp-canvas.ts` (`list_canvas_courses`, `get_canvas_grades`,
+  `list_canvas_upcoming`, `list_canvas_announcements`) over `worker/canvas-client.ts`: GET only, token from the
+  `CANVAS_TOKEN` secret sent only to the `CANVAS_BASE_URL` origin (no redirects, no foreign pagination links, no
+  response bodies in errors), at most 15 courses and 40 subrequests per call (Workers Free limit is 50).
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
 - **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
 - **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).

@@ -22,6 +22,8 @@
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "ritim-media" }],
   // İsteğe bağlı: Workers AI (ses → metin vb.)
   "ai": { "binding": "AI" },
+  // Canvas LMS origin for the read-only MCP Canvas tools; the token is the CANVAS_TOKEN secret.
+  "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu" },
   "triggers": { "crons": ["0 * * * *"] },
   "observability": { "enabled": false }
 }

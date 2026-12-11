@@ -13,6 +13,7 @@ import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
+import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
@@ -32,6 +33,8 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  CANVAS_TOKEN?: string;
+  CANVAS_BASE_URL?: string;
 }
 const COOKIE = 'ritim_session';
 const DAY = 86400000;

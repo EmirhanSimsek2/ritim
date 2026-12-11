@@ -7,3 +7,7 @@ LOGIN_KEY_HASH=
 # VAPID_PUBLIC_KEY=
 # VAPID_PRIVATE_KEY=
 # VAPID_SUBJECT=mailto:you@example.com
+
+# Optional: Canvas LMS personal access token for the read-only MCP Canvas tools.
+# In production set it with `npx wrangler secret put CANVAS_TOKEN` (never commit it).
+# CANVAS_TOKEN=
