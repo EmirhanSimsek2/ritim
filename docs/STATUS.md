@@ -27,15 +27,17 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `230b583f-0d82-4379-88e5-0bcbd93c092b`** (2026-12-11, MCP habit / daily-record tools, commit
-  `d3bcc70` on `feat/v3.1-paketler`, no migration).
-- Rollback target: `f3c293df-175f-4726-9c6f-ee968b7722de`. Backup: `ritim-yedek-MCP-ALISKANLIK-ONCESI-2026-12-11.sql`.
+- Current: **Version `a3a40129-88f2-4d21-9195-2a7f7a97b089`** (2026-12-11, read-only Canvas MCP tools, commit
+  `a24293d` on `feat/v3.1-paketler`, no migration).
+- Rollback target: `230b583f-0d82-4379-88e5-0bcbd93c092b`. Backup: `ritim-yedek-CANVAS-ONCESI-2026-12-11.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
 No feature task is queued. Pending **user** steps:
-0. MCP habit / daily-record tools (`worker/mcp-habits.ts`) are live: verify in the claude.ai connector
+0. Read-only Canvas MCP tools (`worker/mcp-canvas.ts`, `CANVAS_TOKEN` secret, `CANVAS_BASE_URL` var in `wrangler.jsonc`)
+   are live but untested against real Canvas: verify `list_canvas_courses` in the claude.ai connector.
+   MCP habit / daily-record tools (`worker/mcp-habits.ts`) are live: verify in the claude.ai connector
    `…workers.dev/mcp` (`list_habits`, `log_habit`, `add_daily_entry`, `append_day_note`) (committed as `d3bcc70`, not pushed).
 1. Phase 8 (v3.1) approval: run `npm run install:app` on the real machine (Edge app mode shortcut; verify taskbar
    grouping and push while the window is closed).
