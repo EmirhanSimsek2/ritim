@@ -12,6 +12,7 @@ import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
+import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';

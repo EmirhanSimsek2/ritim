@@ -98,7 +98,7 @@ const textResult = (data: unknown): McpContent[] => [
   { type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) },
 ];
 
-async function loadMeta(env: McpEnv): Promise<{ revision: number; config: Omit<TrackerState, 'entries' | 'days' | 'habitDays'> }> {
+export async function loadMeta(env: McpEnv): Promise<{ revision: number; config: Omit<TrackerState, 'entries' | 'days' | 'habitDays'> }> {
   const { entries: _e, days: _d, habitDays: _h, ...defaults } = initialState();
   await env.DB.prepare("INSERT OR IGNORE INTO tracker_meta(id,revision,config) VALUES('owner',0,?)")
     .bind(JSON.stringify(defaults))
