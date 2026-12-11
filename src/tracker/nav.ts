@@ -4,6 +4,7 @@ import {
   CalendarRange,
   ChartNoAxesCombined,
   FolderKanban,
+  GraduationCap,
   LayoutDashboard,
   NotebookPen,
   Settings,
@@ -31,6 +32,7 @@ export const NAV_DEFS: {
   { id: 'habits', label: 'Alışkanlıklar', key: 'nav.habits', icon: Sprout, group: 'daily' },
   { id: 'review', label: 'Haftalık bakış', key: 'nav.review', icon: ChartNoAxesCombined, group: 'daily' },
   { id: 'courses', label: 'Dersler & takvim', key: 'nav.courses', icon: BookOpen, group: 'daily' },
+  { id: 'grades', label: 'Not durumu', key: 'nav.grades', icon: GraduationCap, group: 'daily' },
   { id: 'goals', label: 'Hedeflerim', key: 'nav.goals', icon: Target, group: 'daily' },
   { id: 'notes', label: 'Notlar & Fikirler', key: 'nav.notes', icon: NotebookPen, group: 'workshop' },
   { id: 'inventory', label: 'Envanter', key: 'nav.inventory', icon: Boxes, group: 'workshop' },
@@ -44,10 +46,11 @@ export const HEAD_KEYS: Record<string, MessageKey> = {
   habits: 'head.habits',
   review: 'head.review',
   courses: 'head.courses',
+  grades: 'head.grades',
   goals: 'head.goals',
   notes: 'head.notes',
   settings: 'head.settings',
 };
 
 // Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
-export const SECONDARY_TABS = ['habits', 'review', 'courses', 'notes', 'inventory', 'projects', 'settings'];
+export const SECONDARY_TABS = ['habits', 'review', 'courses', 'grades', 'notes', 'inventory', 'projects', 'settings'];

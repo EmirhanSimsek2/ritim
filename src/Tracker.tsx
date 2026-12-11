@@ -72,6 +72,7 @@ const CoursesView = lazy(() => import('./components/CoursesView'));
 const CoursePhotosSection = lazy(() => import('./components/CoursePhotosSection'));
 const MailSuggestionsCard = lazy(() => import('./components/MailSuggestionsCard'));
 const GoalsView = lazy(() => import('./components/GoalsView'));
+const GradesView = lazy(() => import('./grades/GradesView'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 const NotificationCenter = lazy(() => import('./components/NotificationCenter'));
 
@@ -559,6 +560,16 @@ export default function Tracker({
                     />
                   </Suspense>
                 }
+              />
+            </LazyTab>
+          )}
+          {tab === 'grades' && (
+            <LazyTab scope="grades">
+              <GradesView
+                state={state}
+                demo={demo}
+                readOnly={isOffline}
+                onSave={(next, message) => save({ ...latest.current.data!, gradebook: next }, message)}
               />
             </LazyTab>
           )}
