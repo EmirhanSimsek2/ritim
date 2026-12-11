@@ -14,6 +14,7 @@ import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devi
 import { mcpRequest } from './mcp.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
+import { canvasGradesRequest } from './canvas-grades.ts'; // also registers MCP get_grades
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
@@ -216,6 +217,11 @@ export default {
         const response = await coursePhotosRequest(request, path, env);
         if (response) return response;
       }
+      // Grades tab: live, read-only Canvas grade items (session cookie only; the token never leaves the Worker).
+      if (path === '/api/canvas/grades') {
+        const response = await canvasGradesRequest(request, env);
+        if (response) return response;
+      }
       if (path.startsWith('/api/push/')) {
         const response = await pushRequest(request, path, env);
         if (response) return response;
@@ -342,6 +348,9 @@ export default {
             // v3.1 Paket 6: görünüm senkronunu bilmeyen istemci hesaptaki görünüm kopyasını silmesin.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'appearance'))
               patch.config.appearance = oldConfig.appearance;
+            // Grades tab: clients from before it existed must not drop the gradebook.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'gradebook'))
+              patch.config.gradebook = oldConfig.gradebook;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
               patch.config.courses = oldConfig.courses;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))

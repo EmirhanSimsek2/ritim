@@ -84,6 +84,12 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   `list_canvas_upcoming`, `list_canvas_announcements`) over `worker/canvas-client.ts`: GET only, token from the
   `CANVAS_TOKEN` secret sent only to the `CANVAS_BASE_URL` origin (no redirects, no foreign pagination links, no
   response bodies in errors), at most 15 courses and 40 subrequests per call (Workers Free limit is 50).
+- **Grades tab** (`src/grades/`, no migration): `TrackerState.gradebook` (config field, schemas in
+  `src/lib/grades-schema.ts`, calculation in `src/lib/grades.ts`, syllabus seed in `src/lib/grades-seed.ts`) stores
+  per-course components (weights), manual items, a Canvas assignment → component map and pass rules. Canvas grades
+  come from `GET /api/canvas/grades` (`worker/canvas-grades.ts`, session cookie, same read-only client) and are never
+  stored. The average covers only the graded part (ungraded / missing / excused / pending review count as empty, not 0).
+  The Worker keeps `gradebook` when an older client omits it. MCP `get_grades` (mcp-read) returns the same calculation.
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
 - **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
 - **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).
