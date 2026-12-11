@@ -27,14 +27,18 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `a3a40129-88f2-4d21-9195-2a7f7a97b089`** (2026-12-11, read-only Canvas MCP tools, commit
-  `a24293d` on `feat/v3.1-paketler`, no migration).
-- Rollback target: `230b583f-0d82-4379-88e5-0bcbd93c092b`. Backup: `ritim-yedek-CANVAS-ONCESI-2026-12-11.sql`.
+- Current: **Version `e52a158b-3dda-40d4-9a62-74bc20330428`** (2026-12-11, Grades tab + `get_grades`, commit `4cfe9c5`
+  on `feat/v3.1-paketler`, no migration).
+- Rollback target: `a3a40129-88f2-4d21-9195-2a7f7a97b089`. Backup: `ritim-yedek-GRADES-ONCESI-2026-12-11.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-No feature task is queued. Pending **user** steps:
+**Grades tab** (live as `e52a158b`, commit `4cfe9c5`): `src/grades/`, `src/lib/grades*.ts`, `worker/canvas-grades.ts`,
+`/api/canvas/grades`, MCP `get_grades`. No migration. Untested against real Canvas: open the tab on live and check the
+auto component mapping. MATH 207 seed weights are unconfirmed (flagged in the UI).
+
+Pending **user** steps:
 0. Read-only Canvas MCP tools (`worker/mcp-canvas.ts`, `CANVAS_TOKEN` secret, `CANVAS_BASE_URL` var in `wrangler.jsonc`)
    are live but untested against real Canvas: verify `list_canvas_courses` in the claude.ai connector.
    MCP habit / daily-record tools (`worker/mcp-habits.ts`) are live: verify in the claude.ai connector
