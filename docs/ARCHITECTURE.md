@@ -77,6 +77,9 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
 - **Projects** (`src/lib/projects.ts`, `src/projects/`): WIP-limited focus hub stored in `state.projects`; no table of its own.
 - **Scoped device tokens** (`0008`): `quick-note`, `mcp-read`, `mcp-append`, `sleep-sync`, `mail-ingest`; every token route updates `last_used_at`, shown in Settings.
 - **Remote MCP** (`worker/mcp.ts`, `worker/mcp-oauth.ts`, `0011`): Streamable HTTP at `/mcp`, read-only tools plus safe append-only tools (no delete, no history edits); OAuth 2.1 with PKCE S256 and dynamic client registration for claude.ai connectors.
+  Habit / daily-record tools live in `worker/mcp-habits.ts` (`list_habits`, `get_habit_logs`, `get_daily_records`;
+  append: `log_habit`, `add_daily_entry`, `append_day_note`). Appends accept only today or yesterday (Europe/Istanbul),
+  never overwrite an existing habit log, and go through the revision lock (`guardedRowWrite` in `worker/day-write.ts`).
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
 - **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
 - **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).
