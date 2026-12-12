@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadComponent } from './helpers/load-tsx.mjs';
@@ -79,4 +80,15 @@ test('Günüm şeridi: yarım gün tatili, telafi günü ve yaklaşan tarihler',
   assert.match(soon, /6 gün sonra/);
   const quiet = renderToStaticMarkup(createElement(AcademicDatesStrip, { calendar, date: '2027-09-01', onOpen: () => {} }));
   assert.equal(quiet, '');
+});
+
+// iPhone regression: the curriculum table's visually hidden "Actions" header (.sr-only, position:absolute) escaped
+// the horizontal scroll box, widened the layout viewport to ~630px and made Safari zoom the whole tab out.
+test('Curriculum table: hidden header stays inside its scroll box (no page widening on phones)', () => {
+  const html = renderToStaticMarkup(createElement(AcademicView, { state: { ...initialState(), academic: filled() }, demo: true, onSave: noop }));
+  assert.match(html, /<div class="table-scroll"><table class="academic-table">[\s\S]*?class="sr-only"/);
+  const css = readFileSync(new URL('../src/globals.css', import.meta.url), 'utf8');
+  const rule = css.match(/\.table-scroll\{overflow:auto;([^}]*)\}/);
+  assert.ok(rule, '.table-scroll scroll rule missing');
+  assert.match(rule[1], /position:relative/, '.table-scroll must be a containing block for absolute children');
 });
