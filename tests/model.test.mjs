@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState,blankDay,summarise,getSleepHours,elapsed,weekStart,shiftDate,stateSchema,dateSchema} from '../src/lib/model.ts';
+import {initialState,blankDay,summarise,getSleepHours,elapsed,weekStart,shiftDate,followToday,stateSchema,dateSchema} from '../src/lib/model.ts';
 
 test('İlk hafta hedef ve değerlendirmeler boş başlar',()=>{
   const state=initialState();assert.equal(state.goals.from,'');assert.equal(state.goals.studyTotal,null);assert.equal(state.goals.pages,null);assert.equal(state.goals.sleepHours,null);assert.equal(blankDay().amEnergy,null);assert.equal(summarise(state,'2026-11-02','2026-11-08').focus,null);assert.ok(stateSchema.safeParse(state).success);
@@ -17,4 +17,9 @@ test('Eksik puanlar ve soru sonuçları ortalamayı düşürmez',()=>{
 test('Takvim haftası, ay ve yıl geçişleri doğru çalışır',()=>{assert.equal(weekStart('2026-11-08'),'2026-11-02');assert.equal(shiftDate('2026-12-31',1),'2027-01-01');assert.equal(dateSchema.safeParse('2026-02-30').success,false);});
 test('Geçersiz soru sonucu ve boş değer yerine sıfır puan reddedilir',()=>{
   const s=initialState();s.days={'2026-11-07':{...blankDay(),amEnergy:0}};assert.equal(stateSchema.safeParse(s).success,false);
+});
+test('Day rollover: a view parked on the old today follows the calendar; a picked day stays', () => {
+  assert.equal(followToday('2026-12-07', '2026-12-07', '2026-12-08'), '2026-12-08');
+  assert.equal(followToday('2026-12-03', '2026-12-07', '2026-12-08'), '2026-12-03');
+  assert.equal(followToday('2026-12-12', '2026-12-12', '2026-12-12'), '2026-12-12');
 });

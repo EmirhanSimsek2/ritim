@@ -280,7 +280,7 @@ export default function TodayView({
               {t('today.details')} <ArrowUpRight size={15} />
             </button>
           </div>
-          <WeekChart state={state} week={week} onSelectDay={showDay} />
+          <WeekChart state={state} week={week} selected={date} onSelectDay={showDay} />
           <div className="chart-legend">
             <span>
               <i className="green-dot" />
