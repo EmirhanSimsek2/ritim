@@ -126,7 +126,7 @@ export default function Tracker({
   }
   // Desktop focus window (Kıvılcım hotkey): only the Focus card, no navigation chrome.
   const [miniFocus] = useState(() => {
-    const mini = isMiniFocusWindow(location.search);
+    const mini = isMiniFocusWindow(location.pathname, location.search);
     // Fetch the mini view's chunk alongside the state instead of after it.
     if (mini) void loadMiniFocus();
     return mini;

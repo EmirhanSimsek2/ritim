@@ -163,6 +163,10 @@
   // paint instead of after the state has loaded (same value as MINI_FOCUS_TITLE in src/lib/focus-window.ts).
   try {
     var query = new URLSearchParams(location.search);
-    if (query.get('bolum') === 'odak' && query.get('pencere') === 'mini') document.title = 'Ritim Odak';
+    if (
+      location.pathname.replace(/\/+$/, '') === '/odak' ||
+      (query.get('bolum') === 'odak' && query.get('pencere') === 'mini')
+    )
+      document.title = 'Ritim Odak';
   } catch (e) {}
 })();

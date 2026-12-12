@@ -27,9 +27,10 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `90850e8f-af11-4282-9517-bb5934748ad8`** (2026-12-12, Kıvılcım mini-player Focus window
-  `/?bolum=odak&pencere=mini` + faster open; commit `563c6bc` on `feat/v3.1-paketler`, no migration).
-- Rollback target: `93f079bf-79a2-453f-9850-a05ed63fef8c`. Backup: `ritim-yedek-ODAK-HIZ-ONCESI-2026-12-12.sql`.
+- Current: **Version `52c553b4-39ad-4234-9bf1-d50b88018b92`** (2026-12-12, Kıvılcım Focus window on its own path
+  `/odak`; branch `feat/v3.1-paketler`, no migration).
+- Rollback target: `90850e8f-af11-4282-9517-bb5934748ad8` (the helper then needs the previous build too: `/odak` would
+  show the full app). Backup: `ritim-yedek-ODAK-YOL-ONCESI-2026-12-12.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
@@ -53,7 +54,7 @@ Pending **user** steps:
    grouping and push while the window is closed).
 2. Install the new AGÜ Apps Script: Settings › AGÜ Mail → create new key → replace code on script.google.com → revoke old key.
 3. Phase 7 approval: try inbox triage, the backup row in Settings and the sync card on live.
-4. Kıvılcım **Focus window** (live as `90850e8f`): after `npm run install:desktop`; press
+4. Kıvılcım **Focus window** (live as `52c553b4`): after `npm run install:desktop`; press
    Win+Alt+O, sign in once in that window if asked, check tray › *Odak penceresi hep üstte* toggles live.
 
 ## Open items (from the old task queue)
@@ -65,6 +66,9 @@ Pending **user** steps:
 - **Focus window prewarm:** the helper keeps the Edge window loaded and hidden (~370 MB private memory, measured
   2026-12-12; tray *Odak penceresini hazır tut* turns it off). Edge leaves a never-painted hidden window blank when shown
   with `SW_SHOW`, so the helper shows it via minimise → restore (content in ~60 ms). Long hidden periods untested.
+  Never pass `--window-size` to that launch: Edge applies it to every window of the browser process (the main Ritim
+  window opened small). Edge did not restore a custom main-window size from `app_window_placement` in tests (opens at
+  its default ~945×1012).
 - **Focus window (Win+Alt+O):** helper finds the Edge window by its title `Ritim Odak` (`src/lib/focus-window.ts` ↔
   `quicknote.c`); untested on the real machine. If Edge appends a suffix other than `" …"`, or reuses the main Ritim
   app window instead of opening a new one, matching/launch needs adjusting. Win+Alt+O may clash with another app (tray balloon says so).
