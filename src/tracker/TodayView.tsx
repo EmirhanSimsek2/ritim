@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -44,6 +44,9 @@ import EntryList from './EntryList';
 import Stat from './Stat';
 import WeekChart from './WeekChart';
 import { useTrackerFormat, type Summary } from './shared';
+
+// Academic calendar strip: its own small lazy chunk, loaded only when a calendar exists.
+const AcademicDatesStrip = lazy(() => import('../academic/AcademicDatesStrip'));
 
 export type TodayViewProps = {
   state: TrackerState;
@@ -129,6 +132,11 @@ export default function TodayView({
             {t('mail.bannerAction')} <ArrowRight size={15} />
           </button>
         </div>
+      )}
+      {(state.academicCalendar?.events.length ?? 0) > 0 && (
+        <Suspense fallback={null}>
+          <AcademicDatesStrip calendar={state.academicCalendar} date={date} onOpen={() => onNavigate('courses')} />
+        </Suspense>
       )}
       <section className="card daily-records">
         <div className="date-toolbar">

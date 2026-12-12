@@ -4,6 +4,7 @@ import today from './en/today.ts';
 import todayForms from './en/today-forms.ts';
 import habitsGoals from './en/habits-goals.ts';
 import academics from './en/academics.ts';
+import academicStatus from './en/academic-status.ts';
 import settings from './en/settings.ts';
 import inventory from './en/inventory.ts';
 import projects from './en/projects.ts';
@@ -16,6 +17,7 @@ const en = {
   ...todayForms,
   ...habitsGoals,
   ...academics,
+  ...academicStatus,
   ...settings,
   ...inventory,
   ...projects,

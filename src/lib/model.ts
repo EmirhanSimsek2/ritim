@@ -14,6 +14,8 @@ import { projectsSchema, projectWipLimitSchema } from './projects.ts';
 import { milestoneGoalsSchema } from './milestone-goals.ts';
 import { appearanceSchema } from './appearance-sync.ts';
 import { gradebookSchema } from './grades-schema.ts';
+import { academicSchema } from './academic-schema.ts';
+import { academicCalendarSchema } from './academic-calendar-schema.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
@@ -264,6 +266,10 @@ export const stateSchema = z.object({
   appearance: appearanceSchema.optional(),
   // Grades tab: syllabus weights, manual grades and Canvas mapping per course (older records lack it).
   gradebook: gradebookSchema.optional(),
+  // Academic status: curriculum, attempts, prerequisites, AI notes, GPA scenario (older records lack it).
+  academic: academicSchema.optional(),
+  // Academic calendar: term dates, holidays, make-up days, exams and deadlines (older records lack it).
+  academicCalendar: academicCalendarSchema.optional(),
   // v3 Faz 2: dinamik dersler, akademik dönemler ve haftalık ders programı (eski kayıtlarda opsiyonel).
   courses: coursesSchema.optional(),
   terms: academicTermsSchema.optional(),

@@ -1,0 +1,96 @@
+/* Academic status tab (src/academic/*). Palette variables only, so all 7 palettes × light/dark keep AA contrast. */
+.academic-head h2,
+.academic-sim h2,
+.academic-notes h2,
+.academic-import h2 { display: flex; align-items: center; gap: 8px; }
+.academic-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.academic-empty { margin-top: 18px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--field-bg); }
+.academic-empty p:first-child { font-size: 13px; color: var(--ink); }
+
+.academic-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.academic-stat { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--field-bg); min-width: 0; }
+.academic-stat small { font-size: 11px; color: var(--muted); }
+.academic-stat b { font-size: 26px; font-weight: 600; color: var(--green); letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
+.academic-stat span { font-size: 11px; color: var(--muted); }
+
+.academic-mismatch { display: flex; gap: 10px; align-items: flex-start; margin-top: 14px; padding: 12px 14px; border: 1px solid var(--danger-text); border-radius: 10px; font-size: 12px; color: var(--ink); line-height: 1.6; }
+.academic-mismatch svg { color: var(--danger-text); margin-top: 2px; }
+.academic-mismatch ul { margin: 4px 0 0; padding-left: 18px; }
+.academic-warn { font-size: 12px; color: var(--danger-text); margin: 6px 0; }
+
+.academic-scale { margin-top: 14px; font-size: 12px; color: var(--ink); }
+.academic-scale summary { cursor: pointer; color: var(--green); font-weight: 550; }
+.academic-scale ul { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.academic-scale li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--field-bg); color: var(--ink); }
+.academic-badge { display: inline-flex; align-items: center; font-size: 10px; color: var(--muted); background: var(--light); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+.academic-badge.warn { color: var(--ink); border: 1px solid var(--accent-line); }
+
+.academic-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
+.academic-form .field { margin-bottom: 12px; }
+.academic-span-2 { grid-column: span 2; }
+.academic-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; align-items: center; margin-top: 8px; }
+.academic-spacer { flex: 1; }
+.academic-danger { color: var(--danger-text); }
+
+.academic-semester h3 { justify-content: space-between; flex-wrap: wrap; color: var(--ink); }
+.academic-semester h3 small { font-weight: 400; color: var(--muted); }
+.academic-semester:first-of-type h3 { margin-top: 0; }
+.academic-table th,
+.academic-table td { color: var(--ink); vertical-align: top; }
+.academic-table thead th { color: var(--muted); }
+.academic-table tbody th { font-size: 12px; font-weight: 600; padding: 14px 10px; background: transparent; border-block: 0; border-bottom: 1px solid var(--line); }
+.academic-table td { padding: 14px 10px; white-space: normal; }
+.academic-table td:nth-child(2) { min-width: 220px; }
+.academic-table tr[data-status='notTaken'] td,
+.academic-table tr[data-status='notTaken'] th { color: var(--muted); }
+.academic-table small { display: block; color: var(--muted); margin-top: 4px; font-size: 11px; }
+.academic-table .academic-lock { display: flex; align-items: center; gap: 4px; color: var(--danger-text); }
+.academic-edit-row td { background: var(--field-bg); }
+.academic-status { display: inline-flex; font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); white-space: nowrap; background: var(--paper); }
+.academic-status[data-status='passed'] { color: var(--green); border-color: var(--accent-line); }
+.academic-status[data-status='taking'] { color: var(--ink); border-color: var(--accent-line); background: var(--light); }
+.academic-status[data-status='failed'] { color: var(--danger-text); border-color: var(--danger-text); }
+.academic-status[data-status='notTaken'] { color: var(--muted); }
+
+.academic-editor { display: flex; flex-direction: column; gap: 6px; }
+.academic-attempts { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px 12px; margin: 0; }
+.academic-attempts legend { font-size: 12px; color: var(--ink); padding: 0 4px; }
+.academic-attempts .helper { margin: 0 0 8px; }
+.academic-attempt { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.academic-attempt input,
+.academic-attempt select { border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: var(--ink); padding: 7px 10px; font-size: 12px; min-height: 36px; }
+.academic-attempt input { flex: 1 1 140px; }
+
+.academic-prereq-list { list-style: none; margin: 0; padding: 0; }
+.academic-prereq-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink); }
+.academic-prereq-list li strong { display: inline-flex; align-items: center; gap: 4px; }
+.academic-prereq-list li[data-locked='1'] strong { color: var(--danger-text); }
+.academic-prereq-arrow { color: var(--muted); }
+.academic-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--field-bg); color: var(--ink); }
+.academic-chip[data-ok='1'] { color: var(--green); border-color: var(--accent-line); }
+.academic-chip[data-ok='0'] { color: var(--danger-text); border-color: var(--danger-text); }
+
+.academic-sim-list { list-style: none; margin: 0; padding: 0; }
+.academic-sim-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.academic-sim-name { display: flex; flex-direction: column; gap: 3px; min-width: 0; font-size: 12px; color: var(--ink); overflow-wrap: anywhere; }
+.academic-sim-name small { color: var(--muted); }
+.academic-sim-list select { border: 1px solid var(--line); border-radius: 8px; background: var(--field-bg); color: var(--ink); padding: 6px 10px; min-height: 36px; min-width: 76px; }
+.academic-sim-result { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 14px; margin-top: 16px; color: var(--muted); }
+.academic-sim-result > span { display: flex; flex-direction: column; gap: 2px; }
+.academic-sim-result small { font-size: 11px; color: var(--muted); }
+.academic-sim-result b { font-size: 26px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.academic-sim-result b[data-delta='+'] { color: var(--green); }
+.academic-sim-result b[data-delta='-'] { color: var(--danger-text); }
+.academic-sim-basis { flex-basis: 100%; }
+
+.academic-privacy { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--green); margin: -8px 0 12px; }
+.academic-import-summary { font-size: 12px; color: var(--ink); margin: 0 0 10px; }
+.academic-import textarea { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+.academic-check { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink); margin-top: 12px; }
+.academic-notes textarea { min-height: 130px; }
+
+@media (max-width: 720px) {
+  .academic-stats { grid-template-columns: 1fr; }
+  .academic-form { grid-template-columns: 1fr 1fr; }
+  .academic-span-2 { grid-column: 1 / -1; }
+}

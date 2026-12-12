@@ -90,6 +90,18 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   come from `GET /api/canvas/grades` (`worker/canvas-grades.ts`, session cookie, same read-only client) and are never
   stored. The average covers only the graded part (ungraded / missing / excused / pending review count as empty, not 0).
   The Worker keeps `gradebook` when an older client omits it. MCP `get_grades` (mcp-read) returns the same calculation.
+- **Academic status tab** (`src/academic/`, no migration): `TrackerState.academic` (schema `src/lib/academic-schema.ts`,
+  logic `src/lib/academic.ts`) holds the official summary, curriculum courses with attempt history and prerequisites,
+  AI notes and a GPA scenario. GPA is ECTS-weighted (AGÜ: latest graded attempt; S/U/EX/W/I excluded, NA = 0; letter
+  points not seen on a transcript are flagged `confirmed: false`). The repo holds only the curriculum skeleton
+  (`src/lib/academic-seed.ts`); grades come from the paste importer (`src/lib/academic-parse.ts`, drops identity lines,
+  long digit runs and preparatory courses; the pasted text is never stored). MCP (`worker/mcp-academic.ts`, mcp-read):
+  `get_academic_status`, `get_ai_notes`, `get_academic_calendar`.
+- **Academic calendar** (`TrackerState.academicCalendar`, `src/lib/academic-calendar*.ts`): dated events (term, holiday,
+  break, exam, registration, deadline, grades, makeup, event). Holidays are derived at render time, never written into
+  `scheduleWeekSkips`: a slot on a holiday is skipped unless the week has an explicit `attend` override. A make-up day with
+  `makeupFor` shows that weekday's slots read-only. "Set terms from calendar" derives week 1 / total / break weeks for
+  `config.terms` after a preview. The Worker keeps both fields when an older client omits them.
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
 - **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
 - **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).

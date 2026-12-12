@@ -6,6 +6,7 @@
 //   today-forms   score, dayForm, readingForm, activity, learn, entry, sleepForm, backlog, planRes
 //   habits-goals  habit, goals, milestone, goalsForm
 //   academics     courses, sched, term, photos, mail, notif, mailSet, grades
+//   academic-status acad, cal
 //   settings      settings, appearance, mcp, push, sleepSync, theme, backup, syncFail, import, transcribeSet, desktopSet
 //   inventory     inv, invForm, catMove, bulk, lowStock
 //   projects      proj, homeProj, spaces, spaceFilter, spaceRail, studio
@@ -15,6 +16,7 @@ import today from './tr/today.ts';
 import todayForms from './tr/today-forms.ts';
 import habitsGoals from './tr/habits-goals.ts';
 import academics from './tr/academics.ts';
+import academicStatus from './tr/academic-status.ts';
 import settings from './tr/settings.ts';
 import inventory from './tr/inventory.ts';
 import projects from './tr/projects.ts';
@@ -26,6 +28,7 @@ const tr = {
   ...todayForms,
   ...habitsGoals,
   ...academics,
+  ...academicStatus,
   ...settings,
   ...inventory,
   ...projects,
