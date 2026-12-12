@@ -1,11 +1,11 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `feat/v3.1-paketler` (from `main`) · **Last updated:** 2026-12-10
+- **Version:** 3.1.0 · **Branch:** `feat/sabah-ozeti` (from `feat/v3.1-paketler`) · **Last updated:** 2026-12-12
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
 Ritim (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
-latest `0012`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
+latest `0013`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
 calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
 TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
 
@@ -13,8 +13,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 747 unit tests (1 HKCU registry test skipped outside Windows) + 19 smoke tests (run in CI).
-  First bundle 223.38 kB gzip (`NoteEditor` 149.3 kB, `ProjectsView` 10.42 kB gzip, both lazy).
+- Baseline: 783 unit tests (1 HKCU registry test skipped outside Windows) + 21 smoke tests (run in CI).
+  First bundle 235.00 kB gzip (measured 2026-12-12; 234.32 kB before the morning digest) (`NoteEditor` 149.3 kB, `ProjectsView` 10.42 kB gzip, both lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
   (`data-style="glass"` fixed, `src/glass.css`; Classic removed in v3.1, old `ritim-style` key is ignored and deleted).
@@ -35,6 +35,11 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Morning digest + Canvas announcement scan** (branch `feat/sabah-ozeti`, commits `e737909`…, **not deployed**; replaces
+the daily Claude Duet reminder). Migration `0013` (prefs columns, `mail_suggestions.source/link`, `job_status`) and a
+second cron `30 * * * *` (already in the local `wrangler.jsonc`). User steps: SQL backup → apply `0013` remote →
+deploy → Settings › Bildirimler › *Özeti şimdi gönder* → next morning 07:00 check → turn Duet off.
+
 **Academic status + academic calendar** (live as `46fde6ec`; `src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
 migration): user pastes transcript / curriculum-form text into the importer on live, checks the summary matches (no
 mismatch warning), loads the AGÜ 2026–27 calendar and runs "Set terms from calendar". Open: make-up day mapping and the
@@ -47,7 +52,7 @@ auto component mapping. MATH 207 seed weights are unconfirmed (flagged in the UI
 
 Pending **user** steps:
 0. Read-only Canvas MCP tools (`worker/mcp-canvas.ts`, `CANVAS_TOKEN` secret, `CANVAS_BASE_URL` var in `wrangler.jsonc`)
-   are live but untested against real Canvas: verify `list_canvas_courses` in the claude.ai connector.
+   are live; `list_canvas_announcements` and `list_canvas_upcoming` returned real AGÜ data on 2026-12-12 (claude.ai connector).
    MCP habit / daily-record tools (`worker/mcp-habits.ts`) are live: verify in the claude.ai connector
    `…workers.dev/mcp` (`list_habits`, `log_habit`, `add_daily_entry`, `append_day_note`) (committed as `d3bcc70`, not pushed).
 1. Phase 8 (v3.1) approval: run `npm run install:app` on the real machine (Edge app mode shortcut; verify taskbar
@@ -63,6 +68,10 @@ Pending **user** steps:
 - Deferred by user: Package 5 (wristband / sleep).
 
 ## Open questions / risks
+- **Morning digest / Canvas scan (untested live):** Workers Free allows 10 ms CPU per cron run; the scan (Canvas JSON +
+  push encryption) was not measured on Cloudflare. One AI JSON object per announcement: an announcement with two dated
+  events yields one card. Canvas → Ritim course mapping is by gradebook link, code or name: `ENGLISH I-S9` does not map
+  to `English 101` unless the Grades tab links it (cards then have no course until accepted).
 - **Focus window prewarm:** the helper keeps the Edge window loaded and hidden (~370 MB private memory, measured
   2026-12-12; tray *Odak penceresini hazır tut* turns it off). Edge leaves a never-painted hidden window blank when shown
   with `SW_SHOW`, so the helper shows it via minimise → restore (content in ~60 ms). Long hidden periods untested.
