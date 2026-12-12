@@ -27,9 +27,9 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `93f079bf-79a2-453f-9850-a05ed63fef8c`** (2026-12-12, Kıvılcım mini-player Focus window
-  `/?bolum=odak&pencere=mini`; commit `8b853a9` on `feat/v3.1-paketler`, no migration).
-- Rollback target: `722ddb59-3da9-4c40-ac3a-896bdecc5d7f`. Backup: `ritim-yedek-ODAK-PENCERESI-ONCESI-2026-12-12.sql`.
+- Current: **Version `90850e8f-af11-4282-9517-bb5934748ad8`** (2026-12-12, Kıvılcım mini-player Focus window
+  `/?bolum=odak&pencere=mini` + faster open; commit `563c6bc` on `feat/v3.1-paketler`, no migration).
+- Rollback target: `93f079bf-79a2-453f-9850-a05ed63fef8c`. Backup: `ritim-yedek-ODAK-HIZ-ONCESI-2026-12-12.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
@@ -53,7 +53,7 @@ Pending **user** steps:
    grouping and push while the window is closed).
 2. Install the new AGÜ Apps Script: Settings › AGÜ Mail → create new key → replace code on script.google.com → revoke old key.
 3. Phase 7 approval: try inbox triage, the backup row in Settings and the sync card on live.
-4. Kıvılcım **Focus window** (live as `93f079bf`): after `npm run install:desktop`; press
+4. Kıvılcım **Focus window** (live as `90850e8f`): after `npm run install:desktop`; press
    Win+Alt+O, sign in once in that window if asked, check tray › *Odak penceresi hep üstte* toggles live.
 
 ## Open items (from the old task queue)
