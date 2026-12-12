@@ -223,7 +223,10 @@ export function useMailSuggestions({
         start: suggestion.startDate ?? '',
         end: suggestion.endDate ?? '',
         note: noteParts.join('\n').slice(0, 2000),
-        source: 'AGÜ Mail',
+        source:
+          suggestion.source === 'canvas'
+            ? `Canvas${suggestion.link ? ` · ${suggestion.link}` : ''}`.slice(0, 500)
+            : 'AGÜ Mail',
       },
       fromMailId: suggestion.id,
     });
