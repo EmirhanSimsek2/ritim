@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import worker from '../worker/index.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 import { memoryR2 } from './helpers/memory-r2.mjs';
@@ -59,7 +59,8 @@ const photoRow = (id, data, extra = {}) => ({
 });
 
 test('parseArgs: varsayılan klasör, --out, --dry-run ve hatalı seçenekler', () => {
-  assert.equal(parseArgs([]).out, DEFAULT_OUT);
+  // The default is a Windows path; resolve() keeps it as is on Windows and prefixes the working folder on Linux CI.
+  assert.equal(parseArgs([]).out, resolve(DEFAULT_OUT));
   assert.equal(parseArgs([]).dryRun, false);
   const opts = parseArgs(['--dry-run', '--out', 'C:\\yedek\\m']);
   assert.equal(opts.dryRun, true);
