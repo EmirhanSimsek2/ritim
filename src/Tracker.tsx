@@ -73,6 +73,8 @@ const CoursePhotosSection = lazy(() => import('./components/CoursePhotosSection'
 const MailSuggestionsCard = lazy(() => import('./components/MailSuggestionsCard'));
 const GoalsView = lazy(() => import('./components/GoalsView'));
 const GradesView = lazy(() => import('./grades/GradesView'));
+const AcademicView = lazy(() => import('./academic/AcademicView'));
+const AcademicCalendarCard = lazy(() => import('./academic/AcademicCalendarCard'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 const NotificationCenter = lazy(() => import('./components/NotificationCenter'));
 
@@ -81,6 +83,7 @@ function initialTab() {
   if (section === 'gun-plani') return 'planner';
   if (section === 'aliskanliklar') return 'habits';
   if (section === 'dersler') return 'courses';
+  if (section === 'akademik') return 'academic';
   if (section === 'hedefler') return 'goals';
   if (section === 'notlar') return 'notes';
   if (section === 'envanter') return 'inventory';
@@ -550,6 +553,15 @@ export default function Tracker({
                     </Suspense>
                   ) : null
                 }
+                calendarSection={
+                  <Suspense fallback={null}>
+                    <AcademicCalendarCard
+                      state={state}
+                      readOnly={isOffline}
+                      onSave={(patch, message) => save({ ...latest.current.data!, ...patch }, message)}
+                    />
+                  </Suspense>
+                }
                 photosSection={
                   <Suspense fallback={null}>
                     <CoursePhotosSection
@@ -570,6 +582,16 @@ export default function Tracker({
                 demo={demo}
                 readOnly={isOffline}
                 onSave={(next, message) => save({ ...latest.current.data!, gradebook: next }, message)}
+              />
+            </LazyTab>
+          )}
+          {tab === 'academic' && (
+            <LazyTab scope="academic">
+              <AcademicView
+                state={state}
+                demo={demo}
+                readOnly={isOffline}
+                onSave={(next, message) => save({ ...latest.current.data!, academic: next }, message)}
               />
             </LazyTab>
           )}

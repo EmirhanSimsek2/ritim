@@ -13,7 +13,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 663 unit tests (662 + 1 skipped HKCU registry test outside Windows) + 17 smoke tests (run in CI).
+- Baseline: 747 unit tests (1 HKCU registry test skipped outside Windows) + 19 smoke tests (run in CI).
   First bundle 223.38 kB gzip (`NoteEditor` 149.3 kB, `ProjectsView` 10.42 kB gzip, both lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
@@ -34,6 +34,12 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Academic status + academic calendar** (`src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
+migration): user pastes transcript / curriculum-form text into the importer on live, checks the summary matches (no
+mismatch warning), loads the AGÜ 2026–27 calendar and runs "Set terms from calendar". Open: make-up day mapping and the
+28 Oct half-day start time (13:00, unconfirmed) — set them in the calendar card once announced; letter points for
+A, B, C, D unconfirmed.
+
 **Grades tab** (live as `e52a158b`, commit `4cfe9c5`): `src/grades/`, `src/lib/grades*.ts`, `worker/canvas-grades.ts`,
 `/api/canvas/grades`, MCP `get_grades`. No migration. Untested against real Canvas: open the tab on live and check the
 auto component mapping. MATH 207 seed weights are unconfirmed (flagged in the UI).

@@ -1,0 +1,47 @@
+/* Academic calendar card (Courses tab) and the Today strip. Palette variables only (AA in all palettes). */
+.academic-calendar h2 { display: flex; align-items: center; gap: 8px; }
+.academic-calendar .academic-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+.academic-calendar .academic-empty { margin-top: 4px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--field-bg); }
+.academic-calendar .academic-empty p { font-size: 13px; color: var(--ink); margin-bottom: 12px; }
+.academic-calendar .academic-form { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 12px; }
+.academic-calendar .academic-form .field { margin-bottom: 12px; }
+.academic-calendar .academic-span-2 { grid-column: span 2; }
+.academic-calendar .academic-form-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 8px; }
+.calendar-editor { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--field-bg); margin-bottom: 14px; }
+
+.calendar-events { list-style: none; margin: 0; padding: 0; }
+.calendar-events li { display: grid; grid-template-columns: minmax(150px, 210px) auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--ink); }
+.calendar-events li[data-current='1'] { background: var(--light); border-radius: 8px; padding-inline: 8px; }
+.calendar-date { font-variant-numeric: tabular-nums; color: var(--ink); }
+.calendar-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.calendar-label small { color: var(--muted); font-size: 11px; }
+.calendar-actions { display: inline-flex; gap: 2px; }
+.calendar-kind { display: inline-flex; font-size: 10px; font-weight: 600; letter-spacing: 0.2px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--ink); background: var(--field-bg); white-space: nowrap; }
+.calendar-kind[data-kind='holiday'],
+.calendar-kind[data-kind='break'] { color: var(--green); border-color: var(--accent-line); background: var(--light); }
+.calendar-kind[data-kind='exam'],
+.calendar-kind[data-kind='deadline'] { color: var(--danger-text); border-color: var(--danger-text); background: var(--paper); }
+.calendar-kind[data-kind='makeup'] { border-style: dashed; border-color: var(--accent-line); }
+.calendar-footer { margin: 12px 0 0; }
+.calendar-proposals { padding: 14px; border: 1px solid var(--accent-line); border-radius: 12px; background: var(--field-bg); margin-bottom: 14px; font-size: 12px; color: var(--ink); }
+.calendar-proposals h3 { margin: 0 0 6px; color: var(--ink); }
+.calendar-proposals ul { margin: 0; padding-left: 18px; line-height: 1.8; }
+.calendar-proposals small { color: var(--muted); }
+
+.academic-dates { display: flex; align-items: flex-start; gap: 12px; padding: 14px 16px; margin-bottom: 18px; border: 1px solid var(--accent-line); border-radius: 12px; background: var(--light); color: var(--ink); font-size: 12px; }
+.academic-dates > svg { color: var(--green); margin-top: 2px; }
+.academic-dates-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.academic-dates-body strong { font-weight: 600; color: var(--ink); }
+.academic-dates-body ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.academic-dates-body li { overflow-wrap: anywhere; line-height: 1.6; }
+.academic-dates-body small { color: var(--muted); }
+.academic-dates .calendar-kind { font-size: 10px; }
+.academic-dates .text-button { color: var(--green); }
+
+@media (max-width: 720px) {
+  .calendar-events li { display: flex; flex-wrap: wrap; }
+  .calendar-events .calendar-actions { margin-left: auto; }
+  .calendar-events .calendar-label { flex-basis: 100%; order: 3; }
+  .academic-calendar .academic-form { grid-template-columns: 1fr 1fr; }
+  .academic-calendar .academic-span-2 { grid-column: 1 / -1; }
+}

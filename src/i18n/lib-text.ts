@@ -4,6 +4,16 @@
 // ("Dosya yüklenemedi. Dosya boyutu sınırı aşıyor.") cümle cümle çevrilir.
 // Yeni bir Türkçe hata metni eklediğinde buraya İngilizcesini de ekle: tests/i18n-coverage.test.mjs denetler.
 export const LIB_TEXT_EN: Record<string, string> = {
+  // academic-schema.ts / academic-calendar-schema.ts
+  'Ders kodu boş olamaz.': 'The course code cannot be empty.',
+  'Ders kodu yalnızca harf ve rakam içerebilir.': 'The course code may only contain letters and digits.',
+  'Ders kodları tekrarlanamaz.': 'Course codes cannot repeat.',
+  'Senaryoda en fazla 30 ders olabilir.': 'A scenario can have at most 30 courses.',
+  'Senaryo silinmiş bir derse bağlı.': 'The scenario refers to a deleted course.',
+  'Etkinlik adı boş olamaz.': 'The event name cannot be empty.',
+  'Etkinlik en fazla 200 gün sürebilir.': 'An event can last at most 200 days.',
+  'Telafi tarihi yalnızca telafi gününde seçilir.': 'A make-up date can only be set on a make-up day.',
+  'Etkinlik kimlikleri tekrarlanamaz.': 'Event IDs cannot repeat.',
   // model.ts
   'Ders kimliğini kontrol et.': 'Check the course ID.',
   'Ders adı boş olamaz.': 'The course name cannot be empty.',
