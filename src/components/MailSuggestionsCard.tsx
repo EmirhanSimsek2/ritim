@@ -75,7 +75,10 @@ export default function MailSuggestionsCard({
               ? `${formatDate(item.startDate, false, intl)} – ${formatDate(item.endDate, false, intl)}`
               : formatDate(item.startDate, false, intl)
             : null;
-          const gmailUrl = gmailSearchUrl(item.sender, item.subject, mailAccount);
+          const isCanvas = item.source === 'canvas';
+          const gmailUrl = isCanvas ? null : gmailSearchUrl(item.sender, item.subject, mailAccount);
+          // Only an https Canvas link is rendered as href (the value comes from the Canvas API via the Worker).
+          const canvasUrl = isCanvas && item.link && /^https:\/\//i.test(item.link) ? item.link : null;
           const extra = mailSuggestionActions(item, scheduleSlots);
           const crossWeekDate = formatDate(weekStart(item.startDate ?? today()), false, intl);
           return (
@@ -91,6 +94,7 @@ export default function MailSuggestionsCard({
                 <span className="mail-course-tag">
                   {course ? course.code || course.name : t('mail.courseGeneral')}
                 </span>
+                {isCanvas && <span className="mail-course-tag">{t('mail.sourceCanvas')}</span>}
                 {dateText && <span className="mail-date-tag">{dateText}</span>}
               </div>
 
@@ -110,6 +114,12 @@ export default function MailSuggestionsCard({
                 >
                   <ExternalLink size={14} aria-hidden="true" />
                   {t('mail.openInGmail')}
+                </a>
+              )}
+              {canvasUrl && (
+                <a className="mail-suggestion-open" href={canvasUrl} target="_blank" rel="noopener noreferrer">
+                  <ExternalLink size={14} aria-hidden="true" />
+                  {t('mail.openInCanvas')}
                 </a>
               )}
 

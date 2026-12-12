@@ -1,0 +1,17 @@
+/* Morning digest section inside the push settings card. Palette variables only (7 palettes × light/dark). */
+.digest-settings {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.digest-settings h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.digest-settings ul.helper {
+  margin: 12px 0;
+  padding-left: 18px;
+}
+.digest-settings ul.helper li + li { margin-top: 4px; }
+.digest-settings .button { margin-top: 4px; }
