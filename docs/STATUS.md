@@ -27,14 +27,14 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `e52a158b-3dda-40d4-9a62-74bc20330428`** (2026-12-11, Grades tab + `get_grades`, commit `4cfe9c5`
-  on `feat/v3.1-paketler`, no migration).
-- Rollback target: `a3a40129-88f2-4d21-9195-2a7f7a97b089`. Backup: `ritim-yedek-GRADES-ONCESI-2026-12-11.sql`.
+- Current: **Version `46fde6ec-d0ae-480f-84b4-e01bd2663de7`** (2026-12-12, Academic status + academic calendar, commit
+  `73f86d7` on `feat/v3.1-paketler`, no migration).
+- Rollback target: `e52a158b-3dda-40d4-9a62-74bc20330428`. Backup: `ritim-yedek-AKADEMIK-ONCESI-2026-12-12.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Academic status + academic calendar** (`src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
+**Academic status + academic calendar** (live as `46fde6ec`; `src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
 migration): user pastes transcript / curriculum-form text into the importer on live, checks the summary matches (no
 mismatch warning), loads the AGÜ 2026–27 calendar and runs "Set terms from calendar". Open: make-up day mapping and the
 28 Oct half-day start time (13:00, unconfirmed) — set them in the calendar card once announced; letter points for
