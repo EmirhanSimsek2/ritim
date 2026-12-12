@@ -163,12 +163,31 @@ test('Push API + Cron: okuma hatırlatması, yaklaşan sınav uyarısı, dedupe 
     });
     assert.equal(resDup.readingSent, 0);
 
-    // 2) İstanbul saat 09:00 (UTC 06:00), 2026-12-07 -> 2026-12-10 (3 gün kaldı) sınav uyarısı gider
+    // 2) İstanbul saat 09:00 (UTC 06:00), 2026-12-07 -> 2026-12-10 (3 gün kaldı) sınav uyarısı gider.
+    // The separate exam push only runs while the morning digest (default on since 0013) is off.
+    const setPrefs = (prefs) =>
+      worker.fetch(
+        new Request(`${ORIGIN}/api/push/prefs`, {
+          method: 'PUT',
+          headers: { origin: ORIGIN, cookie, 'content-type': 'application/json' },
+          body: JSON.stringify(prefs),
+        }),
+        env,
+      );
+    assert.equal((await setPrefs({ digestEnabled: false })).status, 200);
     const resExam = await runScheduledNotifications(env, {
       now: new Date('2026-12-07T06:00:00Z'),
       fetchImpl: mockFetch,
     });
     assert.equal(resExam.examSent, 1);
+
+    // With the digest on, the exam is in the digest instead: no separate push (2026-12-09 = 1 day before).
+    assert.equal((await setPrefs({ digestEnabled: true })).status, 200);
+    const resFolded = await runScheduledNotifications(env, {
+      now: new Date('2026-12-09T06:00:00Z'),
+      fetchImpl: mockFetch,
+    });
+    assert.equal(resFolded.examSent, 0);
 
     // 410 Gone abonelik gerçekten silinmiş olmalı (1 abonelik kaldı)
     const cfgRes = await worker.fetch(new Request(`${ORIGIN}/api/push/config`, { headers: { cookie } }), env);

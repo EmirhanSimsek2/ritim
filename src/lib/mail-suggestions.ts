@@ -11,6 +11,9 @@ export type MailSuggestionUrgency = (typeof MAIL_SUGGESTION_URGENCIES)[number];
 export const MAIL_SUGGESTION_STATUSES = ['pending', 'accepted', 'dismissed'] as const;
 export type MailSuggestionStatus = (typeof MAIL_SUGGESTION_STATUSES)[number];
 
+export const SUGGESTION_SOURCES = ['mail', 'canvas'] as const;
+export type SuggestionSource = (typeof SUGGESTION_SOURCES)[number];
+
 export const MAX_MAIL_BATCH = 10;
 export const MAX_MAIL_BODY_CHARS = 4_000;
 /** POST /api/mail-ingest gövde sınırı (worker) — Apps Script bunun altında kalacak şekilde keser. */
@@ -33,6 +36,10 @@ export const mailSuggestionSchema = z.object({
   status: z.enum(MAIL_SUGGESTION_STATUSES),
   createdAt: z.number().int().min(0),
   resolvedAt: z.number().int().min(0).nullable(),
+  /** Where the suggestion came from: an AGÜ mail (Apps Script) or a Canvas announcement (cron scan). */
+  source: z.enum(SUGGESTION_SOURCES).default('mail'),
+  /** Canvas announcement URL for `source: 'canvas'`. */
+  link: z.string().max(500).nullable().default(null),
 });
 export type MailSuggestion = z.infer<typeof mailSuggestionSchema>;
 
