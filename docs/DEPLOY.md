@@ -41,6 +41,10 @@ npx wrangler d1 migrations apply ritim-db --remote
 ```
 Check `git diff <last-deployed-commit> -- migrations/` first; skip this step when no new migration exists.
 
+**Cron triggers** live in the gitignored root `wrangler.jsonc` (`triggers.crons`); keep them equal to
+`wrangler.example.jsonc`. Since `0013` there are two: `0 * * * *` (pushes + morning digest) and `30 * * * *`
+(Canvas announcement scan, must match `CANVAS_SCAN_CRON` in `worker/index.ts`). `wrangler deploy` applies them.
+
 ## 4. Deploy
 ```powershell
 npm run deploy
@@ -66,7 +70,7 @@ Cloudflare R2 and Workers AI lack hard billing caps, so the Worker reserves budg
 | R2 storage | 10 GB | 9 GB (`media` sum) | Reject upload (507); deletes allowed |
 | R2 Class A (writes) | 1M / month | 500k / month | Reject writes (429) until next month |
 | R2 Class B (reads) | 10M / month | 5M / month | Reject reads (429) until next month |
-| Workers AI (transcribe/mail) | 10k neurons / day | 8k neurons / day | Reject AI calls (429) until next day |
+| Workers AI (transcribe/mail/Canvas) | 10k neurons / day | 8k neurons / day (mail ≤ 3k, Canvas ≤ 1.5k) | Reject AI calls (429) / rule-based fallback until next day |
 
 R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Workers & Pages → Plans`) so overages fail cleanly instead of billing.
 
