@@ -110,3 +110,22 @@ test('digestHealth: 401 → auth, a day of failures → stale, recovered → non
   assert.equal(h(null, { mailDevices: [silent, { lastUsedAt: now - 3_600_000, createdAt: 0 }] }).mail, false);
   assert.equal(h(null).mail, false);
 });
+
+test('a first line longer than the body limit is cut, never replaced by only "+N satır daha"', () => {
+  const many = Array.from({ length: 8 }, (_, i) => ({
+    courseId: 'prog',
+    canvasCourse: 'INTRODUCTION TO PROGRAMMING-S1',
+    name: `Very long laboratory assignment title number ${i + 1}`,
+    due: '2026-12-15 23:59',
+  }));
+  const out = buildMorningDigest({ ...base, assignments: many, exams: [exam({})] });
+  const lines = out.body.split('\n');
+  assert.ok(lines[0].startsWith('Yarın: EE 101 Very long laboratory'), lines[0]);
+  assert.ok(lines[0].endsWith('…'));
+  assert.equal(lines[1], '+1 satır daha');
+  assert.ok(out.body.length <= 300);
+
+  const single = buildMorningDigest({ ...base, assignments: many });
+  assert.equal(single.body.split('\n').length, 1);
+  assert.ok(single.body.endsWith('…'));
+});

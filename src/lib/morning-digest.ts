@@ -164,8 +164,16 @@ export function buildMorningDigest(input: DigestInput): { title: string; body: s
     out.push(line);
     length += extra;
   }
+  // No content line fit (a single very long first line): keep a cut first line so the push is never only "+N".
+  if (lines.length && out.length === health.length) {
+    const tail = dropped > 1 ? `+${dropped - 1} satır daha` : '';
+    const room = BODY_MAX - length - (out.length ? 1 : 0) - (tail ? tail.length + 1 : 0);
+    if (room > 1) {
+      out.push(lines[0].slice(0, room - 1) + '…');
+      dropped -= 1;
+    }
+  }
   if (dropped) out.push(`+${dropped} satır daha`);
-  if (out.length === 0) out.push(lines[0].slice(0, BODY_MAX - 1) + '…');
 
   const todayCount = known.filter((k) => k.date === today).length;
   const title =

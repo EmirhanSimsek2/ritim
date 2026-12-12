@@ -29,6 +29,18 @@ test('matchRitimCourse: Canvas code wins; a bare number from "MATH 103/165" neve
   assert.equal(matchRitimCourse(canvas(364, 'SIGNALS AND SYSTEMS-S1'), archived), null);
 });
 
+test('matchRitimCourse: codes and names match as whole tokens, not substrings', () => {
+  const courses = [
+    { id: 'phy1', name: 'Physics I', code: '' },
+    { id: 'ee204', name: 'Circuits', code: 'EE 204' },
+  ];
+  assert.equal(matchRitimCourse(canvas(1, 'PHYSICS II-S1'), courses), null);
+  assert.equal(matchRitimCourse(canvas(2, 'PHYSICS I-S1'), courses), 'phy1');
+  assert.equal(matchRitimCourse(canvas(3, 'Electronics', 'EEE 204'), courses), null);
+  assert.equal(matchRitimCourse(canvas(4, 'Electronics', 'EE 204-S2'), courses), 'ee204');
+  assert.equal(matchRitimCourse(canvas(5, 'Lab', 'EE2045'), courses), null);
+});
+
 test('matchRitimCourse: a gradebook course linked by canvasCourseId maps through its code', () => {
   const gradebook = { courses: [{ id: 'eng-101', code: 'ENG 101', canvasCourseId: 57 }] };
   assert.equal(matchRitimCourse(canvas(57, 'ENGLISH I-S9'), DEFAULT_COURSES, gradebook), 'eng');

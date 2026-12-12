@@ -144,6 +144,8 @@ test('scan: new announcement → one pending Canvas card with the known course, 
     const notDue = await runCanvasAnnouncementScan(ctx.env, { now: new Date('2026-12-12T05:30:00Z'), fetchImpl: ctx.fetchImpl });
     assert.deepEqual([notDue.ran, notDue.reason, ctx.canvasCalls.length], [false, 'not_due', 0]);
 
+    // The digest's assignment fetch already marked Canvas healthy; the scan must still backfill 7 days.
+    await ctx.DB.prepare("INSERT INTO job_status(name,last_ok_at) VALUES('canvas',?)").bind(SCAN_AT.valueOf() - 3_600_000).run();
     ctx.resetQueries();
     const first = await runCanvasAnnouncementScan(ctx.env, { now: SCAN_AT, fetchImpl: ctx.fetchImpl });
     assert.ok(ctx.metrics.queries <= 50);
