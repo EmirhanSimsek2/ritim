@@ -24,6 +24,7 @@
   "ai": { "binding": "AI" },
   // Canvas LMS origin for the read-only MCP Canvas tools; the token is the CANVAS_TOKEN secret.
   "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu" },
-  "triggers": { "crons": ["0 * * * *"] },
+  // Hourly pushes + morning digest; Canvas announcement scan at :30 (see CANVAS_SCAN_CRON in worker/index.ts).
+  "triggers": { "crons": ["0 * * * *", "30 * * * *"] },
   "observability": { "enabled": false }
 }
