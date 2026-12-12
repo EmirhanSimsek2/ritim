@@ -26,12 +26,13 @@ import { sortExams } from './lib/exams';
 import { version as appVersion } from '../package.json';
 import { useLocalizeText, useT } from './i18n/index.ts';
 import { syncStatusKey } from './lib/load-status';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import {
   blankDay,
   dateSchema,
   elapsed,
+  followToday,
   shiftDate,
   summarise,
   today,
@@ -244,6 +245,16 @@ export default function Tracker({
     }, 1000);
     return () => clearInterval(timer);
   }, []);
+  // Day rollover: a window left open overnight (desktop app / PWA) must not stay on the old day.
+  const lastToday = useRef(today());
+  useEffect(() => {
+    const previous = lastToday.current,
+      current = today();
+    if (current === previous) return;
+    lastToday.current = current;
+    const next = followToday(date, previous, current);
+    if (next !== date) changeDate(next);
+  }, [now, date]);
   useEffect(() => {
     history.replaceState(
       null,

@@ -324,6 +324,13 @@ export function today() {
     day: '2-digit',
   }).format(new Date());
 }
+/**
+ * Day rollover: a view still parked on the previous "today" follows the calendar to the new today.
+ * A day the user picked on purpose (any other date) is kept.
+ */
+export function followToday(shown: string, previousToday: string, currentToday: string) {
+  return shown === previousToday && previousToday !== currentToday ? currentToday : shown;
+}
 export function shiftDate(date: string, days: number) {
   const d = new Date(date + 'T12:00:00Z');
   d.setUTCDate(d.getUTCDate() + days);
