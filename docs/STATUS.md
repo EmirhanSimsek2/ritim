@@ -62,6 +62,9 @@ Pending **user** steps:
 - Deferred by user: Package 5 (wristband / sleep).
 
 ## Open questions / risks
+- **Focus window prewarm:** the helper keeps the Edge window loaded and hidden (~370 MB private memory, measured
+  2026-12-12; tray *Odak penceresini hazır tut* turns it off). Edge leaves a never-painted hidden window blank when shown
+  with `SW_SHOW`, so the helper shows it via minimise → restore (content in ~60 ms). Long hidden periods untested.
 - **Focus window (Win+Alt+O):** helper finds the Edge window by its title `Ritim Odak` (`src/lib/focus-window.ts` ↔
   `quicknote.c`); untested on the real machine. If Edge appends a suffix other than `" …"`, or reuses the main Ritim
   app window instead of opening a new one, matching/launch needs adjusting. Win+Alt+O may clash with another app (tray balloon says so).
