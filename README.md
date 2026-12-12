@@ -129,7 +129,7 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
 | Key | Action |
 | --- | --- |
 | **Win+Alt+N** | Open / hide the note window |
-| **Win+Alt+F** | Open the Focus window (a small Edge app window with only the Focus timer); press again to minimise / bring it back |
+| **Win+Alt+O** | Open the Focus window (a small Edge app window with only the Focus timer); press again to minimise / bring it back |
 | **Enter** | Save (the window hides immediately) |
 | **Shift+Enter** | New line |
 | **Esc** | Close (when there is text: press **Esc** again within 3 s to discard; typing continues the note) |

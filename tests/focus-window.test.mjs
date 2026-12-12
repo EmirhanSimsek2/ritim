@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { MINI_FOCUS_TITLE, isMiniFocusWindow } from '../src/lib/focus-window.ts';
+import { MINI_FOCUS_TITLE, formatFocusClock, isMiniFocusWindow } from '../src/lib/focus-window.ts';
 
 const helperSource = readFileSync(new URL('../desktop/quick-note/quicknote.c', import.meta.url), 'utf8');
 const define = (name) => helperSource.match(new RegExp(`#define ${name}\\s+L"([^"]*)"`))?.[1];
@@ -20,4 +20,14 @@ test('desktop helper opens the mini focus URL and looks for the same window titl
   const path = define('FOCUS_WINDOW_PATH');
   assert.ok(path, 'quicknote.c must define FOCUS_WINDOW_PATH');
   assert.equal(isMiniFocusWindow(new URL(path, 'https://a.test').search), true);
+});
+
+test('formatFocusClock shows mm:ss and switches to h:mm:ss from one hour on', () => {
+  assert.equal(formatFocusClock(0), '00:00');
+  assert.equal(formatFocusClock(-500), '00:00');
+  assert.equal(formatFocusClock(59_999), '00:59');
+  assert.equal(formatFocusClock(1_500_000), '25:00');
+  assert.equal(formatFocusClock(3_599_000), '59:59');
+  assert.equal(formatFocusClock(3_600_000), '1:00:00');
+  assert.equal(formatFocusClock(5_712_000), '1:35:12');
 });

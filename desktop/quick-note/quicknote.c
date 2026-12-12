@@ -1,7 +1,7 @@
 /*
  * Ritim Kıvılcım (eski adlarıyla Ritim Hızlı Not, PID Kıvılcım) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
  *
- * Odak penceresi: ikinci kısayol (varsayılan Win+Alt+F) Ritim'in yalnızca Odak kartını gösteren küçük bir Edge
+ * Odak penceresi: ikinci kısayol (varsayılan Win+Alt+O) Ritim'in yalnızca Odak kartını gösteren küçük bir Edge
  * uygulama penceresini (`/?bolum=odak&pencere=mini`, `npm run install:app` ile aynı profil) açar / öne getirir /
  * simge durumuna küçültür; tepsi menüsünden "hep üstte" açılıp kapatılabilir.
  *
@@ -147,15 +147,18 @@
 #define BACKOFF_MAX_MS     300000
 #define HTTP_TIMEOUT_MS    15000
 #define QN_DEFAULT_HOTKEY     L"Win+Alt+N"
-#define QN_DEFAULT_FOCUS_HOTKEY L"Win+Alt+F"
+/* Win+Alt+F olmaz: RegisterHotKey başarılı olsa da Windows kabuğu onu Geri Bildirim Merkezi için önce yakalar. */
+#define QN_DEFAULT_FOCUS_HOTKEY L"Win+Alt+O"
 /* Odak penceresi: web tarafı (src/lib/focus-window.ts) bu yolu tanır ve başlığı sabit yazar; pencere başlıkla
    bulunur. İkisi tests/focus-window.test.mjs ile eşlenir. */
 #define FOCUS_WINDOW_TITLE    L"Ritim Odak"
 #define FOCUS_WINDOW_PATH     L"/?bolum=odak&pencere=mini"
 /* Bağlı değilken kullanılan adres: scripts/desktop-app-shortcut.mjs DEFAULT_APP_URL ile aynı. */
 #define QN_DEFAULT_APP_ORIGIN L"https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev"
-#define FOCUS_WINDOW_W        380
-#define FOCUS_WINDOW_H        640
+/* Mini oynatıcı boyutu (DIP, Edge başlık çubuğu dahil): yalnızca süre ve birkaç düğme. Edge uygulama pencerelerinin
+   son boyutunu hatırladığı için her açılışta yeniden uygulanır (focus_apply_size). */
+#define FOCUS_WINDOW_W        340
+#define FOCUS_WINDOW_H        180
 #define FOCUS_TIMER_ID        8
 #define FOCUS_WAIT_TICKS      48 /* 250 ms × 48 = 12 s: Edge soğuk açılışı */
 #define QN_DEFAULT_PALETTE    L"youtube"
@@ -1674,6 +1677,13 @@ static HWND focus_find(void) {
   return h;
 }
 
+static void focus_apply_size(HWND h) {
+  UINT dpi = GetDpiForWindow(h);
+  if (!dpi) dpi = 96;
+  SetWindowPos(h, NULL, 0, 0, MulDiv(FOCUS_WINDOW_W, (int)dpi, 96), MulDiv(FOCUS_WINDOW_H, (int)dpi, 96),
+               SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
 static void focus_apply_topmost(HWND h) {
   SetWindowPos(h, g_cfg.focusTopmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
@@ -1707,6 +1717,7 @@ static void focus_toggle(void) {
 static void focus_wait_tick(void) {
   HWND h = focus_find();
   if (h) {
+    focus_apply_size(h);
     focus_apply_topmost(h);
     force_foreground(h);
   }
@@ -3086,7 +3097,7 @@ static int selftest(void) {
   CHECK(hotkey_from_vk(MOD_WIN | MOD_SHIFT, VK_F12, &mods, &vk, norm, 64) && wcscmp(norm, L"Win+Shift+F12") == 0);
   CHECK(!hotkey_from_vk(0, 'K', &mods, &vk, norm, 64));          /* değiştirici yok */
   CHECK(!hotkey_from_vk(MOD_ALT, VK_TAB, &mods, &vk, norm, 64)); /* desteklenmeyen tuş */
-  CHECK(parse_hotkey(QN_DEFAULT_FOCUS_HOTKEY, &mods, &vk, norm, 64) && mods == (MOD_WIN | MOD_ALT) && vk == 'F');
+  CHECK(parse_hotkey(QN_DEFAULT_FOCUS_HOTKEY, &mods, &vk, norm, 64) && mods == (MOD_WIN | MOD_ALT) && vk == 'O');
 
   /* Odak penceresi: başlık eşleşmesi ve Edge argümanları */
   CHECK(focus_title_matches(L"Ritim Odak"));
@@ -3097,7 +3108,7 @@ static int selftest(void) {
   wchar_t fargs[1024];
   CHECK(focus_build_args(L"https://a.test", L"C:\\Users\\x\\AppData\\Local", fargs, 1024));
   CHECK(wcscmp(fargs, L"--app=https://a.test/?bolum=odak&pencere=mini --user-data-dir=\"C:\\Users\\x\\AppData\\Local"
-                      L"\\Ritim\\web-profile\" --no-first-run --window-size=380,640") == 0);
+                      L"\\Ritim\\web-profile\" --no-first-run --window-size=340,180") == 0);
   CHECK(!focus_build_args(L"https://a.test", L"C:\\a\"b", fargs, 1024));
   CHECK(!focus_build_args(L"", L"C:\\a", fargs, 1024));
   CHECK(!focus_build_args(L"https://a.test", L"C:\\a", fargs, 40));
