@@ -76,7 +76,8 @@ const MailSuggestionsCard = lazy(() => import('./components/MailSuggestionsCard'
 const GoalsView = lazy(() => import('./components/GoalsView'));
 const GradesView = lazy(() => import('./grades/GradesView'));
 // Desktop focus window only (Kıvılcım hotkey): never part of the normal app's first load.
-const MiniFocus = lazy(() => import('./components/MiniFocus'));
+const loadMiniFocus = () => import('./components/MiniFocus');
+const MiniFocus = lazy(loadMiniFocus);
 const AcademicView = lazy(() => import('./academic/AcademicView'));
 const AcademicCalendarCard = lazy(() => import('./academic/AcademicCalendarCard'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
@@ -124,7 +125,12 @@ export default function Tracker({
     writeShowLowStock(next);
   }
   // Desktop focus window (Kıvılcım hotkey): only the Focus card, no navigation chrome.
-  const [miniFocus] = useState(() => isMiniFocusWindow(location.search));
+  const [miniFocus] = useState(() => {
+    const mini = isMiniFocusWindow(location.search);
+    // Fetch the mini view's chunk alongside the state instead of after it.
+    if (mini) void loadMiniFocus();
+    return mini;
+  });
   const [tab, setTab] = useState(initialTab),
     [demoResetKey, setDemoResetKey] = useState(0),
     [date, setDate] = useState(today),
@@ -289,6 +295,17 @@ export default function Tracker({
       location.pathname + location.search,
     );
   }, [tab]);
+  // A small window must not flash the full-size load screen: show the empty clock until the state arrives.
+  if (miniFocus && loading && !data && !error)
+    return (
+      <div className="app-shell mini-focus" data-testid="mini-focus-loading">
+        <main className="mini-focus-main">
+          <span className="mini-focus-time mini-focus-time-loading" aria-label={t('shell.loadingRecords')}>
+            --:--
+          </span>
+        </main>
+      </div>
+    );
   if (loading && !data)
     return (
       <main className="load-screen">

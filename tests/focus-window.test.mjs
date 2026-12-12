@@ -31,3 +31,29 @@ test('formatFocusClock shows mm:ss and switches to h:mm:ss from one hour on', ()
   assert.equal(formatFocusClock(3_600_000), '1:00:00');
   assert.equal(formatFocusClock(5_712_000), '1:35:12');
 });
+
+test('theme.js sets the focus window title before the first paint (helper finds the window sooner)', async () => {
+  const { runInNewContext } = await import('node:vm');
+  const source = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8');
+  const run = (search) => {
+    const document = {
+      title: 'Ritim · Kişisel takip',
+      readyState: 'complete',
+      documentElement: { dataset: {}, style: { setProperty() {} }, setAttribute() {} },
+      querySelector: () => null,
+      addEventListener() {},
+    };
+    runInNewContext(source, {
+      document,
+      location: { search },
+      URLSearchParams,
+      localStorage: { getItem: () => null },
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      getComputedStyle: () => ({ getPropertyValue: () => '' }),
+      window: {},
+    });
+    return document.title;
+  };
+  assert.equal(run('?bolum=odak&pencere=mini'), MINI_FOCUS_TITLE);
+  assert.equal(run('?bolum=odak'), 'Ritim · Kişisel takip');
+});

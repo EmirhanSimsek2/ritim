@@ -160,7 +160,8 @@
 #define FOCUS_WINDOW_W        340
 #define FOCUS_WINDOW_H        180
 #define FOCUS_TIMER_ID        8
-#define FOCUS_WAIT_TICKS      48 /* 250 ms × 48 = 12 s: Edge soğuk açılışı */
+#define FOCUS_WAIT_MS         100
+#define FOCUS_WAIT_TICKS      120 /* 100 ms × 120 = 12 s: Edge soğuk açılışı */
 #define QN_DEFAULT_PALETTE    L"youtube"
 #define QN_DEFAULT_THEME      L"dark"
 #define RUN_KEY            L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
@@ -1701,7 +1702,7 @@ static void focus_launch(void) {
   if ((INT_PTR)r <= 32) { tray_balloon(T_BALLOON_NO_EDGE); return; }
   /* Pencere birkaç yüz ms sonra ve sayfa başlığı yüklenince bulunur: üstte tutma o an uygulanır. */
   g_focusWait = FOCUS_WAIT_TICKS;
-  SetTimer(g_wnd, FOCUS_TIMER_ID, 250, NULL);
+  SetTimer(g_wnd, FOCUS_TIMER_ID, FOCUS_WAIT_MS, NULL);
 }
 
 /* Kısayol: pencere yoksa açar; öndeyse simge durumuna küçültür; arkadaysa / küçükse öne getirir. */

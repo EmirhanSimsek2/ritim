@@ -163,3 +163,8 @@
   white-space: nowrap;
   cursor: pointer;
 }
+
+.mini-focus-time-loading {
+  flex: none;
+  color: var(--muted);
+}
