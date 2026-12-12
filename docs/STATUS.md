@@ -27,18 +27,16 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `52c553b4-39ad-4234-9bf1-d50b88018b92`** (2026-12-12, Kıvılcım Focus window on its own path
-  `/odak`; branch `feat/v3.1-paketler`, no migration).
-- Rollback target: `90850e8f-af11-4282-9517-bb5934748ad8` (the helper then needs the previous build too: `/odak` would
-  show the full app). Backup: `ritim-yedek-ODAK-YOL-ONCESI-2026-12-12.sql`.
+- Current: **Version `a460b97d-9d48-4bfa-bace-476d6600fc07`** (2026-12-12, morning digest + Canvas announcement scan;
+  branch `feat/sabah-ozeti`, migration `0013` applied remote, crons `0 * * * *` + `30 * * * *`).
+- Rollback target: `52c553b4-39ad-4234-9bf1-d50b88018b92` (0013 only adds columns/tables, so the old Worker still runs).
+  Backup: `ritim-yedek-2026-12-12-pre0013.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Morning digest + Canvas announcement scan** (branch `feat/sabah-ozeti`, commits `e737909`…, **not deployed**; replaces
-the daily Claude Duet reminder). Migration `0013` (prefs columns, `mail_suggestions.source/link`, `job_status`) and a
-second cron `30 * * * *` (already in the local `wrangler.jsonc`). User steps: SQL backup → apply `0013` remote →
-deploy → Settings › Bildirimler › *Özeti şimdi gönder* → next morning 07:00 check → turn Duet off.
+**Morning digest + Canvas announcement scan** (live as `a460b97d`). User steps left: Settings › Bildirimler ›
+*Özeti şimdi gönder* (not sent by the agent: needs a session) → check the 07:00 digest next morning → turn Duet off.
 
 **Academic status + academic calendar** (live as `46fde6ec`; `src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
 migration): user pastes transcript / curriculum-form text into the importer on live, checks the summary matches (no
