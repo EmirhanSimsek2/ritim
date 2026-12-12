@@ -22,7 +22,17 @@ export type DigestAssignment = {
   name: string;
   /** "YYYY-MM-DD HH:mm" in Europe/Istanbul. */
   due: string;
+  /** No online submission is ever recorded (on paper, in class, external tool): shown as upcoming, not as to-submit. */
+  offline?: boolean;
 };
+
+/** Canvas submission types that never record an online submission in Canvas. */
+const OFFLINE_SUBMISSION_TYPES = new Set(['none', 'on_paper', 'external_tool', 'not_graded']);
+
+/** True when every submission type is offline; unknown / missing types count as online (listed as to-submit). */
+export function isOfflineSubmission(types: readonly string[] | null | undefined): boolean {
+  return Boolean(types?.length) && types!.every((t) => OFFLINE_SUBMISSION_TYPES.has(t));
+}
 
 export type DigestSuggestion = { courseId: string | null; title: string; startDate: string | null };
 
@@ -125,7 +135,9 @@ export function buildMorningDigest(input: DigestInput): { title: string; body: s
     .map(({ a, date }) => {
       const course = courseShortLabel(a.courseId, courses, a.canvasCourse);
       const time = a.due.slice(11, 16);
-      return { date, courseId: a.courseId, label: a.name, text: `${course} ${a.name}${time ? ` (${time})` : ''}` };
+      // Offline work cannot be "submitted" in Canvas, so it reads as upcoming like an exam, not as an open deadline.
+      const note = a.offline ? (time ? ` (yaklaşan · ${time})` : ' (yaklaşan)') : time ? ` (${time})` : '';
+      return { date, courseId: a.courseId, label: a.name, text: `${course} ${a.name}${note}` };
     })
     .filter((item) => !exams.some((e) => sameEvent(e, item)));
 

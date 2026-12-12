@@ -7,7 +7,7 @@ import {
   type CanvasCourseRef,
 } from '../src/lib/canvas-announcements.ts';
 import type { Gradebook } from '../src/lib/grades-schema.ts';
-import type { DigestAssignment } from '../src/lib/morning-digest.ts';
+import { isOfflineSubmission, type DigestAssignment } from '../src/lib/morning-digest.ts';
 import type { Exam, TrackerState } from '../src/lib/model.ts';
 import { CanvasError, createCanvasClient, htmlToText, localTime, type CanvasEnv } from './canvas-client.ts';
 import { activeCourses, recentAnnouncements, upcomingAssignments, type CanvasCourse } from './canvas-queries.ts';
@@ -194,6 +194,7 @@ export async function loadDigestAssignments(
         canvasCourse: course.name ?? course.course_code ?? '',
         name: a.name ?? '',
         due: localTime(a.due_at) ?? '',
+        offline: isOfflineSubmission(a.submission_types),
       }))
       .filter((a) => a.name && a.due);
     await recordJob(env.DB, 'canvas', nowMs);

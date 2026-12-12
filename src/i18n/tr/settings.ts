@@ -54,7 +54,7 @@ const messages = {
   'push.errPrefs': 'Bildirim tercihleri kaydedilemedi.',
   'push.errTest': 'Test bildirimi gönderilemedi.',
   'push.digestTitle': 'Sabah özeti',
-  'push.digestHint': 'Her sabah sınav listen, teslim edilmemiş Canvas ödevlerin ve onay bekleyen acil öneriler tek bildirimde gelir. Hatırlatılacak bir şey yoksa bildirim gitmez.',
+  'push.digestHint': 'Her sabah sınav listen, teslim edilmemiş Canvas ödevlerin (kâğıtla ya da sınıfta yapılanlar "yaklaşan" diye) ve onay bekleyen acil öneriler tek bildirimde gelir. Hatırlatılacak bir şey yoksa bildirim gitmez.',
   'push.digestToggle': 'Sabah özetini gönder',
   'push.digestHourLabel': 'Özet saati (0–23)',
   'push.digestDaysLabel': 'Kaç gün ileriye baksın',

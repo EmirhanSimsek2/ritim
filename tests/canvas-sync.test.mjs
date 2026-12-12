@@ -241,6 +241,8 @@ test('digest: 07:00 once a day with listed exams, unsubmitted Canvas work and pe
         { id: 1, name: 'Make-up LAB-1', due_at: '2026-12-14T20:59:00Z', submission: { submitted_at: null } },
         { id: 2, name: 'Already done', due_at: '2026-12-13T20:59:00Z', submission: { submitted_at: '2026-12-11T10:00:00Z' } },
         { id: 3, name: 'Too far', due_at: '2027-01-30T20:59:00Z', submission: null },
+        // On paper: Canvas never records a submission, so it is listed as upcoming, not as to-submit.
+        { id: 4, name: 'In-class quiz', due_at: '2026-12-15T07:00:00Z', submission_types: ['on_paper'], submission: { submitted_at: null } },
       ],
     },
   });
@@ -257,9 +259,10 @@ test('digest: 07:00 once a day with listed exams, unsubmitted Canvas work and pe
     const res = await runMorningDigest(ctx.env, { now: DIGEST_AT, fetchImpl: ctx.fetchImpl });
     assert.ok(ctx.metrics.queries <= 50, `queries ${ctx.metrics.queries}`);
     assert.equal(res.sent, 1);
-    assert.equal(res.title, 'Ritim · 7 günde 2 iş');
+    assert.equal(res.title, 'Ritim · 7 günde 3 iş');
     assert.deepEqual(res.body.split('\n'), [
       'Pzt 14 Ara: EE 101 Make-up LAB-1 (23:59)',
+      'Sal 15 Ara: EE 101 In-class quiz (yaklaşan · 10:00)',
       'Per 17 Ara: MATH 103 Quiz 3',
       'Onay bekliyor: MATH 261 Quiz 4 (Çar 16 Ara)',
     ]);

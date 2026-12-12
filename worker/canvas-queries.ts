@@ -40,6 +40,8 @@ export type CanvasAssignment = {
   points_possible?: number | null;
   html_url?: string;
   omit_from_final_grade?: boolean;
+  /** e.g. ['online_upload'], ['on_paper'], ['none'], ['external_tool']. */
+  submission_types?: string[];
   submission?: CanvasSubmission;
 };
 
