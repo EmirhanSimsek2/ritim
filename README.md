@@ -129,11 +129,14 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
 | Key | Action |
 | --- | --- |
 | **Win+Alt+N** | Open / hide the note window |
+| **Win+Alt+F** | Open the Focus window (a small Edge app window with only the Focus timer); press again to minimise / bring it back |
 | **Enter** | Save (the window hides immediately) |
 | **Shift+Enter** | New line |
 | **Esc** | Close (when there is text: press **Esc** again within 3 s to discard; typing continues the note) |
 
 If the window loses focus while it contains text (a stray click, Alt+Tab, a notification), it stays open and dims instead of disappearing; click it or press the shortcut to continue. An empty window simply hides.
+
+**Focus window:** the tray menu has *Odak penceresi* (open), *Odak penceresi hep üstte* (keep it above other windows; on by default, toggle any time) and *Odak kısayolunu değiştir…*. It opens `/?bolum=odak&pencere=mini` with the same Edge profile as `npm run install:app`, so sign in there once.
 
 `#tags` work as in the app. The tray icon menu shows pending notes and offers *Bekleyenleri şimdi gönder* (send now), *Tema*, *Kısayolu değiştir…* (change shortcut), *Windows ile başlat* (start with Windows), *Bağlantı kodunu değiştir* (re-pair), *Veri klasörünü aç* (open data folder) and *Çıkış* (exit).
 

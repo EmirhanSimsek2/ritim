@@ -1,0 +1,63 @@
+/* Desktop focus window (`/?bolum=odak&pencere=mini`, opened by the Kıvılcım hotkey): a small Edge app window
+   that shows only the Focus card. The second selector beats the Glass layout rules
+   (`:root[data-palette][data-style=glass] .main`), which reserve room for the sidebar and top bar. */
+.app-shell.mini-focus > .main,
+:root[data-palette][data-style] .app-shell.mini-focus > .main {
+  margin-left: 0;
+  width: 100%;
+  padding: 0;
+}
+
+.app-shell.mini-focus .page-content,
+:root[data-palette][data-style] .app-shell.mini-focus .page-content {
+  max-width: none;
+  padding: 10px;
+}
+
+/* The floating Kıvılcım button would cover the form in a window this small; the desktop helper's own
+   hotkey and the in-app shortcut still open quick capture. */
+.mini-focus .quick-fab-wrap {
+  display: none;
+}
+
+.mini-focus .focus-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mini-focus .focus-card {
+  padding: 16px 16px 14px;
+}
+
+.mini-focus .timer-display {
+  font-size: clamp(48px, 18vw, 76px);
+  letter-spacing: -3px;
+  margin: 6px 0 2px;
+}
+
+.mini-focus .timer-caption {
+  margin-bottom: 10px;
+}
+
+.mini-focus .focus-card .helper {
+  margin-top: 8px;
+}
+
+.mini-focus .manual-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 0;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.mini-focus .manual-card > svg {
+  margin-bottom: 0;
+}
+
+.mini-focus .manual-card > span {
+  margin-left: auto;
+  margin-top: 0;
+}

@@ -29,6 +29,8 @@ type QuickCaptureInput = {
   setQuickOverlay: Dispatch<SetStateAction<QuickOverlay>>;
   /** Açık bir modal varken kısayollar yakalama/palet açmaz. */
   modalOpen: boolean;
+  /** False in the desktop focus window: it has no palette, so Ctrl+K must not open an invisible overlay. */
+  paletteEnabled?: boolean;
   busy: RefObject<boolean>;
   latest: LatestRef;
   setToast: Notify;
@@ -46,6 +48,7 @@ export function useQuickCapture({
   quickOverlay,
   setQuickOverlay,
   modalOpen,
+  paletteEnabled = true,
   busy,
   latest,
   setToast,
@@ -103,6 +106,7 @@ export function useQuickCapture({
       const shortcut = matchGlobalShortcut(event);
       if (!shortcut || busy.current) return;
       if (shortcut === 'command-palette') {
+        if (!paletteEnabled) return;
         event.preventDefault();
         if (modalOpen) return;
         setQuickOverlay((current) => nextOverlayOnPaletteShortcut(current, false));
@@ -117,7 +121,7 @@ export function useQuickCapture({
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [modalOpen]);
+  }, [modalOpen, paletteEnabled]);
   // Önizlemede (demo) bildirimin başına "Önizleme · " eklenir.
   const quickToast = (message: string) => (demo ? t('demo.prefix', { message }) : message);
   // Kıvılcım bir alana kaydedildiyse bildirim alan adını söyler; yoksa gelen kutusu metni kalır.
