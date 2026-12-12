@@ -53,7 +53,7 @@ Pending **user** steps:
    grouping and push while the window is closed).
 2. Install the new AGÜ Apps Script: Settings › AGÜ Mail → create new key → replace code on script.google.com → revoke old key.
 3. Phase 7 approval: try inbox triage, the backup row in Settings and the sync card on live.
-4. Kıvılcım **Focus window** (not deployed, not committed): deploy the web part, then `npm run install:desktop`; press
+4. Kıvılcım **Focus window** (commit `d5f41aa`, not deployed): deploy the web part, then `npm run install:desktop`; press
    Win+Alt+F, sign in once in that window if asked, check tray › *Odak penceresi hep üstte* toggles live.
 
 ## Open items (from the old task queue)
