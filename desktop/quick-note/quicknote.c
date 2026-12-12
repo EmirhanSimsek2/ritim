@@ -2,7 +2,7 @@
  * Ritim Kıvılcım (eski adlarıyla Ritim Hızlı Not, PID Kıvılcım) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
  *
  * Odak penceresi: ikinci kısayol (varsayılan Win+Alt+O) Ritim'in yalnızca Odak kartını gösteren küçük bir Edge
- * uygulama penceresini (`/?bolum=odak&pencere=mini`, `npm run install:app` ile aynı profil) gösterir / gizler.
+ * uygulama penceresini (`/odak`, `npm run install:app` ile aynı profil) gösterir / gizler.
  * Pencere arkada gizli hazır bekler (Edge'in her seferinde baştan açılması ~0,5–2 sn sürer): kısayol Spark kadar
  * hızlıdır. Tepside "hep üstte" ve "hazır tut" açılıp kapatılabilir.
  *
@@ -154,7 +154,9 @@
 /* Odak penceresi: web tarafı (src/lib/focus-window.ts) bu yolu tanır ve başlığı sabit yazar; pencere başlıkla
    bulunur. İkisi tests/focus-window.test.mjs ile eşlenir. */
 #define FOCUS_WINDOW_TITLE    L"Ritim Odak"
-#define FOCUS_WINDOW_PATH     L"/?bolum=odak&pencere=mini"
+/* Ayrı yol şart: Edge uygulama penceresi boyutunu host + yol başına hatırlar (sorgu yok sayılır); "/?…" olsaydı ana
+   Ritim penceresi de mini boyutta açılırdı. */
+#define FOCUS_WINDOW_PATH     L"/odak"
 /* Bağlı değilken kullanılan adres: scripts/desktop-app-shortcut.mjs DEFAULT_APP_URL ile aynı. */
 #define QN_DEFAULT_APP_ORIGIN L"https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev"
 /* Mini oynatıcı boyutu (DIP, Edge başlık çubuğu dahil): yalnızca süre ve birkaç düğme. Edge uygulama pencerelerinin
@@ -357,14 +359,16 @@ static BOOL focus_title_matches(const wchar_t *title) {
 /* Edge, --app penceresini sayfa başlığı gelmeden "<host>_<yol>" başlığıyla gösterir (ölçüldü: ~200 ms önce). */
 static BOOL focus_boot_title(const wchar_t *origin, wchar_t *out, size_t cap) {
   if (!starts_with(origin, L"https://") || !origin[8]) return FALSE;
-  int n = swprintf(out, cap, L"%ls_/", origin + 8);
+  int n = swprintf(out, cap, L"%ls_%ls", origin + 8, FOCUS_WINDOW_PATH);
   return n > 0 && (size_t)n < cap;
 }
 
 static BOOL focus_build_args(const wchar_t *origin, const wchar_t *localAppData, wchar_t *out, size_t cap) {
   if (!origin[0] || !localAppData[0] || wcschr(origin, L'"') || wcschr(localAppData, L'"')) return FALSE;
-  int n = swprintf(out, cap, L"--app=%ls%ls --user-data-dir=\"%ls\\Ritim\\web-profile\" --no-first-run --window-size=%d,%d",
-                   origin, FOCUS_WINDOW_PATH, localAppData, FOCUS_WINDOW_W, FOCUS_WINDOW_H);
+  /* --window-size yok: Edge onu bu tarayıcı sürecinin açtığı her pencereye uygular (ana Ritim penceresi de küçük açılır;
+     hazırda bekletmede süreci Odak penceresi başlatır). Boyut, pencere bulununca focus_apply_size ile verilir. */
+  int n = swprintf(out, cap, L"--app=%ls%ls --user-data-dir=\"%ls\\Ritim\\web-profile\" --no-first-run",
+                   origin, FOCUS_WINDOW_PATH, localAppData);
   return n > 0 && (size_t)n < cap;
 }
 
@@ -3229,13 +3233,13 @@ static int selftest(void) {
   CHECK(!focus_title_matches(L""));
   wchar_t fargs[1024];
   CHECK(focus_build_args(L"https://a.test", L"C:\\Users\\x\\AppData\\Local", fargs, 1024));
-  CHECK(wcscmp(fargs, L"--app=https://a.test/?bolum=odak&pencere=mini --user-data-dir=\"C:\\Users\\x\\AppData\\Local"
-                      L"\\Ritim\\web-profile\" --no-first-run --window-size=340,180") == 0);
+  CHECK(wcscmp(fargs, L"--app=https://a.test/odak --user-data-dir=\"C:\\Users\\x\\AppData\\Local"
+                      L"\\Ritim\\web-profile\" --no-first-run") == 0);
   CHECK(!focus_build_args(L"https://a.test", L"C:\\a\"b", fargs, 1024));
   CHECK(!focus_build_args(L"", L"C:\\a", fargs, 1024));
   CHECK(!focus_build_args(L"https://a.test", L"C:\\a", fargs, 40));
   wchar_t boot[300];
-  CHECK(focus_boot_title(L"https://ritim.example.workers.dev", boot, 300) && wcscmp(boot, L"ritim.example.workers.dev_/") == 0);
+  CHECK(focus_boot_title(L"https://ritim.example.workers.dev", boot, 300) && wcscmp(boot, L"ritim.example.workers.dev_/odak") == 0);
   CHECK(!focus_boot_title(L"http://a.test", boot, 300));
   CHECK(!focus_boot_title(L"https://", boot, 300));
 
