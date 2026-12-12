@@ -10,8 +10,7 @@ import CommandPalette from './components/CommandPalette';
 import { readShowHabits, readShowLowStock, writeShowHabits, writeShowLowStock } from './lib/nav-prefs';
 import type { NotificationAction } from './lib/notifications';
 import './notifications.css';
-import './focus-window.css';
-import { MINI_FOCUS_TITLE, isMiniFocusWindow } from './lib/focus-window';
+import { MINI_FOCUS_FORM_SIZE, MINI_FOCUS_TITLE, isMiniFocusWindow } from './lib/focus-window';
 import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
 import { createMemoryInventoryClient } from './lib/inventory-api';
 import { createOfflineInventoryClient } from './lib/inventory-offline';
@@ -76,6 +75,8 @@ const CoursePhotosSection = lazy(() => import('./components/CoursePhotosSection'
 const MailSuggestionsCard = lazy(() => import('./components/MailSuggestionsCard'));
 const GoalsView = lazy(() => import('./components/GoalsView'));
 const GradesView = lazy(() => import('./grades/GradesView'));
+// Desktop focus window only (Kıvılcım hotkey): never part of the normal app's first load.
+const MiniFocus = lazy(() => import('./components/MiniFocus'));
 const AcademicView = lazy(() => import('./academic/AcademicView'));
 const AcademicCalendarCard = lazy(() => import('./academic/AcademicCalendarCard'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
@@ -175,7 +176,7 @@ export default function Tracker({
     quickOverlay,
     setQuickOverlay,
     modalOpen: !!modal,
-    paletteEnabled: !miniFocus,
+    shortcutsEnabled: !miniFocus,
     busy,
     latest,
     setToast,
@@ -264,6 +265,23 @@ export default function Tracker({
   useEffect(() => {
     if (miniFocus) document.title = MINI_FOCUS_TITLE;
   }, [miniFocus]);
+  // The entry form that "Finish" opens does not fit the mini window: grow it while a modal is open, then
+  // restore the user's compact size. Edge app windows allow resizeTo; elsewhere it is a harmless no-op.
+  const miniSizeBeforeModal = useRef<{ width: number; height: number } | null>(null);
+  useEffect(() => {
+    if (!miniFocus) return;
+    if (modal && !miniSizeBeforeModal.current) {
+      miniSizeBeforeModal.current = { width: window.outerWidth, height: window.outerHeight };
+      window.resizeTo(
+        Math.max(window.outerWidth, MINI_FOCUS_FORM_SIZE.width),
+        Math.max(window.outerHeight, MINI_FOCUS_FORM_SIZE.height),
+      );
+    } else if (!modal && miniSizeBeforeModal.current) {
+      const { width, height } = miniSizeBeforeModal.current;
+      miniSizeBeforeModal.current = null;
+      window.resizeTo(width, height);
+    }
+  }, [miniFocus, modal]);
   useEffect(() => {
     history.replaceState(
       null,
@@ -457,15 +475,30 @@ export default function Tracker({
   if (miniFocus)
     return (
       <div className="app-shell mini-focus" data-testid="mini-focus">
-        <main className="main">
-          <div className="page-content">
-            {isOffline && offlineBanner}
-            {errorBanner}
-            {focusView}
-          </div>
+        <main className="mini-focus-main">
+          <Suspense fallback={null}>
+            <MiniFocus
+              state={state}
+              timer={timer}
+              elapsedMs={elapsedMs}
+              timerReady={timerReady}
+              timerMode={timerActions.timerMode}
+              timerKind={timerActions.timerKind}
+              timerSubject={timerActions.timerSubject}
+              saving={saving}
+              readOnly={isOffline}
+              error={!modal && error ? lt(error) : ''}
+              onDismissError={() => setError('')}
+              setTimerMode={timerActions.setTimerMode}
+              setTimerKind={timerActions.setTimerKind}
+              setTimerSubject={timerActions.setTimerSubject}
+              toggleTimer={timerActions.toggleTimer}
+              finishTimer={timerActions.finishTimer}
+              startTimer={timerActions.startTimer}
+              onCancel={timerActions.cancelTimer}
+            />
+          </Suspense>
         </main>
-        {recordNotices}
-        {quickCapture}
         {trackerModal}
       </div>
     );
