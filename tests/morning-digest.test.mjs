@@ -6,6 +6,7 @@ import {
   courseShortLabel,
   digestDateLabel,
   digestHealth,
+  isOfflineSubmission,
 } from '../src/lib/morning-digest.ts';
 
 const TODAY = '2026-12-14';
@@ -128,4 +129,30 @@ test('a first line longer than the body limit is cut, never replaced by only "+N
   const single = buildMorningDigest({ ...base, assignments: many });
   assert.equal(single.body.split('\n').length, 1);
   assert.ok(single.body.endsWith('…'));
+});
+
+test('isOfflineSubmission: on paper / none / external tool only; mixed or unknown types stay to-submit', () => {
+  assert.equal(isOfflineSubmission(['on_paper']), true);
+  assert.equal(isOfflineSubmission(['none']), true);
+  assert.equal(isOfflineSubmission(['external_tool']), true);
+  assert.equal(isOfflineSubmission(['on_paper', 'none']), true);
+  assert.equal(isOfflineSubmission(['online_upload']), false);
+  assert.equal(isOfflineSubmission(['on_paper', 'online_upload']), false);
+  assert.equal(isOfflineSubmission([]), false);
+  assert.equal(isOfflineSubmission(undefined), false);
+});
+
+test('offline Canvas work reads as upcoming ("yaklaşan"), online work keeps its due time', () => {
+  const out = buildMorningDigest({
+    ...base,
+    assignments: [
+      { courseId: 'prog', canvasCourse: '', name: 'Lab report', due: '2026-12-15 23:59' },
+      { courseId: 'na', canvasCourse: '', name: 'In-class quiz', due: '2026-12-16 10:00', offline: true },
+      { courseId: 'ss', canvasCourse: '', name: 'Tool quiz', due: '2026-12-16', offline: true },
+    ],
+  });
+  assert.deepEqual(out.body.split('\n'), [
+    'Yarın: EE 101 Lab report (23:59)',
+    'Çar 16 Ara: MATH 261 In-class quiz (yaklaşan · 10:00); EE 204 Tool quiz (yaklaşan)',
+  ]);
 });

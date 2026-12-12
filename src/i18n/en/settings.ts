@@ -55,7 +55,7 @@ const messages = {
   'push.errPrefs': 'Could not save notification preferences.',
   'push.errTest': 'Could not send test notification.',
   'push.digestTitle': 'Morning digest',
-  'push.digestHint': 'Every morning your exam list, unsubmitted Canvas assignments and pending urgent suggestions arrive in one notification. With nothing to remind, nothing is sent.',
+  'push.digestHint': 'Every morning your exam list, unsubmitted Canvas assignments (on-paper or in-class ones marked as upcoming) and pending urgent suggestions arrive in one notification. With nothing to remind, nothing is sent.',
   'push.digestToggle': 'Send the morning digest',
   'push.digestHourLabel': 'Digest hour (0–23)',
   'push.digestDaysLabel': 'Look ahead',
