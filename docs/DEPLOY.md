@@ -79,6 +79,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-12 | Morning digest lists offline Canvas assignments (on_paper / none / external_tool) as "yaklaşan" instead of to-submit; no migration. Backup: `ritim-yedek-2026-12-12-pre-offline.sql`. Commit `9166585`. | `5c816cae-083c-46cd-80af-1be0a537dcd2` | `a460b97d-9d48-4bfa-bace-476d6600fc07` |
 | 2026-12-12 | Morning digest push, Canvas announcement scan into the suggestion queue, health line; migration `0013` applied remote; second cron `30 * * * *`. Backup: `ritim-yedek-2026-12-12-pre0013.sql`. Commit `186c8f0`. | `a460b97d-9d48-4bfa-bace-476d6600fc07` | `52c553b4-39ad-4234-9bf1-d50b88018b92` |
 | 2026-12-12 | Focus window opens faster (title set in `theme.js` before first paint, MiniFocus chunk preloaded, compact loading clock; helper polls every 100 ms); no migration. Backup: `ritim-yedek-ODAK-HIZ-ONCESI-2026-12-12.sql`. Commit `563c6bc`. | `90850e8f-af11-4282-9517-bb5934748ad8` | `93f079bf-79a2-453f-9850-a05ed63fef8c` |
 | 2026-12-12 | Focus window moves to its own path `/odak` (Edge kept one size for it and the main window); no migration. Backup: `ritim-yedek-ODAK-YOL-ONCESI-2026-12-12.sql`. | `52c553b4-39ad-4234-9bf1-d50b88018b92` | `90850e8f-af11-4282-9517-bb5934748ad8` |

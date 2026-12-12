@@ -27,15 +27,14 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `a460b97d-9d48-4bfa-bace-476d6600fc07`** (2026-12-12, morning digest + Canvas announcement scan;
-  branch `feat/sabah-ozeti`, migration `0013` applied remote, crons `0 * * * *` + `30 * * * *`).
-- Rollback target: `52c553b4-39ad-4234-9bf1-d50b88018b92` (0013 only adds columns/tables, so the old Worker still runs).
-  Backup: `ritim-yedek-2026-12-12-pre0013.sql`.
+- Current: **Version `5c816cae-083c-46cd-80af-1be0a537dcd2`** (2026-12-12, digest marks offline Canvas work as
+  upcoming; branch `feat/sabah-ozeti`, no migration; `0013` applied remote with `a460b97d`).
+- Rollback target: `a460b97d-9d48-4bfa-bace-476d6600fc07`. Backup: `ritim-yedek-2026-12-12-pre-offline.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Morning digest + Canvas announcement scan** (live as `a460b97d`). User steps left: Settings › Bildirimler ›
+**Morning digest + Canvas announcement scan** (live as `5c816cae`). User steps left: Settings › Bildirimler ›
 *Özeti şimdi gönder* (not sent by the agent: needs a session) → check the 07:00 digest next morning → turn Duet off.
 
 **Academic status + academic calendar** (live as `46fde6ec`; `src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
