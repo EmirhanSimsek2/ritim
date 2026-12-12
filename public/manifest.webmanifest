@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "PID · Kişisel takip",
-  "short_name": "PID",
+  "name": "Ritim · Kişisel takip",
+  "short_name": "Ritim",
   "lang": "tr",
   "start_url": "/",
   "scope": "/",
@@ -10,19 +10,19 @@
   "theme_color": "#0f0f0f",
   "icons": [
     {
-      "src": "/icon-192.png?v=pid-1",
+      "src": "/icon-192.png?v=ritim-2",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png?v=pid-1",
+      "src": "/icon-512.png?v=ritim-2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable.png?v=pid-1",
+      "src": "/icon-maskable.png?v=ritim-2",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
@@ -36,7 +36,7 @@
       "url": "/?hizli=not",
       "icons": [
         {
-          "src": "/shortcut-note-96.png?v=pid-1",
+          "src": "/shortcut-note-96.png?v=ritim-2",
           "sizes": "96x96",
           "type": "image/png",
           "purpose": "any"
@@ -50,7 +50,7 @@
       "url": "/?hizli=ses",
       "icons": [
         {
-          "src": "/shortcut-voice-96.png?v=pid-1",
+          "src": "/shortcut-voice-96.png?v=ritim-2",
           "sizes": "96x96",
           "type": "image/png",
           "purpose": "any"

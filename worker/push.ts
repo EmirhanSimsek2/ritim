@@ -233,7 +233,7 @@ export async function runScheduledNotifications(
           const res = await sendPushToAll(
             env,
             {
-              title: 'PID · Okuma hatırlatması',
+              title: 'Ritim · Okuma hatırlatması',
               body:
                 done === 0
                   ? `Bugün henüz kitap okumadın (hedef: ${goal.pages} sayfa).`
@@ -274,7 +274,7 @@ export async function runScheduledNotifications(
         const res = await sendPushToAll(
           env,
           {
-            title: `PID · ${courseName}`,
+            title: `Ritim · ${courseName}`,
             body: `${exam.label} (${whenText} · ${targetDate})`,
             url: '/?bolum=dersler',
             tag: dedupeKey,
@@ -423,10 +423,10 @@ export async function pushRequest(
       return fail(503, 'push_not_configured', 'Bildirim anahtarları (VAPID) sunucuda henüz yapılandırılmadı.');
     }
     const res = await sendPushToAll(env, {
-      title: 'PID · Test bildirimi',
+      title: 'Ritim · Test bildirimi',
       body: 'Bildirim bağlantın çalışıyor.',
       url: '/',
-      tag: 'pid-test',
+      tag: 'ritim-test',
     });
     return json({ ok: true, ...res });
   }

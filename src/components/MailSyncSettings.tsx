@@ -66,7 +66,7 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
   const origin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
-      : 'https://<your-pid-domain>';
+      : 'https://<your-ritim-domain>';
 
   async function createKey() {
     if (demo || readOnly || busy || !name.trim()) return;

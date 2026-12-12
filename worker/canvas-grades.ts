@@ -98,7 +98,7 @@ export async function canvasGradesRequest(request: Request, env: CanvasEnv): Pro
 registerMcpTool({
   name: 'get_grades',
   description:
-    'Get the PID Grades tab summary per course: syllabus weights, graded share of the weight, weighted average over the graded part, pass-rule status, and the average needed on the rest. Canvas grades are read live (read-only); ungraded items are empty, not 0.',
+    'Get the Ritim Grades tab summary per course: syllabus weights, graded share of the weight, weighted average over the graded part, pass-rule status, and the average needed on the rest. Canvas grades are read live (read-only); ungraded items are empty, not 0.',
   scope: 'mcp-read',
   inputSchema: { type: 'object', properties: { includeItems: { type: 'boolean' } } },
   handler: async (args, env) => {
@@ -151,7 +151,7 @@ registerMcpTool({
           {
             canvas: { configured: canvas.configured, partial: canvas.partial, error: canvas.error ?? null, errors: canvas.errors },
             courses,
-            note: courses.length === 0 ? 'Gradebook is empty; set it up in the PID Grades tab.' : undefined,
+            note: courses.length === 0 ? 'Gradebook is empty; set it up in the Ritim Grades tab.' : undefined,
           },
           null,
           2,

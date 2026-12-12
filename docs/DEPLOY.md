@@ -1,4 +1,4 @@
-# Production Deployment — ritim (PID)
+# Production Deployment — Ritim
 
 Run these commands in order from `C:\Projects\ritim`. AI agents run remote Cloudflare commands **only when the user explicitly requests them** (production holds real personal data; always take a backup before remote migrations or deploy).
 

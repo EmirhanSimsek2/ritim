@@ -485,7 +485,7 @@ export function buildAppsScriptSnippet(origin: string, token: string, gmailLabel
   const safeOrigin = origin.replace(/\/+$/, '');
   // Gmail aramasında etiket adındaki boşluklar "-" yazılır (label:AGU Dersler → label:AGU-Dersler).
   const safeLabel = gmailLabel.replace(/["'\\]/g, '').trim().replace(/\s+/g, '-') || 'AGU';
-  return `// PID — Ücretsiz AGÜ Mail Aktarıcı (Google Apps Script)
+  return `// Ritim — Ücretsiz AGÜ Mail Aktarıcı (Google Apps Script)
 // 1) Gmail'de AGÜ maillerine "${safeLabel}" etiketi basan bir filtre kur (veya altta from:agu.edu.tr kullan).
 // 2) Bu kodu script.google.com'da yeni projeye yapıştır ve kaydet.
 // 3) Tetikleyiciler (Triggers) -> syncAguMailsToPid -> Zaman odaklı -> 15 dakikada bir.
@@ -499,7 +499,7 @@ const GMAIL_QUERY = 'label:${safeLabel} newer_than:7d';
 // Mail başına en çok ${MAX_SCRIPT_ITEM_BYTES} bayt: 10 mail sunucunun ${MAX_MAIL_INGEST_BYTES} bayt sınırının altında kalır.
 const MAX_ITEM_BYTES = ${MAX_SCRIPT_ITEM_BYTES};
 
-// Yeni mail yokken bile en çok 6 saatte bir "nabız" gönderilir: PID'deki "Son aktarım" güncel kalır.
+// Yeni mail yokken bile en çok 6 saatte bir "nabız" gönderilir: Ritim'deki "Son aktarım" güncel kalır.
 const PING_EVERY_MS = 6 * 60 * 60 * 1000;
 
 function pidBytes_(value) {
@@ -573,7 +573,7 @@ function syncAguMailsToPid() {
     try {
       if (pidPost_({ emails: [] }).code === 200) props.setProperty('PID_LAST_PING', String(Date.now()));
     } catch (err) {
-      Logger.log('PID nabiz gonderilemedi: ' + err);
+      Logger.log('Ritim nabiz gonderilemedi: ' + err);
     }
     return;
   }
@@ -585,7 +585,7 @@ function syncAguMailsToPid() {
     code = res.code;
     text = res.text;
   } catch (err) {
-    Logger.log('PID mail-ingest ag hatasi, sonraki calismada yeniden denenecek: ' + err);
+    Logger.log('Ritim mail-ingest ag hatasi, sonraki calismada yeniden denenecek: ' + err);
     return;
   }
 
@@ -598,7 +598,7 @@ function syncAguMailsToPid() {
   }
   if (code === 200) props.setProperty('PID_LAST_PING', String(Date.now()));
   if (code !== 200) {
-    Logger.log('PID mail-ingest hata ' + code + (skipBatch ? ' (parti atlandi)' : ' (yeniden denenecek)') + ': ' + text.slice(0, 300));
+    Logger.log('Ritim mail-ingest hata ' + code + (skipBatch ? ' (parti atlandi)' : ' (yeniden denenecek)') + ': ' + text.slice(0, 300));
   }
 }`;
 }

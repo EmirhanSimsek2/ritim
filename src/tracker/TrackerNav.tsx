@@ -28,9 +28,9 @@ export function TrackerSidebar({
         href={demo ? '/onizleme' : '/'}
         aria-label={t('shell.homeAria')}
       >
-        <span className="brand-mark">p.</span>
+        <span className="brand-mark">r.</span>
         <span>
-          pid<small>{t('shell.tagline')}</small>
+          ritim<small>{t('shell.tagline')}</small>
         </span>
       </a>
       <span className="nav-label">{t('nav.groupDaily')}</span>

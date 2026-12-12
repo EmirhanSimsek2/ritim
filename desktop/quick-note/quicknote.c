@@ -1,5 +1,5 @@
 /*
- * PID Kıvılcım (eski adıyla Ritim Hızlı Not) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
+ * Ritim Kıvılcım (eski adlarıyla Ritim Hızlı Not, PID Kıvılcım) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
  *
  * Sistem geneli kısayolla (varsayılan Win+Alt+N) küçük bir not penceresi açar; not önce diske
  * (%LOCALAPPDATA%\Ritim\outbox\<uuid>.json) atomik yazılır, sonra arka plandaki gönderici iş parçacığı
@@ -53,16 +53,16 @@
 #define QN_VERSION_W L"" QN_VERSION
 
 /* ---------------------------------------------------------------- Metinler (tek yerde) */
-#define APP_NAME            L"PID Kıvılcım"
+#define APP_NAME            L"Ritim Kıvılcım"
 /* Pencereyi bulmak için iç kimlik (FindWindow/--quit): eski kurulu sürümle uyum için görünen addan bağımsız, değiştirme. */
 #define INSTANCE_TITLE      L"Ritim Hızlı Not"
 #define T_EYEBROW_NOTE      L"KIVILCIM"
-#define T_EYEBROW_PAIR      L"PID'YE BAĞLAN"
+#define T_EYEBROW_PAIR      L"RİTİM'E BAĞLAN"
 #define T_PLACEHOLDER_NOTE  L"Aklındakini yaz… #etiket ekleyebilirsin"
 #define T_PLACEHOLDER_PAIR  L"Bağlantı kodunu buraya yapıştır (ritim1|…)"
 #define T_HINT_NOTE         L"Enter kaydet   ·   Shift+Enter yeni satır   ·   Esc vazgeç"
 #define T_PILL_NOTE         L"Gelen Kutusu"
-#define T_PILL_PAIR         L"PID'ye bağlan"
+#define T_PILL_PAIR         L"Ritim'e bağlan"
 #define T_PILL_HOTKEY       L"Kısayolu değiştir"
 #define T_KBD_NEWLINE       L"Shift+Enter"
 #define T_KBD_NEWLINE_LABEL L"yeni satır"
@@ -75,7 +75,7 @@
 #define T_BUTTON_SAVE       L"Kaydet  ↵"
 #define T_BUTTON_PAIR       L"Bağlan  ↵"
 #define T_HINT_KEPT         L"Taslak duruyor: devam etmek için pencereye tıkla ya da %ls kısayolunu kullan"
-#define T_HINT_PAIR         L"PID → Hesap ve ayarlar → Masaüstü Kıvılcım → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
+#define T_HINT_PAIR         L"Ritim → Hesap ve ayarlar → Masaüstü Kıvılcım → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
 #define T_EYEBROW_HOTKEY    L"KISAYOLU DEĞİŞTİR"
 #define T_PLACEHOLDER_HOTKEY L"Yeni tuş birleşimine bas (ör. Ctrl+Alt+Space)"
 #define T_HINT_HOTKEY       L"Win/Ctrl/Alt/Shift + harf, rakam, F1–F24 ya da Space   ·   Enter kaydet   ·   Esc vazgeç"
@@ -87,7 +87,7 @@
 #define T_PASTE_TRUNCATED   L"Metin 20.000 karakter sınırını aştı; fazlası kırpıldı."
 #define T_ESC_CONFIRM       L"Yazdığın silinecek. Silmek için Esc'ye tekrar bas; devam etmek için yazmayı sürdür."
 #define T_SAVE_FAILED       L"Not diske yazılamadı."
-#define T_PAIR_INVALID      L"Bu bir PID bağlantı kodu değil."
+#define T_PAIR_INVALID      L"Bu bir Ritim bağlantı kodu değil."
 #define T_PAIR_CHECKING     L"Doğrulanıyor…"
 #define T_PAIR_REJECTED     L"Kod geçersiz ya da cihaz kaldırılmış. Ayarlardan yeni kod oluştur."
 #define T_PAIR_OFFLINE      L"Kod kaydedildi; bağlantı gelince doğrulanacak."
@@ -95,12 +95,12 @@
 #define T_PAIR_SAVE_FAILED  L"Kod kaydedilemedi."
 #define T_STATUS_PENDING    L"%d not bekliyor"
 #define T_STATUS_AUTH       L"Bağlantı yenilenmeli"
-#define T_TIP_READY         L"PID Kıvılcım — hazır (%ls)"
-#define T_TIP_PENDING       L"PID Kıvılcım — %d not gönderilmeyi bekliyor"
-#define T_TIP_UNPAIRED      L"PID Kıvılcım — bağlı değil"
-#define T_TIP_AUTH          L"PID Kıvılcım — bağlantı yenilenmeli"
+#define T_TIP_READY         L"Ritim Kıvılcım — hazır (%ls)"
+#define T_TIP_PENDING       L"Ritim Kıvılcım — %d not gönderilmeyi bekliyor"
+#define T_TIP_UNPAIRED      L"Ritim Kıvılcım — bağlı değil"
+#define T_TIP_AUTH          L"Ritim Kıvılcım — bağlantı yenilenmeli"
 #define T_MENU_WRITE        L"Not yaz\t%ls"
-#define T_MENU_CONNECT      L"PID'ye bağlan…"
+#define T_MENU_CONNECT      L"Ritim'e bağlan…"
 #define T_MENU_PENDING      L"%d not gönderilmeyi bekliyor"
 #define T_MENU_SEND         L"Bekleyenleri şimdi gönder"
 #define T_MENU_THEME        L"Tema"
@@ -1263,9 +1263,8 @@ static HICON make_tray_icon(void) {
   HGDIOBJ oldFont = SelectObject(dc, f);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, RGBHEX(c.accent_ink));
-  /* "p" kuyruklu olduğu için satır kutusu yukarı kaydırılır; harfin gövdesi + kuyruğu ikonda ortalanır. */
-  RECT tr = { 0, -size * 5 / 16, size, size * 31 / 32 };
-  DrawTextW(dc, L"p", 1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  RECT tr = { 0, -size / 16, size, size };
+  DrawTextW(dc, L"r", 1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   SelectObject(dc, oldFont);
   SelectObject(dc, oldPen);
   SelectObject(dc, oldBrush);

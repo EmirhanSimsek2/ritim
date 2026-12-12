@@ -1,10 +1,10 @@
-# Status — ritim (PID)
+# Status — Ritim
 
 - **Version:** 3.1.0 · **Branch:** `feat/v3.1-paketler` (from `main`) · **Last updated:** 2026-12-10
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
-PID (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
+Ritim (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
 latest `0012`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
 calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
 TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
@@ -21,7 +21,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - Single source of truth for Project ↔ Note space link: `Project.spaceId` (1:1, `linkProjectToSpace`).
 - Appearance prefs sync to the account (`src/lib/appearance-sync.ts`, `stateSchema.appearance`); localStorage stays the
   source for first paint (`public/theme.js`).
-- Renaming: display name is **PID**, Quick Note is **Kıvılcım** (EN **Spark**). Internal `ritim-*` storage keys, package
+- Naming: display name is **Ritim** again (was PID 2026-12-06 → 2026-12-12, `r.` mark restored), Quick Note is **Kıvılcım** (EN **Spark**). Internal `ritim-*` storage keys, package
   name, Worker name, backup file names and the desktop helper's mutex/Run key (`RitimQuickNote`) intentionally unchanged.
 - Deploy order rule: apply a new migration to remote D1 **before** deploying the Worker (user runs both; see
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
@@ -79,7 +79,8 @@ Pending **user** steps:
 - **Gemini model deprecations:** current model `gemini-3.6-flash` (`src/lib/transcribe.ts` `GEMINI_MODEL`); watch
   `aistudio.google.com/docs/deprecations`. Link/PDF/photo recognition not tested with a real Gemini key; bot-protected
   stores may not open.
-- **Manual desktop shortcut:** `PID.lnk` + `%LOCALAPPDATA%\Programs\Ritim\pid.ico` must be refreshed by hand if branding changes.
+- **Manual desktop shortcut:** after the rename back to Ritim, re-run `npm run install:app` (renames `PID.lnk` → `Ritim.lnk`, new
+  `ritim.ico`) and rebuild/reinstall the Kıvılcım helper (`npm run build:desktop`, `npm run install:desktop`).
 
 ## Deferred review notes (user decision 2026-12-05: "not now")
 - `src/main.tsx`: on 401 only `state-cache` is cleared; keeping local note/inventory data (outbox protection) should be documented.

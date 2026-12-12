@@ -1,4 +1,4 @@
-# AGENTS.md — ritim (PID)
+# AGENTS.md — Ritim
 
 Shared rules for every AI agent working in this repo (Claude Code, Antigravity, others). Keep this file under 120 lines.
 
