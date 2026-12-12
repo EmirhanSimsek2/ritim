@@ -10,6 +10,8 @@ import CommandPalette from './components/CommandPalette';
 import { readShowHabits, readShowLowStock, writeShowHabits, writeShowLowStock } from './lib/nav-prefs';
 import type { NotificationAction } from './lib/notifications';
 import './notifications.css';
+import './focus-window.css';
+import { MINI_FOCUS_TITLE, isMiniFocusWindow } from './lib/focus-window';
 import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
 import { createMemoryInventoryClient } from './lib/inventory-api';
 import { createOfflineInventoryClient } from './lib/inventory-offline';
@@ -89,6 +91,7 @@ function initialTab() {
   if (section === 'notlar') return 'notes';
   if (section === 'envanter') return 'inventory';
   if (section === 'projeler') return 'projects';
+  if (section === 'odak') return 'focus';
   return 'today';
 }
 
@@ -119,6 +122,8 @@ export default function Tracker({
     setShowLowStock(next);
     writeShowLowStock(next);
   }
+  // Desktop focus window (Kıvılcım hotkey): only the Focus card, no navigation chrome.
+  const [miniFocus] = useState(() => isMiniFocusWindow(location.search));
   const [tab, setTab] = useState(initialTab),
     [demoResetKey, setDemoResetKey] = useState(0),
     [date, setDate] = useState(today),
@@ -170,6 +175,7 @@ export default function Tracker({
     quickOverlay,
     setQuickOverlay,
     modalOpen: !!modal,
+    paletteEnabled: !miniFocus,
     busy,
     latest,
     setToast,
@@ -255,6 +261,9 @@ export default function Tracker({
     const next = followToday(date, previous, current);
     if (next !== date) changeDate(next);
   }, [now, date]);
+  useEffect(() => {
+    if (miniFocus) document.title = MINI_FOCUS_TITLE;
+  }, [miniFocus]);
   useEffect(() => {
     history.replaceState(
       null,
@@ -367,6 +376,99 @@ export default function Tracker({
       />
     );
   }
+  const offlineBanner = (
+    <OfflineBanner
+      syncedAt={lastSyncedAt}
+      checking={sync.checkingConnection}
+      serverDown={browserOnline}
+      onRetry={() => void load(true, false, true)}
+    />
+  );
+  const errorBanner = !modal && error && (
+    <div className="error-banner" role="alert">
+      <span>{lt(error)}</span>
+      <button className="icon-button" onClick={() => setError('')} aria-label={t('shell.dismissAlert')}>
+        <X size={17} />
+      </button>
+    </div>
+  );
+  const focusView = (
+    <FocusView
+      state={state}
+      timer={timer}
+      elapsedMs={elapsedMs}
+      timerReady={timerReady}
+      timerMode={timerActions.timerMode}
+      timerKind={timerActions.timerKind}
+      timerSubject={timerActions.timerSubject}
+      saving={saving}
+      readOnly={isOffline}
+      setTimerMode={timerActions.setTimerMode}
+      setTimerKind={timerActions.setTimerKind}
+      setTimerSubject={timerActions.setTimerSubject}
+      toggleTimer={timerActions.toggleTimer}
+      finishTimer={timerActions.finishTimer}
+      startTimer={timerActions.startTimer}
+      onManualEntry={() => openEntry()}
+      onCancel={timerActions.cancelTimer}
+    />
+  );
+  const recordNotices = !modal && !habitEditing && (
+    <RecordNotices
+      deletedEntries={forms.deletedEntries}
+      toast={toast}
+      courses={allCourses}
+      saving={saving}
+      readOnly={isOffline}
+      onUndo={forms.undoEntry}
+      onDismiss={forms.dismissDeletedEntry}
+    />
+  );
+  const trackerModal = modal && (
+    <TrackerModal
+      modal={modal}
+      state={state}
+      day={day}
+      date={date}
+      error={error}
+      saving={saving}
+      readOnly={isOffline}
+      navItems={NAV_ITEMS}
+      handlers={forms.handlers}
+      onNavigate={navigate}
+      onClose={closeModal}
+      onClearError={() => setError('')}
+    />
+  );
+  const quickCapture = (
+    <QuickCapture
+      mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}
+      onOpenMode={(mode) => {
+        setModal(null);
+        setQuickOverlay({ type: 'capture', mode });
+      }}
+      onClose={() => setQuickOverlay(closeCaptureOverlay)}
+      onSaveTextNote={quick.saveQuickTextNote}
+      onAttachAudio={quick.attachQuickAudio}
+      projectSpaces={state.projectSpaces}
+      courses={allCourses}
+    />
+  );
+  if (miniFocus)
+    return (
+      <div className="app-shell mini-focus" data-testid="mini-focus">
+        <main className="main">
+          <div className="page-content">
+            {isOffline && offlineBanner}
+            {errorBanner}
+            {focusView}
+          </div>
+        </main>
+        {recordNotices}
+        {quickCapture}
+        {trackerModal}
+      </div>
+    );
   return (
     <div className="app-shell">
       <TrackerSidebar
@@ -408,26 +510,8 @@ export default function Tracker({
               </a>
             </section>
           )}
-          {isOffline && isReadOnlyOfflineTab(tab) && (
-            <OfflineBanner
-              syncedAt={lastSyncedAt}
-              checking={sync.checkingConnection}
-              serverDown={browserOnline}
-              onRetry={() => void load(true, false, true)}
-            />
-          )}
-          {!modal && error && (
-            <div className="error-banner" role="alert">
-              <span>{lt(error)}</span>
-              <button
-                className="icon-button"
-                onClick={() => setError('')}
-                aria-label={t('shell.dismissAlert')}
-              >
-                <X size={17} />
-              </button>
-            </div>
-          )}
+          {isOffline && isReadOnlyOfflineTab(tab) && offlineBanner}
+          {errorBanner}
           {/* v3.1 Paket 2: Günüm'deki yedek bandı Bildirim Merkezi'ne taşındı (bölüm gizliyse hiç gösterilmez). */}
           <div className="page-heading">
             <div>
@@ -495,27 +579,7 @@ export default function Tracker({
               onOpenProject={openProject}
             />
           )}
-          {tab === 'focus' && (
-            <FocusView
-              state={state}
-              timer={timer}
-              elapsedMs={elapsedMs}
-              timerReady={timerReady}
-              timerMode={timerActions.timerMode}
-              timerKind={timerActions.timerKind}
-              timerSubject={timerActions.timerSubject}
-              saving={saving}
-              readOnly={isOffline}
-              setTimerMode={timerActions.setTimerMode}
-              setTimerKind={timerActions.setTimerKind}
-              setTimerSubject={timerActions.setTimerSubject}
-              toggleTimer={timerActions.toggleTimer}
-              finishTimer={timerActions.finishTimer}
-              startTimer={timerActions.startTimer}
-              onManualEntry={() => openEntry()}
-              onCancel={timerActions.cancelTimer}
-            />
-          )}
+          {tab === 'focus' && focusView}
           {tab === 'review' && (
             <LazyTab scope="review">
               <ReviewView
@@ -747,17 +811,7 @@ export default function Tracker({
           </footer>
         </div>
       </main>
-      {!modal && !habitEditing && (
-        <RecordNotices
-          deletedEntries={forms.deletedEntries}
-          toast={toast}
-          courses={allCourses}
-          saving={saving}
-          readOnly={isOffline}
-          onUndo={forms.undoEntry}
-          onDismiss={forms.dismissDeletedEntry}
-        />
-      )}
+      {recordNotices}
       {notif.showNotifications && notif.notifOpen && (
         <Suspense fallback={null}>
           <NotificationCenter
@@ -775,18 +829,7 @@ export default function Tracker({
           />
         </Suspense>
       )}
-      <QuickCapture
-        mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}
-        onOpenMode={(mode) => {
-          setModal(null);
-          setQuickOverlay({ type: 'capture', mode });
-        }}
-        onClose={() => setQuickOverlay(closeCaptureOverlay)}
-        onSaveTextNote={quick.saveQuickTextNote}
-        onAttachAudio={quick.attachQuickAudio}
-        projectSpaces={state.projectSpaces}
-        courses={allCourses}
-      />
+      {quickCapture}
       <CommandPalette
         open={quickOverlay?.type === 'palette'}
         navItems={NAV_ITEMS}
@@ -803,22 +846,7 @@ export default function Tracker({
         onOpenInventory={() => openInventoryFromPalette(false)}
         onAddInventoryItem={() => openInventoryFromPalette(true)}
       />
-      {modal && (
-        <TrackerModal
-          modal={modal}
-          state={state}
-          day={day}
-          date={date}
-          error={error}
-          saving={saving}
-          readOnly={isOffline}
-          navItems={NAV_ITEMS}
-          handlers={forms.handlers}
-          onNavigate={navigate}
-          onClose={closeModal}
-          onClearError={() => setError('')}
-        />
-      )}
+      {trackerModal}
     </div>
   );
 }

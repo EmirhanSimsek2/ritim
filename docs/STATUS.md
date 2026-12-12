@@ -53,6 +53,8 @@ Pending **user** steps:
    grouping and push while the window is closed).
 2. Install the new AGÜ Apps Script: Settings › AGÜ Mail → create new key → replace code on script.google.com → revoke old key.
 3. Phase 7 approval: try inbox triage, the backup row in Settings and the sync card on live.
+4. Kıvılcım **Focus window** (not deployed, not committed): deploy the web part, then `npm run install:desktop`; press
+   Win+Alt+F, sign in once in that window if asked, check tray › *Odak penceresi hep üstte* toggles live.
 
 ## Open items (from the old task queue)
 - [ ] Phase 7 stage approval — live check of triage, backup row and sync card.
@@ -60,6 +62,9 @@ Pending **user** steps:
 - Deferred by user: Package 5 (wristband / sleep).
 
 ## Open questions / risks
+- **Focus window (Win+Alt+F):** helper finds the Edge window by its title `Ritim Odak` (`src/lib/focus-window.ts` ↔
+  `quicknote.c`); untested on the real machine. If Edge appends a suffix other than `" …"`, or reuses the main Ritim
+  app window instead of opening a new one, matching/launch needs adjusting. Win+Alt+F may clash with another app (tray balloon says so).
 - **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
   not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
   menu always work.
