@@ -19,20 +19,30 @@ export type CanvasAnnouncementInput = {
   author: string | null;
 };
 
-const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
-const normName = (s: string) => foldTr(s).replace(/[^a-z0-9]/g, '');
+/**
+ * Course-code tokens ("MATH 103/165" → ["MATH103"], "EE204-S1" → ["EE204"]): 2+ letters then 2+ digits, not preceded
+ * by a letter/digit, so "EEE 204" never yields "EE204" and a bare number like "165" never matches on its own.
+ */
+function codeTokens(text: string): string[] {
+  const upper = foldTr(text).toUpperCase();
+  return [...upper.matchAll(/(?<![A-Z0-9])([A-Z]{2,})\s*-?\s*(\d{2,})(?!\d)/g)].map((m) => m[1] + m[2]);
+}
 
-/** Code parts with letters ("MATH 103/165" → ["MATH103"]); a bare number like "165" is too vague to match on. */
-function codeParts(code: string): string[] {
-  return code
-    .split('/')
-    .map(normCode)
-    .filter((part) => /[A-Z]/.test(part) && /\d/.test(part));
+const nameWords = (s: string) => foldTr(s).split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Whole-word containment: "Physics I" is in "Physics I - S1" but not in "Physics II". */
+function containsWords(haystack: readonly string[], needle: readonly string[]): boolean {
+  if (needle.length === 0 || needle.length > haystack.length) return false;
+  for (let i = 0; i + needle.length <= haystack.length; i++) {
+    if (needle.every((w, j) => haystack[i + j] === w)) return true;
+  }
+  return false;
 }
 
 /**
  * Ritim course for a Canvas course: a gradebook course linked by canvasCourseId (matched to Ritim by code), else a
- * Ritim code found in the Canvas code/name, else the Ritim name contained in the Canvas name. Null when unsure.
+ * Ritim code token equal to one in the Canvas code/name, else the Ritim name as whole words in the Canvas name.
+ * Null when unsure.
  */
 export function matchRitimCourse(
   canvas: CanvasCourseRef,
@@ -40,21 +50,18 @@ export function matchRitimCourse(
   gradebook?: Gradebook | null,
 ): string | null {
   const active = courses.filter((c) => !c.archived);
-  const byCode = (code: string) => {
-    const parts = codeParts(code);
-    return parts.length ? active.find((c) => codeParts(c.code ?? '').some((p) => parts.includes(p))) : undefined;
-  };
+  const byTokens = (tokens: readonly string[]) =>
+    tokens.length ? active.find((c) => codeTokens(c.code ?? '').some((t) => tokens.includes(t))) : undefined;
   const linked = gradebook?.courses.find((g) => g.canvasCourseId === canvas.id);
-  const fromGradebook = linked ? byCode(linked.code) : undefined;
+  const fromGradebook = linked ? byTokens(codeTokens(linked.code)) : undefined;
   if (fromGradebook) return fromGradebook.id;
 
-  const canvasCode = normCode(`${canvas.code} ${canvas.name}`);
-  const fromCode = active.find((c) => codeParts(c.code ?? '').some((p) => canvasCode.includes(p)));
+  const fromCode = byTokens(codeTokens(`${canvas.code} ${canvas.name}`));
   if (fromCode) return fromCode.id;
 
-  const canvasName = normName(canvas.name);
+  const canvasWords = nameWords(canvas.name);
   const fromName = active
-    .filter((c) => normName(c.name).length >= 6 && canvasName.includes(normName(c.name)))
+    .filter((c) => nameWords(c.name).join('').length >= 6 && containsWords(canvasWords, nameWords(c.name)))
     .sort((a, b) => b.name.length - a.name.length)[0];
   return fromName?.id ?? null;
 }

@@ -11,7 +11,7 @@ import type { DigestAssignment } from '../src/lib/morning-digest.ts';
 import type { Exam, TrackerState } from '../src/lib/model.ts';
 import { CanvasError, createCanvasClient, htmlToText, localTime, type CanvasEnv } from './canvas-client.ts';
 import { activeCourses, recentAnnouncements, upcomingAssignments, type CanvasCourse } from './canvas-queries.ts';
-import { readJobStatuses, recordJob } from './job-status.ts';
+import { recordJob } from './job-status.ts';
 import { ingestSuggestionItems, type MailIngestEnv, type SuggestionItem } from './mail-ingest.ts';
 import { readPrefs } from './push.ts';
 import { canvasAiKey, USAGE_BUDGET } from './usage-budget.ts';
@@ -88,8 +88,12 @@ export async function runCanvasAnnouncementScan(
   const nowMs = now.valueOf();
   try {
     const client = createCanvasClient(env, fetchImpl);
-    const jobs = await readJobStatuses(env.DB);
-    const days = jobs.canvas?.lastOkAt ? SCAN_DAYS : FIRST_SCAN_DAYS;
+    // Backfill 7 days until the scan itself has seen an announcement; job_status.canvas is also set by the digest's
+    // assignment fetch, so it cannot tell whether a scan ever ran.
+    const scannedBefore = await env.DB.prepare(
+      "SELECT 1 FROM notification_sent_log WHERE dedupe_key LIKE 'canvas-seen:%' LIMIT 1",
+    ).first();
+    const days = scannedBefore ? SCAN_DAYS : FIRST_SCAN_DAYS;
     const { courses } = await activeCourses(client);
     const { items } = await recentAnnouncements(client, courses, days, nowMs);
     const recent = items.filter((a) => typeof a.id === 'number').slice(0, MAX_SEEN_CHECK);
