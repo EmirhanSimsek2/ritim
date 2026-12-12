@@ -27,9 +27,9 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `46fde6ec-d0ae-480f-84b4-e01bd2663de7`** (2026-12-12, Academic status + academic calendar, commit
-  `73f86d7` on `feat/v3.1-paketler`, no migration).
-- Rollback target: `e52a158b-3dda-40d4-9a62-74bc20330428`. Backup: `ritim-yedek-AKADEMIK-ONCESI-2026-12-12.sql`.
+- Current: **Version `722ddb59-3da9-4c40-ac3a-896bdecc5d7f`** (2026-12-12, rename back to Ritim + `r.` icons, diary opens
+  the shown day / day rollover, iPhone Academic tab width fix; commit `e0c512a` on `feat/v3.1-paketler`, no migration).
+- Rollback target: `46fde6ec-d0ae-480f-84b4-e01bd2663de7`. Backup: `ritim-yedek-RITIM-ADI-ONCESI-2026-12-12.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
