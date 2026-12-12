@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import { loadComponent } from './helpers/load-tsx.mjs';
+import { mountInDom } from './helpers/happy-dom-root.mjs';
 
 const source = readFileSync(new URL('../public/theme.js', import.meta.url), 'utf8');
 function bootstrap({ stored = {}, blocked = false, systemDark = false, color = '#0f0f0f' } = {}) {
@@ -56,11 +58,21 @@ test('Arayüz stili her zaman Cam: Klasik kaldırıldı, eski kayıtlı "classic
   assert.equal(bootstrap({ stored: { 'ritim-style': 'neon' } }).root.dataset.style, 'glass');
 });
 
-test('Ayarlar görünüm denetimlerinde stil seçici yok; ThemeControl data-style değerini sabit Cam yazar', () => {
-  const src = readFileSync(new URL('../src/theme.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(src, /classic/);
-  assert.match(src, /root\.dataset\.style = UI_STYLE/);
-  assert.match(src, /export const UI_STYLE = 'glass'/);
+test('Ayarlar görünüm denetimlerinde stil seçici yok; ThemeControl data-style değerini sabit Cam yazar', async () => {
+  const { default: ThemeControl, UI_STYLE } = loadComponent('../src/theme.tsx', import.meta.url);
+  assert.equal(UI_STYLE, 'glass');
+  const storage = new Map([['ritim-style', 'classic'], ['ritim-palette', 'ocean'], ['ritim-theme', 'light']]);
+  const dom = await mountInDom(ThemeControl, {}, { storage });
+  try {
+    const root = dom.win.document.documentElement;
+    assert.equal(root.dataset.style, 'glass', 'eski "classic" kaydı yok sayılıp Cam yazılmalı');
+    assert.equal(root.dataset.palette, 'ocean');
+    assert.equal(root.dataset.theme, 'light');
+    assert.equal(storage.has('ritim-style'), false, 'eski ritim-style kaydı temizlenmeli');
+    assert.doesNotMatch(dom.host.innerHTML, /classic|Klasik|data-style/i, 'stil seçici render edilmemeli');
+  } finally {
+    await dom.cleanup();
+  }
 });
 
 test('Gece paleti açılışta tanınır ve CSS her iki temada tanımlıdır', () => {
@@ -79,4 +91,12 @@ test('Cam stili yalnızca data-style=glass altında çalışır ve renkleri pale
     for (const part of s.split(/,(?![^(]*\))/)) assert.match(part.trim(), /^:root\[data-palette\](\[data-theme=dark\])?\[data-style=glass\]/, part);
   }
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b|rgba?\(|\bwhite\b|\bblack\b/i);
+});
+
+// (home-link-style.test.mjs'ten taşındı)
+test('Cam stilinde mobil alt sekme çubuğu ekranın dibine tam oturur (alttan içerik sızmaz)', () => {
+  const glass = readFileSync(new URL('../src/glass.css', import.meta.url), 'utf8');
+  const mobileBlock = glass.slice(glass.indexOf('@media (max-width: 720px)'));
+  assert.match(mobileBlock, /:root\[data-palette\]\[data-style=glass\]\s+\.sidebar\s*\{[^}]*inset:\s*auto\s+0\s+0\s+0/);
+  assert.match(mobileBlock, /:root\[data-palette\]\[data-style=glass\]\s+\.sidebar\s*\{[^}]*width:\s*100%/);
 });

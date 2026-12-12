@@ -1,79 +1,74 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mountPreview } from './harness.mjs';
+import { actUntil, mountPreview, waitFor } from './harness.mjs';
 
 test('Hızlı yakalama: + Kıvılcım düğmesi, Alt+N koruması, Ctrl+K komut paleti ve Esc', async () => {
   const session = await mountPreview(
     'http://localhost/onizleme', '.nav-item');
   try {
     const { win, root } = session;
+    const key = (init) => new win.KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    const pressEscape = () => win.document.dispatchEvent(key({ key: 'Escape' }));
+    const menu = () => root.querySelector('#quick-capture-menu');
+    const dialog = () => root.querySelector('[data-testid="quick-capture-dialog"]');
+
     const fabBtn = root.querySelector('button[aria-label="+ Kıvılcım"]');
     assert.ok(fabBtn, 'sabit "+ Kıvılcım" düğmesi görünmüyor');
 
     // Menü: Metin · Ses
     fabBtn.click();
-    await new Promise((r) => setTimeout(r, 40));
-    const menuItems = [...root.querySelectorAll('#quick-capture-menu [role="menuitem"]')].map(
+    await waitFor(() => menu(), '"+ Kıvılcım" menüsü açılmadı');
+    const menuItems = [...menu().querySelectorAll('[role="menuitem"]')].map(
       (el) => el.getAttribute('data-quick-mode'),
     );
     assert.deepEqual(menuItems, ['note', 'voice']);
 
-    // Esc menüyü kapatır
-    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 40));
-    assert.equal(root.querySelector('#quick-capture-menu'), null, 'Esc menüyü kapatmadı');
+    // Esc menüyü kapatır (dinleyici menü açıldıktan sonra effect'te bağlanır)
+    await actUntil(pressEscape, () => menu() === null, 'Esc menüyü kapatmadı');
 
     // Alt+N metin alanı dışında hızlı not diyaloğunu açar
-    win.document.dispatchEvent(
-      new win.KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true }),
-    );
-    await new Promise((r) => setTimeout(r, 60));
-    assert.ok(
-      root.querySelector('[data-testid="quick-capture-dialog"][data-mode="note"]'),
+    win.document.dispatchEvent(key({ key: 'n', code: 'KeyN', altKey: true }));
+    await waitFor(
+      () => root.querySelector('[data-testid="quick-capture-dialog"][data-mode="note"]'),
       'Alt+N hızlı not diyaloğunu açmadı',
     );
 
     // Esc diyaloğu kapatır
-    win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await new Promise((r) => setTimeout(r, 50));
-    assert.equal(
-      root.querySelector('[data-testid="quick-capture-dialog"]'),
-      null,
-      'Esc hızlı not diyaloğunu kapatmadı',
-    );
+    await actUntil(pressEscape, () => dialog() === null, 'Esc hızlı not diyaloğunu kapatmadı');
 
-    // Input içinde Alt+N tetiklenmez; Ctrl+K metin alanında bile komut paletini açar
+    // Input içinde Alt+N tetiklenmez: kısayol işleyicisi olayı eşzamanlı olarak işlemez (preventDefault yok)
     const dateInput = root.querySelector('input[type="date"]');
     assert.ok(dateInput, 'tarih girişi bulunamadı');
     dateInput.focus();
-    dateInput.dispatchEvent(
-      new win.KeyboardEvent('keydown', { key: 'n', code: 'KeyN', altKey: true, bubbles: true }),
-    );
-    await new Promise((r) => setTimeout(r, 50));
-    assert.equal(
-      root.querySelector('[data-testid="quick-capture-dialog"]'),
-      null,
-      'metin alanında Alt+N tetiklenmemeli',
-    );
+    const altNNotHandled = dateInput.dispatchEvent(key({ key: 'n', code: 'KeyN', altKey: true }));
+    assert.equal(altNNotHandled, true, 'metin alanında Alt+N işlenmemeli');
+    assert.equal(dialog(), null, 'metin alanında Alt+N tetiklenmemeli');
 
-    dateInput.dispatchEvent(
-      new win.KeyboardEvent('keydown', { key: 'k', code: 'KeyK', ctrlKey: true, bubbles: true }),
+    // Ctrl+K metin alanında bile komut paletini açar
+    const ctrlKNotHandled = dateInput.dispatchEvent(key({ key: 'k', code: 'KeyK', ctrlKey: true }));
+    assert.equal(ctrlKNotHandled, false, 'metin alanında Ctrl+K işlenmeli');
+    await waitFor(
+      () => root.querySelector('[data-testid="command-palette"]'),
+      'Ctrl+K komut paletini açmadı',
     );
-    await new Promise((r) => setTimeout(r, 80));
+    // Alt+N'den sonra gönderilen Ctrl+K işlendiyse önceki Alt+N de işlenmiş olurdu: diyalog hâlâ yok.
+    assert.equal(dialog(), null, 'metin alanında Alt+N tetiklenmemeli');
+
+    // Palet notları eşzamansız yükler
+    await waitFor(
+      () => /ESP32 Sera Sulama Prototipi/.test(
+        root.querySelector('[data-testid="command-palette"]')?.textContent ?? '',
+      ),
+      'komut paletinde "ESP32 Sera Sulama Prototipi" listelenmedi',
+    );
     const palette = root.querySelector('[data-testid="command-palette"]');
-    assert.ok(palette, 'Ctrl+K komut paletini açmadı');
-    assert.match(palette.textContent ?? '', /ESP32 Sera Sulama Prototipi/);
 
     // Komut paletinden nota tıklayınca Notlar & Fikirler sekmesi tembel yüklenir
     const noteCmd = palette.querySelector('[data-command-id="note-demo-note-sera-esp32"]');
     assert.ok(noteCmd, 'komut paletinde demo notu listelenmedi');
     noteCmd.click();
-    const deadline = Date.now() + 3000;
-    while (Date.now() < deadline && !root.querySelector('[data-testid="notes-view"]')) {
-      await new Promise((r) => setTimeout(r, 25));
-    }
+    await waitFor(() => root.querySelector('[data-testid="notes-view"]'), 'Notlar sekmesine geçilmedi');
     assert.equal(root.querySelector('[data-testid="command-palette"]'), null);
-    assert.ok(root.querySelector('[data-testid="notes-view"]'), 'Notlar sekmesine geçilmedi');
 
     assert.deepEqual(session.fetchCalls, [], 'hızlı yakalamada önizlemede ağ çağrısı olmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);

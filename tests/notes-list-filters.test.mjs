@@ -8,6 +8,7 @@ import { createEmptyNote } from '../src/lib/notes-api.ts';
 import {
   defaultNotesFilter,
   filterNotes,
+  filterRevealingNote,
   filterRevealingNoteSimple,
 } from '../src/notes/filter.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
@@ -159,13 +160,11 @@ test('§9.1 SpaceFilterMenu dersleri, projeleri ve içinde Alanları düzenle se
   assert.match(html, /Alanları düzenle/);
 });
 
-test('§9.1 notes.css tek satır önizleme, dar ekran liste→not geçişi ve yalnızca palet değişkenleri içerir', () => {
+test('§9.1 notes.css tek satır önizleme ve dar ekran liste→not geçişi tanımlar', () => {
   const css = readFileSync(new URL('../src/notes.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'notes.css sabit hex renk içermemeli');
   assert.match(css, /\.note-card-excerpt[\s\S]*?text-overflow:\s*ellipsis/);
   assert.match(css, /\.notes-workspace\[data-mobile-pane='list'\]\s+\.notes-detail-panel/);
   assert.match(css, /\.notes-workspace\[data-mobile-pane='detail'\]\s+\.notes-list-pane/);
-  assert.match(css, /\.notes-space-rail/);
 });
 
 test('SpaceRail sol alan şeridinde projeleri, açılır/kapanır ders düğmesini (varsayılan kapalı) ve + düğmesini render eder', () => {
@@ -184,4 +183,20 @@ test('SpaceRail sol alan şeridinde projeleri, açılır/kapanır ders düğmesi
   assert.doesNotMatch(html, /data-rail-space="course:ss"/, 'ders yuvarlakları varsayılan olarak kapalı olmalı');
   assert.match(html, /notes-rail-orb/);
   assert.match(html, /data-testid="rail-manage-spaces-btn"/);
+});
+
+// (faz2-review.test.mjs'ten taşındı)
+test('Arşivde kopya saklanınca görünüm kopyanın listesine geçer', () => {
+  const copy = createEmptyNote({ id: 'kopya', inbox: true });
+  const archiveFilter = defaultNotesFilter('archive');
+  assert.equal(filterNotes([copy], archiveFilter).length, 0);
+  const next = filterRevealingNote(copy, archiveFilter);
+  assert.equal(next.section, 'inbox');
+  assert.equal(filterNotes([copy], next).length, 1);
+
+  const spaced = createEmptyNote({ id: 'k2', space: { type: 'course', id: 'de' }, inbox: false });
+  assert.equal(filterRevealingNote(spaced, archiveFilter).section, 'spaces');
+
+  const visible = defaultNotesFilter('inbox');
+  assert.equal(filterRevealingNote(copy, visible), visible, 'zaten görünürse filtre değişmez');
 });

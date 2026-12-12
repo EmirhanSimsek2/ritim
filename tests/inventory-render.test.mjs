@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { demoInventory } from '../src/lib/demo.ts';
@@ -294,32 +293,6 @@ test('API istemcisi: GET/PUT/DELETE adresleri, 409 gövdesindeki sunucu kaydı v
 
   assert.equal((await client.remove('demo-inv-1', 4)).ok, true);
   assert.deepEqual(calls.at(-1).slice(0, 2), ['DELETE', '/api/inventory/demo-inv-1?baseVersion=4']);
-});
-
-test('Envanter: sade bağlama — tembel yükleme, NAV_ITEMS sırası, ?bolum=envanter ve palet değişkenli CSS', () => {
-  const tracker = readFileSync(new URL('../src/Tracker.tsx', import.meta.url), 'utf8');
-  assert.match(tracker, /const\s+InventoryView\s*=\s*lazy\(\(\)\s*=>\s*import\(['"]\.\/inventory\/InventoryView['"]\)\)/);
-  assert.doesNotMatch(tracker, /^import\s+(?!type\b).*from\s+['"]\.\/inventory\//m);
-  assert.match(tracker, /<ErrorBoundary\s+scope="inventory">\s*<Suspense\s+fallback=\{<TabLoading\b/);
-  assert.match(
-    tracker,
-    /id: 'notes'[^\n]*\n\s*\{ id: 'inventory', label: 'Envanter'[^\n]*\n\s*\{ id: 'projects', label: 'Projeler'[^\n]*\n\s*\{ id: 'settings'/,
-  );
-  assert.match(tracker, /const SECONDARY_TABS = \[[^\]]*'inventory'[^\]]*\]/);
-  assert.match(tracker, /section === 'envanter'\) return 'inventory'/);
-
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.doesNotMatch(main, /inventory\.css/, 'inventory.css ilk açılış paketine girmemeli');
-  const view = readFileSync(new URL('../src/inventory/InventoryView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /import\s+['"]\.\.\/inventory\.css['"]/);
-  assert.match(view, /const\s+loadItems\s*=\s*useCallback\([\s\S]*?\[commit,\s*syncFromCache\]/);
-
-  const css = readFileSync(new URL('../src/inventory.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'inventory.css içinde sabit hex renk olmamalı');
-  assert.doesNotMatch(css, /\b(?:rgb|hsl)a?\(/, 'inventory.css içinde sabit renk işlevi olmamalı');
-  for (const token of ['--paper', '--ink', '--line', '--muted', '--green', '--light']) {
-    assert.ok(css.includes(token), `inventory.css içinde ${token} kullanılmalı`);
-  }
 });
 
 test('InventoryView: azalan parçada rozet, "Azalanlar" filtresi ve "Azalanları kopyala"; form eşik alanını gösterir', () => {

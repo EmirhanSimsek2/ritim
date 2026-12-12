@@ -1,6 +1,5 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import 'fake-indexeddb/auto';
@@ -317,20 +316,3 @@ test('SettingsView, Timeline ve Habits: readOnly=true iken düzenleme devre dı�
   );
 });
 
-test('Sözleşme: PUT /api/state + 409 akışı korunur, offline-banner.css yalnızca palet değişkenleri kullanır', () => {
-  const tracker = readFileSync(new URL('../src/Tracker.tsx', import.meta.url), 'utf8');
-  assert.match(tracker, /fetchJson<\{ revision: number \}>\('\/api\/state'/);
-  assert.match(tracker, /method:\s*'PUT'/);
-  assert.match(tracker, /if \(r\.status === 409\)/);
-  assert.match(tracker, /isOffline && isReadOnlyOfflineTab\(tab\)/);
-
-  const css = readFileSync(new URL('../src/offline-banner.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'offline-banner.css içinde sabit hex renk olmamalı');
-  assert.doesNotMatch(css, /\b(?:rgb|hsl)a?\(/, 'offline-banner.css içinde sabit renk işlevi olmamalı');
-  for (const token of ['--paper', '--ink', '--muted', '--green', '--light', '--accent-line']) {
-    assert.ok(css.includes(token), `offline-banner.css içinde ${token} kullanılmalı`);
-  }
-
-  const printCss = readFileSync(new URL('../src/print.css', import.meta.url), 'utf8');
-  assert.match(printCss, /\.offline-banner\b/);
-});

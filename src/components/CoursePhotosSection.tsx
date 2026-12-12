@@ -361,7 +361,7 @@ export default function CoursePhotosSection({
       a.href = url;
       const slug = filterCourse === 'all' ? term.id : filterCourse;
       const wk = filterWeek === 'all' ? 'all' : `w${filterWeek}`;
-      a.download = `pid-ders-fotograflari-${slug}-${wk}.zip`;
+      a.download = `ritim-ders-fotograflari-${slug}-${wk}.zip`;
       document.body.appendChild(a);
       a.click();
       a.remove();

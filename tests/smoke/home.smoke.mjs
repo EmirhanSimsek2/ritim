@@ -16,6 +16,8 @@ test('/onizleme gerçekten mount olur', async () => {
       el.getAttribute('aria-label'),
     );
     for (const tab of TABS) assert.ok(labels.includes(tab), `sekme görünmüyor: ${tab}`);
+    // Sıra da sözleşmedir (ör. Notlar → Envanter → Projeler → Ayarlar); TABS bu sırayla yazılır.
+    assert.deepEqual(labels.filter((label) => TABS.includes(label)), TABS, 'gezinme sırası değişti');
     assert.ok(!labels.includes('Alışkanlıklar'), 'Alışkanlıklar varsayılan olarak menüde gizli olmalı');
     assert.deepEqual(session.fetchCalls, [], 'önizlemede ağ çağrısı yapılmamalı');
     assert.deepEqual(session.errors, [], `konsola hata yazıldı:\n${session.errors.join('\n')}`);

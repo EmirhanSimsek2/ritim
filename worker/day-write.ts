@@ -16,6 +16,35 @@ export async function guardedDayWrite<T>(
   extra: D1PreparedStatement[] = [],
   attempts = 3,
 ): Promise<GuardedDayWriteResult<T>> {
+  return guardedRowWrite(
+    db,
+    'tracker_days',
+    date,
+    (raw) => decide(raw ? { ...blankDay(), ...(raw as Partial<Day>) } : null),
+    extra,
+    attempts,
+  );
+}
+
+// Same revision-locked pattern for the other per-key tracker tables (used by MCP habit / entry tools).
+// Table names come from this fixed map only, never from input.
+const ROW_TABLES = {
+  tracker_days: 'day',
+  tracker_habit_days: 'day',
+  tracker_entries: 'id',
+} as const;
+
+export type GuardedTable = keyof typeof ROW_TABLES;
+
+export async function guardedRowWrite<P, T>(
+  db: D1Database,
+  table: GuardedTable,
+  key: string,
+  decide: (existing: unknown | null) => { write: P | null; result: T },
+  extra: D1PreparedStatement[] = [],
+  attempts = 3,
+): Promise<GuardedDayWriteResult<T>> {
+  const column = ROW_TABLES[table];
   const { entries: _e, days: _d, habitDays: _h, ...defaults } = initialState();
   await db
     .prepare("INSERT OR IGNORE INTO tracker_meta(id,revision,config) VALUES('owner',0,?)")
@@ -27,11 +56,10 @@ export async function guardedDayWrite<T>(
       .first<{ revision: number }>();
     const revision = meta?.revision ?? 0;
     const row = await db
-      .prepare('SELECT payload FROM tracker_days WHERE day=?')
-      .bind(date)
+      .prepare(`SELECT payload FROM ${table} WHERE ${column}=?`)
+      .bind(key)
       .first<{ payload: string }>();
-    const existing: Day | null = row ? { ...blankDay(), ...JSON.parse(row.payload) } : null;
-    const decision = decide(existing);
+    const decision = decide(row ? JSON.parse(row.payload) : null);
     if (!decision.write) return { ok: true, result: decision.result };
     const mutation = crypto.randomUUID();
     const [metaRes] = await db.batch([
@@ -40,9 +68,9 @@ export async function guardedDayWrite<T>(
         .bind(mutation, revision),
       db
         .prepare(
-          "INSERT INTO tracker_days(day,payload) SELECT ?,? WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload",
+          `INSERT INTO ${table}(${column},payload) SELECT ?,? WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) ON CONFLICT(${column}) DO UPDATE SET payload=excluded.payload`,
         )
-        .bind(date, JSON.stringify(decision.write), mutation),
+        .bind(key, JSON.stringify(decision.write), mutation),
       ...extra,
     ]);
     if (metaRes.meta.changes) return { ok: true, result: decision.result };

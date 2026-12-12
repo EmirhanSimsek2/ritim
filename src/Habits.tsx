@@ -5,6 +5,8 @@ import {habitSummary,isPaused,isPlanned,previousPlanned,reviseSchedule,scheduleA
 import {INTL_LOCALES,useLocale,useT,type MessageKey, LocalText } from './i18n/index.ts';
 import './habits.css';
 type T=(key:MessageKey,params?:Record<string,string|number>)=>string;
+// Week arrows keep the weekday (no jump to Monday); the next week never goes past today.
+const minDate=(a:string,b:string)=>a<b?a:b;
 const WEEKDAYS:{id:number;key:MessageKey}[]=[{id:1,key:'habit.wd1'},{id:2,key:'habit.wd2'},{id:3,key:'habit.wd3'},{id:4,key:'habit.wd4'},{id:5,key:'habit.wd5'},{id:6,key:'habit.wd6'},{id:0,key:'habit.wd0'}];
 const AREA_KEYS:MessageKey[]=['habit.area1','habit.area2','habit.area3','habit.area4','habit.area5','habit.area6','habit.area7'];
 const OBSTACLE_KEYS:MessageKey[]=['habit.obs1','habit.obs2','habit.obs3','habit.obs4','habit.obs5'];
@@ -89,7 +91,7 @@ export default function Habits({state,date,onDate,save,saving,readOnly=false,err
         {(h.environment||h.reward||h.why||h.identity||log?.note||log?.obstacle)&&<details className="habit-details"><summary>{t('habit.detailsSummary')}</summary>{h.why&&<p><strong>{t('habit.whyLabel')}</strong> {h.why}</p>}{h.identity&&<p><strong>{t('habit.identityLabel')}</strong> {h.identity}</p>}{h.environment&&<p><strong>{t('habit.envLabel')}</strong> {h.environment}</p>}{h.reward&&<p><strong>{t('habit.rewardLabel')}</strong> {h.reward}</p>}{log?.note&&<p><strong>{t('habit.noteLabel')}</strong> {log.note}</p>}{log?.obstacle&&<p><strong>{t('habit.obstacleLabel')}</strong> {log.obstacle}</p>}</details>}
       </article>;
     })}</div>{!visible.length&&<div className="empty"><Leaf size={25}/><p>{t('habit.noFilter')}</p></div>}
-    <div className="habits-week-toolbar"><div className="date-nav"><button className="icon-button" aria-label={t('habit.prevWeek')} onClick={()=>onDate(shiftDate(week,-7))}><ChevronLeft size={18}/></button><strong>{fmt(week)} – {fmt(end)}</strong><button className="icon-button" aria-label={t('habit.nextWeek')} disabled={week>=weekStart(today())} onClick={()=>onDate(shiftDate(week,7))}><ChevronRight size={18}/></button></div><button className="text-button" disabled={isFutureWeek||locked} onClick={()=>open({type:'review'})}><NotebookPen size={16}/>{reviewed?t('habit.reviewEdit'):t('habit.reviewNew')}</button></div>
+    <div className="habits-week-toolbar"><div className="date-nav"><button className="icon-button" aria-label={t('habit.prevWeek')} onClick={()=>onDate(shiftDate(date,-7))}><ChevronLeft size={18}/></button><strong>{fmt(week)} – {fmt(end)}</strong><button className="icon-button" aria-label={t('habit.nextWeek')} disabled={week>=weekStart(today())} onClick={()=>onDate(minDate(shiftDate(date,7),today()))}><ChevronRight size={18}/></button></div><button className="text-button" disabled={isFutureWeek||locked} onClick={()=>open({type:'review'})}><NotebookPen size={16}/>{reviewed?t('habit.reviewEdit'):t('habit.reviewNew')}</button></div>
     <HabitWeekOverview state={state} week={week}/>
     {reviewed&&<section className="card habit-review"><h2>{t('habit.reviewTitle')}</h2>{reviewed.worked&&<p><strong>{t('habit.reviewWorked')}</strong> {reviewed.worked}</p>}{reviewed.blocked&&<p><strong>{t('habit.obstacleLabel')}</strong> {reviewed.blocked}</p>}{reviewed.change&&<p><strong>{t('habit.reviewChange')}</strong> {reviewed.change}</p>}</section>}
     </>}

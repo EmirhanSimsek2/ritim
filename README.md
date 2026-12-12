@@ -129,11 +129,14 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
 | Key | Action |
 | --- | --- |
 | **Win+Alt+N** | Open / hide the note window |
+| **Win+Alt+O** | Show / hide the Focus window (a small Edge app window with only the Focus timer) |
 | **Enter** | Save (the window hides immediately) |
 | **Shift+Enter** | New line |
 | **Esc** | Close (when there is text: press **Esc** again within 3 s to discard; typing continues the note) |
 
 If the window loses focus while it contains text (a stray click, Alt+Tab, a notification), it stays open and dims instead of disappearing; click it or press the shortcut to continue. An empty window simply hides.
+
+**Focus window:** the tray menu has *Odak penceresi* (show), *Odak penceresi hep üstte* (keep it above other windows; on by default), *Odak penceresini hazır tut* (on by default) and *Odak kısayolunu değiştir…*. It opens `/odak` (its own path, so Edge keeps its small size apart from the main Ritim window) with the same Edge profile as `npm run install:app`, so sign in there once. To open as fast as the note window, the helper keeps the Focus window loaded but hidden (also after you close it with ×); this costs about 370 MB of Edge memory. Turn off *hazır tut* to free it; the shortcut then starts Edge each time (about 0.5–2 s).
 
 `#tags` work as in the app. The tray icon menu shows pending notes and offers *Bekleyenleri şimdi gönder* (send now), *Tema*, *Kısayolu değiştir…* (change shortcut), *Windows ile başlat* (start with Windows), *Bağlantı kodunu değiştir* (re-pair), *Veri klasörünü aç* (open data folder) and *Çıkış* (exit).
 
@@ -146,13 +149,13 @@ If the window loses focus while it contains text (a stray click, Alt+Tab, a noti
 - Revoke a device under **Masaüstü Hızlı Not** in the app; its queued notes stay on disk and are sent after you pair again. To uninstall: untick *Windows ile başlat*, choose *Çıkış* (or run the exe with `--quit`), then delete the exe and `%LOCALAPPDATA%\Ritim\`.
 - The server needs migration `0007_device_tokens.sql`.
 
-## PID as a desktop app (Windows, Edge app mode)
+## Ritim as a desktop app (Windows, Edge app mode)
 
-`npm run install:app` opens PID like a native app, independent of your everyday browser (e.g. Zen): it creates `PID.lnk` on the Desktop and in the Start menu that launches Microsoft Edge in `--app` mode (no frame, no address bar) with an **isolated profile** in `%LOCALAPPDATA%\Ritim\web-profile`. Service Worker, offline cache, microphone and Web Push work as in the browser.
+`npm run install:app` opens Ritim like a native app, independent of your everyday browser (e.g. Zen): it creates `Ritim.lnk` on the Desktop and in the Start menu that launches Microsoft Edge in `--app` mode (no frame, no address bar) with an **isolated profile** in `%LOCALAPPDATA%\Ritim\web-profile`. Service Worker, offline cache, microphone and Web Push work as in the browser.
 
 - Options: `--url=https://…` (defaults to the live address), `--no-launch`.
-- The icon is `%LOCALAPPDATA%\Programs\Ritim\pid.ico`; if it does not exist it is generated from `public/icon-192.png` (no dependencies).
-- An old `PID.lnk` (e.g. pointing at Zen) is overwritten; the Quick Note helper's `PID Kıvılcım.lnk` / `PID Spark.lnk` is left alone.
+- The icon is `%LOCALAPPDATA%\Programs\Ritim\ritim.ico`; if it does not exist it is generated from `public/icon-192.png` (no dependencies).
+- An old `PID.lnk` (previous app name) is renamed, never deleted, to `Ritim.lnk` and updated; the Quick Note helper's shortcut is left alone.
 - First launch: enter your login key once, the isolated profile does not share cookies with Zen or your normal Edge profile.
 - Pin it from the running window's taskbar icon. If the pinned icon and the window show up as two separate taskbar buttons, use *⋯ → Apps → Install this site as an app* in that window instead; it registers a proper app entry with its own taskbar identity.
 - Notifications while the window is closed require Edge to keep running in the background for this profile (*Settings → System and performance → Continue running background extensions and apps*); otherwise pushes arrive while the window is open.
@@ -174,7 +177,7 @@ If the window loses focus while it contains text (a stray click, Alt+Tab, a noti
    npm run deploy
    ```
 
-For an existing live instance with real data, follow the ordered, manual checklist in [docs/CANLIYA_CIKIS.md](docs/CANLIYA_CIKIS.md) (backup first, then migrations, then deploy).
+For an existing live instance with real data, follow the ordered checklist in [docs/DEPLOY.md](docs/DEPLOY.md) (backup first, then migrations, then deploy).
 
 ## License
 

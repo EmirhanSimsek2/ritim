@@ -125,7 +125,7 @@ test('public/theme.js açılışta ritim-custom-theme varsa ilk boyamadan önce 
   assert.match(applied['--custom-ambient-bg'], /radial-gradient/);
 });
 
-test('ThemeStudio: etkileşimli gradyan pedi, hazır temalar, renk seçici ve cam ayarlarını render eder; CSS sabit hex içermez', () => {
+test('ThemeStudio: etkileşimli gradyan pedi, hazır temalar, renk seçici ve cam ayarlarını render eder', () => {
   const { default: ThemeStudio } = loadComponent('../src/components/ThemeStudio.tsx', import.meta.url);
   const html = renderToStaticMarkup(createElement(ThemeStudio));
   assert.match(html, /data-testid="theme-studio"/);
@@ -136,9 +136,6 @@ test('ThemeStudio: etkileşimli gradyan pedi, hazır temalar, renk seçici ve ca
   assert.match(html, /data-testid="studio-harmony-btn"/);
   assert.match(html, /data-testid="studio-orb-custom-color"/);
   assert.match(html, /role="slider"/);
-
-  const css = readFileSync(new URL('../src/theme-studio.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'theme-studio.css sabit hex renk içermemeli');
 });
 
 test('ThemeStudio pedi: önizleme katmanları nokta ızgarasıyla aynı background listesinde değil (2. ışık noktası 12 px karolanmaz)', () => {

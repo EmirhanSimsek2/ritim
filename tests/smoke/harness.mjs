@@ -2,7 +2,59 @@
 // Bir sürece birden fazla durum koyma: uygulama modülü süreç başına yalnızca bir kez çalışabilir.
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
 import { Window } from 'happy-dom';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Koşul sağlanana kadar 25 ms aralıkla yoklar. Bütçe duvar saati değil yoklama sayısıdır: yük altında
+// sürecin saniyelerce donması (CPU/OS duraklaması) bütçeyi tüketip sahte zaman aşımı üretmez.
+// Süre yalnızca başarısızlıkta beklenir; geçen testleri yavaşlatmaz.
+export async function waitFor(check, message, timeoutMs = 5000) {
+  for (let polls = Math.ceil(timeoutMs / 25); polls > 0; polls--) {
+    if (check()) return;
+    await sleep(25);
+  }
+  if (!check()) assert.fail(message);
+}
+
+// Bir eylemi (ör. Esc tuşu) koşul sağlanana kadar yineler. useEffect içinde bağlanan document dinleyicileri
+// DOM güncellemesinden kısa süre sonra bağlanabilir; eylem idempotent olduğundan yinelemek güvenlidir.
+export async function actUntil(action, check, message, timeoutMs = 5000) {
+  for (let polls = Math.ceil(timeoutMs / 25); polls > 0; polls--) {
+    if (polls % 4 === 0) action();
+    await sleep(25);
+    if (check()) return;
+  }
+  assert.fail(message);
+}
+
+// Smoke paketi react-dom/client'ı dışsal (aynı CJS örneği) içe aktarır. createRoot, uygulama yüklenmeden önce
+// sarmalanır ki cleanup() kökü pencereyi kapatmadan önce kaldırabilsin. Aksi hâlde uygulamanın Node
+// zamanlayıcıları ve tembel parçaları, happy-dom'un close() ile boşalttığı DOM'a commit etmeye çalışır:
+// removeChild/insertBefore DOMException → ErrorBoundary döngüsü → yakalanmamış "Maximum update depth exceeded".
+// react-dom, DOM yeteneklerini (canUseDOM vb.) yüklendiği anda yakalar: bu yüzden DOM globalleri kurulduktan
+// sonra, uygulama içe aktarılmadan hemen önce yüklenir.
+const mountedRoots = [];
+export function trackReactRoots() {
+  const reactDomClient = createRequire(import.meta.url)('react-dom/client');
+  if (reactDomClient.createRoot.__smokeTracked) return;
+  const originalCreateRoot = reactDomClient.createRoot;
+  reactDomClient.createRoot = (...args) => {
+    const root = originalCreateRoot(...args);
+    mountedRoots.push(root);
+    return root;
+  };
+  reactDomClient.createRoot.__smokeTracked = true;
+}
+
+// React kökünü (effect temizlikleri app zamanlayıcılarını da durdurur) kaldırır, sonra pencereyi kapatır.
+export async function teardown(win) {
+  for (const root of mountedRoots.splice(0)) root.unmount();
+  await new Promise((r) => setTimeout(r, 0));
+  await win.happyDOM.close();
+}
 
 // Her yeni sekme eklendiğinde bu listeye eklenir (§4.1).
 export const TABS = [
@@ -23,6 +75,8 @@ export async function mountPreview(url, readySelector, options = {}) {
   const root = win.document.createElement('div');
   root.id = 'root';
   win.document.body.appendChild(root);
+  // İsteğe bağlı: uygulama yüklenmeden önce pencereyi hazırla (ör. localStorage tercihi).
+  options.beforeMount?.(win);
 
   const globals = {
     window: win,
@@ -72,6 +126,7 @@ export async function mountPreview(url, readySelector, options = {}) {
   };
 
   try {
+    trackReactRoots();
     // Sorgusuz import: tembel parçaların içe aktardığı modülle aynı örnek olmalı (tek createRoot).
     const entryUrl = pathToFileURL(resolve('node_modules/.smoke/entry.js')).href;
     await import(entryUrl);
@@ -86,15 +141,18 @@ export async function mountPreview(url, readySelector, options = {}) {
       errors,
       fetchCalls,
       async cleanup() {
+        // Yakalama ve fetch taklidi, kök kaldırılıp pencere kapanana kadar yerinde kalır.
+        const tracked = mountedRoots.length;
+        await teardown(win);
         console.error = originalError;
         globalThis.fetch = originalFetch;
-        await win.happyDOM.close();
+        if (tracked === 0) throw new Error('smoke harness: React kökü yakalanamadı (createRoot sarmalanmadı)');
       },
     };
   } catch (error) {
+    await teardown(win);
     console.error = originalError;
     globalThis.fetch = originalFetch;
-    await win.happyDOM.close();
     throw error;
   }
 }

@@ -48,19 +48,21 @@ for (let i = 0; ; i++) {
 const noLaunch = process.argv.includes('--no-launch');
 const version = spawnSync(target, ['--version'], { encoding: 'utf8', env }).stdout?.trim();
 
-// Windows açılış kaydı (HKCU\...\Run\RitimQuickNote) ve masaüstü kısayolu (mevcut PID Spark.lnk varsa onu korur)
+// Windows açılış kaydı (HKCU\...\Run\RitimQuickNote) ve masaüstü kısayolu (mevcut eski adlı kısayol varsa onu korur)
 const runCmd = `"${target}" --background`;
 const psSetup = [
   `$ErrorActionPreference = 'Stop'`,
   buildRunKeyScript({ command: runCmd }),
   `$desktop = [Environment]::GetFolderPath('Desktop')`,
-  `$sparkLnk = Join-Path $desktop 'PID Spark.lnk'`,
-  `$lnkPath = if (Test-Path $sparkLnk) { $sparkLnk } else { Join-Path $desktop 'PID Kıvılcım.lnk' }`,
+  // Old PID-named shortcuts are renamed (never deleted); an existing Spark shortcut keeps its English name.
+  `foreach ($pair in @(@('PID Spark.lnk', 'Ritim Spark.lnk'), @('PID Kıvılcım.lnk', 'Ritim Kıvılcım.lnk'))) { $old = Join-Path $desktop $pair[0]; if ((Test-Path -LiteralPath $old) -and -not (Test-Path -LiteralPath (Join-Path $desktop $pair[1]))) { Rename-Item -LiteralPath $old -NewName $pair[1] } }`,
+  `$sparkLnk = Join-Path $desktop 'Ritim Spark.lnk'`,
+  `$lnkPath = if (Test-Path -LiteralPath $sparkLnk) { $sparkLnk } else { Join-Path $desktop 'Ritim Kıvılcım.lnk' }`,
   `$ws = New-Object -ComObject WScript.Shell`,
   `$sc = $ws.CreateShortcut($lnkPath)`,
   `$sc.TargetPath = '${psEscape(target)}'`,
   `$sc.WorkingDirectory = '${psEscape(dir)}'`,
-  `$sc.Description = 'PID Kıvılcım - Hızlı Not (Win+Alt+N)'`,
+  `$sc.Description = 'Ritim Kıvılcım - Hızlı Not (Win+Alt+N)'`,
   `$sc.Save()`,
   `Write-Output $lnkPath`,
 ].join('; ');
