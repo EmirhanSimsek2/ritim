@@ -2,8 +2,9 @@
  * Ritim Kıvılcım (eski adlarıyla Ritim Hızlı Not, PID Kıvılcım) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
  *
  * Odak penceresi: ikinci kısayol (varsayılan Win+Alt+O) Ritim'in yalnızca Odak kartını gösteren küçük bir Edge
- * uygulama penceresini (`/?bolum=odak&pencere=mini`, `npm run install:app` ile aynı profil) açar / öne getirir /
- * simge durumuna küçültür; tepsi menüsünden "hep üstte" açılıp kapatılabilir.
+ * uygulama penceresini (`/?bolum=odak&pencere=mini`, `npm run install:app` ile aynı profil) gösterir / gizler.
+ * Pencere arkada gizli hazır bekler (Edge'in her seferinde baştan açılması ~0,5–2 sn sürer): kısayol Spark kadar
+ * hızlıdır. Tepside "hep üstte" ve "hazır tut" açılıp kapatılabilir.
  *
  * Sistem geneli kısayolla (varsayılan Win+Alt+N) küçük bir not penceresi açar; not önce diske
  * (%LOCALAPPDATA%\Ritim\outbox\<uuid>.json) atomik yazılır, sonra arka plandaki gönderici iş parçacığı
@@ -118,6 +119,7 @@
 #define T_MENU_HOTKEY       L"Kısayolu değiştir…\t%ls"
 #define T_MENU_FOCUS        L"Odak penceresi\t%ls"
 #define T_MENU_FOCUS_TOP    L"Odak penceresi hep üstte"
+#define T_MENU_FOCUS_WARM   L"Odak penceresini hazır tut"
 #define T_MENU_FOCUS_HOTKEY L"Odak kısayolunu değiştir…\t%ls"
 #define T_MENU_PAIR         L"Bağlantı kodunu değiştir…"
 #define T_MENU_FOLDER       L"Veri klasörünü aç"
@@ -160,6 +162,9 @@
 #define FOCUS_WINDOW_W        340
 #define FOCUS_WINDOW_H        180
 #define FOCUS_TIMER_ID        8
+#define FOCUS_PREWARM_TIMER_ID 9
+#define FOCUS_PREWARM_DELAY_MS 1500 /* açılışta ve pencere kapatıldıktan sonra (Edge sürecinin kapanması beklenir) */
+#define FOCUS_PREWARM_LOGIN_MS 8000 /* Windows açılışında (--background): oturum açılışını yavaşlatmamak için */
 #define FOCUS_WAIT_MS         100
 #define FOCUS_WAIT_TICKS      120 /* 100 ms × 120 = 12 s: Edge soğuk açılışı */
 #define QN_DEFAULT_PALETTE    L"youtube"
@@ -180,7 +185,7 @@
 
 enum { IDM_WRITE = 100, IDM_SEND, IDM_AUTOSTART, IDM_PAIR, IDM_FOLDER, IDM_EXIT,
        IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK, IDM_HOTKEY,
-       IDM_FOCUS, IDM_FOCUS_TOPMOST, IDM_FOCUS_HOTKEY,
+       IDM_FOCUS, IDM_FOCUS_TOPMOST, IDM_FOCUS_HOTKEY, IDM_FOCUS_WARM,
        IDM_SPACE_INBOX = 300, IDM_SPACE_BASE = 301 };
 
 #define RGBHEX(v) RGB(((v) >> 16) & 0xff, ((v) >> 8) & 0xff, (v) & 0xff)
@@ -199,6 +204,7 @@ typedef struct {
   wchar_t focusHotkey[64];
   UINT focusMods, focusVk;
   BOOL focusTopmost;
+  BOOL focusPrewarm;
 } Config;
 
 typedef struct {
@@ -286,6 +292,13 @@ static BOOL g_focusHotkeyOk;
 /* Kısayol yakalama penceresi hangi kısayolu değiştiriyor: not (HOTKEY_ID) ya da Odak (FOCUS_HOTKEY_ID). */
 static int g_hotTarget = HOTKEY_ID;
 static int g_focusWait;
+/* Odak penceresi: başlatıldıktan sonra bulunduğunda gizlenecek mi (hazırda bekletme) yoksa gösterilecek mi. */
+typedef enum { FOCUS_IDLE, FOCUS_PENDING_HIDE, FOCUS_PENDING_SHOW } FocusPending;
+static FocusPending g_focusPending;
+static HWND g_focusWnd;
+static HWINEVENTHOOK g_focusShowHook, g_focusNameHook, g_focusDestroyHook;
+/* Edge uygulama penceresinin sayfa yüklenmeden önceki başlığı ("<host>_/"): gizleme bu anda yapılır. */
+static wchar_t g_focusBootTitle[300];
 static const wchar_t *g_fontFace = L"Segoe UI";
 
 static wchar_t g_home[MAX_PATH], g_outbox[MAX_PATH], g_failed[MAX_PATH], g_ini[MAX_PATH], g_spacesFile[MAX_PATH];
@@ -339,6 +352,13 @@ static BOOL focus_title_matches(const wchar_t *title) {
   if (!starts_with(title, FOCUS_WINDOW_TITLE)) return FALSE;
   wchar_t next = title[wcslen(FOCUS_WINDOW_TITLE)];
   return next == 0 || next == L' ';
+}
+
+/* Edge, --app penceresini sayfa başlığı gelmeden "<host>_<yol>" başlığıyla gösterir (ölçüldü: ~200 ms önce). */
+static BOOL focus_boot_title(const wchar_t *origin, wchar_t *out, size_t cap) {
+  if (!starts_with(origin, L"https://") || !origin[8]) return FALSE;
+  int n = swprintf(out, cap, L"%ls_/", origin + 8);
+  return n > 0 && (size_t)n < cap;
 }
 
 static BOOL focus_build_args(const wchar_t *origin, const wchar_t *localAppData, wchar_t *out, size_t cap) {
@@ -804,6 +824,7 @@ static void config_load(void) {
   if (!parse_hotkey(buf, &c.focusMods, &c.focusVk, c.focusHotkey, 64))
     parse_hotkey(QN_DEFAULT_FOCUS_HOTKEY, &c.focusMods, &c.focusVk, c.focusHotkey, 64);
   c.focusTopmost = GetPrivateProfileIntW(L"ritim", L"focus_topmost", 1, g_ini) != 0;
+  c.focusPrewarm = GetPrivateProfileIntW(L"ritim", L"focus_prewarm", 1, g_ini) != 0;
   EnterCriticalSection(&g_cfgLock);
   g_cfg = c;
   LeaveCriticalSection(&g_cfgLock);
@@ -1663,18 +1684,25 @@ static void hotkey_popup(int target) {
 }
 
 /* ---------------------------------------------------------------- Odak penceresi (Edge uygulama penceresi) */
+static BOOL focus_is_window(HWND h, BOOL acceptBootTitle) {
+  wchar_t cls[64], title[300];
+  if (!GetClassNameW(h, cls, 64) || wcscmp(cls, L"Chrome_WidgetWin_1") != 0) return FALSE;
+  if (GetWindowTextW(h, title, 300) <= 0) return FALSE;
+  return focus_title_matches(title) || (acceptBootTitle && g_focusBootTitle[0] && wcscmp(title, g_focusBootTitle) == 0);
+}
+
+/* Gizli pencereler de aranır: hazırda bekleyen pencere görünmezdir. */
 static BOOL CALLBACK focus_enum(HWND h, LPARAM lp) {
-  wchar_t cls[64], title[160];
-  if (!IsWindowVisible(h)) return TRUE;
-  if (!GetClassNameW(h, cls, 64) || wcscmp(cls, L"Chrome_WidgetWin_1") != 0) return TRUE;
-  if (GetWindowTextW(h, title, 160) <= 0 || !focus_title_matches(title)) return TRUE;
+  if (!focus_is_window(h, FALSE)) return TRUE;
   *(HWND *)lp = h;
   return FALSE;
 }
 
-static HWND focus_find(void) {
+static HWND focus_current(void) {
+  if (g_focusWnd && IsWindow(g_focusWnd)) return g_focusWnd;
   HWND h = NULL;
   EnumWindows(focus_enum, (LPARAM)&h);
+  g_focusWnd = h;
   return h;
 }
 
@@ -1690,39 +1718,110 @@ static void focus_apply_topmost(HWND h) {
                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
-static void focus_launch(void) {
+static void focus_show(HWND h) {
+  /* Edge, gizliyken hiç çizilmemiş bir pencereyi dışarıdan SW_SHOW ile gösterilince boş bırakıyor (ölçüldü: 5 sn+).
+     Görünmeden küçültüp geri yüklemek Edge'in kendi "geri yükleme" akışını çalıştırır: içerik ~50 ms'de gelir. */
+  if (!IsWindowVisible(h)) ShowWindow(h, SW_SHOWMINNOACTIVE);
+  ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
+  focus_apply_topmost(h);
+  force_foreground(h);
+}
+
+static void focus_stop_waiting(void) {
+  if (g_focusShowHook) { UnhookWinEvent(g_focusShowHook); g_focusShowHook = NULL; }
+  if (g_focusNameHook) { UnhookWinEvent(g_focusNameHook); g_focusNameHook = NULL; }
+  KillTimer(g_wnd, FOCUS_TIMER_ID);
+  g_focusPending = FOCUS_IDLE;
+}
+
+static void CALLBACK focus_win_event(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
+
+/* Pencere kapatılınca (X) hazırda bekleyen yenisi kurulur: Edge sürecinin kapanması için kısa süre beklenir. */
+static void focus_watch_close(HWND h) {
+  if (g_focusDestroyHook) { UnhookWinEvent(g_focusDestroyHook); g_focusDestroyHook = NULL; }
+  DWORD pid = 0;
+  GetWindowThreadProcessId(h, &pid);
+  if (pid) g_focusDestroyHook = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_DESTROY, NULL, focus_win_event, pid, 0,
+                                                WINEVENT_OUTOFCONTEXT);
+}
+
+static void focus_found(HWND h) {
+  FocusPending mode = g_focusPending;
+  focus_stop_waiting();
+  g_focusWnd = h;
+  focus_watch_close(h);
+  focus_apply_size(h);
+  if (mode == FOCUS_PENDING_HIDE) ShowWindow(h, SW_HIDE);
+  else focus_show(h);
+}
+
+static void CALLBACK focus_win_event(HWINEVENTHOOK hook, DWORD ev, HWND h, LONG obj, LONG child, DWORD thread,
+                                     DWORD time) {
+  (void)hook; (void)thread; (void)time;
+  if (obj != OBJID_WINDOW || child != CHILDID_SELF || !h) return;
+  if (ev == EVENT_OBJECT_DESTROY) {
+    if (h != g_focusWnd) return;
+    g_focusWnd = NULL;
+    if (g_focusDestroyHook) { UnhookWinEvent(g_focusDestroyHook); g_focusDestroyHook = NULL; }
+    if (g_cfg.focusPrewarm) SetTimer(g_wnd, FOCUS_PREWARM_TIMER_ID, FOCUS_PREWARM_DELAY_MS, NULL);
+    return;
+  }
+  if (g_focusPending == FOCUS_IDLE || GetAncestor(h, GA_ROOT) != h) return;
+  if (focus_is_window(h, TRUE)) focus_found(h);
+}
+
+/* mode: FOCUS_PENDING_SHOW (kısayol, pencere yok) ya da FOCUS_PENDING_HIDE (arkada hazırla). */
+static void focus_launch(FocusPending mode) {
+  if (g_focusPending != FOCUS_IDLE) {
+    if (mode == FOCUS_PENDING_SHOW) g_focusPending = FOCUS_PENDING_SHOW; /* hazırlanırken kısayola basıldı */
+    return;
+  }
   wchar_t origin[256], local[MAX_PATH], args[1024];
   EnterCriticalSection(&g_cfgLock);
   wcscpy(origin, g_cfg.origin[0] ? g_cfg.origin : QN_DEFAULT_APP_ORIGIN);
   LeaveCriticalSection(&g_cfgLock);
   DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
   if (n == 0 || n >= MAX_PATH || !focus_build_args(origin, local, args, 1024)) return;
+  if (!focus_boot_title(origin, g_focusBootTitle, 300)) g_focusBootTitle[0] = 0;
+  /* Olay kancaları Edge'den önce kurulur: pencere ilk göründüğü anda yakalanır (gizlenecekse ekranda kalmaz). */
+  g_focusPending = mode;
+  g_focusShowHook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, NULL, focus_win_event, 0, 0,
+                                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  g_focusNameHook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, NULL, focus_win_event, 0, 0,
+                                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
   /* msedge.exe, Windows'un "App Paths" kaydından bulunur (kurulum klasörü sabit değil). */
   HINSTANCE r = ShellExecuteW(NULL, L"open", L"msedge.exe", args, NULL, SW_SHOWNORMAL);
-  if ((INT_PTR)r <= 32) { tray_balloon(T_BALLOON_NO_EDGE); return; }
-  /* Pencere birkaç yüz ms sonra ve sayfa başlığı yüklenince bulunur: üstte tutma o an uygulanır. */
+  if ((INT_PTR)r <= 32) {
+    focus_stop_waiting();
+    if (mode == FOCUS_PENDING_SHOW) tray_balloon(T_BALLOON_NO_EDGE);
+    return;
+  }
+  /* Yedek: kancalar bir olayı kaçırırsa başlıkla yoklanır; süre dolunca vazgeçilir. */
   g_focusWait = FOCUS_WAIT_TICKS;
   SetTimer(g_wnd, FOCUS_TIMER_ID, FOCUS_WAIT_MS, NULL);
 }
 
-/* Kısayol: pencere yoksa açar; öndeyse simge durumuna küçültür; arkadaysa / küçükse öne getirir. */
-static void focus_toggle(void) {
-  HWND h = focus_find();
-  if (!h) { focus_launch(); return; }
-  if (GetForegroundWindow() == h && !IsIconic(h)) { ShowWindow(h, SW_MINIMIZE); return; }
-  if (IsIconic(h)) ShowWindow(h, SW_RESTORE);
-  focus_apply_topmost(h);
-  force_foreground(h);
+static void focus_wait_tick(void) {
+  HWND h = NULL;
+  EnumWindows(focus_enum, (LPARAM)&h);
+  if (h) focus_found(h);
+  else if (--g_focusWait <= 0) focus_stop_waiting();
 }
 
-static void focus_wait_tick(void) {
-  HWND h = focus_find();
-  if (h) {
-    focus_apply_size(h);
-    focus_apply_topmost(h);
-    force_foreground(h);
-  }
-  if (h || --g_focusWait <= 0) KillTimer(g_wnd, FOCUS_TIMER_ID);
+static void focus_prewarm(void) {
+  KillTimer(g_wnd, FOCUS_PREWARM_TIMER_ID);
+  if (!g_cfg.focusPrewarm || g_focusPending != FOCUS_IDLE) return;
+  HWND h = focus_current();
+  if (h) { focus_watch_close(h); return; }
+  focus_launch(FOCUS_PENDING_HIDE);
+}
+
+/* Kısayol: pencere yoksa açar; öndeyse gizler; arkadaysa, gizliyse ya da küçükse öne getirir. */
+static void focus_toggle(void) {
+  HWND h = focus_current();
+  if (!h) { focus_launch(FOCUS_PENDING_SHOW); return; }
+  if (IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h) { ShowWindow(h, SW_HIDE); return; }
+  focus_show(h);
 }
 
 static void focus_set_topmost(BOOL on) {
@@ -1730,8 +1829,20 @@ static void focus_set_topmost(BOOL on) {
   g_cfg.focusTopmost = on;
   LeaveCriticalSection(&g_cfgLock);
   WritePrivateProfileStringW(L"ritim", L"focus_topmost", on ? L"1" : L"0", g_ini);
-  HWND h = focus_find();
+  HWND h = focus_current();
   if (h) focus_apply_topmost(h);
+}
+
+/* "Hazır tut" kapatılınca gizli bekleyen pencere kapatılır (Edge belleği boşalır); açılınca hemen hazırlanır. */
+static void focus_set_prewarm(BOOL on) {
+  EnterCriticalSection(&g_cfgLock);
+  g_cfg.focusPrewarm = on;
+  LeaveCriticalSection(&g_cfgLock);
+  WritePrivateProfileStringW(L"ritim", L"focus_prewarm", on ? L"1" : L"0", g_ini);
+  if (on) { focus_prewarm(); return; }
+  KillTimer(g_wnd, FOCUS_PREWARM_TIMER_ID);
+  HWND h = focus_current();
+  if (h && !IsWindowVisible(h)) PostMessageW(h, WM_CLOSE, 0, 0);
 }
 
 static void hotkey_key(UINT vk) {
@@ -2641,6 +2752,7 @@ static void show_menu(HWND hwnd, int x, int y) {
   swprintf(label, 128, T_MENU_FOCUS, g_cfg.focusHotkey);
   AppendMenuW(m, MF_STRING, IDM_FOCUS, label);
   AppendMenuW(m, MF_STRING | (g_cfg.focusTopmost ? MF_CHECKED : 0), IDM_FOCUS_TOPMOST, T_MENU_FOCUS_TOP);
+  AppendMenuW(m, MF_STRING | (g_cfg.focusPrewarm ? MF_CHECKED : 0), IDM_FOCUS_WARM, T_MENU_FOCUS_WARM);
   if (g_pending > 0) {
     swprintf(label, 128, T_MENU_PENDING, (int)g_pending);
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, label);
@@ -2702,6 +2814,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case WM_TIMER:
       if (wp == ANIM_TIMER_ID) anim_tick();
       else if (wp == FOCUS_TIMER_ID) focus_wait_tick();
+      else if (wp == FOCUS_PREWARM_TIMER_ID) focus_prewarm();
       return 0;
     case WM_LBUTTONDOWN: {
       POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
@@ -2812,6 +2925,7 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case IDM_FOCUS_HOTKEY: hotkey_popup(FOCUS_HOTKEY_ID); break;
         case IDM_FOCUS: focus_toggle(); break;
         case IDM_FOCUS_TOPMOST: focus_set_topmost(!g_cfg.focusTopmost); break;
+        case IDM_FOCUS_WARM: focus_set_prewarm(!g_cfg.focusPrewarm); break;
         case IDM_SEND: InterlockedExchange(&g_lastResult, FLUSH_DONE); SetEvent(g_wake); break;
         case IDM_AUTOSTART: autostart_set(!autostart_is_mine()); break;
         case IDM_FOLDER: ShellExecuteW(NULL, L"open", g_home, NULL, NULL, SW_SHOWNORMAL); break;
@@ -2898,7 +3012,14 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       if (g_nid.cbSize) Shell_NotifyIconW(NIM_DELETE, &g_nid);
       if (g_hotkeyOk) UnregisterHotKey(hwnd, HOTKEY_ID);
       if (g_focusHotkeyOk) UnregisterHotKey(hwnd, FOCUS_HOTKEY_ID);
-      KillTimer(hwnd, FOCUS_TIMER_ID);
+      focus_stop_waiting();
+      KillTimer(hwnd, FOCUS_PREWARM_TIMER_ID);
+      if (g_focusDestroyHook) UnhookWinEvent(g_focusDestroyHook);
+      {
+        /* Kıvılcım kapanıyor (güncelleme, Çıkış): gizli bekleyen pencere görünmez bir Edge olarak kalmasın. */
+        HWND fw = focus_current();
+        if (fw && !IsWindowVisible(fw)) PostMessageW(fw, WM_CLOSE, 0, 0);
+      }
       PostQuitMessage(0);
       return 0;
   }
@@ -3113,6 +3234,10 @@ static int selftest(void) {
   CHECK(!focus_build_args(L"https://a.test", L"C:\\a\"b", fargs, 1024));
   CHECK(!focus_build_args(L"", L"C:\\a", fargs, 1024));
   CHECK(!focus_build_args(L"https://a.test", L"C:\\a", fargs, 40));
+  wchar_t boot[300];
+  CHECK(focus_boot_title(L"https://ritim.example.workers.dev", boot, 300) && wcscmp(boot, L"ritim.example.workers.dev_/") == 0);
+  CHECK(!focus_boot_title(L"http://a.test", boot, 300));
+  CHECK(!focus_boot_title(L"https://", boot, 300));
 
   CHECK(find_palette(L"youtube") && find_palette(L"forest") && find_palette(L"night") && !find_palette(L"neon"));
   CHECK(RITIM_PALETTE_COUNT == 7);
@@ -3247,6 +3372,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
     tray_balloon(msgText);
   }
   if (background) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+  if (g_cfg.focusPrewarm)
+    SetTimer(g_wnd, FOCUS_PREWARM_TIMER_ID, background ? FOCUS_PREWARM_LOGIN_MS : FOCUS_PREWARM_DELAY_MS, NULL);
 
   MSG msg;
   while (GetMessageW(&msg, NULL, 0, 0) > 0) {
