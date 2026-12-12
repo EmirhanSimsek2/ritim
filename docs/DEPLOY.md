@@ -75,6 +75,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-12 | Focus window opens faster (title set in `theme.js` before first paint, MiniFocus chunk preloaded, compact loading clock; helper polls every 100 ms); no migration. Backup: `ritim-yedek-ODAK-HIZ-ONCESI-2026-12-12.sql`. Commit `563c6bc`. | `90850e8f-af11-4282-9517-bb5934748ad8` | `93f079bf-79a2-453f-9850-a05ed63fef8c` |
 | 2026-12-12 | Kıvılcım mini-player Focus window (`/?bolum=odak&pencere=mini`, lazy `MiniFocus`; helper hotkey Win+Alt+O); no migration. Backup: `ritim-yedek-ODAK-PENCERESI-ONCESI-2026-12-12.sql`. Commit `8b853a9`. | `93f079bf-79a2-453f-9850-a05ed63fef8c` | `722ddb59-3da9-4c40-ac3a-896bdecc5d7f` |
 | 2026-12-12 | Display name back to Ritim (`r.` icons, manifest `?v=ritim-2`, desktop `Ritim.lnk`, MCP server `ritim-tracker-mcp`), diary opens the shown day + day rollover, `.table-scroll` containing block (iPhone Academic tab zoom-out); no migration. Backup: `ritim-yedek-RITIM-ADI-ONCESI-2026-12-12.sql`. Commit `e0c512a`. | `722ddb59-3da9-4c40-ac3a-896bdecc5d7f` | `46fde6ec-d0ae-480f-84b4-e01bd2663de7` |
 | 2026-12-12 | Academic status tab + academic calendar (`src/academic/`, `TrackerState.academic` / `academicCalendar`), MCP `get_academic_status`, `get_ai_notes`, `get_academic_calendar`; no migration. Backup: `ritim-yedek-AKADEMIK-ONCESI-2026-12-12.sql`. Commit `73f86d7`. | `46fde6ec-d0ae-480f-84b4-e01bd2663de7` | `e52a158b-3dda-40d4-9a62-74bc20330428` |
