@@ -16,13 +16,13 @@ import { today } from '../src/lib/model.ts';
 import { loadMeta, registerMcpTool } from './mcp.ts';
 
 // Read-only MCP tools for the Academic status tab (curriculum, attempts, prerequisites, GPA) and the academic
-// calendar. Nothing here writes; the data is edited in the PID app.
+// calendar. Nothing here writes; the data is edited in the Ritim app.
 
 const json = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }];
 
 export function academicStatusPayload(academic: Academic | undefined) {
   if (!academic || academic.courses.length === 0) {
-    return { empty: true, note: 'Academic status is empty; set it up in the PID "Akademik durum" tab.' };
+    return { empty: true, note: 'Academic status is empty; set it up in the Ritim "Akademik durum" tab.' };
   }
   const totals = computeTotals(academic.courses);
   const graph = prereqGraph(academic.courses);
@@ -75,7 +75,7 @@ export function academicStatusPayload(academic: Academic | undefined) {
 registerMcpTool({
   name: 'get_academic_status',
   description:
-    'Get the PID Academic status: official GPA (GANO, ECTS-weighted) and credit/ECTS summary, the curriculum per semester (year 1 fall → year 4 spring) with each course code, name, Z/S, credit, ECTS, status (passed/taking/failed/notTaken), latest letter grade, term and attempt history, prerequisites (lockedBy = unmet prerequisites, blocks = courses it gates), and the saved GPA scenario. Preparatory courses are excluded.',
+    'Get the Ritim Academic status: official GPA (GANO, ECTS-weighted) and credit/ECTS summary, the curriculum per semester (year 1 fall → year 4 spring) with each course code, name, Z/S, credit, ECTS, status (passed/taking/failed/notTaken), latest letter grade, term and attempt history, prerequisites (lockedBy = unmet prerequisites, blocks = courses it gates), and the saved GPA scenario. Preparatory courses are excluded.',
   scope: 'mcp-read',
   inputSchema: { type: 'object', properties: {} },
   handler: async (_args, env) => {
@@ -87,7 +87,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'get_ai_notes',
   description:
-    'Get the free-form notes the student keeps for AI assistants in the PID Academic status tab (important context, e.g. why a course could not be taken). Read these before giving academic advice.',
+    'Get the free-form notes the student keeps for AI assistants in the Ritim Academic status tab (important context, e.g. why a course could not be taken). Read these before giving academic advice.',
   scope: 'mcp-read',
   inputSchema: { type: 'object', properties: {} },
   handler: async (_args, env) => {
@@ -142,7 +142,7 @@ registerMcpTool({
         makeupFor: e.kind === 'makeup' ? (e.makeupFor ?? null) : undefined,
         unconfirmed: e.unconfirmed || undefined,
       })),
-      note: calendar?.events.length ? undefined : 'Academic calendar is empty; load it in the PID "Dersler & takvim" tab.',
+      note: calendar?.events.length ? undefined : 'Academic calendar is empty; load it in the Ritim "Dersler & takvim" tab.',
     });
   },
 });

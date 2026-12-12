@@ -101,7 +101,7 @@ const messages = {
   'bulk.linkLabel': "Product page link",
   'bulk.linkPlaceholder': "https://…",
   'bulk.linkRun': "Recognise from link",
-  'bulk.linkHint': "Paste the link of a product or kit page; PID fetches the page and AI lists what's inside. Cart and order pages that need sign-in can't be opened, so use a screenshot or PDF for those.",
+  'bulk.linkHint': "Paste the link of a product or kit page; Ritim fetches the page and AI lists what's inside. Cart and order pages that need sign-in can't be opened, so use a screenshot or PDF for those.",
   'bulk.pasteButton': "Paste from clipboard",
   'bulk.pasteHint': "You can pick several files or add screenshots with Ctrl+V / “Paste from clipboard” (up to {max}); they are all recognised at once.",
   'bulk.recognize': "Recognise ({count})",

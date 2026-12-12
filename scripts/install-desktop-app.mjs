@@ -1,6 +1,6 @@
-// v3.1 Paket 1: PID'i Zen Browser'dan bağımsız masaüstü uygulaması olarak kurar (`npm run install:app`).
+// v3.1 Paket 1: Ritim'i Zen Browser'dan bağımsız masaüstü uygulaması olarak kurar (`npm run install:app`).
 // Microsoft Edge `--app` (çerçevesiz, adres çubuksuz pencere) + izole profil `%LOCALAPPDATA%\Ritim\web-profile`;
-// Masaüstü ve Başlat menüsüne `PID.lnk` yazar. Uzak sunucuya hiçbir şey göndermez; yalnızca yerel kısayol kurar.
+// Masaüstü ve Başlat menüsüne `Ritim.lnk` yazar (eski `PID.lnk` yeniden adlandırılır). Uzak sunucuya hiçbir şey göndermez; yalnızca yerel kısayol kurar.
 // Seçenekler: --url=https://… (varsayılan canlı adres), --no-launch (kurulumdan sonra açma).
 import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,7 @@ import {
 } from './desktop-app-shortcut.mjs';
 
 if (process.platform !== 'win32') {
-  console.error("PID masaüstü uygulaması yalnızca Windows'ta kurulur.");
+  console.error("Ritim masaüstü uygulaması yalnızca Windows'ta kurulur.");
   process.exit(1);
 }
 
@@ -36,7 +36,7 @@ if (!edgePath) {
 const { profileDir, iconDir, iconPath } = appPaths(process.env);
 mkdirSync(profileDir, { recursive: true });
 mkdirSync(iconDir, { recursive: true });
-// Mevcut pid.ico korunur; yoksa uygulamanın kendi PNG ikonundan üretilir.
+// Mevcut ritim.ico korunur (eski pid.ico "p." simgesini taşır, kullanılmaz); yoksa uygulamanın kendi PNG ikonundan üretilir.
 if (!existsSync(iconPath)) {
   const png = readFileSync(fileURLToPath(new URL('../public/icon-192.png', import.meta.url)));
   writeFileSync(iconPath, buildIcoFromPng(png));
@@ -61,7 +61,7 @@ if (!options.noLaunch) {
   }).unref();
 }
 
-console.log(`PID → ${options.url} (Edge uygulama penceresi, izole profil: ${profileDir})`);
+console.log(`Ritim → ${options.url} (Edge uygulama penceresi, izole profil: ${profileDir})`);
 console.log('- İlk açılışta giriş anahtarını bir kez gir: bu profil Zen ve normal Edge çerezlerini paylaşmaz.');
 console.log('- Görev çubuğuna sabitlemek için açık pencerenin simgesine sağ tıkla → "Görev çubuğuna sabitle".');
 console.log('- Bildirimler pencere kapalıyken de gelsin istersen bu pencerede edge://settings/system →');

@@ -1,4 +1,4 @@
-// Panodan dosya (görsel/PDF) yapıştırma — PID'de görsel kabul eden her yer bunu kullanır.
+// Panodan dosya (görsel/PDF) yapıştırma — Ritim'de görsel kabul eden her yer bunu kullanır.
 // İki yol var: masaüstünde Ctrl+V (paste olayı) ve telefonda "Panodan yapıştır" düğmesi (navigator.clipboard.read;
 // iOS'ta paste olayı yalnızca metin kutusunda tetiklenir, düğme şart).
 // Tek bir pencere dinleyicisi, yapıştırmayı en son kaydolan ve görünür olan hedefe verir; açık bir modal varsa

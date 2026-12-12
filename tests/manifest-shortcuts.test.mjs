@@ -53,8 +53,8 @@ function createMemoryStorage(initial = {}) {
 test('manifest.webmanifest §7.4 kısayollarını (Hızlı not / Sesli not / Çizim) ve 96×96 ikonları tanımlar', () => {
   const raw = readFileSync(join(PUBLIC_DIR, 'manifest.webmanifest'), 'utf8');
   const manifest = JSON.parse(raw);
-  assert.equal(manifest.name, 'PID · Kişisel takip');
-  assert.equal(manifest.short_name, 'PID');
+  assert.equal(manifest.name, 'Ritim · Kişisel takip');
+  assert.equal(manifest.short_name, 'Ritim');
 
   assert.ok(Array.isArray(manifest.shortcuts), 'shortcuts dizisi tanımlı olmalı');
   assert.equal(manifest.shortcuts.length, 2);

@@ -265,8 +265,8 @@ export default function Tracker({
   if (loading && !data)
     return (
       <main className="load-screen">
-        <span className="brand-mark">p.</span>
-        <h1>PID</h1>
+        <span className="brand-mark">r.</span>
+        <h1>Ritim</h1>
         <p>{t('shell.loadingRecords')}</p>
         {error && (
           <>
@@ -741,7 +741,7 @@ export default function Tracker({
             </LazyTab>
           )}
           <footer>
-            PID <span className="app-version">v{appVersion}</span>{' '}
+            Ritim <span className="app-version">v{appVersion}</span>{' '}
             <span>·</span> {t('shell.footerTagline')}{' '}
             <span className="footer-zone">{t('shell.timezone')}</span>
           </footer>

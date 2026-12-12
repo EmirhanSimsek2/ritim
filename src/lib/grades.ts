@@ -63,7 +63,7 @@ export function canvasComponentFor(course: GradeCourse, item: CanvasGradeItem): 
 
 const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-/** Linked Canvas course: the saved id, else the first Canvas course whose code/name contains the PID course code. */
+/** Linked Canvas course: the saved id, else the first Canvas course whose code/name contains the Ritim course code. */
 export function matchCanvasCourse(course: GradeCourse, canvas: readonly CanvasGradeCourse[]): CanvasGradeCourse | null {
   if (course.canvasCourseId !== null) return canvas.find((c) => c.id === course.canvasCourseId) ?? null;
   const code = normCode(course.code);

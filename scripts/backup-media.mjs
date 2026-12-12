@@ -361,7 +361,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, fetc
     console.log(HELP);
     return 0;
   }
-  const baseUrl = normalizeBaseUrl(env.RITIM_URL || (await ask('PID adresi (https://…): ')));
+  const baseUrl = normalizeBaseUrl(env.RITIM_URL || (await ask('Ritim adresi (https://…): ')));
   let cookie = '';
   let loggedIn = false;
   const session = (env.RITIM_SESSION ?? '').trim();

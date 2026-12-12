@@ -75,7 +75,7 @@ type ToolDef = {
 };
 
 const PROTOCOL_VERSION = '2025-03-26';
-const SERVER_INFO = { name: 'pid-tracker-mcp', version: '3.0.0' };
+const SERVER_INFO = { name: 'ritim-tracker-mcp', version: '3.0.0' };
 const MAX_BODY_BYTES = 150_000;
 
 function jsonReply(payload: unknown, status = 200, extraHeaders: HeadersInit = {}) {
@@ -420,7 +420,7 @@ const CORE_TOOLS: ToolDef[] = [
   // --- Dar kapsamlı güvenli ekleme araçları (mcp-append; silme/güncelleme/geçmiş değiştirme yok) ---
   {
     name: 'add_note',
-    description: 'Append a new note into the PID Inbox. Cannot edit or delete existing notes.',
+    description: 'Append a new note into the Ritim Inbox. Cannot edit or delete existing notes.',
     scope: 'mcp-append',
     inputSchema: {
       type: 'object',

@@ -58,13 +58,13 @@ export default function McpSettings({ demo, readOnly }: Props) {
   const mcpUrl =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/mcp`
-      : 'https://<your-pid-domain>/mcp';
+      : 'https://<your-ritim-domain>/mcp';
 
   const configSnippet = createdToken
     ? JSON.stringify(
         {
           mcpServers: {
-            pid: {
+            ritim: {
               url: mcpUrl,
               headers: {
                 Authorization: `Bearer ${createdToken}`,

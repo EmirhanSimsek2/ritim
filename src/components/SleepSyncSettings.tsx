@@ -46,7 +46,7 @@ export default function SleepSyncSettings({ demo, readOnly }: Props) {
   const endpointUrl =
     typeof window !== 'undefined' && window.location?.origin
       ? `${window.location.origin}/api/sleep-sync`
-      : 'https://<your-pid-domain>/api/sleep-sync';
+      : 'https://<your-ritim-domain>/api/sleep-sync';
 
   async function createKey() {
     if (demo || readOnly || busy || !name.trim()) return;

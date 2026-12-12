@@ -100,7 +100,7 @@ const messages = {
   'bulk.linkLabel': "Ürün sayfası bağlantısı",
   'bulk.linkPlaceholder': "https://…",
   'bulk.linkRun': "Bağlantıdan tanı",
-  'bulk.linkHint': "Ürün ya da kit sayfasının bağlantısını yapıştır; sayfayı PID getirir, AI içindekileri listeler. Giriş isteyen sepet ve sipariş sayfaları açılamaz, onlar için ekran görüntüsü ya da PDF kullan.",
+  'bulk.linkHint': "Ürün ya da kit sayfasının bağlantısını yapıştır; sayfayı Ritim getirir, AI içindekileri listeler. Giriş isteyen sepet ve sipariş sayfaları açılamaz, onlar için ekran görüntüsü ya da PDF kullan.",
   'bulk.pasteButton': "Panodan yapıştır",
   'bulk.pasteHint': "Birden çok dosya seçebilir ya da ekran görüntüsünü Ctrl+V / “Panodan yapıştır” ile ekleyebilirsin (en çok {max}); hepsi tek seferde tanınır.",
   'bulk.recognize': "Tanı ({count})",

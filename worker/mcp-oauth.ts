@@ -3,7 +3,7 @@ import type { DeviceScope } from './devices.ts';
 import type { McpAuthInfo, McpEnv } from './mcp.ts';
 import { toBase64Url } from './web-push-crypto.ts';
 
-// v3 Faz 7: Tek kullanıcılı PID Worker için standart OAuth 2.1 + PKCE (S256) + DCR.
+// v3 Faz 7: Tek kullanıcılı Ritim Worker için standart OAuth 2.1 + PKCE (S256) + DCR.
 // claude.ai (Web/iPhone/iPad) Custom Connectors Remote MCP bağlantısını destekler.
 
 export interface OAuthEnv extends McpEnv {
@@ -227,7 +227,7 @@ export async function mcpOAuthRequest(
       if (!allowedUris.includes(redirectUri)) return json({ error: 'invalid_redirect_uri' }, 400);
 
       const signed = await isSignedIn();
-      const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PID · MCP İzni</title>
+      const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ritim · MCP İzni</title>
 <style>body{font-family:system-ui,sans-serif;background:#121212;color:#f1f1f1;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
 .card{max-width:420px;width:100%;background:#1e1e1e;border:1px solid #333;border-radius:14px;padding:22px}
 h1{font-size:18px;margin:0 0 8px}p{font-size:13px;color:#b5b5b5;line-height:1.5}
@@ -235,7 +235,7 @@ label{display:block;font-size:13px;margin:12px 0 6px}input[type=password]{width:
 .btns{display:flex;gap:8px;margin-top:16px}button{flex:1;padding:10px;border-radius:8px;border:0;font-weight:600;cursor:pointer}
 .ok{background:#f1f1f1;color:#111}.no{background:#2d2d2d;color:#eee}</style></head><body>
 <form class="card" method="POST" action="/oauth/authorize">
-<h1>PID MCP Bağlantı Onayı</h1>
+<h1>Ritim MCP Bağlantı Onayı</h1>
 <p><strong>${escapeHtml(client.client_name)}</strong> hesabına şu yetkilerle bağlanmak istiyor: <code>${escapeHtml(scopes.join(', '))}</code>.</p>
 <p>Onaylarsan erişim kodu <strong>${escapeHtml(new URL(redirectUri).host)}</strong> adresine gönderilecek. Bu adresi tanımıyorsan reddet.</p>
 <p>Silme ve geçmiş tarih değiştirme hiçbir zaman açık değildir.</p>
@@ -244,7 +244,7 @@ label{display:block;font-size:13px;margin:12px 0 6px}input[type=password]{width:
 <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}">
 <input type="hidden" name="state" value="${escapeHtml(state)}">
 <input type="hidden" name="scope" value="${escapeHtml(scopes.join(' '))}">
-${signed ? '' : '<label>PID Giriş Anahtarın<input type="password" name="login_key" required minlength="32" maxlength="200" autocomplete="current-password"></label>'}
+${signed ? '' : '<label>Ritim Giriş Anahtarın<input type="password" name="login_key" required minlength="32" maxlength="200" autocomplete="current-password"></label>'}
 <div class="btns">
 <button type="submit" name="decision" value="deny" class="no">Reddet</button>
 <button type="submit" name="decision" value="approve" class="ok">Onayla</button>
@@ -266,7 +266,7 @@ ${signed ? '' : '<label>PID Giriş Anahtarın<input type="password" name="login_
       const formOrigin = request.headers.get('origin');
       const fetchSite = request.headers.get('sec-fetch-site');
       if ((formOrigin && formOrigin !== origin) || fetchSite === 'cross-site') {
-        return json({ error: 'access_denied', error_description: 'Onay yalnızca PID onay sayfasından verilebilir.' }, 403);
+        return json({ error: 'access_denied', error_description: 'Onay yalnızca Ritim onay sayfasından verilebilir.' }, 403);
       }
       const form = await request.formData();
       const clientId = String(form.get('client_id') ?? '');
