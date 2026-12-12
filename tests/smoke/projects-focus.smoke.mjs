@@ -1,17 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mountPreview } from './harness.mjs';
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function waitFor(check, message, timeoutMs = 3000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (check()) return;
-    await sleep(25);
-  }
-  assert.fail(message);
-}
+import { mountPreview, waitFor } from './harness.mjs';
 
 test('/onizleme Günüm Odak projeleri kartı: adım tamamla, bugünkü plana ekle ve Projeler odak görünümüne geç', async () => {
   const session = await mountPreview('http://localhost/onizleme', '[data-testid="active-projects-card"]');

@@ -77,6 +77,31 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
 - **Projects** (`src/lib/projects.ts`, `src/projects/`): WIP-limited focus hub stored in `state.projects`; no table of its own.
 - **Scoped device tokens** (`0008`): `quick-note`, `mcp-read`, `mcp-append`, `sleep-sync`, `mail-ingest`; every token route updates `last_used_at`, shown in Settings.
 - **Remote MCP** (`worker/mcp.ts`, `worker/mcp-oauth.ts`, `0011`): Streamable HTTP at `/mcp`, read-only tools plus safe append-only tools (no delete, no history edits); OAuth 2.1 with PKCE S256 and dynamic client registration for claude.ai connectors.
+  Habit / daily-record tools live in `worker/mcp-habits.ts` (`list_habits`, `get_habit_logs`, `get_daily_records`;
+  append: `log_habit`, `add_daily_entry`, `append_day_note`). Appends accept only today or yesterday (Europe/Istanbul),
+  never overwrite an existing habit log, and go through the revision lock (`guardedRowWrite` in `worker/day-write.ts`).
+  Read-only Canvas LMS tools live in `worker/mcp-canvas.ts` (`list_canvas_courses`, `get_canvas_grades`,
+  `list_canvas_upcoming`, `list_canvas_announcements`) over `worker/canvas-client.ts`: GET only, token from the
+  `CANVAS_TOKEN` secret sent only to the `CANVAS_BASE_URL` origin (no redirects, no foreign pagination links, no
+  response bodies in errors), at most 15 courses and 40 subrequests per call (Workers Free limit is 50).
+- **Grades tab** (`src/grades/`, no migration): `TrackerState.gradebook` (config field, schemas in
+  `src/lib/grades-schema.ts`, calculation in `src/lib/grades.ts`, syllabus seed in `src/lib/grades-seed.ts`) stores
+  per-course components (weights), manual items, a Canvas assignment → component map and pass rules. Canvas grades
+  come from `GET /api/canvas/grades` (`worker/canvas-grades.ts`, session cookie, same read-only client) and are never
+  stored. The average covers only the graded part (ungraded / missing / excused / pending review count as empty, not 0).
+  The Worker keeps `gradebook` when an older client omits it. MCP `get_grades` (mcp-read) returns the same calculation.
+- **Academic status tab** (`src/academic/`, no migration): `TrackerState.academic` (schema `src/lib/academic-schema.ts`,
+  logic `src/lib/academic.ts`) holds the official summary, curriculum courses with attempt history and prerequisites,
+  AI notes and a GPA scenario. GPA is ECTS-weighted (AGÜ: latest graded attempt; S/U/EX/W/I excluded, NA = 0; letter
+  points not seen on a transcript are flagged `confirmed: false`). The repo holds only the curriculum skeleton
+  (`src/lib/academic-seed.ts`); grades come from the paste importer (`src/lib/academic-parse.ts`, drops identity lines,
+  long digit runs and preparatory courses; the pasted text is never stored). MCP (`worker/mcp-academic.ts`, mcp-read):
+  `get_academic_status`, `get_ai_notes`, `get_academic_calendar`.
+- **Academic calendar** (`TrackerState.academicCalendar`, `src/lib/academic-calendar*.ts`): dated events (term, holiday,
+  break, exam, registration, deadline, grades, makeup, event). Holidays are derived at render time, never written into
+  `scheduleWeekSkips`: a slot on a holiday is skipped unless the week has an explicit `attend` override. A make-up day with
+  `makeupFor` shows that weekday's slots read-only. "Set terms from calendar" derives week 1 / total / break weeks for
+  `config.terms` after a preview. The Worker keeps both fields when an older client omits them.
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
 - **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
 - **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).
@@ -86,4 +111,4 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
 
 Unit and integration tests (`npm test`) run directly via Node's native test runner (`--experimental-strip-types --test`) with no external test framework. Worker and import tests use `tests/helpers/sqlite-d1.mjs`, which wraps Node's built-in `node:sqlite` and enforces D1 query-count budgets (`maxQueries`) across the real SQL migrations. Component tests render with `renderToStaticMarkup`, and `npm run test:smoke` mounts the built app (one state per file in `tests/smoke/`) to catch blank-screen regressions that `build` alone cannot. R2 is simulated in tests by an in-memory bucket (`tests/helpers`). The desktop helper has a `--selftest` mode run by `npm run build:desktop` and headless `--pair/--send/--flush` modes (with `RITIM_QN_HOME` pointing at a scratch folder) for end-to-end runs against a local `wrangler dev`.
 
-Production commands are never run by agents without the owner's explicit permission; the ordered release procedure (SQL backup first) is in [CANLIYA_CIKIS.md](CANLIYA_CIKIS.md).
+Production commands are never run by agents without the owner's explicit permission; the ordered release procedure (SQL backup first) is in [DEPLOY.md](DEPLOY.md).

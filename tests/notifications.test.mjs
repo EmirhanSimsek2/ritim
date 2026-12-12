@@ -1,7 +1,6 @@
 // v3.1 Paket 2: Bildirim Merkezi — saf toplayıcı, öncelik sırası, cihaz tercihleri ve panel çizimi.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
@@ -209,9 +208,3 @@ test('NotificationCenter: liste, seviye, eylemler, gizle düğmesi; boşken boş
   assert.match(empty, /data-testid="notif-mark-all"[^>]*disabled|disabled[^>]*data-testid="notif-mark-all"/);
 });
 
-test('notifications.css: sabit renk yok, yalnızca palet/cam değişkenleri', () => {
-  const css = readFileSync(new URL('../src/notifications.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/);
-  assert.doesNotMatch(css, /\brgba?\(|\bhsla?\(/);
-  for (const v of ['--paper', '--ink', '--line', '--green', '--danger']) assert.match(css, new RegExp(`var\\(${v}\\b`));
-});

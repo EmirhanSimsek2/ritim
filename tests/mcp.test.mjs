@@ -111,7 +111,7 @@ test('MCP uçtan uca: initialize, salt okunur araçlar ve dar kapsamlı ekleme a
 
     // initialize + ping
     const init = await (await callMcp(env, full.token, { jsonrpc: '2.0', id: 1, method: 'initialize' })).json();
-    assert.equal(init.result.serverInfo.name, 'pid-tracker-mcp');
+    assert.equal(init.result.serverInfo.name, 'ritim-tracker-mcp');
 
     // add_note -> search_notes -> get_note
     const noteRes = await (

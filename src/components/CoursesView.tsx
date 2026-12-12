@@ -16,17 +16,22 @@ import {
   academicWeekForDate,
   activeCourses,
   activeTerm,
-  isSlotSkipped,
   makeCourseId,
   resolveCourses,
   sortSlots,
   toggleSlotTermSkip,
-  toggleSlotWeekSkip,
   type AcademicTerm,
   type Course,
   type ScheduleSlot,
 } from '../lib/academics';
 import { formatDate, shiftDate, today, weekStart } from '../lib/model';
+import {
+  calendarDay,
+  slotCalendarStatus,
+  toggleSlotWeekWithCalendar,
+  weekdayOf,
+  type CalendarDay,
+} from '../lib/academic-calendar';
 import { localizedDuration } from '../lib/display';
 import type { TrackerState, Exam } from '../lib/model';
 import { INTL_LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.ts';
@@ -46,6 +51,8 @@ type Props = {
   photosSection?: ReactNode;
   /** Faz 7 (A hattı): Bekleyen AGÜ mail önerileri kartı. */
   mailSection?: ReactNode;
+  /** Academic calendar card (lazy), shown under the weekly schedule. */
+  calendarSection?: ReactNode;
 };
 
 const WEEKDAY_KEYS: Record<number, MessageKey> = {
@@ -69,6 +76,7 @@ export default function CoursesView({
   onSaveState,
   photosSection,
   mailSection,
+  calendarSection,
 }: Props) {
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
@@ -89,9 +97,10 @@ export default function CoursesView({
 
   const weekInfo = academicWeekForDate(term, scheduleWeek);
 
-  async function handleToggleWeekSkip(slot: ScheduleSlot) {
+  async function handleToggleWeekSkip(slot: ScheduleSlot, day: CalendarDay) {
     if (locked) return;
-    const nextSkips = toggleSlotWeekSkip(state.scheduleWeekSkips, scheduleWeek, slot);
+    // Holidays come from the academic calendar; a click flips the slot relative to that default.
+    const nextSkips = toggleSlotWeekWithCalendar(state.scheduleWeekSkips, scheduleWeek, slot, day);
     await onSaveState(
       { ...state, scheduleWeekSkips: nextSkips },
       t('sched.msgUpdated'),
@@ -351,28 +360,60 @@ export default function CoursesView({
         ) : (
           <div className="schedule-days">
             {SCHEDULE_WEEKDAYS.slice(0, 5).concat(
-              slots.some((s) => s.weekday === 6) ? [6] : [],
-              slots.some((s) => s.weekday === 0) ? [0] : [],
+              slots.some((s) => s.weekday === 6) || calendarDay(state.academicCalendar, shiftDate(scheduleWeek, 5)).makeup ? [6] : [],
+              slots.some((s) => s.weekday === 0) || calendarDay(state.academicCalendar, shiftDate(scheduleWeek, 6)).makeup ? [0] : [],
             ).map((weekday, idx) => {
               const offset = weekday === 0 ? 6 : weekday - 1;
               const dayDate = shiftDate(scheduleWeek, offset);
               const daySlots = slots.filter((s) => s.weekday === weekday);
               const dayInfo = academicWeekForDate(term, dayDate);
+              const cal = calendarDay(state.academicCalendar, dayDate);
+              const makeupFor = cal.makeup?.makeupFor ?? null;
+              const makeupSlots = makeupFor ? slots.filter((s) => s.weekday === weekdayOf(makeupFor)) : [];
               return (
                 <div className="schedule-day-col" key={`${weekday}-${idx}`}>
                   <div className="schedule-day-head">
                     <strong>{t(WEEKDAY_KEYS[weekday])}</strong>
                     <small>{formatDate(dayDate, false, intl)}</small>
                   </div>
-                  {dayInfo.holiday && (
-                    <span className="schedule-day-holiday">{dayInfo.holiday}</span>
+                  {(dayInfo.holiday || cal.offLabel) && (
+                    <span className="schedule-day-holiday" data-testid="schedule-day-holiday">
+                      {cal.offLabel && cal.offFrom
+                        ? t('sched.halfDay', { label: cal.offLabel, time: cal.offFrom })
+                        : (cal.offLabel ?? dayInfo.holiday)}
+                    </span>
                   )}
-                  {daySlots.length === 0 ? (
+                  {cal.makeup && (
+                    <span className="schedule-day-makeup" data-testid="schedule-day-makeup">
+                      {makeupFor
+                        ? t('sched.makeupFollows', { day: t(WEEKDAY_KEYS[weekdayOf(makeupFor)]), date: formatDate(makeupFor, false, intl) })
+                        : t('sched.makeupUnset')}
+                    </span>
+                  )}
+                  {makeupSlots.map((slot) => {
+                    const c = courseById.get(slot.courseId);
+                    return (
+                      <div
+                        key={`makeup-${slot.id}`}
+                        className="schedule-slot makeup"
+                        style={{ borderLeftColor: c?.color ?? 'var(--green)' }}
+                        data-makeup-slot={slot.id}
+                      >
+                        <span className="schedule-slot-main">
+                          <span className="schedule-slot-time">
+                            {slot.start}–{slot.end}
+                          </span>
+                          <span className="schedule-slot-title">{c?.name ?? slot.courseId}</span>
+                        </span>
+                      </div>
+                    );
+                  })}
+                  {daySlots.length === 0 && makeupSlots.length === 0 ? (
                     <span className="schedule-day-empty">{t('sched.dayFree')}</span>
                   ) : (
                     daySlots.map((slot) => {
                       const c = courseById.get(slot.courseId);
-                      const status = isSlotSkipped(slot, scheduleWeek, state.scheduleWeekSkips);
+                      const status = slotCalendarStatus(slot, scheduleWeek, state.scheduleWeekSkips, cal);
                       return (
                         <div
                           key={slot.id}
@@ -385,7 +426,7 @@ export default function CoursesView({
                             type="button"
                             className="schedule-slot-main"
                             disabled={locked}
-                            onClick={() => void handleToggleWeekSkip(slot)}
+                            onClick={() => void handleToggleWeekSkip(slot, cal)}
                             title={status.skipped ? t('sched.restoreWeek') : t('sched.skipWeek')}
                           >
                             <span className="schedule-slot-time">
@@ -403,7 +444,11 @@ export default function CoursesView({
                           <div className="schedule-slot-footer">
                             {status.skipped && (
                               <span className="schedule-free-tag">
-                                {status.reason === 'term' ? t('sched.freeTerm') : t('sched.freeWeek')}
+                                {status.reason === 'term'
+                                  ? t('sched.freeTerm')
+                                  : status.reason === 'holiday'
+                                    ? t('sched.freeHoliday')
+                                    : t('sched.freeWeek')}
                               </span>
                             )}
                             <div className="schedule-slot-actions">
@@ -436,6 +481,8 @@ export default function CoursesView({
           </div>
         )}
       </section>
+
+      {calendarSection}
 
       {photosSection}
 

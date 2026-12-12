@@ -159,4 +159,14 @@
   if (document.readyState === 'loading')
     document.addEventListener('DOMContentLoaded', syncChrome, { once: true });
   else syncChrome();
+  // Kıvılcım focus window: the desktop helper finds this Edge window by its title, so set it before the first
+  // paint instead of after the state has loaded (same value as MINI_FOCUS_TITLE in src/lib/focus-window.ts).
+  try {
+    var query = new URLSearchParams(location.search);
+    if (
+      location.pathname.replace(/\/+$/, '') === '/odak' ||
+      (query.get('bolum') === 'odak' && query.get('pencere') === 'mini')
+    )
+      document.title = 'Ritim Odak';
+  } catch (e) {}
 })();

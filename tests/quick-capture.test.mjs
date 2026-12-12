@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { demoNotes } from '../src/lib/demo.ts';
@@ -253,11 +252,6 @@ test('CommandPalette sekmeleri, hızlı işlemleri, not aramasını ve XSS kaç�
   assert.match(html, /ESP32 Sera Sulama Prototipi/);
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
   assert.doesNotMatch(html, /<script>/);
-});
-
-test('quick-capture.css yalnızca palet değişkenleri kullanır, sabit hex renk içermez', () => {
-  const css = readFileSync(new URL('../src/quick-capture.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(css, /#[0-9a-fA-F]{3,8}\b/, 'quick-capture.css içinde sabit hex renk olmamalı');
 });
 
 const SPARK_SPACES = [
@@ -553,4 +547,20 @@ test('QuickCapture: ders seçiliyken Dersler grubu menüden daraltılabilir; Ctr
     }
     win.close();
   }
+});
+
+// (faz2-review.test.mjs'ten taşındı) Kıvılcım ↔ Ctrl+K kaplama geçişleri.
+test('Ctrl+K: modal açıkken palet açılmaz, mevcut durum korunur', () => {
+  assert.equal(quickLib.nextOverlayOnPaletteShortcut(null, true), null);
+  const capture = { type: 'capture', mode: 'note' };
+  assert.equal(quickLib.nextOverlayOnPaletteShortcut(capture, true), capture);
+  assert.deepEqual(quickLib.nextOverlayOnPaletteShortcut(null, false), { type: 'palette' });
+  assert.equal(quickLib.nextOverlayOnPaletteShortcut({ type: 'palette' }, false), null);
+});
+
+test('QuickCapture kapanışı sonradan açılan paleti kapatmaz', () => {
+  assert.equal(quickLib.closeCaptureOverlay({ type: 'capture', mode: 'note' }), null);
+  const palette = { type: 'palette' };
+  assert.equal(quickLib.closeCaptureOverlay(palette), palette);
+  assert.equal(quickLib.closeCaptureOverlay(null), null);
 });

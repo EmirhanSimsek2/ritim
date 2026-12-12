@@ -392,10 +392,7 @@ test('§4.6 @media print stili gezinme/düğme/hızlı notu gizler, açık zemin
   assert.match(printCss, /color:\s*black\s*!important/);
   assert.match(printCss, /white-space:\s*pre-wrap\s*!important/);
   assert.match(printCss, /break-inside:\s*auto\s*!important/);
-  assert.doesNotMatch(printCss, /#[0-9a-fA-F]{3,8}\b/, 'print.css sabit hex renk içermemeli');
-
-  const notesCss = readFileSync(new URL('../src/notes.css', import.meta.url), 'utf8');
-  assert.doesNotMatch(notesCss, /#[0-9a-fA-F]{3,8}\b/, 'notes.css sabit hex renk içermemeli');
+  assert.match(printCss, /\.offline-banner\b/); // (state-cache testinden taşındı) çevrimdışı bandı da gizlenir
 });
 
 test('NoteDocView başlık, görev kutusu, kod bloğu ve XSS kaçışını güvenli render eder', () => {

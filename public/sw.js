@@ -185,16 +185,16 @@ function safeNotificationPath(raw) {
 
 self.addEventListener('push', (event) => {
   if (!self.registration || typeof self.registration.showNotification !== 'function') return;
-  let data = { title: 'PID', body: '', url: '/', tag: 'pid-notify' };
+  let data = { title: 'Ritim', body: '', url: '/', tag: 'ritim-notify' };
   try {
     if (event.data) {
       const parsed = event.data.json();
       if (parsed && typeof parsed === 'object') {
         data = {
-          title: typeof parsed.title === 'string' && parsed.title ? parsed.title : 'PID',
+          title: typeof parsed.title === 'string' && parsed.title ? parsed.title : 'Ritim',
           body: typeof parsed.body === 'string' ? parsed.body : '',
           url: safeNotificationPath(parsed.url),
-          tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'pid-notify',
+          tag: typeof parsed.tag === 'string' && parsed.tag ? parsed.tag : 'ritim-notify',
         };
       }
     }
@@ -206,8 +206,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag,
-      icon: '/icon-192.png?v=pid-1',
-      badge: '/icon-192.png?v=pid-1',
+      icon: '/icon-192.png?v=ritim-2',
+      badge: '/icon-192.png?v=ritim-2',
       data: { url: data.url },
     }),
   );

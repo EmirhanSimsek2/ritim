@@ -1,0 +1,170 @@
+/* Desktop focus window (`/?bolum=odak&pencere=mini`, opened by the Kıvılcım hotkey): a small Edge app window,
+   like a music app's mini player. Only the time and the session controls; palette variables only. */
+.mini-focus-main {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 100vh;
+  padding: 10px 16px;
+}
+
+.mini-focus-card {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  max-width: 440px;
+  min-width: 0;
+}
+
+.mini-focus-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.mini-focus-time {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: clamp(34px, 15vw, 60px);
+  font-weight: 350;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -2px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mini-focus-card[data-status='paused'] .mini-focus-time,
+.mini-focus-card[data-status='idle'] .mini-focus-time {
+  color: var(--muted);
+}
+
+.mini-focus-actions {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin: 0;
+}
+
+.mini-focus-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--paper);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.mini-focus-btn.ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.mini-focus-btn.ghost:hover:not(:disabled),
+.mini-focus-btn.ghost[aria-pressed='true'] {
+  background: var(--light);
+  color: var(--ink);
+}
+
+.mini-focus-btn.primary {
+  border-color: transparent;
+}
+
+.mini-focus-start {
+  width: 40px;
+  height: 40px;
+}
+
+.mini-focus-btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.mini-focus-btn:focus-visible,
+.mini-focus-setup select:focus-visible,
+.mini-focus-error:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.mini-focus-caption {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mini-focus-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.mini-focus-card[data-status='paused'] .mini-focus-dot {
+  background: var(--muted);
+}
+
+.mini-focus-setup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mini-focus-setup select {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.mini-focus-modes {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.mini-focus-modes .mini-focus-btn {
+  width: 30px;
+  height: 30px;
+}
+
+.mini-focus-error {
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--danger-text, var(--ink));
+  font-size: 12px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mini-focus-time-loading {
+  flex: none;
+  color: var(--muted);
+}

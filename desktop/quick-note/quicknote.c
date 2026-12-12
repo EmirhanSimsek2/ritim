@@ -1,5 +1,10 @@
 /*
- * PID Kıvılcım (eski adıyla Ritim Hızlı Not) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
+ * Ritim Kıvılcım (eski adlarıyla Ritim Hızlı Not, PID Kıvılcım) — Windows yardımcısı (§10 Faz B, docs/NOTLAR_YOL_HARITASI.md).
+ *
+ * Odak penceresi: ikinci kısayol (varsayılan Win+Alt+O) Ritim'in yalnızca Odak kartını gösteren küçük bir Edge
+ * uygulama penceresini (`/odak`, `npm run install:app` ile aynı profil) gösterir / gizler.
+ * Pencere arkada gizli hazır bekler (Edge'in her seferinde baştan açılması ~0,5–2 sn sürer): kısayol Spark kadar
+ * hızlıdır. Tepside "hep üstte" ve "hazır tut" açılıp kapatılabilir.
  *
  * Sistem geneli kısayolla (varsayılan Win+Alt+N) küçük bir not penceresi açar; not önce diske
  * (%LOCALAPPDATA%\Ritim\outbox\<uuid>.json) atomik yazılır, sonra arka plandaki gönderici iş parçacığı
@@ -53,17 +58,18 @@
 #define QN_VERSION_W L"" QN_VERSION
 
 /* ---------------------------------------------------------------- Metinler (tek yerde) */
-#define APP_NAME            L"PID Kıvılcım"
+#define APP_NAME            L"Ritim Kıvılcım"
 /* Pencereyi bulmak için iç kimlik (FindWindow/--quit): eski kurulu sürümle uyum için görünen addan bağımsız, değiştirme. */
 #define INSTANCE_TITLE      L"Ritim Hızlı Not"
 #define T_EYEBROW_NOTE      L"KIVILCIM"
-#define T_EYEBROW_PAIR      L"PID'YE BAĞLAN"
+#define T_EYEBROW_PAIR      L"RİTİM'E BAĞLAN"
 #define T_PLACEHOLDER_NOTE  L"Aklındakini yaz… #etiket ekleyebilirsin"
 #define T_PLACEHOLDER_PAIR  L"Bağlantı kodunu buraya yapıştır (ritim1|…)"
 #define T_HINT_NOTE         L"Enter kaydet   ·   Shift+Enter yeni satır   ·   Esc vazgeç"
 #define T_PILL_NOTE         L"Gelen Kutusu"
-#define T_PILL_PAIR         L"PID'ye bağlan"
+#define T_PILL_PAIR         L"Ritim'e bağlan"
 #define T_PILL_HOTKEY       L"Kısayolu değiştir"
+#define T_PILL_FOCUS_HOTKEY L"Odak kısayolu"
 #define T_KBD_NEWLINE       L"Shift+Enter"
 #define T_KBD_NEWLINE_LABEL L"yeni satır"
 #define T_KBD_SPACE         L"Ctrl+Tab"
@@ -75,7 +81,7 @@
 #define T_BUTTON_SAVE       L"Kaydet  ↵"
 #define T_BUTTON_PAIR       L"Bağlan  ↵"
 #define T_HINT_KEPT         L"Taslak duruyor: devam etmek için pencereye tıkla ya da %ls kısayolunu kullan"
-#define T_HINT_PAIR         L"PID → Hesap ve ayarlar → Masaüstü Kıvılcım → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
+#define T_HINT_PAIR         L"Ritim → Hesap ve ayarlar → Masaüstü Kıvılcım → Bağlantı kodu oluştur. Kodu yapıştırıp Enter'a bas; Esc kapatır."
 #define T_EYEBROW_HOTKEY    L"KISAYOLU DEĞİŞTİR"
 #define T_PLACEHOLDER_HOTKEY L"Yeni tuş birleşimine bas (ör. Ctrl+Alt+Space)"
 #define T_HINT_HOTKEY       L"Win/Ctrl/Alt/Shift + harf, rakam, F1–F24 ya da Space   ·   Enter kaydet   ·   Esc vazgeç"
@@ -83,10 +89,13 @@
 #define T_HOTKEY_BUSY       L"Bu kısayol başka bir uygulamada kullanılıyor; başka bir birleşim dene."
 #define T_HOTKEY_EMPTY      L"Önce yeni tuş birleşimine bas."
 #define T_HOTKEY_SAVED      L"Yeni kısayol: %ls"
+#define T_FOCUS_HOTKEY_SAVED L"Yeni Odak kısayolu: %ls"
+#define T_HOTKEY_SAME       L"Bu birleşim diğer Kıvılcım kısayolunda kullanılıyor; başka bir birleşim dene."
 #define T_EMPTY             L"Boş not kaydedilemez."
+#define T_PASTE_TRUNCATED   L"Metin 20.000 karakter sınırını aştı; fazlası kırpıldı."
 #define T_ESC_CONFIRM       L"Yazdığın silinecek. Silmek için Esc'ye tekrar bas; devam etmek için yazmayı sürdür."
 #define T_SAVE_FAILED       L"Not diske yazılamadı."
-#define T_PAIR_INVALID      L"Bu bir PID bağlantı kodu değil."
+#define T_PAIR_INVALID      L"Bu bir Ritim bağlantı kodu değil."
 #define T_PAIR_CHECKING     L"Doğrulanıyor…"
 #define T_PAIR_REJECTED     L"Kod geçersiz ya da cihaz kaldırılmış. Ayarlardan yeni kod oluştur."
 #define T_PAIR_OFFLINE      L"Kod kaydedildi; bağlantı gelince doğrulanacak."
@@ -94,12 +103,12 @@
 #define T_PAIR_SAVE_FAILED  L"Kod kaydedilemedi."
 #define T_STATUS_PENDING    L"%d not bekliyor"
 #define T_STATUS_AUTH       L"Bağlantı yenilenmeli"
-#define T_TIP_READY         L"PID Kıvılcım — hazır (%ls)"
-#define T_TIP_PENDING       L"PID Kıvılcım — %d not gönderilmeyi bekliyor"
-#define T_TIP_UNPAIRED      L"PID Kıvılcım — bağlı değil"
-#define T_TIP_AUTH          L"PID Kıvılcım — bağlantı yenilenmeli"
+#define T_TIP_READY         L"Ritim Kıvılcım — hazır (%ls)"
+#define T_TIP_PENDING       L"Ritim Kıvılcım — %d not gönderilmeyi bekliyor"
+#define T_TIP_UNPAIRED      L"Ritim Kıvılcım — bağlı değil"
+#define T_TIP_AUTH          L"Ritim Kıvılcım — bağlantı yenilenmeli"
 #define T_MENU_WRITE        L"Not yaz\t%ls"
-#define T_MENU_CONNECT      L"PID'ye bağlan…"
+#define T_MENU_CONNECT      L"Ritim'e bağlan…"
 #define T_MENU_PENDING      L"%d not gönderilmeyi bekliyor"
 #define T_MENU_SEND         L"Bekleyenleri şimdi gönder"
 #define T_MENU_THEME        L"Tema"
@@ -108,11 +117,17 @@
 #define T_THEME_DARK        L"Koyu"
 #define T_MENU_AUTOSTART    L"Windows ile başlat"
 #define T_MENU_HOTKEY       L"Kısayolu değiştir…\t%ls"
+#define T_MENU_FOCUS        L"Odak penceresi\t%ls"
+#define T_MENU_FOCUS_TOP    L"Odak penceresi hep üstte"
+#define T_MENU_FOCUS_WARM   L"Odak penceresini hazır tut"
+#define T_MENU_FOCUS_HOTKEY L"Odak kısayolunu değiştir…\t%ls"
 #define T_MENU_PAIR         L"Bağlantı kodunu değiştir…"
 #define T_MENU_FOLDER       L"Veri klasörünü aç"
 #define T_MENU_EXIT         L"Çıkış"
 #define T_MENU_VERSION      L"Sürüm %ls"
-#define T_BALLOON_READY     L"%ls ile her yerden not alabilirsin."
+#define T_BALLOON_READY     L"%ls ile her yerden not alabilirsin; %ls Odak penceresini açar."
+#define T_BALLOON_FOCUS_HOTKEY L"%ls (Odak penceresi) başka bir uygulama tarafından kullanılıyor. Tepsi menüsünden \"Odak kısayolunu değiştir…\" ile başka bir birleşim seç."
+#define T_BALLOON_NO_EDGE   L"Odak penceresi açılamadı: Microsoft Edge bulunamadı."
 #define T_BALLOON_HOTKEY    L"%ls başka bir uygulama tarafından kullanılıyor. Tepsi menüsünden \"Kısayolu değiştir…\" ile başka bir birleşim seç."
 #define T_BALLOON_AUTH      L"Bağlantı geçersiz; notların güvende bekliyor. Tepsi menüsünden yeni bağlantı kodu gir."
 #define T_BALLOON_FAILED    L"Bir not sunucu tarafından reddedildi ve failed klasörüne taşındı."
@@ -126,6 +141,7 @@
 #define MAX_SPACES         48
 #define SPACES_REFRESH_MS  60000ULL
 #define HOTKEY_ID          1
+#define FOCUS_HOTKEY_ID    2
 #define TRAY_ID            1
 #define MAX_TEXT           20000
 #define MAX_FILE_BYTES     200000
@@ -133,6 +149,26 @@
 #define BACKOFF_MAX_MS     300000
 #define HTTP_TIMEOUT_MS    15000
 #define QN_DEFAULT_HOTKEY     L"Win+Alt+N"
+/* Win+Alt+F olmaz: RegisterHotKey başarılı olsa da Windows kabuğu onu Geri Bildirim Merkezi için önce yakalar. */
+#define QN_DEFAULT_FOCUS_HOTKEY L"Win+Alt+O"
+/* Odak penceresi: web tarafı (src/lib/focus-window.ts) bu yolu tanır ve başlığı sabit yazar; pencere başlıkla
+   bulunur. İkisi tests/focus-window.test.mjs ile eşlenir. */
+#define FOCUS_WINDOW_TITLE    L"Ritim Odak"
+/* Ayrı yol şart: Edge uygulama penceresi boyutunu host + yol başına hatırlar (sorgu yok sayılır); "/?…" olsaydı ana
+   Ritim penceresi de mini boyutta açılırdı. */
+#define FOCUS_WINDOW_PATH     L"/odak"
+/* Bağlı değilken kullanılan adres: scripts/desktop-app-shortcut.mjs DEFAULT_APP_URL ile aynı. */
+#define QN_DEFAULT_APP_ORIGIN L"https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev"
+/* Mini oynatıcı boyutu (DIP, Edge başlık çubuğu dahil): yalnızca süre ve birkaç düğme. Edge uygulama pencerelerinin
+   son boyutunu hatırladığı için her açılışta yeniden uygulanır (focus_apply_size). */
+#define FOCUS_WINDOW_W        340
+#define FOCUS_WINDOW_H        180
+#define FOCUS_TIMER_ID        8
+#define FOCUS_PREWARM_TIMER_ID 9
+#define FOCUS_PREWARM_DELAY_MS 1500 /* açılışta ve pencere kapatıldıktan sonra (Edge sürecinin kapanması beklenir) */
+#define FOCUS_PREWARM_LOGIN_MS 8000 /* Windows açılışında (--background): oturum açılışını yavaşlatmamak için */
+#define FOCUS_WAIT_MS         100
+#define FOCUS_WAIT_TICKS      120 /* 100 ms × 120 = 12 s: Edge soğuk açılışı */
 #define QN_DEFAULT_PALETTE    L"youtube"
 #define QN_DEFAULT_THEME      L"dark"
 #define RUN_KEY            L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
@@ -151,6 +187,7 @@
 
 enum { IDM_WRITE = 100, IDM_SEND, IDM_AUTOSTART, IDM_PAIR, IDM_FOLDER, IDM_EXIT,
        IDM_THEME_SYSTEM, IDM_THEME_LIGHT, IDM_THEME_DARK, IDM_HOTKEY,
+       IDM_FOCUS, IDM_FOCUS_TOPMOST, IDM_FOCUS_HOTKEY, IDM_FOCUS_WARM,
        IDM_SPACE_INBOX = 300, IDM_SPACE_BASE = 301 };
 
 #define RGBHEX(v) RGB(((v) >> 16) & 0xff, ((v) >> 8) & 0xff, (v) & 0xff)
@@ -166,6 +203,10 @@ typedef struct {
   wchar_t theme[8];    /* system | light | dark */
   wchar_t hotkey[64];
   UINT hotMods, hotVk;
+  wchar_t focusHotkey[64];
+  UINT focusMods, focusVk;
+  BOOL focusTopmost;
+  BOOL focusPrewarm;
 } Config;
 
 typedef struct {
@@ -209,6 +250,7 @@ typedef struct {
 static HINSTANCE g_inst;
 static HWND g_wnd, g_edit, g_popWnd;
 static WNDPROC g_editProc;
+static int g_editFirstLine = 0;
 static HFONT g_font, g_fontSmall, g_fontEyebrow, g_fontPill;
 /* Kaydet düğmesi, hedef alan hapı ve başlık renkli yuvarlakları; açılış animasyonu. */
 static RECT g_btnRect, g_pillRect;
@@ -248,6 +290,17 @@ static NOTIFYICONDATAW g_nid;
 static HICON g_icon;
 static UINT g_taskbarCreated;
 static BOOL g_hotkeyOk;
+static BOOL g_focusHotkeyOk;
+/* Kısayol yakalama penceresi hangi kısayolu değiştiriyor: not (HOTKEY_ID) ya da Odak (FOCUS_HOTKEY_ID). */
+static int g_hotTarget = HOTKEY_ID;
+static int g_focusWait;
+/* Odak penceresi: başlatıldıktan sonra bulunduğunda gizlenecek mi (hazırda bekletme) yoksa gösterilecek mi. */
+typedef enum { FOCUS_IDLE, FOCUS_PENDING_HIDE, FOCUS_PENDING_SHOW } FocusPending;
+static FocusPending g_focusPending;
+static HWND g_focusWnd;
+static HWINEVENTHOOK g_focusShowHook, g_focusNameHook, g_focusDestroyHook;
+/* Edge uygulama penceresinin sayfa yüklenmeden önceki başlığı ("<host>_/"): gizleme bu anda yapılır. */
+static wchar_t g_focusBootTitle[300];
 static const wchar_t *g_fontFace = L"Segoe UI";
 
 static wchar_t g_home[MAX_PATH], g_outbox[MAX_PATH], g_failed[MAX_PATH], g_ini[MAX_PATH], g_spacesFile[MAX_PATH];
@@ -294,6 +347,29 @@ static void trim_inplace(wchar_t *s) {
 
 static BOOL starts_with(const wchar_t *s, const wchar_t *prefix) {
   return wcsncmp(s, prefix, wcslen(prefix)) == 0;
+}
+
+/* Edge uygulama penceresinin başlığı sayfa başlığıdır; bazı sürümler sonuna " - …" ekleyebilir. */
+static BOOL focus_title_matches(const wchar_t *title) {
+  if (!starts_with(title, FOCUS_WINDOW_TITLE)) return FALSE;
+  wchar_t next = title[wcslen(FOCUS_WINDOW_TITLE)];
+  return next == 0 || next == L' ';
+}
+
+/* Edge, --app penceresini sayfa başlığı gelmeden "<host>_<yol>" başlığıyla gösterir (ölçüldü: ~200 ms önce). */
+static BOOL focus_boot_title(const wchar_t *origin, wchar_t *out, size_t cap) {
+  if (!starts_with(origin, L"https://") || !origin[8]) return FALSE;
+  int n = swprintf(out, cap, L"%ls_%ls", origin + 8, FOCUS_WINDOW_PATH);
+  return n > 0 && (size_t)n < cap;
+}
+
+static BOOL focus_build_args(const wchar_t *origin, const wchar_t *localAppData, wchar_t *out, size_t cap) {
+  if (!origin[0] || !localAppData[0] || wcschr(origin, L'"') || wcschr(localAppData, L'"')) return FALSE;
+  /* --window-size yok: Edge onu bu tarayıcı sürecinin açtığı her pencereye uygular (ana Ritim penceresi de küçük açılır;
+     hazırda bekletmede süreci Odak penceresi başlatır). Boyut, pencere bulununca focus_apply_size ile verilir. */
+  int n = swprintf(out, cap, L"--app=%ls%ls --user-data-dir=\"%ls\\Ritim\\web-profile\" --no-first-run",
+                   origin, FOCUS_WINDOW_PATH, localAppData);
+  return n > 0 && (size_t)n < cap;
 }
 
 static BOOL is_hex64(const wchar_t *s) {
@@ -748,6 +824,11 @@ static void config_load(void) {
   GetPrivateProfileStringW(L"ritim", L"hotkey", QN_DEFAULT_HOTKEY, buf, 64, g_ini);
   if (!parse_hotkey(buf, &c.hotMods, &c.hotVk, c.hotkey, 64))
     parse_hotkey(QN_DEFAULT_HOTKEY, &c.hotMods, &c.hotVk, c.hotkey, 64);
+  GetPrivateProfileStringW(L"ritim", L"focus_hotkey", QN_DEFAULT_FOCUS_HOTKEY, buf, 64, g_ini);
+  if (!parse_hotkey(buf, &c.focusMods, &c.focusVk, c.focusHotkey, 64))
+    parse_hotkey(QN_DEFAULT_FOCUS_HOTKEY, &c.focusMods, &c.focusVk, c.focusHotkey, 64);
+  c.focusTopmost = GetPrivateProfileIntW(L"ritim", L"focus_topmost", 1, g_ini) != 0;
+  c.focusPrewarm = GetPrivateProfileIntW(L"ritim", L"focus_prewarm", 1, g_ini) != 0;
   EnterCriticalSection(&g_cfgLock);
   g_cfg = c;
   LeaveCriticalSection(&g_cfgLock);
@@ -1261,9 +1342,8 @@ static HICON make_tray_icon(void) {
   HGDIOBJ oldFont = SelectObject(dc, f);
   SetBkMode(dc, TRANSPARENT);
   SetTextColor(dc, RGBHEX(c.accent_ink));
-  /* "p" kuyruklu olduğu için satır kutusu yukarı kaydırılır; harfin gövdesi + kuyruğu ikonda ortalanır. */
-  RECT tr = { 0, -size * 5 / 16, size, size * 31 / 32 };
-  DrawTextW(dc, L"p", 1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  RECT tr = { 0, -size / 16, size, size };
+  DrawTextW(dc, L"r", 1, &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   SelectObject(dc, oldFont);
   SelectObject(dc, oldPen);
   SelectObject(dc, oldBrush);
@@ -1345,8 +1425,8 @@ static void layout(void) {
   RECT rc;
   GetClientRect(g_wnd, &rc);
   int pad = S(22);
-  /* Çerçevesiz yazı alanı: başlık satırının altından etiket satırının üstüne kadar. */
-  MoveWindow(g_edit, pad + S(2), S(60), rc.right - 2 * pad - S(4), rc.bottom - S(100) - S(60), TRUE);
+  /* Borderless edit field: from below the header to above the tag row, leaving room on the right for the thin scrollbar indicator. */
+  MoveWindow(g_edit, pad + S(2), S(60), rc.right - 2 * pad - S(12), rc.bottom - S(100) - S(60), TRUE);
 }
 
 /* Açılış: pencere 9 karede saydamdan belirir ve birkaç piksel yukarı süzülür (katmanlı pencere yalnızca
@@ -1563,26 +1643,210 @@ static UINT held_mods(void) {
 /* Yeni kısayolu dener: kaydedilemezse eskisi geri yüklenir, hiçbir zaman kısayolsuz kalınmaz. */
 static void hotkey_save(void) {
   if (!g_capVk) { set_status(T_HOTKEY_EMPTY, TRUE); return; }
-  UINT oldMods = g_cfg.hotMods, oldVk = g_cfg.hotVk;
-  if (g_hotkeyOk) UnregisterHotKey(g_wnd, HOTKEY_ID);
-  if (!RegisterHotKey(g_wnd, HOTKEY_ID, g_capMods | MOD_NOREPEAT, g_capVk)) {
-    if (g_hotkeyOk) g_hotkeyOk = RegisterHotKey(g_wnd, HOTKEY_ID, oldMods | MOD_NOREPEAT, oldVk);
+  BOOL focus = g_hotTarget == FOCUS_HOTKEY_ID;
+  BOOL *registered = focus ? &g_focusHotkeyOk : &g_hotkeyOk;
+  UINT oldMods = focus ? g_cfg.focusMods : g_cfg.hotMods, oldVk = focus ? g_cfg.focusVk : g_cfg.hotVk;
+  UINT otherMods = focus ? g_cfg.hotMods : g_cfg.focusMods, otherVk = focus ? g_cfg.hotVk : g_cfg.focusVk;
+  if (g_capMods == otherMods && g_capVk == otherVk) { set_status(T_HOTKEY_SAME, TRUE); return; }
+  if (*registered) UnregisterHotKey(g_wnd, g_hotTarget);
+  if (!RegisterHotKey(g_wnd, g_hotTarget, g_capMods | MOD_NOREPEAT, g_capVk)) {
+    if (*registered) *registered = RegisterHotKey(g_wnd, g_hotTarget, oldMods | MOD_NOREPEAT, oldVk);
     set_status(T_HOTKEY_BUSY, TRUE);
     return;
   }
-  g_hotkeyOk = TRUE;
+  *registered = TRUE;
   wchar_t norm[64], msgText[128];
   GetWindowTextW(g_edit, norm, 64);
   EnterCriticalSection(&g_cfgLock);
-  wcscpy(g_cfg.hotkey, norm);
-  g_cfg.hotMods = g_capMods;
-  g_cfg.hotVk = g_capVk;
+  if (focus) {
+    wcscpy(g_cfg.focusHotkey, norm);
+    g_cfg.focusMods = g_capMods;
+    g_cfg.focusVk = g_capVk;
+  } else {
+    wcscpy(g_cfg.hotkey, norm);
+    g_cfg.hotMods = g_capMods;
+    g_cfg.hotVk = g_capVk;
+  }
   LeaveCriticalSection(&g_cfgLock);
-  WritePrivateProfileStringW(L"ritim", L"hotkey", norm, g_ini);
+  WritePrivateProfileStringW(L"ritim", focus ? L"focus_hotkey" : L"hotkey", norm, g_ini);
   tray_tip();
   popup_hide(TRUE);
-  swprintf(msgText, 128, T_HOTKEY_SAVED, norm);
+  swprintf(msgText, 128, focus ? T_FOCUS_HOTKEY_SAVED : T_HOTKEY_SAVED, norm);
   tray_balloon(msgText);
+}
+
+/* Aynı yakalama penceresi iki kısayol için kullanılır; hedef değişirse yarım kalan aday temizlenir. */
+static void hotkey_popup(int target) {
+  if (g_mode == MODE_HOTKEY && g_hotTarget != target) {
+    g_capMods = 0;
+    g_capVk = 0;
+    SetWindowTextW(g_edit, L"");
+    set_status(NULL, FALSE);
+  }
+  g_hotTarget = target;
+  popup_show(MODE_HOTKEY);
+}
+
+/* ---------------------------------------------------------------- Odak penceresi (Edge uygulama penceresi) */
+static BOOL focus_is_window(HWND h, BOOL acceptBootTitle) {
+  wchar_t cls[64], title[300];
+  if (!GetClassNameW(h, cls, 64) || wcscmp(cls, L"Chrome_WidgetWin_1") != 0) return FALSE;
+  if (GetWindowTextW(h, title, 300) <= 0) return FALSE;
+  return focus_title_matches(title) || (acceptBootTitle && g_focusBootTitle[0] && wcscmp(title, g_focusBootTitle) == 0);
+}
+
+/* Gizli pencereler de aranır: hazırda bekleyen pencere görünmezdir. */
+static BOOL CALLBACK focus_enum(HWND h, LPARAM lp) {
+  if (!focus_is_window(h, FALSE)) return TRUE;
+  *(HWND *)lp = h;
+  return FALSE;
+}
+
+static HWND focus_current(void) {
+  if (g_focusWnd && IsWindow(g_focusWnd)) return g_focusWnd;
+  HWND h = NULL;
+  EnumWindows(focus_enum, (LPARAM)&h);
+  g_focusWnd = h;
+  return h;
+}
+
+static void focus_apply_size(HWND h) {
+  UINT dpi = GetDpiForWindow(h);
+  if (!dpi) dpi = 96;
+  SetWindowPos(h, NULL, 0, 0, MulDiv(FOCUS_WINDOW_W, (int)dpi, 96), MulDiv(FOCUS_WINDOW_H, (int)dpi, 96),
+               SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void focus_apply_topmost(HWND h) {
+  SetWindowPos(h, g_cfg.focusTopmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0,
+               SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+static void focus_show(HWND h) {
+  /* Edge, gizliyken hiç çizilmemiş bir pencereyi dışarıdan SW_SHOW ile gösterilince boş bırakıyor (ölçüldü: 5 sn+).
+     Görünmeden küçültüp geri yüklemek Edge'in kendi "geri yükleme" akışını çalıştırır: içerik ~50 ms'de gelir. */
+  if (!IsWindowVisible(h)) ShowWindow(h, SW_SHOWMINNOACTIVE);
+  ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
+  focus_apply_topmost(h);
+  force_foreground(h);
+}
+
+static void focus_stop_waiting(void) {
+  if (g_focusShowHook) { UnhookWinEvent(g_focusShowHook); g_focusShowHook = NULL; }
+  if (g_focusNameHook) { UnhookWinEvent(g_focusNameHook); g_focusNameHook = NULL; }
+  KillTimer(g_wnd, FOCUS_TIMER_ID);
+  g_focusPending = FOCUS_IDLE;
+}
+
+static void CALLBACK focus_win_event(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
+
+/* Pencere kapatılınca (X) hazırda bekleyen yenisi kurulur: Edge sürecinin kapanması için kısa süre beklenir. */
+static void focus_watch_close(HWND h) {
+  if (g_focusDestroyHook) { UnhookWinEvent(g_focusDestroyHook); g_focusDestroyHook = NULL; }
+  DWORD pid = 0;
+  GetWindowThreadProcessId(h, &pid);
+  if (pid) g_focusDestroyHook = SetWinEventHook(EVENT_OBJECT_DESTROY, EVENT_OBJECT_DESTROY, NULL, focus_win_event, pid, 0,
+                                                WINEVENT_OUTOFCONTEXT);
+}
+
+static void focus_found(HWND h) {
+  FocusPending mode = g_focusPending;
+  focus_stop_waiting();
+  g_focusWnd = h;
+  focus_watch_close(h);
+  focus_apply_size(h);
+  if (mode == FOCUS_PENDING_HIDE) ShowWindow(h, SW_HIDE);
+  else focus_show(h);
+}
+
+static void CALLBACK focus_win_event(HWINEVENTHOOK hook, DWORD ev, HWND h, LONG obj, LONG child, DWORD thread,
+                                     DWORD time) {
+  (void)hook; (void)thread; (void)time;
+  if (obj != OBJID_WINDOW || child != CHILDID_SELF || !h) return;
+  if (ev == EVENT_OBJECT_DESTROY) {
+    if (h != g_focusWnd) return;
+    g_focusWnd = NULL;
+    if (g_focusDestroyHook) { UnhookWinEvent(g_focusDestroyHook); g_focusDestroyHook = NULL; }
+    if (g_cfg.focusPrewarm) SetTimer(g_wnd, FOCUS_PREWARM_TIMER_ID, FOCUS_PREWARM_DELAY_MS, NULL);
+    return;
+  }
+  if (g_focusPending == FOCUS_IDLE || GetAncestor(h, GA_ROOT) != h) return;
+  if (focus_is_window(h, TRUE)) focus_found(h);
+}
+
+/* mode: FOCUS_PENDING_SHOW (kısayol, pencere yok) ya da FOCUS_PENDING_HIDE (arkada hazırla). */
+static void focus_launch(FocusPending mode) {
+  if (g_focusPending != FOCUS_IDLE) {
+    if (mode == FOCUS_PENDING_SHOW) g_focusPending = FOCUS_PENDING_SHOW; /* hazırlanırken kısayola basıldı */
+    return;
+  }
+  wchar_t origin[256], local[MAX_PATH], args[1024];
+  EnterCriticalSection(&g_cfgLock);
+  wcscpy(origin, g_cfg.origin[0] ? g_cfg.origin : QN_DEFAULT_APP_ORIGIN);
+  LeaveCriticalSection(&g_cfgLock);
+  DWORD n = GetEnvironmentVariableW(L"LOCALAPPDATA", local, MAX_PATH);
+  if (n == 0 || n >= MAX_PATH || !focus_build_args(origin, local, args, 1024)) return;
+  if (!focus_boot_title(origin, g_focusBootTitle, 300)) g_focusBootTitle[0] = 0;
+  /* Olay kancaları Edge'den önce kurulur: pencere ilk göründüğü anda yakalanır (gizlenecekse ekranda kalmaz). */
+  g_focusPending = mode;
+  g_focusShowHook = SetWinEventHook(EVENT_OBJECT_SHOW, EVENT_OBJECT_SHOW, NULL, focus_win_event, 0, 0,
+                                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  g_focusNameHook = SetWinEventHook(EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_NAMECHANGE, NULL, focus_win_event, 0, 0,
+                                    WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+  /* msedge.exe, Windows'un "App Paths" kaydından bulunur (kurulum klasörü sabit değil). */
+  HINSTANCE r = ShellExecuteW(NULL, L"open", L"msedge.exe", args, NULL, SW_SHOWNORMAL);
+  if ((INT_PTR)r <= 32) {
+    focus_stop_waiting();
+    if (mode == FOCUS_PENDING_SHOW) tray_balloon(T_BALLOON_NO_EDGE);
+    return;
+  }
+  /* Yedek: kancalar bir olayı kaçırırsa başlıkla yoklanır; süre dolunca vazgeçilir. */
+  g_focusWait = FOCUS_WAIT_TICKS;
+  SetTimer(g_wnd, FOCUS_TIMER_ID, FOCUS_WAIT_MS, NULL);
+}
+
+static void focus_wait_tick(void) {
+  HWND h = NULL;
+  EnumWindows(focus_enum, (LPARAM)&h);
+  if (h) focus_found(h);
+  else if (--g_focusWait <= 0) focus_stop_waiting();
+}
+
+static void focus_prewarm(void) {
+  KillTimer(g_wnd, FOCUS_PREWARM_TIMER_ID);
+  if (!g_cfg.focusPrewarm || g_focusPending != FOCUS_IDLE) return;
+  HWND h = focus_current();
+  if (h) { focus_watch_close(h); return; }
+  focus_launch(FOCUS_PENDING_HIDE);
+}
+
+/* Kısayol: pencere yoksa açar; öndeyse gizler; arkadaysa, gizliyse ya da küçükse öne getirir. */
+static void focus_toggle(void) {
+  HWND h = focus_current();
+  if (!h) { focus_launch(FOCUS_PENDING_SHOW); return; }
+  if (IsWindowVisible(h) && !IsIconic(h) && GetForegroundWindow() == h) { ShowWindow(h, SW_HIDE); return; }
+  focus_show(h);
+}
+
+static void focus_set_topmost(BOOL on) {
+  EnterCriticalSection(&g_cfgLock);
+  g_cfg.focusTopmost = on;
+  LeaveCriticalSection(&g_cfgLock);
+  WritePrivateProfileStringW(L"ritim", L"focus_topmost", on ? L"1" : L"0", g_ini);
+  HWND h = focus_current();
+  if (h) focus_apply_topmost(h);
+}
+
+/* "Hazır tut" kapatılınca gizli bekleyen pencere kapatılır (Edge belleği boşalır); açılınca hemen hazırlanır. */
+static void focus_set_prewarm(BOOL on) {
+  EnterCriticalSection(&g_cfgLock);
+  g_cfg.focusPrewarm = on;
+  LeaveCriticalSection(&g_cfgLock);
+  WritePrivateProfileStringW(L"ritim", L"focus_prewarm", on ? L"1" : L"0", g_ini);
+  if (on) { focus_prewarm(); return; }
+  KillTimer(g_wnd, FOCUS_PREWARM_TIMER_ID);
+  HWND h = focus_current();
+  if (h && !IsWindowVisible(h)) PostMessageW(h, WM_CLOSE, 0, 0);
 }
 
 static void hotkey_key(UINT vk) {
@@ -1628,16 +1892,119 @@ static void cycle_space(int dir) {
   InvalidateRect(g_wnd, NULL, FALSE);
 }
 
+/* Normalize clipboard line endings (LF / lone CR -> CRLF) for the Win32 multiline EDIT control. */
+static wchar_t *normalize_paste_crlf(const wchar_t *src) {
+  if (!src) return NULL;
+  size_t outLen = 0;
+  for (size_t i = 0; src[i]; i++) {
+    if (src[i] == L'\r') {
+      outLen += 2;
+      if (src[i + 1] == L'\n') i++;
+    } else if (src[i] == L'\n') {
+      outLen += 2;
+    } else {
+      outLen++;
+    }
+  }
+  wchar_t *out = malloc((outLen + 1) * sizeof(wchar_t));
+  if (!out) return NULL;
+  size_t j = 0;
+  for (size_t i = 0; src[i]; i++) {
+    if (src[i] == L'\r') {
+      out[j++] = L'\r';
+      out[j++] = L'\n';
+      if (src[i + 1] == L'\n') i++;
+    } else if (src[i] == L'\n') {
+      out[j++] = L'\r';
+      out[j++] = L'\n';
+    } else {
+      out[j++] = src[i];
+    }
+  }
+  out[j] = 0;
+  return out;
+}
+
+static void sync_edit_scroll_indicator(HWND h) {
+  int first = (int)SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0);
+  if (first != g_editFirstLine) {
+    g_editFirstLine = first;
+    if (g_wnd) InvalidateRect(g_wnd, NULL, FALSE);
+  }
+}
+
+static void edit_wheel_scroll(HWND h, short delta) {
+  static int accum = 0;
+  if ((accum > 0 && delta < 0) || (accum < 0 && delta > 0)) accum = 0;
+  accum += delta;
+  int steps = accum / WHEEL_DELTA;
+  if (steps == 0) return;
+  accum -= steps * WHEEL_DELTA;
+  UINT lines = 3;
+  SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0);
+  if (lines == 0) lines = 3;
+  if (lines == WHEEL_PAGESCROLL) lines = 8;
+  SendMessageW(h, EM_LINESCROLL, 0, (LPARAM)(-(int)lines * steps));
+  sync_edit_scroll_indicator(h);
+}
+
+static BOOL edit_paste_normalized(HWND h) {
+  if (!OpenClipboard(h)) return FALSE;
+  HANDLE hData = GetClipboardData(CF_UNICODETEXT);
+  wchar_t *norm = NULL;
+  if (hData) {
+    const wchar_t *clip = (const wchar_t *)GlobalLock(hData);
+    if (clip) {
+      norm = normalize_paste_crlf(clip);
+      GlobalUnlock(hData);
+    }
+  }
+  CloseClipboard();
+  if (!norm) return FALSE;
+  DWORD selStart = 0, selEnd = 0;
+  SendMessageW(h, EM_GETSEL, (WPARAM)&selStart, (LPARAM)&selEnd);
+  int curLen = GetWindowTextLengthW(h);
+  int selLen = selEnd > selStart ? (int)(selEnd - selStart) : 0;
+  int limit = g_mode == MODE_NOTE ? MAX_TEXT : 1000;
+  int avail = limit - (curLen - selLen);
+  if (avail < 0) avail = 0;
+  size_t normLen = wcslen(norm);
+  BOOL truncated = FALSE;
+  if (normLen > (size_t)avail) {
+    size_t cut = (size_t)avail;
+    if (cut > 0 && norm[cut - 1] == L'\r') cut--;
+    norm[cut] = 0;
+    truncated = TRUE;
+  }
+  SendMessageW(h, EM_REPLACESEL, TRUE, (LPARAM)norm);
+  free(norm);
+  SendMessageW(h, EM_SCROLLCARET, 0, 0);
+  if (truncated && g_mode == MODE_NOTE) set_status(T_PASTE_TRUNCATED, TRUE);
+  g_editFirstLine = (int)SendMessageW(h, EM_GETFIRSTVISIBLELINE, 0, 0);
+  if (g_wnd) InvalidateRect(g_wnd, NULL, FALSE);
+  return TRUE;
+}
+
 static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
   BOOL shift = GetKeyState(VK_SHIFT) < 0, ctrl = GetKeyState(VK_CONTROL) < 0;
   switch (msg) {
     case WM_SYSKEYDOWN:
     case WM_SYSCHAR:
-    case WM_PASTE:
     case WM_CONTEXTMENU:
-      /* Kısayol kipinde Alt'lı birleşimler yakalanır; yapıştırma ve sağ tık menüsü metni bozmasın. */
+      /* Kısayol kipinde Alt'lı birleşimler yakalanır; sağ tık menüsü metni bozmasın. */
       if (g_mode == MODE_HOTKEY) {
         if (msg == WM_SYSKEYDOWN) hotkey_key((UINT)wp);
+        return 0;
+      }
+      break;
+    case WM_PASTE:
+      if (g_mode == MODE_HOTKEY) return 0;
+      if (g_escArmedAt) { g_escArmedAt = 0; set_status(NULL, FALSE); }
+      if (edit_paste_normalized(h)) return 0;
+      break;
+    case WM_MOUSEWHEEL:
+      if (g_mode != MODE_HOTKEY) {
+        edit_wheel_scroll(h, GET_WHEEL_DELTA_WPARAM(wp));
         return 0;
       }
       break;
@@ -1665,12 +2032,22 @@ static LRESULT CALLBACK edit_proc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
       if (g_escArmedAt) { g_escArmedAt = 0; set_status(NULL, FALSE); } /* Başka bir tuş uyarıyı iptal eder. */
       if (ctrl && wp == 'A') { SendMessageW(h, EM_SETSEL, 0, -1); return 0; }
       if (ctrl && wp == VK_BACK) { edit_delete_word(h); return 0; }
-      break;
+      {
+        LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
+        sync_edit_scroll_indicator(h);
+        return r;
+      }
     case WM_CHAR:
       if (g_mode == MODE_HOTKEY) return 0;
       /* Enter/Esc/Ctrl+A/Ctrl+Backspace karakterleri metne girmesin (bip sesi de olmaz). */
       if ((wp == L'\r' && (g_mode == MODE_PAIR || !shift)) || wp == 27 || wp == 1 || wp == 0x7f) return 0;
       break;
+    case WM_VSCROLL:
+    case WM_LBUTTONUP: {
+      LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
+      sync_edit_scroll_indicator(h);
+      return r;
+    }
     case WM_PAINT: {
       LRESULT r = CallWindowProcW(g_editProc, h, msg, wp, lp);
       if (GetWindowTextLengthW(h) == 0) {
@@ -1807,6 +2184,38 @@ static void draw_tags(HDC dc, int left, int right, int cy) {
   free(text);
 }
 
+/* Thin theme-matched scrollbar thumb drawn only when the edit text overflows vertically. */
+static void draw_edit_scrollbar(HDC dc, const RECT *client, int pad) {
+  if (!g_edit || g_mode == MODE_HOTKEY) return;
+  int total = (int)SendMessageW(g_edit, EM_GETLINECOUNT, 0, 0);
+  RECT er;
+  SendMessageW(g_edit, EM_GETRECT, 0, (LPARAM)&er);
+  TEXTMETRICW tm;
+  HGDIOBJ old = SelectObject(dc, g_font);
+  GetTextMetricsW(dc, &tm);
+  SelectObject(dc, old);
+  int lineH = tm.tmHeight > 0 ? tm.tmHeight : S(18);
+  int vis = (er.bottom - er.top) / lineH;
+  if (vis < 1) vis = 1;
+  if (total <= vis) return;
+  int first = (int)SendMessageW(g_edit, EM_GETFIRSTVISIBLELINE, 0, 0);
+  int maxFirst = total - vis;
+  if (first < 0) first = 0;
+  if (first > maxFirst) first = maxFirst;
+  int top = S(62), bot = client->bottom - S(102);
+  int trackH = bot - top;
+  if (trackH <= S(16)) return;
+  int w = S(4);
+  if (w < 3) w = 3;
+  int right = client->right - pad;
+  int left = right - w;
+  int thumbH = (trackH * vis) / total;
+  if (thumbH < S(22)) thumbH = S(22);
+  if (thumbH > trackH) thumbH = trackH;
+  int thumbY = top + (maxFirst > 0 ? ((trackH - thumbH) * first) / maxFirst : 0);
+  aa_shape_bg(dc, left, thumbY, right, thumbY + thumbH, w / 2, RGBHEX(g_c.muted), NULL, FALSE, RGBHEX(g_c.paper));
+}
+
 static void paint(HWND hwnd) {
   PAINTSTRUCT ps;
   HDC screen = BeginPaint(hwnd, &ps);
@@ -1845,7 +2254,8 @@ static void paint(HWND hwnd) {
       swprintf(pillBuf, 96, L"%ls  ▾", T_PILL_NOTE);
     }
   } else {
-    wcscpy(pillBuf, g_mode == MODE_PAIR ? T_PILL_PAIR : T_PILL_HOTKEY);
+    wcscpy(pillBuf, g_mode == MODE_PAIR ? T_PILL_PAIR
+                    : g_hotTarget == FOCUS_HOTKEY_ID ? T_PILL_FOCUS_HOTKEY : T_PILL_HOTKEY);
   }
   int px = pad + mark + S(10);
   int maxPw = rc.right - pad - px - S(10);
@@ -1909,6 +2319,9 @@ static void paint(HWND hwnd) {
     draw_text(dc, sync, &sr, RGBHEX(syncAlert ? g_c.ink : g_c.muted), g_fontSmall,
               DT_RIGHT | DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
   }
+
+  /* Thin scrollbar indicator on the right edge when text overflows the visible edit area. */
+  draw_edit_scrollbar(dc, &rc, pad);
 
   /* Etiket hapları yazı alanının hemen altında. */
   if (g_mode == MODE_NOTE) draw_tags(dc, pad, rc.right - pad, rc.bottom - S(78));
@@ -2340,6 +2753,10 @@ static void show_menu(HWND hwnd, int x, int y) {
     AppendMenuW(m, MF_STRING, IDM_WRITE, label);
   } else AppendMenuW(m, MF_STRING, IDM_PAIR, T_MENU_CONNECT);
   SetMenuDefaultItem(m, paired ? IDM_WRITE : IDM_PAIR, FALSE);
+  swprintf(label, 128, T_MENU_FOCUS, g_cfg.focusHotkey);
+  AppendMenuW(m, MF_STRING, IDM_FOCUS, label);
+  AppendMenuW(m, MF_STRING | (g_cfg.focusTopmost ? MF_CHECKED : 0), IDM_FOCUS_TOPMOST, T_MENU_FOCUS_TOP);
+  AppendMenuW(m, MF_STRING | (g_cfg.focusPrewarm ? MF_CHECKED : 0), IDM_FOCUS_WARM, T_MENU_FOCUS_WARM);
   if (g_pending > 0) {
     swprintf(label, 128, T_MENU_PENDING, (int)g_pending);
     AppendMenuW(m, MF_STRING | MF_GRAYED, 0, label);
@@ -2356,6 +2773,8 @@ static void show_menu(HWND hwnd, int x, int y) {
   AppendMenuW(m, MF_STRING | (autostart_is_mine() ? MF_CHECKED : 0), IDM_AUTOSTART, T_MENU_AUTOSTART);
   swprintf(label, 128, T_MENU_HOTKEY, g_cfg.hotkey);
   AppendMenuW(m, MF_STRING, IDM_HOTKEY, label);
+  swprintf(label, 128, T_MENU_FOCUS_HOTKEY, g_cfg.focusHotkey);
+  AppendMenuW(m, MF_STRING, IDM_FOCUS_HOTKEY, label);
   if (paired) AppendMenuW(m, MF_STRING, IDM_PAIR, T_MENU_PAIR);
   AppendMenuW(m, MF_STRING, IDM_FOLDER, T_MENU_FOLDER);
   swprintf(label, 128, T_MENU_VERSION, QN_VERSION_W);
@@ -2398,6 +2817,8 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       return 1;
     case WM_TIMER:
       if (wp == ANIM_TIMER_ID) anim_tick();
+      else if (wp == FOCUS_TIMER_ID) focus_wait_tick();
+      else if (wp == FOCUS_PREWARM_TIMER_ID) focus_prewarm();
       return 0;
     case WM_LBUTTONDOWN: {
       POINT pt = { (short)LOWORD(lp), (short)HIWORD(lp) };
@@ -2464,6 +2885,12 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         }
       }
       break;
+    case WM_MOUSEWHEEL:
+      if (g_edit && g_mode != MODE_HOTKEY) {
+        edit_wheel_scroll(g_edit, GET_WHEEL_DELTA_WPARAM(wp));
+        return 0;
+      }
+      break;
     case WM_PAINT:
       paint(hwnd);
       return 0;
@@ -2498,7 +2925,11 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       switch (LOWORD(wp)) {
         case IDM_WRITE: popup_show(MODE_NOTE); break;
         case IDM_PAIR: popup_show(MODE_PAIR); break;
-        case IDM_HOTKEY: popup_show(MODE_HOTKEY); break;
+        case IDM_HOTKEY: hotkey_popup(HOTKEY_ID); break;
+        case IDM_FOCUS_HOTKEY: hotkey_popup(FOCUS_HOTKEY_ID); break;
+        case IDM_FOCUS: focus_toggle(); break;
+        case IDM_FOCUS_TOPMOST: focus_set_topmost(!g_cfg.focusTopmost); break;
+        case IDM_FOCUS_WARM: focus_set_prewarm(!g_cfg.focusPrewarm); break;
         case IDM_SEND: InterlockedExchange(&g_lastResult, FLUSH_DONE); SetEvent(g_wake); break;
         case IDM_AUTOSTART: autostart_set(!autostart_is_mine()); break;
         case IDM_FOLDER: ShellExecuteW(NULL, L"open", g_home, NULL, NULL, SW_SHOWNORMAL); break;
@@ -2522,14 +2953,17 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       }
       return 0;
     case WM_HOTKEY:
-      if (wp != HOTKEY_ID) return 0;
+      if (wp != HOTKEY_ID && wp != FOCUS_HOTKEY_ID) return 0;
       if (g_mode == MODE_HOTKEY && IsWindowVisible(hwnd)) {
-        /* Yakalama sırasında mevcut kısayola basıldı: onu aday olarak göster (pencereyi kapatma). */
-        g_capMods = g_cfg.hotMods;
-        g_capVk = g_cfg.hotVk;
-        SetWindowTextW(g_edit, g_cfg.hotkey);
+        /* Yakalama sırasında kayıtlı bir kısayola basıldı (tuşlar pencereye ulaşmaz): onu aday olarak göster.
+           Diğer kısayolun birleşimiyse kaydetme T_HOTKEY_SAME ile reddedilir. */
+        BOOL focusKey = wp == FOCUS_HOTKEY_ID;
+        g_capMods = focusKey ? g_cfg.focusMods : g_cfg.hotMods;
+        g_capVk = focusKey ? g_cfg.focusVk : g_cfg.hotVk;
+        SetWindowTextW(g_edit, focusKey ? g_cfg.focusHotkey : g_cfg.hotkey);
         set_status(NULL, FALSE);
-      } else toggle_popup();
+      } else if (wp == FOCUS_HOTKEY_ID) focus_toggle();
+      else toggle_popup();
       return 0;
     case WM_APP_SHOW:
       popup_show(is_paired() ? MODE_NOTE : MODE_PAIR);
@@ -2581,6 +3015,15 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
       draft_save();
       if (g_nid.cbSize) Shell_NotifyIconW(NIM_DELETE, &g_nid);
       if (g_hotkeyOk) UnregisterHotKey(hwnd, HOTKEY_ID);
+      if (g_focusHotkeyOk) UnregisterHotKey(hwnd, FOCUS_HOTKEY_ID);
+      focus_stop_waiting();
+      KillTimer(hwnd, FOCUS_PREWARM_TIMER_ID);
+      if (g_focusDestroyHook) UnhookWinEvent(g_focusDestroyHook);
+      {
+        /* Kıvılcım kapanıyor (güncelleme, Çıkış): gizli bekleyen pencere görünmez bir Edge olarak kalmasın. */
+        HWND fw = focus_current();
+        if (fw && !IsWindowVisible(fw)) PostMessageW(fw, WM_CLOSE, 0, 0);
+      }
       PostQuitMessage(0);
       return 0;
   }
@@ -2780,6 +3223,25 @@ static int selftest(void) {
   CHECK(hotkey_from_vk(MOD_WIN | MOD_SHIFT, VK_F12, &mods, &vk, norm, 64) && wcscmp(norm, L"Win+Shift+F12") == 0);
   CHECK(!hotkey_from_vk(0, 'K', &mods, &vk, norm, 64));          /* değiştirici yok */
   CHECK(!hotkey_from_vk(MOD_ALT, VK_TAB, &mods, &vk, norm, 64)); /* desteklenmeyen tuş */
+  CHECK(parse_hotkey(QN_DEFAULT_FOCUS_HOTKEY, &mods, &vk, norm, 64) && mods == (MOD_WIN | MOD_ALT) && vk == 'O');
+
+  /* Odak penceresi: başlık eşleşmesi ve Edge argümanları */
+  CHECK(focus_title_matches(L"Ritim Odak"));
+  CHECK(focus_title_matches(L"Ritim Odak - Microsoft Edge"));
+  CHECK(!focus_title_matches(L"Ritim Odaklan"));
+  CHECK(!focus_title_matches(L"Ritim · Kişisel takip"));
+  CHECK(!focus_title_matches(L""));
+  wchar_t fargs[1024];
+  CHECK(focus_build_args(L"https://a.test", L"C:\\Users\\x\\AppData\\Local", fargs, 1024));
+  CHECK(wcscmp(fargs, L"--app=https://a.test/odak --user-data-dir=\"C:\\Users\\x\\AppData\\Local"
+                      L"\\Ritim\\web-profile\" --no-first-run") == 0);
+  CHECK(!focus_build_args(L"https://a.test", L"C:\\a\"b", fargs, 1024));
+  CHECK(!focus_build_args(L"", L"C:\\a", fargs, 1024));
+  CHECK(!focus_build_args(L"https://a.test", L"C:\\a", fargs, 40));
+  wchar_t boot[300];
+  CHECK(focus_boot_title(L"https://ritim.example.workers.dev", boot, 300) && wcscmp(boot, L"ritim.example.workers.dev_/odak") == 0);
+  CHECK(!focus_boot_title(L"http://a.test", boot, 300));
+  CHECK(!focus_boot_title(L"https://", boot, 300));
 
   CHECK(find_palette(L"youtube") && find_palette(L"forest") && find_palette(L"night") && !find_palette(L"neon"));
   CHECK(RITIM_PALETTE_COUNT == 7);
@@ -2790,6 +3252,19 @@ static int selftest(void) {
   CHECK(token_unprotect(hex, back) && strcmp(back, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") == 0);
   CHECK(wcsstr(hex, L"0123456789abcdef") == NULL);
   CHECK(!token_unprotect(L"zz", back));
+
+  wchar_t *p1 = normalize_paste_crlf(L"a\nb\nc");
+  CHECK(p1 && wcscmp(p1, L"a\r\nb\r\nc") == 0);
+  free(p1);
+  wchar_t *p2 = normalize_paste_crlf(L"a\r\nb\nc\rd");
+  CHECK(p2 && wcscmp(p2, L"a\r\nb\r\nc\r\nd") == 0);
+  free(p2);
+  wchar_t *p3 = normalize_paste_crlf(L"plain");
+  CHECK(p3 && wcscmp(p3, L"plain") == 0);
+  free(p3);
+  wchar_t *p4 = normalize_paste_crlf(L"");
+  CHECK(p4 && p4[0] == 0);
+  free(p4);
 
   out(g_fails ? L"selftest: %d hata" : L"selftest: tamam", g_fails);
   return g_fails ? 1 : 0;
@@ -2883,6 +3358,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
     swprintf(msgText, 400, T_BALLOON_HOTKEY, g_cfg.hotkey);
     tray_balloon(msgText);
   }
+  g_focusHotkeyOk = RegisterHotKey(g_wnd, FOCUS_HOTKEY_ID, g_cfg.focusMods | MOD_NOREPEAT, g_cfg.focusVk);
+  if (!g_focusHotkeyOk && g_hotkeyOk) {
+    swprintf(msgText, 400, T_BALLOON_FOCUS_HOTKEY, g_cfg.focusHotkey);
+    tray_balloon(msgText);
+  }
   /* Program taşındıysa (kayıttaki exe artık yoksa) Windows açılış kaydı bu yola güncellenir.
      Kayıttaki exe duruyorsa dokunulmaz: depodaki bir derlemeyi denemek kurulu kopyanın kaydını ele geçirmez. */
   wchar_t stored[MAX_PATH];
@@ -2891,11 +3371,13 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdLine, int show) {
   if (sender) CloseHandle(sender);
 
   if (!is_paired()) popup_show(MODE_PAIR);
-  else if (!background && g_hotkeyOk) {
-    swprintf(msgText, 400, T_BALLOON_READY, g_cfg.hotkey);
+  else if (!background && g_hotkeyOk && g_focusHotkeyOk) {
+    swprintf(msgText, 400, T_BALLOON_READY, g_cfg.hotkey, g_cfg.focusHotkey);
     tray_balloon(msgText);
   }
   if (background) SetProcessWorkingSetSize(GetCurrentProcess(), (SIZE_T)-1, (SIZE_T)-1);
+  if (g_cfg.focusPrewarm)
+    SetTimer(g_wnd, FOCUS_PREWARM_TIMER_ID, background ? FOCUS_PREWARM_LOGIN_MS : FOCUS_PREWARM_DELAY_MS, NULL);
 
   MSG msg;
   while (GetMessageW(&msg, NULL, 0, 0) > 0) {

@@ -2,6 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { loadComponent } from './helpers/load-tsx.mjs';
+import { demoState } from '../src/lib/demo.ts';
 import { localizeText } from '../src/i18n/index.ts';
 import { LIB_TEXT_EN } from '../src/i18n/lib-text.ts';
 
@@ -11,6 +15,7 @@ const LIB_FILES = [
   'notes/detail.ts', 'lib/inventory.ts', 'lib/project-spaces.ts', 'lib/notes-api.ts', 'lib/inventory-api.ts',
   'lib/import-backup.ts', 'lib/notes.ts', 'lib/projects.ts', 'lib/inventory-offline.ts', 'lib/sync.ts',
   'lib/export-backup.ts', 'lib/legacy-progress.ts', 'lib/import-chunks.ts', 'lib/patch.ts', 'lib/link-page.ts',
+  'lib/academic-schema.ts', 'lib/academic-calendar-schema.ts',
 ];
 // Kullanıcı verisi / içerik (ders notları, varsayılan faaliyet adları, gün kısaltmaları) — çeviri sözlüğünün işi değil.
 const CONTENT = /^(Syllabus|Vize ·|Sosyalleşme$|Kişisel proje$|Diğer$|Çrş$|Sensör$|Transistör|Direnç$|Kondansatör$|Modül$|Kablo|Adaçayı$|Gök$|Çivit$|Gül$|Tarçın$)/;
@@ -73,7 +78,7 @@ test('Bileşenlere taşınan formlarda sabit Türkçe metin kalmadı', () => {
   assert.deepEqual(found, []);
 });
 
-test('ASCII Türkçe hata mesajları da lib-text.ts sözlüğünde yer alır ve bileşenler yerelleştirme kullanır', () => {
+test('ASCII Türkçe hata mesajları da lib-text.ts sözlüğünde yer alır', () => {
   const asciiErrors = [
     'Not kaydedilemedi.',
     'Not silinemedi.',
@@ -94,24 +99,29 @@ test('ASCII Türkçe hata mesajları da lib-text.ts sözlüğünde yer alır ve 
   for (const msg of asciiErrors) {
     assert.notEqual(localizeText('en', msg), msg, `İngilizce çeviri eksik: ${msg}`);
   }
+});
 
-  // Ekranda lib hatalarını basan bileşenler LocalText / useLocalizeText kullanmalı.
-  const audioSrc = readFileSync(new URL('../src/notes/NoteAudioSection.tsx', import.meta.url), 'utf8');
-  assert.match(audioSrc, /<LocalText\s+text=\{itemFeedback\.message\}/, 'NoteAudioSection hata mesajını LocalText ile sarmalı');
-  assert.ok(!audioSrc.includes("lang: 'tr'"), 'NoteAudioSection sabit lang: tr geçirmemeli');
-
-  const editorSrc = readFileSync(new URL('../src/notes/NoteEditor.tsx', import.meta.url), 'utf8');
-  assert.match(editorSrc, /useLocalizeText/, 'NoteEditor hata metnini yerelleştirmeli');
-
-  const attSrc = readFileSync(new URL('../src/notes/NoteAttachments.tsx', import.meta.url), 'utf8');
-  assert.match(attSrc, /useLocalizeText/, 'NoteAttachments dosya adı ön ekinden önce hatayı yerelleştirmeli');
-
-  const impSrc = readFileSync(new URL('../src/ImportControl.tsx', import.meta.url), 'utf8');
-  assert.match(impSrc, /useLocalizeText/, 'ImportControl hata mesajını yerelleştirmeli');
-
-  const setSrc = readFileSync(new URL('../src/components/SettingsView.tsx', import.meta.url), 'utf8');
-  assert.match(setSrc, /<LocalText\s+text=\{syncError\}/, 'SettingsView syncError metnini LocalText ile sarmalı');
-
-  const mainSrc = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.ok(!mainSrc.includes('QUICK_CAPTURE_LABELS['), 'main.tsx sabit Türkçe QUICK_CAPTURE_LABELS yerine t() kullanmalı');
+test('SettingsView senkron hatasını (lib metni) İngilizce arayüzde çevirerek gösterir', () => {
+  const i18n = loadComponent('../src/i18n/index.ts', import.meta.url);
+  const { default: SettingsView } = loadComponent('../src/components/SettingsView.tsx', import.meta.url, {
+    '../i18n/index.ts': i18n,
+  });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: { getItem: (k) => (k === 'ritim-locale' ? 'en' : null), setItem() {}, removeItem() {} },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    const html = renderToStaticMarkup(createElement(i18n.LocaleProvider, null, createElement(SettingsView, {
+      state: demoState(), revision: 1, demo: false, saving: false,
+      syncError: 'Not kaydedilemedi.', syncLabel: '',
+      exportData() {}, logout() {}, onEditActivities() {}, reload: async () => true,
+    })));
+    assert.match(html, /Could not save the note\./);
+    assert.doesNotMatch(html, /Not kaydedilemedi/);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  }
 });

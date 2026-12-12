@@ -41,7 +41,7 @@ test('Edge yolları ve izole profil: sistem geneli önce, kullanıcı kurulumu s
   assert.deepEqual(appPaths(env), {
     profileDir: 'C:\\Users\\Emir Han\\AppData\\Local\\Ritim\\web-profile',
     iconDir: 'C:\\Users\\Emir Han\\AppData\\Local\\Programs\\Ritim',
-    iconPath: 'C:\\Users\\Emir Han\\AppData\\Local\\Programs\\Ritim\\pid.ico',
+    iconPath: 'C:\\Users\\Emir Han\\AppData\\Local\\Programs\\Ritim\\ritim.ico',
   });
 });
 
@@ -56,19 +56,21 @@ test('buildEdgeArgs: --app + tırnaklı izole profil; Windows\'ta etkisiz --clas
   assert.throws(() => buildEdgeArgs({ url: 'https://x.dev/\n', profileDir: 'C:\\p' }));
 });
 
-test('buildShortcutScript: Masaüstü + Başlat menüsünde PID.lnk; kesme işareti kaçışı; Kıvılcım kısayoluna dokunmaz', () => {
+test('buildShortcutScript: Masaüstü + Başlat menüsünde Ritim.lnk; eski PID.lnk silinmeden yeniden adlandırılır; kesme işareti kaçışı; Kıvılcım kısayoluna dokunmaz', () => {
   const script = buildShortcutScript({
     edgePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     args: '--app=https://x.dev/ --user-data-dir="C:\\Users\\O\'Brien\\AppData\\Local\\Ritim\\web-profile" --no-first-run',
-    iconPath: "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\Ritim\\pid.ico",
+    iconPath: "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\Ritim\\ritim.ico",
     workingDir: "C:\\Users\\O'Brien\\AppData\\Local\\Programs\\Ritim",
   });
   assert.match(script, /GetFolderPath\('Desktop'\), \[Environment\]::GetFolderPath\('Programs'\)/);
-  assert.match(script, /Join-Path \$dir 'PID\.lnk'/);
+  assert.match(script, /\$lnkPath = Join-Path \$dir 'Ritim\.lnk'/);
+  assert.match(script, /\$legacyPath = Join-Path \$dir 'PID\.lnk'/);
+  assert.match(script, /-not \(Test-Path -LiteralPath \$lnkPath\)\) \{ Rename-Item -LiteralPath \$legacyPath -NewName 'Ritim\.lnk' \}/);
   assert.match(script, /\$sc\.TargetPath = 'C:\\Program Files \(x86\)\\Microsoft\\Edge\\Application\\msedge\.exe'/);
   assert.match(script, /O''Brien/, 'PowerShell tek tırnak kaçışı');
   assert.doesNotMatch(script, /O'Brien/);
-  assert.match(script, /IconLocation = '.*pid\.ico,0'/);
+  assert.match(script, /IconLocation = '.*ritim\.ico,0'/);
   assert.doesNotMatch(script, /Kıvılcım|Spark|zen\.exe|Remove-Item/);
 });
 

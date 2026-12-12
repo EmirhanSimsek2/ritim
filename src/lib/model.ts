@@ -13,6 +13,9 @@ import {
 import { projectsSchema, projectWipLimitSchema } from './projects.ts';
 import { milestoneGoalsSchema } from './milestone-goals.ts';
 import { appearanceSchema } from './appearance-sync.ts';
+import { gradebookSchema } from './grades-schema.ts';
+import { academicSchema } from './academic-schema.ts';
+import { academicCalendarSchema } from './academic-calendar-schema.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
 import { legacyJarSchema, legacyProgressSchema } from './legacy-progress.ts';
 
@@ -261,6 +264,12 @@ export const stateSchema = z.object({
   milestoneGoals: milestoneGoalsSchema.optional(),
   // v3.1 Paket 6: görünüm tercihlerinin hesapta tutulan kopyası (kaynak cihazın localStorage'ı).
   appearance: appearanceSchema.optional(),
+  // Grades tab: syllabus weights, manual grades and Canvas mapping per course (older records lack it).
+  gradebook: gradebookSchema.optional(),
+  // Academic status: curriculum, attempts, prerequisites, AI notes, GPA scenario (older records lack it).
+  academic: academicSchema.optional(),
+  // Academic calendar: term dates, holidays, make-up days, exams and deadlines (older records lack it).
+  academicCalendar: academicCalendarSchema.optional(),
   // v3 Faz 2: dinamik dersler, akademik dönemler ve haftalık ders programı (eski kayıtlarda opsiyonel).
   courses: coursesSchema.optional(),
   terms: academicTermsSchema.optional(),
@@ -314,6 +323,13 @@ export function today() {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date());
+}
+/**
+ * Day rollover: a view still parked on the previous "today" follows the calendar to the new today.
+ * A day the user picked on purpose (any other date) is kept.
+ */
+export function followToday(shown: string, previousToday: string, currentToday: string) {
+  return shown === previousToday && previousToday !== currentToday ? currentToday : shown;
 }
 export function shiftDate(date: string, days: number) {
   const d = new Date(date + 'T12:00:00Z');

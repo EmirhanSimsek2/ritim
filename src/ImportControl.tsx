@@ -14,6 +14,33 @@ class ImportRequestError extends Error {
   }
 }
 
+type ImportBegin = ReturnType<typeof prepareImport>['begin'];
+
+/**
+ * Geri yükleme onay metni. Yedekte not varsa sunucu (`worker/import.ts` commit) yedekte olmayan notların
+ * R2 eklerini kalıcı olarak siler; JSON yedeği medya içermediği için bu uyarı metnin başına konur.
+ */
+export function importConfirmText(
+  t: ReturnType<typeof useT>,
+  begin: ImportBegin,
+  incoming: Pick<TrackerState, 'days' | 'habits'>,
+) {
+  const blockCount = Object.values(incoming.days).reduce((sum, day) => sum + day.blocks.length, 0);
+  const summary = t('import.confirmBase', {
+    entries: begin.entries,
+    days: begin.days,
+    blocks: blockCount,
+    habits: incoming.habits.length,
+    habitDays: begin.habitDays,
+  })
+    + (begin.notes ? t('import.confirmNotes', { count: begin.notes }) : '')
+    + (begin.inventory
+      ? t('import.confirmInventory', { count: begin.inventory })
+      : begin.inventoryPresent ? t('import.confirmInventoryEmpty') : '')
+    + t('import.confirmTail');
+  return begin.notes ? `${t('import.confirmMediaWarning')}\n\n${summary}` : summary;
+}
+
 export default function ImportControl({ revision, disabled = false, onImported }: {
   data: TrackerState;
   revision: number;
@@ -70,20 +97,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
       const backupInventory = parseBackupInventory(raw !== null && typeof raw === 'object' && 'inventory' in raw ? raw.inventory : undefined);
       const hasInventoryField = raw !== null && typeof raw === 'object' && 'inventory' in raw && raw.inventory !== undefined;
       const prepared = prepareImport(incoming, revision, backupNotes, backupInventory, hasInventoryField);
-      const blockCount = Object.values(incoming.days).reduce((sum, day) => sum + day.blocks.length, 0);
-      const confirmText = t('import.confirmBase', {
-        entries: prepared.begin.entries,
-        days: prepared.begin.days,
-        blocks: blockCount,
-        habits: incoming.habits.length,
-        habitDays: prepared.begin.habitDays,
-      })
-        + (prepared.begin.notes ? t('import.confirmNotes', { count: prepared.begin.notes }) : '')
-        + (prepared.begin.inventory
-          ? t('import.confirmInventory', { count: prepared.begin.inventory })
-          : prepared.begin.inventoryPresent ? t('import.confirmInventoryEmpty') : '')
-        + t('import.confirmTail');
-      if (!confirm(confirmText)) return;
+      if (!confirm(importConfirmText(t, prepared.begin, incoming))) return;
       setBusy(true);
       setMessage(t('import.preparing'));
       const started = await post('/api/import/begin', prepared.begin);

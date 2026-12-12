@@ -1,10 +1,12 @@
 // v3.1 Paket 1: install-desktop-app.mjs için saf (yan etkisiz) yardımcılar — test edilebilsin diye ayrı.
-// PID'i Zen'den bağımsız, çerçevesiz bir masaüstü uygulaması gibi açar: Microsoft Edge `--app` kipi + izole
+// Ritim'i Zen'den bağımsız, çerçevesiz bir masaüstü uygulaması gibi açar: Microsoft Edge `--app` kipi + izole
 // `--user-data-dir` profili (normal Edge oturumundan ve Zen'den tamamen ayrı çerezler/Service Worker/IndexedDB).
 import { psEscape } from './install-desktop-registry.mjs';
 
 export const DEFAULT_APP_URL = 'https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev/';
-export const SHORTCUT_NAME = 'PID';
+export const SHORTCUT_NAME = 'Ritim';
+/** Name used while the app was called PID: an existing shortcut is renamed (never deleted) to SHORTCUT_NAME. */
+export const LEGACY_SHORTCUT_NAME = 'PID';
 
 /** `--url=<adres>` ve `--no-launch`. Yalnızca https (yerel denemede http://localhost) kabul edilir. */
 export function parseInstallArgs(argv) {
@@ -42,7 +44,7 @@ export function appPaths(env) {
   return {
     profileDir: `${local}\\Ritim\\web-profile`,
     iconDir: `${local}\\Programs\\Ritim`,
-    iconPath: `${local}\\Programs\\Ritim\\pid.ico`,
+    iconPath: `${local}\\Programs\\Ritim\\ritim.ico`,
   };
 }
 
@@ -56,10 +58,10 @@ export function buildEdgeArgs({ url, profileDir }) {
 }
 
 /**
- * Masaüstü ve Başlat menüsünde `PID.lnk` oluşturan/güncelleyen PowerShell. Eski Zen hedefli `PID.lnk` aynı adla
- * üzerine yazılır; `PID Kıvılcım.lnk` / `PID Spark.lnk` (masaüstü hızlı not yardımcısı) adına dokunulmaz.
+ * Masaüstü ve Başlat menüsünde `Ritim.lnk` oluşturan/güncelleyen PowerShell. Eski adlı `PID.lnk` varsa (ve `Ritim.lnk`
+ * yoksa) silinmeden `Ritim.lnk` olarak yeniden adlandırılıp güncellenir; masaüstü hızlı not yardımcısının kısayoluna dokunulmaz.
  */
-export function buildShortcutScript({ edgePath, args, iconPath, workingDir, description = 'PID - Kişisel takip' }) {
+export function buildShortcutScript({ edgePath, args, iconPath, workingDir, description = 'Ritim - Kişisel takip' }) {
   const lines = [
     `$ErrorActionPreference = 'Stop'`,
     `$ws = New-Object -ComObject WScript.Shell`,
@@ -67,6 +69,8 @@ export function buildShortcutScript({ edgePath, args, iconPath, workingDir, desc
     `foreach ($dir in $targets) {`,
     `  if (-not $dir) { continue }`,
     `  $lnkPath = Join-Path $dir '${psEscape(SHORTCUT_NAME)}.lnk'`,
+    `  $legacyPath = Join-Path $dir '${psEscape(LEGACY_SHORTCUT_NAME)}.lnk'`,
+    `  if ((Test-Path -LiteralPath $legacyPath) -and -not (Test-Path -LiteralPath $lnkPath)) { Rename-Item -LiteralPath $legacyPath -NewName '${psEscape(SHORTCUT_NAME)}.lnk' }`,
     `  $sc = $ws.CreateShortcut($lnkPath)`,
     `  $sc.TargetPath = '${psEscape(edgePath)}'`,
     `  $sc.Arguments = '${psEscape(args)}'`,

@@ -8,9 +8,14 @@ import { patchSchema } from '../src/lib/patch.ts';
 import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
+import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
+import './mcp-habits.ts'; // registers habit / daily-record MCP tools
+import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
+import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
+import { canvasGradesRequest } from './canvas-grades.ts'; // also registers MCP get_grades
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
@@ -30,6 +35,8 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  CANVAS_TOKEN?: string;
+  CANVAS_BASE_URL?: string;
 }
 const COOKIE = 'ritim_session';
 const DAY = 86400000;
@@ -198,12 +205,22 @@ export default {
         const { status, ...data } = result;
         return reply(data, status);
       }
+      // Yalnız oturum çereziyle (cihaz anahtarı kabul edilmez): kişisel medya listesinin tamamını döndürür.
+      if (path === MEDIA_MANIFEST_PATH) {
+        const response = await mediaManifestRequest(request, env);
+        if (response) return response;
+      }
       if (path.startsWith('/api/media/')) {
         const response = await mediaRequest(request, path, env);
         if (response) return response;
       }
       if (path === '/api/course-photos' || path.startsWith('/api/course-photos/')) {
         const response = await coursePhotosRequest(request, path, env);
+        if (response) return response;
+      }
+      // Grades tab: live, read-only Canvas grade items (session cookie only; the token never leaves the Worker).
+      if (path === '/api/canvas/grades') {
+        const response = await canvasGradesRequest(request, env);
         if (response) return response;
       }
       if (path.startsWith('/api/push/')) {
@@ -332,6 +349,14 @@ export default {
             // v3.1 Paket 6: görünüm senkronunu bilmeyen istemci hesaptaki görünüm kopyasını silmesin.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'appearance'))
               patch.config.appearance = oldConfig.appearance;
+            // Grades tab: clients from before it existed must not drop the gradebook.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'gradebook'))
+              patch.config.gradebook = oldConfig.gradebook;
+            // Academic status / calendar: clients from before they existed must not drop them.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'academic'))
+              patch.config.academic = oldConfig.academic;
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'academicCalendar'))
+              patch.config.academicCalendar = oldConfig.academicCalendar;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
               patch.config.courses = oldConfig.courses;
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))

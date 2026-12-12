@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { loadComponent } from './helpers/load-tsx.mjs';
+import { mountInDom } from './helpers/happy-dom-root.mjs';
 
 function hexToRgb(hex) {
   const clean = hex.replace('#', '');
@@ -129,8 +130,31 @@ test('ImportControl gizli dosya girdisi Tab sırasına girmez', async () => {
   assert.match(inputTag, /aria-hidden="true"/i);
 });
 
-test('NoteAttachments görsel önizleme diyalogu useDialogTrap ile odak tuzağı kullanır', () => {
-  const src = readFileSync(new URL('../src/notes/NoteAttachments.tsx', import.meta.url), 'utf8');
-  assert.match(src, /import\s*\{[^}]*useDialogTrap[^}]*\}\s*from\s*['"]\.\.\/components\/useDialogTrap['"]/);
-  assert.match(src, /useDialogTrap\(\{/);
+test('NoteAttachments görsel önizleme diyalogu odağı içeri alır, Tab ile hapseder, Esc ile kapanıp odağı geri verir', async () => {
+  const { default: NoteAttachments } = loadComponent('../src/notes/NoteAttachments.tsx', import.meta.url);
+  const image = { id: '01234567-89ab-cdef-0123-456789abcdef', kind: 'image', mime: 'image/webp', bytes: 2048, name: 'devre.webp', createdAt: 1 };
+  const dom = await mountInDom(NoteAttachments, {
+    note: { id: 'note-1', media: [image] }, onAttachMedia: async () => true, onRemoveMedia: async () => true,
+  });
+  try {
+    const { win, host } = dom;
+    const thumb = host.querySelector('.note-attachment-thumb-btn');
+    thumb.focus();
+    await dom.click(thumb);
+    const dialog = host.querySelector('[role="dialog"][aria-modal="true"]');
+    assert.ok(dialog, 'önizleme diyaloğu açılmalı');
+    const close = dialog.querySelector('button.icon-button');
+    assert.equal(win.document.activeElement, close, 'açılışta odak kapat düğmesine gelmeli');
+
+    // Son odaklanabilir öğeden Tab → diyalogdaki ilk öğeye döner (dışarı kaçmaz).
+    await dom.key(close, 'Tab');
+    assert.ok(dialog.contains(win.document.activeElement), 'Tab odağı diyalog içinde tutmalı');
+    assert.notEqual(win.document.activeElement, close);
+
+    await dom.key(win.document.activeElement, 'Escape');
+    assert.equal(host.querySelector('[role="dialog"]'), null, 'Esc diyaloğu kapatmalı');
+    assert.equal(win.document.activeElement, host.querySelector('.note-attachment-thumb-btn'), 'odak açan düğmeye dönmeli');
+  } finally {
+    await dom.cleanup();
+  }
 });

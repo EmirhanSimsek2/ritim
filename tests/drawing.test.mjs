@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { allSourceFiles, moduleImports, srcRel } from './helpers/import-graph.mjs';
 import {
   SVG_LIMIT_CHARS,
   drawingPreviewSrc,
@@ -21,22 +22,15 @@ test('v3 Faz 1: eski çizimli notlar için salt-okunur SVG doğrulama ve önizle
   assert.ok(drawingPreviewSrc({ drawing: { updatedAt: 1, svg: SVG } }));
 });
 
-test('v3 Faz 1: Excalidraw paketi ve editör importları kod tabanından tamamen kalktı', () => {
-  const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
-  for (const file of [
-    '../package.json',
-    '../src/Tracker.tsx',
-    '../src/components/QuickCapture.tsx',
-    '../src/notes/NotesView.tsx',
-    '../src/notes/DrawingPanel.tsx',
-  ]) {
-    assert.doesNotMatch(read(file), /@excalidraw\/excalidraw/, `${file} Excalidraw içermemeli`);
+test('v3 Faz 1: Excalidraw paketi bağımlılıklardan ve tüm src/ modüllerinden tamamen kalktı', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+    assert.ok(!Object.keys(pkg[field] ?? {}).some((name) => name.startsWith('@excalidraw/')), `package.json ${field} Excalidraw içermemeli`);
   }
-});
-
-test('drawing.css yalnızca palet değişkenleri kullanır (SVG zemini hariç)', () => {
-  const css = readFileSync(new URL('../src/drawing.css', import.meta.url), 'utf8');
-  const hex = css.match(/#[0-9a-fA-F]{3,8}\b/g) ?? [];
-  assert.ok(hex.every((h) => h.toLowerCase() === '#fff'), `beklenmeyen sabit renk: ${hex}`);
-  assert.ok(css.includes('--line'));
+  const importers = allSourceFiles().flatMap((file) => {
+    const { packages } = moduleImports(file);
+    const lazy = readFileSync(file, 'utf8').match(/import\(\s*['"]@excalidraw\//);
+    return packages.some(({ specifier }) => specifier.startsWith('@excalidraw/')) || lazy ? [srcRel(file)] : [];
+  });
+  assert.deepEqual(importers, []);
 });

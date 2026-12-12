@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from 'no
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { generate } from './gen-desktop-palette.mjs';
+import { renderShortcutIconPng } from './shortcut-icons.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const src = join(root, 'desktop', 'quick-note');
@@ -55,11 +56,42 @@ export const version = versionString();
 
 mkdirSync(outDir, { recursive: true });
 const env = { ...process.env, PATH: `${dirname(gcc)};${process.env.PATH ?? ''}` };
+
+/** Multi-size ICO (PNG entries, Vista+): Explorer, the taskbar and Alt+Tab each pick the closest size. */
+export function buildIco(pngs) {
+  const header = Buffer.alloc(6 + 16 * pngs.length);
+  header.writeUInt16LE(1, 2); // type: icon
+  header.writeUInt16LE(pngs.length, 4);
+  let offset = header.length;
+  pngs.forEach((png, i) => {
+    const e = 6 + 16 * i, size = png.readUInt32BE(16);
+    header.writeUInt8(size >= 256 ? 0 : size, e);
+    header.writeUInt8(size >= 256 ? 0 : size, e + 1);
+    header.writeUInt16LE(1, e + 4); // colour planes
+    header.writeUInt16LE(32, e + 6); // bits per pixel
+    header.writeUInt32LE(png.length, e + 8);
+    header.writeUInt32LE(offset, e + 12);
+    offset += png.length;
+  });
+  return Buffer.concat([header, ...pngs]);
+}
+
+// Program icon (the Kıvılcım note glyph the PWA shortcut uses), embedded as a resource so the desktop
+// shortcut no longer shows Windows' generic "no icon" picture.
+writeFileSync(join(outDir, 'quicknote.ico'), buildIco([16, 24, 32, 48, 64, 256].map((n) => renderShortcutIconPng('note', n))));
+writeFileSync(join(outDir, 'quicknote.rc'), '1 ICON "quicknote.ico"\n');
+const resObj = join(outDir, 'quicknote-res.o');
+const windres = join(dirname(gcc), 'windres.exe');
+const res = spawnSync(windres, ['quicknote.rc', '-O', 'coff', '-o', 'quicknote-res.o'], { cwd: outDir, env, stdio: 'inherit' });
+if (res.status !== 0) {
+  console.error(`Simge kaynağı derlenemedi (${windres}).`);
+  process.exit(res.status ?? 1);
+}
 const args = [
   '-std=c11', '-O2', '-s', '-municode', '-mwindows', '-static',
   '-Wall', '-Wextra', '-Werror', '-Wno-cast-function-type',
   `-DQN_VERSION="${version}"`,
-  '-o', exe, join(src, 'quicknote.c'),
+  '-o', exe, join(src, 'quicknote.c'), resObj,
   '-lwinhttp', '-lcrypt32', '-ldwmapi', '-lshcore', '-lbcrypt', '-liphlpapi', '-lgdi32', '-lshell32', '-ladvapi32',
 ];
 console.log(`Derleniyor: ${gcc}`);

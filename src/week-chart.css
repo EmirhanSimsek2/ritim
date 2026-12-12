@@ -1,0 +1,10 @@
+/* Week chart: the day shown in My day gets a ring, separate from the "today" fill,
+   so the chart never suggests a different day than the one being edited. */
+:root .week-chart .chart-day.is-selected button {
+  box-shadow: inset 0 0 0 1.5px var(--green);
+  color: var(--ink);
+  font-weight: 650;
+}
+:root .week-chart .chart-day.is-selected button span {
+  color: var(--ink);
+}
