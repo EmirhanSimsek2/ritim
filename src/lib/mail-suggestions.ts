@@ -324,6 +324,8 @@ export function preFilterEmail(
   item: Pick<MailIngestItem, 'sender' | 'subject' | 'body'> & { attachments?: readonly string[] },
   courses: readonly Course[],
   referenceDate: string,
+  /** Known course (Canvas announcements come from a course), used instead of matching it from the text. */
+  courseHint: string | null = null,
 ): PreFilterResult {
   const cleanedBody = cleanEmailBody(item.body);
   // Ek dosya adları ("DE_Vize_Programi.pdf") ders kodu / sınav sinyali taşıyabilir; ayırıcılar boşluğa çevrilir.
@@ -333,7 +335,7 @@ export function preFilterEmail(
   const combinedRaw = `${item.subject}\n${attachmentText ? attachmentText + '\n' : ''}${cleanedBody}`;
   const combinedFolded = foldTr(combinedRaw);
 
-  const courseId = matchCourseFromText(combinedRaw, courses);
+  const courseId = courseHint ?? matchCourseFromText(combinedRaw, courses);
   const hasExam =
     EXAM_RE.test(combinedFolded) || (Boolean(courseId) && BARE_FINAL_RE.test(combinedFolded));
   const hasCancel = CANCEL_RE.test(combinedFolded);
