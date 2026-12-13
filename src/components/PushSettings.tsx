@@ -3,6 +3,7 @@ import { Bell, BellOff, Send } from 'lucide-react';
 import { fetchJson } from '../lib/api';
 import { LocalText, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
+import MorningDigestSection, { type DigestPrefs, type JobStatusView } from './MorningDigestSection';
 
 type PushPrefs = {
   readingEnabled: boolean;
@@ -10,14 +11,18 @@ type PushPrefs = {
   examEnabled: boolean;
   examDaysBefore: number[];
   mailEnabled?: boolean;
-};
+} & Partial<DigestPrefs>;
 
 type PushConfig = {
   configured: boolean;
   publicKey: string | null;
   prefs: PushPrefs;
   subscriptionCount: number;
+  canvasConfigured: boolean;
+  jobs: { canvas?: JobStatusView; digest?: JobStatusView };
 };
+
+const DEFAULT_DIGEST: DigestPrefs = { digestEnabled: true, digestHour: 7, digestDays: 7, canvasEnabled: true };
 
 type Props = {
   demo: boolean;
@@ -46,6 +51,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
   // Acil AGÜ maili push tercihi (MailSyncSettings'teki anahtarla aynı sunucu alanı: notification_prefs.mail_enabled).
   const [mailEnabled, setMailEnabled] = useState(true);
   const [examDaysText, setExamDaysText] = useState('3, 1');
+  const [digest, setDigest] = useState<DigestPrefs>(DEFAULT_DIGEST);
 
   const supported =
     typeof window !== 'undefined' &&
@@ -64,6 +70,8 @@ export default function PushSettings({ demo, readOnly }: Props) {
           publicKey: data.publicKey ?? null,
           prefs: data.prefs,
           subscriptionCount: Number(data.subscriptionCount ?? 0),
+          canvasConfigured: Boolean(data.canvasConfigured),
+          jobs: data.jobs ?? {},
         };
         setConfig(cfg);
         setReadingEnabled(cfg.prefs.readingEnabled);
@@ -71,6 +79,12 @@ export default function PushSettings({ demo, readOnly }: Props) {
         setExamEnabled(cfg.prefs.examEnabled);
         setMailEnabled(cfg.prefs.mailEnabled ?? true);
         setExamDaysText(cfg.prefs.examDaysBefore.join(', '));
+        setDigest({
+          digestEnabled: cfg.prefs.digestEnabled ?? DEFAULT_DIGEST.digestEnabled,
+          digestHour: cfg.prefs.digestHour ?? DEFAULT_DIGEST.digestHour,
+          digestDays: cfg.prefs.digestDays ?? DEFAULT_DIGEST.digestDays,
+          canvasEnabled: cfg.prefs.canvasEnabled ?? DEFAULT_DIGEST.canvasEnabled,
+        });
 
         if (supported && cfg.configured && cfg.publicKey) {
           try {
@@ -189,6 +203,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
             examEnabled,
             examDaysBefore: examDaysBefore.length ? examDaysBefore : [3, 1],
             mailEnabled,
+            ...digest,
           }),
         },
         t('push.errPrefs'),
@@ -219,6 +234,27 @@ export default function PushSettings({ demo, readOnly }: Props) {
         return;
       }
       setNotice(t('push.msgTestSent', { count: data.sent ?? 0 }));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendDigestTest() {
+    if (demo || readOnly || busy) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const { response, data } = await fetchJson<{ sent?: number; reason?: string }>(
+        '/api/push/digest-test',
+        { method: 'POST' },
+        t('push.errTest'),
+      );
+      if (!response.ok) {
+        setError(data.error || t('push.errTest'));
+        return;
+      }
+      setNotice(data.reason === 'empty' ? t('push.msgDigestEmpty') : t('push.msgTestSent', { count: data.sent ?? 0 }));
     } finally {
       setBusy(false);
     }
@@ -316,6 +352,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
             />
             <span>{t('push.examToggle')}</span>
           </label>
+          {examEnabled && digest.digestEnabled && <p className="helper">{t('push.examFolded')}</p>}
           <label className="settings-toggle">
             <input
               type="checkbox"
@@ -326,6 +363,14 @@ export default function PushSettings({ demo, readOnly }: Props) {
             />
             <span>{t('push.mailToggle')}</span>
           </label>
+          <MorningDigestSection
+            prefs={digest}
+            onChange={(patch) => setDigest((current) => ({ ...current, ...patch }))}
+            canvasConfigured={config?.canvasConfigured ?? false}
+            jobs={config?.jobs ?? {}}
+            disabled={readOnly || busy}
+            onTest={config?.configured && supported && subscribed ? () => void sendDigestTest() : undefined}
+          />
           <div style={{ marginTop: '12px' }}>
             <button
               type="button"

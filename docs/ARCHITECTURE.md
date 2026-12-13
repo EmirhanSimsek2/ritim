@@ -103,9 +103,21 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   `makeupFor` shows that weekday's slots read-only. "Set terms from calendar" derives week 1 / total / break weeks for
   `config.terms` after a preview. The Worker keeps both fields when an older client omits them.
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
-- **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams.
+- **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams. The "N days before" exam push only runs while the morning digest is off.
+- **Morning digest + Canvas scan** (`0013`, two crons in `wrangler.jsonc`, dispatched by `CANVAS_SCAN_CRON` in `worker/index.ts`):
+  - `0 * * * *` → `runHourlyJobs`: reading / exam pushes, then `worker/digest-job.ts` at `digest_hour` (default 07:00):
+    exams from the list, unsubmitted Canvas assignments, pending urgent suggestions and a health line
+    (`src/lib/morning-digest.ts`, pure). No push on an empty day; deduped per day (`digest:<date>`); `POST /api/push/digest-test` sends it now.
+  - `30 * * * *` → `worker/canvas-sync.ts` at 07:30 … 22:30 every 3 h plus the half hour before the digest: new Canvas
+    announcements (seen ids kept in `notification_sent_log` as `canvas-seen:<id>`, max 5 per run) go through the shared
+    `ingestSuggestionItems` pipeline (`worker/mail-ingest.ts`) with the posting day as reference date and the mapped Ritim
+    course (`src/lib/canvas-announcements.ts`). Only dated, upcoming exam / deadline / cancellation cards not already in the
+    exam list are created (`source='canvas'`, `link` = announcement URL); the user accepts them. Own AI sub-cap
+    (`canvasAiNeuronsPerDay`).
+  - `job_status` keeps the last success / error of `canvas` and `digest` for the health line and the settings card.
+  - Canvas reads shared with the MCP tools live in `worker/canvas-queries.ts`.
 - **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).
-- **AGÜ mail suggestions** (`worker/mail-ingest.ts`, `src/lib/mail-suggestions.ts`, `0012`): deterministic pre-filter → Workers AI JSON (daily neuron cap, rule-based fallback) → `mail_suggestions`; raw bodies are not stored and resolved rows are purged after 30 days. `0012` must be applied before deploying a Worker that reads `notification_prefs.mail_enabled`.
+- **AGÜ mail suggestions** (`worker/mail-ingest.ts`, `src/lib/mail-suggestions.ts`, `0012`): deterministic pre-filter → Workers AI JSON (daily neuron cap, rule-based fallback) → `mail_suggestions`; raw bodies are not stored and resolved rows are purged after 30 days. `0012` must be applied before deploying a Worker that reads `notification_prefs.mail_enabled`; `0013` likewise before a Worker that reads the digest / Canvas columns and `job_status`.
 
 ## Verification Strategy
 

@@ -41,6 +41,10 @@ npx wrangler d1 migrations apply ritim-db --remote
 ```
 Check `git diff <last-deployed-commit> -- migrations/` first; skip this step when no new migration exists.
 
+**Cron triggers** live in the gitignored root `wrangler.jsonc` (`triggers.crons`); keep them equal to
+`wrangler.example.jsonc`. Since `0013` there are two: `0 * * * *` (pushes + morning digest) and `30 * * * *`
+(Canvas announcement scan, must match `CANVAS_SCAN_CRON` in `worker/index.ts`). `wrangler deploy` applies them.
+
 ## 4. Deploy
 ```powershell
 npm run deploy
@@ -66,7 +70,7 @@ Cloudflare R2 and Workers AI lack hard billing caps, so the Worker reserves budg
 | R2 storage | 10 GB | 9 GB (`media` sum) | Reject upload (507); deletes allowed |
 | R2 Class A (writes) | 1M / month | 500k / month | Reject writes (429) until next month |
 | R2 Class B (reads) | 10M / month | 5M / month | Reject reads (429) until next month |
-| Workers AI (transcribe/mail) | 10k neurons / day | 8k neurons / day | Reject AI calls (429) until next day |
+| Workers AI (transcribe/mail/Canvas) | 10k neurons / day | 8k neurons / day (mail ≤ 3k, Canvas ≤ 1.5k) | Reject AI calls (429) / rule-based fallback until next day |
 
 R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Workers & Pages → Plans`) so overages fail cleanly instead of billing.
 
@@ -75,6 +79,9 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-13 | iOS Safari: bottom tab bar and Spark button no longer drawn mid-screen (phone shell locks the document, scrolls inside `.app-shell > .main`, resets stray document scroll on focusout / visualViewport resize); no migration. Backup: `ritim-yedek-IOS-TABBAR-ONCESI-2026-12-13.sql`. Commit `ace0f9b` (branch `fix/ios-fixed-tabbar`). | `d16f7087-4aad-4e7a-9c59-25ba002fd795` | `5c816cae-083c-46cd-80af-1be0a537dcd2` |
+| 2026-12-12 | Morning digest lists offline Canvas assignments (on_paper / none / external_tool) as "yaklaşan" instead of to-submit; no migration. Backup: `ritim-yedek-2026-12-12-pre-offline.sql`. Commit `9166585`. | `5c816cae-083c-46cd-80af-1be0a537dcd2` | `a460b97d-9d48-4bfa-bace-476d6600fc07` |
+| 2026-12-12 | Morning digest push, Canvas announcement scan into the suggestion queue, health line; migration `0013` applied remote; second cron `30 * * * *`. Backup: `ritim-yedek-2026-12-12-pre0013.sql`. Commit `186c8f0`. | `a460b97d-9d48-4bfa-bace-476d6600fc07` | `52c553b4-39ad-4234-9bf1-d50b88018b92` |
 | 2026-12-12 | Focus window opens faster (title set in `theme.js` before first paint, MiniFocus chunk preloaded, compact loading clock; helper polls every 100 ms); no migration. Backup: `ritim-yedek-ODAK-HIZ-ONCESI-2026-12-12.sql`. Commit `563c6bc`. | `90850e8f-af11-4282-9517-bb5934748ad8` | `93f079bf-79a2-453f-9850-a05ed63fef8c` |
 | 2026-12-12 | Focus window moves to its own path `/odak` (Edge kept one size for it and the main window); no migration. Backup: `ritim-yedek-ODAK-YOL-ONCESI-2026-12-12.sql`. | `52c553b4-39ad-4234-9bf1-d50b88018b92` | `90850e8f-af11-4282-9517-bb5934748ad8` |
 | 2026-12-12 | Kıvılcım mini-player Focus window (`/?bolum=odak&pencere=mini`, lazy `MiniFocus`; helper hotkey Win+Alt+O); no migration. Backup: `ritim-yedek-ODAK-PENCERESI-ONCESI-2026-12-12.sql`. Commit `8b853a9`. | `93f079bf-79a2-453f-9850-a05ed63fef8c` | `722ddb59-3da9-4c40-ac3a-896bdecc5d7f` |

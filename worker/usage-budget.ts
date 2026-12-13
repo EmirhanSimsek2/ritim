@@ -9,6 +9,7 @@ export const USAGE_BUDGET = {
   r2ClassBPerMonth: 5_000_000, // GetObject (görüntüleme, yazıya dökme okuması); ücretsiz 10M/ay'ın yarısı
   aiNeuronsPerDay: 8_000, // ücretsiz 10 000/gün'ün %80'i
   mailAiNeuronsPerDay: 3_000, // aiNeuronsPerDay içinden AGÜ mail ayrıştırmasına en çok bu kadarı (~20 mail/gün)
+  canvasAiNeuronsPerDay: 1_500, // Canvas duyuru taraması (~10 duyuru/gün; gerçek hacim ~2/gün)
 } as const;
 
 // Whisper large-v3-turbo ≈ 47 neuron/dakika (Cloudflare fiyat tablosu). Süre bilinmediği için kötümser tahmin:
@@ -50,6 +51,8 @@ export const r2ClassBKey = (now = Date.now()) => `r2b:${monthKey(now)}`;
 export const aiKey = (now = Date.now()) => `ai:${dayKey(now)}`;
 /** AGÜ mail ayrıştırmasının günlük alt tavan sayacı (ortak `ai:` sayacına ek olarak tutulur). */
 export const mailAiKey = (now = Date.now()) => `mai:${dayKey(now)}`;
+/** Canvas announcement scan's daily sub-cap counter (on top of the shared `ai:` counter). */
+export const canvasAiKey = (now = Date.now()) => `cai:${dayKey(now)}`;
 
 export const reserveR2ClassA = (db: D1Database, now = Date.now()) =>
   reserveUsage(db, r2ClassAKey(now), 1, USAGE_BUDGET.r2ClassAPerMonth);

@@ -1,58 +1,17 @@
 import { CanvasError, createCanvasClient, htmlToText, localTime, type CanvasClient } from './canvas-client.ts';
+import {
+  activeCourses,
+  courseLabel,
+  perCourse,
+  recentAnnouncements,
+  upcomingAssignments,
+  type CanvasAssignment,
+  type CanvasSubmission,
+} from './canvas-queries.ts';
 import { registerMcpTool, type McpEnv } from './mcp.ts';
 
 // Read-only MCP tools over the user's Canvas LMS account (courses, grades, upcoming work, announcements).
 // See canvas-client.ts for the token / origin / subrequest safety rules.
-
-const MAX_COURSES = 15;
-
-type CanvasEnrollment = {
-  type?: string;
-  computed_current_score?: number | null;
-  computed_current_grade?: string | null;
-  computed_final_score?: number | null;
-  computed_final_grade?: string | null;
-};
-
-type CanvasCourse = {
-  id: number;
-  name?: string;
-  course_code?: string;
-  access_restricted_by_date?: boolean;
-  term?: { name?: string } | null;
-  enrollments?: CanvasEnrollment[];
-};
-
-type CanvasSubmission = {
-  score?: number | null;
-  grade?: string | null;
-  submitted_at?: string | null;
-  graded_at?: string | null;
-  workflow_state?: string;
-  late?: boolean;
-  missing?: boolean;
-  excused?: boolean | null;
-};
-
-type CanvasAssignment = {
-  id: number;
-  name?: string;
-  due_at?: string | null;
-  points_possible?: number | null;
-  html_url?: string;
-  omit_from_final_grade?: boolean;
-  submission?: CanvasSubmission;
-};
-
-type CanvasAnnouncement = {
-  id: number;
-  title?: string;
-  message?: string | null;
-  posted_at?: string | null;
-  context_code?: string;
-  html_url?: string;
-  author?: { display_name?: string } | null;
-};
 
 const text = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }];
 
@@ -68,19 +27,6 @@ function daysArg(raw: unknown, fallback: number, max: number): number {
   return Math.max(1, Math.min(max, n));
 }
 
-async function activeCourses(client: CanvasClient): Promise<{ courses: CanvasCourse[]; partial: boolean }> {
-  const { items, partial } = await client.list<CanvasCourse>(
-    '/api/v1/courses?enrollment_state=active&include[]=total_scores&include[]=term&per_page=50',
-    2,
-  );
-  const usable = items.filter((c) => typeof c.id === 'number' && !c.access_restricted_by_date);
-  return { courses: usable.slice(0, MAX_COURSES), partial: partial || usable.length > MAX_COURSES };
-}
-
-function courseLabel(c: CanvasCourse) {
-  return { courseId: c.id, course: c.name ?? c.course_code ?? String(c.id) };
-}
-
 function submissionView(s: CanvasSubmission | undefined) {
   if (!s) return null;
   return {
@@ -93,24 +39,6 @@ function submissionView(s: CanvasSubmission | undefined) {
     missing: Boolean(s.missing),
     excused: Boolean(s.excused),
   };
-}
-
-/** Runs `fn` for each course; a failing course is reported instead of failing the whole tool. */
-async function perCourse<T>(
-  courses: CanvasCourse[],
-  fn: (c: CanvasCourse) => Promise<T>,
-): Promise<{ results: { course: CanvasCourse; value: T }[]; errors: { courseId: number; error: string }[] }> {
-  const results: { course: CanvasCourse; value: T }[] = [];
-  const errors: { courseId: number; error: string }[] = [];
-  for (const course of courses) {
-    try {
-      results.push({ course, value: await fn(course) });
-    } catch (cause) {
-      if (!(cause instanceof CanvasError)) throw cause;
-      errors.push({ courseId: course.id, error: cause.message });
-    }
-  }
-  return { results, errors };
 }
 
 function client(env: McpEnv): CanvasClient {
@@ -188,38 +116,20 @@ registerMcpTool({
   handler: async (args, env) => {
     const canvas = client(env);
     const days = daysArg(args.days, 14, 60);
-    const now = Date.now();
-    const until = now + days * 86_400_000;
     const listed = await activeCourses(canvas);
-    const { results, errors } = await perCourse(listed.courses, (c) =>
-      canvas.list<CanvasAssignment>(
-        `/api/v1/courses/${c.id}/assignments?bucket=future&include[]=submission&order_by=due_at&per_page=50`,
-        2,
-      ),
-    );
-    const upcoming = results
-      .flatMap(({ course, value }) =>
-        value.items
-          .filter((a) => {
-            const due = a.due_at ? Date.parse(a.due_at) : NaN;
-            return Number.isFinite(due) && due >= now && due <= until;
-          })
-          .map((a) => ({
-            ...courseLabel(course),
-            name: a.name ?? null,
-            dueAt: a.due_at!,
-            due: localTime(a.due_at),
-            pointsPossible: a.points_possible ?? null,
-            submitted: Boolean(a.submission?.submitted_at),
-            submission: submissionView(a.submission),
-            url: a.html_url ?? null,
-          })),
-      )
-      .sort((a, b) => a.dueAt.localeCompare(b.dueAt))
-      .map(({ dueAt: _d, ...rest }) => rest);
+    const { items, errors, partial } = await upcomingAssignments(canvas, listed.courses, days);
+    const upcoming = items.map(({ course, assignment: a }) => ({
+      ...courseLabel(course),
+      name: a.name ?? null,
+      due: localTime(a.due_at),
+      pointsPossible: a.points_possible ?? null,
+      submitted: Boolean(a.submission?.submitted_at),
+      submission: submissionView(a.submission),
+      url: a.html_url ?? null,
+    }));
     return text({
       days,
-      partial: listed.partial || canvas.partial || results.some((r) => r.value.partial),
+      partial: listed.partial || canvas.partial || partial,
       upcoming,
       errors,
     });
@@ -245,26 +155,18 @@ registerMcpTool({
     const listed = only === null ? await activeCourses(canvas) : { courses: [{ id: only }], partial: false };
     if (listed.courses.length === 0) return text({ days, partial: listed.partial, announcements: [] });
     const names = new Map(listed.courses.map((c) => [`course_${c.id}`, courseLabel(c)]));
-    const start = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
-    const end = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
-    const contexts = listed.courses.map((c) => `context_codes[]=course_${c.id}`).join('&');
-    const { items, partial } = await canvas.list<CanvasAnnouncement>(
-      `/api/v1/announcements?${contexts}&start_date=${start}&end_date=${end}&per_page=50`,
-      2,
-    );
+    const { items, partial } = await recentAnnouncements(canvas, listed.courses, days);
     return text({
       days,
       partial: listed.partial || partial,
-      announcements: items
-        .sort((a, b) => (b.posted_at ?? '').localeCompare(a.posted_at ?? ''))
-        .map((a) => ({
-          ...(names.get(a.context_code ?? '') ?? { courseId: null, course: a.context_code ?? null }),
-          title: a.title ?? '',
-          posted: localTime(a.posted_at),
-          author: a.author?.display_name ?? null,
-          text: htmlToText(a.message),
-          url: a.html_url ?? null,
-        })),
+      announcements: items.map((a) => ({
+        ...(names.get(a.context_code ?? '') ?? { courseId: null, course: a.context_code ?? null }),
+        title: a.title ?? '',
+        posted: localTime(a.posted_at),
+        author: a.author?.display_name ?? null,
+        text: htmlToText(a.message),
+        url: a.html_url ?? null,
+      })),
     });
   },
 });

@@ -1,6 +1,8 @@
 import { resolveCourses } from '../src/lib/academics.ts';
 import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
 import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
+import { DEFAULT_DIGEST_DAYS, DEFAULT_DIGEST_HOUR, DIGEST_DAY_OPTIONS } from '../src/lib/morning-digest.ts';
+import { readJobStatuses } from './job-status.ts';
 import { createVapidHeaders, encryptPushPayload, fromBase64Url } from './web-push-crypto.ts';
 
 // Tarayıcıların push servisleri (FCM/Chrome-Edge-Android, Apple, Mozilla, Windows WNS). Worker abonelikteki
@@ -35,6 +37,7 @@ export interface PushEnv {
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
   VAPID_SUBJECT?: string;
+  CANVAS_TOKEN?: string;
 }
 
 export type NotificationPrefs = {
@@ -43,6 +46,12 @@ export type NotificationPrefs = {
   examEnabled: boolean;
   examDaysBefore: number[];
   mailEnabled: boolean;
+  /** Morning digest (0013); while on, it replaces the separate "N days before" exam push. */
+  digestEnabled: boolean;
+  digestHour: number;
+  digestDays: number;
+  /** Canvas announcement scan into the suggestion queue (0013). */
+  canvasEnabled: boolean;
 };
 
 type SubscriptionRow = {
@@ -59,6 +68,11 @@ type PrefsRow = {
   exam_days_before: string;
   // 0012 migrasyonu gerektirir: Worker yayınından ÖNCE uzak D1'e uygulanmalı (aksi halde SELECT hata verir).
   mail_enabled: number;
+  // 0013 migrasyonu gerektirir (aynı kural: Worker yayınından ÖNCE uzak D1'e).
+  digest_enabled: number;
+  digest_hour: number;
+  digest_days: number;
+  canvas_enabled: number;
 };
 
 const MAX_SUBSCRIPTIONS = 10;
@@ -69,6 +83,10 @@ const DEFAULT_PREFS: NotificationPrefs = {
   examEnabled: true,
   examDaysBefore: [3, 1],
   mailEnabled: true,
+  digestEnabled: true,
+  digestHour: DEFAULT_DIGEST_HOUR,
+  digestDays: DEFAULT_DIGEST_DAYS,
+  canvasEnabled: true,
 };
 
 const json = (data: unknown, status = 200) =>
@@ -96,9 +114,11 @@ function parseDaysBefore(raw: string): number[] {
   return list.length ? Array.from(new Set(list)).sort((a, b) => b - a) : [3, 1];
 }
 
-async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
+const validDigestDays = (n: number) => (DIGEST_DAY_OPTIONS as readonly number[]).includes(n);
+
+export async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
   const row = await env.DB.prepare(
-    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled FROM notification_prefs WHERE id='owner'",
+    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,digest_enabled,digest_hour,digest_days,canvas_enabled FROM notification_prefs WHERE id='owner'",
   ).first<PrefsRow>();
   if (!row) return { ...DEFAULT_PREFS };
   return {
@@ -107,6 +127,10 @@ async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
     examEnabled: Boolean(row.exam_enabled),
     examDaysBefore: parseDaysBefore(row.exam_days_before),
     mailEnabled: Boolean(row.mail_enabled),
+    digestEnabled: Boolean(row.digest_enabled),
+    digestHour: Math.max(0, Math.min(23, row.digest_hour)),
+    digestDays: validDigestDays(row.digest_days) ? row.digest_days : DEFAULT_DIGEST_DAYS,
+    canvasEnabled: Boolean(row.canvas_enabled),
   };
 }
 
@@ -257,8 +281,8 @@ export async function runScheduledNotifications(
     }
   }
 
-  // 2) Yaklaşan sınav uyarısı (sabah 09:00 İstanbul)
-  if (prefs.examEnabled && nowHour === 9 && config.exams.length > 0) {
+  // 2) Yaklaşan sınav uyarısı (sabah 09:00 İstanbul). Sabah özeti açıkken sınavlar oradadır; ikinci bildirim gitmez.
+  if (prefs.examEnabled && !prefs.digestEnabled && nowHour === 9 && config.exams.length > 0) {
     const courses = resolveCourses(config);
     for (const daysBefore of prefs.examDaysBefore) {
       const targetDate = shiftDate(nowDate, daysBefore);
@@ -318,6 +342,8 @@ export async function pushRequest(
       prefs,
       subscriptionCount: countRow?.c ?? 0,
       today: today(),
+      canvasConfigured: Boolean(env.CANVAS_TOKEN?.trim()),
+      jobs: await readJobStatuses(env.DB),
     });
   }
 
@@ -333,8 +359,20 @@ export async function pushRequest(
       data.examEnabled === undefined ? current.examEnabled : Boolean(data.examEnabled);
     const mailEnabled =
       data.mailEnabled === undefined ? current.mailEnabled : Boolean(data.mailEnabled);
+    const digestEnabled =
+      data.digestEnabled === undefined ? current.digestEnabled : Boolean(data.digestEnabled);
+    const digestHour = data.digestHour === undefined ? current.digestHour : Number(data.digestHour);
+    const digestDays = data.digestDays === undefined ? current.digestDays : Number(data.digestDays);
+    const canvasEnabled =
+      data.canvasEnabled === undefined ? current.canvasEnabled : Boolean(data.canvasEnabled);
     if (!Number.isInteger(readingHour) || readingHour < 0 || readingHour > 23) {
       return fail(400, 'invalid_hour', 'Hatırlatma saati 0 ile 23 arasında olmalı.');
+    }
+    if (!Number.isInteger(digestHour) || digestHour < 0 || digestHour > 23) {
+      return fail(400, 'invalid_hour', 'Özet saati 0 ile 23 arasında olmalı.');
+    }
+    if (!validDigestDays(digestDays)) {
+      return fail(400, 'invalid_days', 'Özet 3, 7 ya da 14 gün ileriye bakabilir.');
     }
     const rawDays = Array.isArray(data.examDaysBefore)
       ? data.examDaysBefore.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30)
@@ -342,14 +380,19 @@ export async function pushRequest(
     const examDaysBefore = rawDays.length ? Array.from(new Set(rawDays)).sort((a, b) => b - a) : [3, 1];
     const now = Date.now();
     await env.DB.prepare(
-      `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,updated_at)
-       VALUES('owner',?,?,?,?,?,?)
+      `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,
+         digest_enabled,digest_hour,digest_days,canvas_enabled,updated_at)
+       VALUES('owner',?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET
          reading_enabled=excluded.reading_enabled,
          reading_hour=excluded.reading_hour,
          exam_enabled=excluded.exam_enabled,
          exam_days_before=excluded.exam_days_before,
          mail_enabled=excluded.mail_enabled,
+         digest_enabled=excluded.digest_enabled,
+         digest_hour=excluded.digest_hour,
+         digest_days=excluded.digest_days,
+         canvas_enabled=excluded.canvas_enabled,
          updated_at=excluded.updated_at`,
     )
       .bind(
@@ -358,12 +401,26 @@ export async function pushRequest(
         examEnabled ? 1 : 0,
         examDaysBefore.join(','),
         mailEnabled ? 1 : 0,
+        digestEnabled ? 1 : 0,
+        digestHour,
+        digestDays,
+        canvasEnabled ? 1 : 0,
         now,
       )
       .run();
     return json({
       ok: true,
-      prefs: { readingEnabled, readingHour, examEnabled, examDaysBefore, mailEnabled },
+      prefs: {
+        readingEnabled,
+        readingHour,
+        examEnabled,
+        examDaysBefore,
+        mailEnabled,
+        digestEnabled,
+        digestHour,
+        digestDays,
+        canvasEnabled,
+      },
     });
   }
 
