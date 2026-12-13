@@ -104,7 +104,7 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   `config.terms` after a preview. The Worker keeps both fields when an older client omits them.
 - **Course photos** (`worker/course-photos.ts`, `0009`): R2 objects with D1 metadata, idempotent client-generated ids, R2 budget guard.
 - **Web Push** (`worker/push.ts`, `worker/web-push-crypto.ts`, `0010`): VAPID ES256 + RFC 8291 `aes128gcm` with Web Crypto only; hourly `Europe/Istanbul` cron for reading goals and upcoming exams. The "N days before" exam push only runs while the morning digest is off.
-- **Morning digest + Canvas scan** (`0013`, two crons in `wrangler.jsonc`, dispatched by `CANVAS_SCAN_CRON` in `worker/index.ts`):
+- **Morning digest + Canvas scan** (`0013`, two crons in `wrangler.jsonc`, dispatched by `CANVAS_SCAN_CRON` in `worker/canvas-sync.ts`):
   - `0 * * * *` → `runHourlyJobs`: reading / exam pushes, then `worker/digest-job.ts` at `digest_hour` (default 07:00):
     exams from the list, unsubmitted Canvas assignments, pending urgent suggestions and a health line
     (`src/lib/morning-digest.ts`, pure). No push on an empty day; deduped per day (`digest:<date>`); `POST /api/push/digest-test` sends it now.

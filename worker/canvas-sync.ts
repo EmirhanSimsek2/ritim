@@ -16,6 +16,13 @@ import { ingestSuggestionItems, type MailIngestEnv, type SuggestionItem } from '
 import { readPrefs } from './push.ts';
 import { canvasAiKey, USAGE_BUDGET } from './usage-budget.ts';
 
+/**
+ * Cron expression of the Canvas announcement scan; must match the second entry of `triggers.crons` in
+ * wrangler.jsonc. Lives here, not in worker/index.ts: workerd treats every named export of the entry module
+ * as a handler, so a string export there stops `wrangler dev` from starting.
+ */
+export const CANVAS_SCAN_CRON = '30 * * * *';
+
 // Cron jobs over Canvas: the announcement scan (new announcements → shared suggestion pipeline → pending cards)
 // and the unsubmitted-assignment list for the morning digest. Read-only towards Canvas; never writes the state.
 
