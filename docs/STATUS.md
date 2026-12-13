@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `feat/sabah-ozeti` (from `feat/v3.1-paketler`) · **Last updated:** 2026-12-12
+- **Version:** 3.1.0 · **Branch:** `fix/ios-fixed-tabbar` (from `feat/sabah-ozeti`) · **Last updated:** 2026-12-13
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,9 +27,10 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `5c816cae-083c-46cd-80af-1be0a537dcd2`** (2026-12-12, digest marks offline Canvas work as
-  upcoming; branch `feat/sabah-ozeti`, no migration; `0013` applied remote with `a460b97d`).
-- Rollback target: `a460b97d-9d48-4bfa-bace-476d6600fc07`. Backup: `ritim-yedek-2026-12-12-pre-offline.sql`.
+- Current: **Version `d16f7087-4aad-4e7a-9c59-25ba002fd795`** (2026-12-13, iOS bottom tab bar / Spark button stay
+  docked: phone shell scrolls inside `.main`; branch `fix/ios-fixed-tabbar` from `feat/sabah-ozeti`, commit `ace0f9b`,
+  no migration; not pushed — waiting for iPhone check).
+- Rollback target: `5c816cae-083c-46cd-80af-1be0a537dcd2`. Backup: `ritim-yedek-IOS-TABBAR-ONCESI-2026-12-13.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
