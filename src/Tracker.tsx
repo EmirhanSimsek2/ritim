@@ -16,6 +16,7 @@ import { createMemoryInventoryClient } from './lib/inventory-api';
 import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { getSyncEngine } from './lib/sync';
 import { isReadOnlyOfflineTab } from './lib/state-cache';
+import { scrollPageToTop } from './lib/mobile-viewport';
 import {
   closeCaptureOverlay,
   parseQuickCaptureParam,
@@ -196,7 +197,7 @@ export default function Tracker({
     if (next !== 'projects') setFocusProjectId(null);
     setTab(next);
     closeModal();
-    window.scrollTo({ top: 0 });
+    scrollPageToTop();
   }
   function openProject(projectId: string | null) {
     setFocusProjectId(projectId);

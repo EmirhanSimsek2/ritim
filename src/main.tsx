@@ -12,6 +12,7 @@ import {
   type QuickCaptureMode,
 } from './lib/quick-capture';
 import { clearStateCache, isBrowserOnline, readStateCache } from './lib/state-cache';
+import { installMobileViewportFix } from './lib/mobile-viewport';
 import './globals.css';
 import './dark.css';
 import './palettes.css';
@@ -23,6 +24,7 @@ import './error-boundary.css';
 import './sw-update.css';
 import './glass.css';
 import './custom-theme.css';
+import './mobile-shell.css';
 import './print.css';
 
 export default function App() {
@@ -154,6 +156,7 @@ export default function App() {
     </main>
   );
 }
+installMobileViewportFix();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
