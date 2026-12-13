@@ -1,0 +1,23 @@
+/* iOS Safari repaints position:fixed bars (bottom tab bar, Spark button) at a stale offset while the
+   document scrolls or after the keyboard/date picker closes. On phones the document never scrolls:
+   the shell is locked to the viewport and scrolling happens inside .main instead. */
+@media (max-width: 720px) {
+  html:has(.app-shell > .main),
+  html:has(.app-shell > .main) body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+  .app-shell:has(> .main) {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+  }
+  .app-shell > .main {
+    height: 100%;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+}
