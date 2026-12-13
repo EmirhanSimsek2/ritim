@@ -1,8 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import worker, { CANVAS_SCAN_CRON } from '../worker/index.ts';
-import { isScanHour, MAX_ANNOUNCEMENTS_PER_RUN, runCanvasAnnouncementScan } from '../worker/canvas-sync.ts';
+import worker from '../worker/index.ts';
+import * as workerEntry from '../worker/index.ts';
+import {
+  CANVAS_SCAN_CRON,
+  isScanHour,
+  MAX_ANNOUNCEMENTS_PER_RUN,
+  runCanvasAnnouncementScan,
+} from '../worker/canvas-sync.ts';
 import { runMorningDigest } from '../worker/digest-job.ts';
 import { toBase64Url } from '../worker/web-push-crypto.ts';
 import { digest } from '../worker/crypto.ts';
@@ -136,6 +142,10 @@ test('the scan cron in wrangler config matches the dispatch constant', () => {
   const config = readFileSync(new URL('../wrangler.example.jsonc', import.meta.url), 'utf8');
   assert.match(config, /"crons": \["0 \* \* \* \*", "30 \* \* \* \*"\]/);
   assert.equal(CANVAS_SCAN_CRON, '30 * * * *');
+});
+
+test('worker entry exports only the default handler (workerd rejects other named exports in wrangler dev)', () => {
+  assert.deepEqual(Object.keys(workerEntry), ['default']);
 });
 
 test('scan: new announcement → one pending Canvas card with the known course, one push; nothing is paid for twice', async () => {

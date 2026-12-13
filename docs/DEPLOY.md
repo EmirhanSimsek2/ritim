@@ -43,7 +43,7 @@ Check `git diff <last-deployed-commit> -- migrations/` first; skip this step whe
 
 **Cron triggers** live in the gitignored root `wrangler.jsonc` (`triggers.crons`); keep them equal to
 `wrangler.example.jsonc`. Since `0013` there are two: `0 * * * *` (pushes + morning digest) and `30 * * * *`
-(Canvas announcement scan, must match `CANVAS_SCAN_CRON` in `worker/index.ts`). `wrangler deploy` applies them.
+(Canvas announcement scan, must match `CANVAS_SCAN_CRON` in `worker/canvas-sync.ts`). `wrangler deploy` applies them.
 
 ## 4. Deploy
 ```powershell

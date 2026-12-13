@@ -19,7 +19,7 @@ import { canvasGradesRequest } from './canvas-grades.ts'; // also registers MCP 
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
-import { runCanvasAnnouncementScan } from './canvas-sync.ts';
+import { CANVAS_SCAN_CRON, runCanvasAnnouncementScan } from './canvas-sync.ts';
 import { digestRequest, runMorningDigest } from './digest-job.ts';
 import { sleepSyncRequest } from './sleep-sync.ts';
 import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
@@ -41,8 +41,6 @@ export interface Env {
   CANVAS_BASE_URL?: string;
 }
 const COOKIE = 'ritim_session';
-/** Must match the second entry of `triggers.crons` in wrangler.jsonc. */
-export const CANVAS_SCAN_CRON = '30 * * * *';
 
 /** Hourly cron (`0 * * * *`): reading / exam pushes, then the morning digest; one failing does not skip the other. */
 async function runHourlyJobs(env: Env): Promise<void> {
