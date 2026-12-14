@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { BookOpen, ClipboardPaste, Plus, Trash2 } from 'lucide-react';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import { academicWeekForDate, activeCourses, resolveCourses } from '../lib/academics';
@@ -22,6 +22,12 @@ import {
   type SyllabusWeekStatus,
 } from '../lib/syllabus';
 import SyllabusImport from './SyllabusImport';
+import {
+  clearSyllabusDraft,
+  getSyllabusDrafts,
+  subscribeSyllabusDrafts,
+  updateSyllabusDraft,
+} from './syllabus-drafts';
 import '../syllabus.css';
 
 type Props = {
@@ -80,21 +86,16 @@ export default function SyllabusPanel({
   const activeId = courses.some((c) => c.id === selectedId) ? selectedId : defaultCourseId;
 
   const savedCurrent = activeId ? savedById.get(activeId) : undefined;
-  const [draft, setDraft] = useState<CourseSyllabus>(() =>
-    savedCurrent ? structuredClone(savedCurrent) : emptyCourseSyllabus(activeId),
-  );
-  const [dirty, setDirty] = useState(false);
+  // Unsaved edits live in a page-session store (not component state), so switching course, switching to the
+  // Grades view or leaving the tab never drops them. Without a draft the panel shows the saved syllabus.
+  const drafts = useSyncExternalStore(subscribeSyllabusDrafts, getSyllabusDrafts, getSyllabusDrafts);
+  const saved = useMemo(() => savedCurrent ?? emptyCourseSyllabus(activeId), [savedCurrent, activeId]);
+  const draft = drafts.get(activeId) ?? saved;
+  const dirty = drafts.has(activeId);
   const [importing, setImporting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-
-  // Sync draft when switching course or when external state changes while clean.
-  useEffect(() => {
-    if (!dirty) {
-      setDraft(savedCurrent ? structuredClone(savedCurrent) : emptyCourseSyllabus(activeId));
-    }
-  }, [activeId, savedCurrent, dirty]);
 
   const disabled = readOnly || busy;
   const selectedCourse = courses.find((c) => c.id === activeId);
@@ -113,17 +114,20 @@ export default function SyllabusPanel({
 
   function selectCourse(courseId: string) {
     setSelectedId(courseId);
-    const nextSaved = savedById.get(courseId);
-    setDraft(nextSaved ? structuredClone(nextSaved) : emptyCourseSyllabus(courseId));
-    setDirty(false);
     setImporting(false);
     setConfirmDelete(false);
     setError('');
   }
 
   function patchDraft(updater: (prev: CourseSyllabus) => CourseSyllabus) {
-    setDraft((prev) => updater(prev));
-    setDirty(true);
+    if (!activeId) return;
+    updateSyllabusDraft(activeId, saved, updater);
+    setError('');
+  }
+
+  function discardDraft() {
+    clearSyllabusDraft(activeId);
+    setImporting(false);
     setError('');
   }
 
@@ -181,7 +185,7 @@ export default function SyllabusPanel({
     try {
       const ok = await onSave(parsed.data, message);
       if (ok) {
-        setDirty(false);
+        clearSyllabusDraft(activeId);
         setConfirmDelete(false);
       }
       return ok;
@@ -199,26 +203,18 @@ export default function SyllabusPanel({
 
   async function handleSave() {
     if (!activeId) return;
-    const cleaned = cleanedDraft(draft);
-    const next = upsertCourseSyllabus(state.syllabi, cleaned);
-    const ok = await commitSyllabi(next, t('syl.toastSaved'));
-    if (ok) setDraft(cleaned);
+    const next = upsertCourseSyllabus(state.syllabi, cleanedDraft(draft));
+    await commitSyllabi(next, t('syl.toastSaved'));
   }
 
   async function handleDelete() {
     if (!activeId) return;
-    const next = removeCourseSyllabus(state.syllabi, activeId);
-    const ok = await commitSyllabi(next, t('syl.toastDeleted'));
-    if (ok) setDraft(emptyCourseSyllabus(activeId));
+    await commitSyllabi(removeCourseSyllabus(state.syllabi, activeId), t('syl.toastDeleted'));
   }
 
   function handleApplyPaste(parsed: ParsedSyllabusWeek[]) {
-    const mergedWeeks = mergeParsedWeeks(draft.weeks, parsed);
-    const nextDraft: CourseSyllabus = { ...draft, weeks: mergedWeeks };
-    setDraft(nextDraft);
-    setDirty(true);
+    patchDraft((prev) => ({ ...prev, weeks: mergeParsedWeeks(prev.weeks, parsed) }));
     setImporting(false);
-    setError('');
   }
 
   const recordedCount = progress.counts.asPlanned + progress.counts.different + progress.counts.noClass;
@@ -254,6 +250,7 @@ export default function SyllabusPanel({
           <div className="syl-courses" role="group" aria-label={t('syl.coursesLabel')}>
             {courses.map((course) => {
               const hasSyl = savedById.has(course.id);
+              const hasDraft = drafts.has(course.id);
               const selected = course.id === activeId;
               return (
                 <button
@@ -263,6 +260,7 @@ export default function SyllabusPanel({
                   aria-pressed={selected}
                   data-course={course.id}
                   data-has-syllabus={hasSyl ? '1' : '0'}
+                  data-unsaved={hasDraft ? '1' : '0'}
                   onClick={() => selectCourse(course.id)}
                 >
                   {hasSyl && <span className="syl-course-dot" title={t('syl.hasSyllabus')} aria-hidden="true" />}
@@ -270,6 +268,7 @@ export default function SyllabusPanel({
                     {course.code && <span className="syl-course-code">{course.code} · </span>}
                     {course.name}
                   </span>
+                  {hasDraft && <span className="syl-course-draft">{t('syl.draftMark')}</span>}
                 </button>
               );
             })}
@@ -597,6 +596,17 @@ export default function SyllabusPanel({
               </div>
               <div className="syl-actions-group">
                 {dirty && <span className="syl-unsaved">{t('syl.unsaved')}</span>}
+                {dirty && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    disabled={disabled}
+                    data-testid="syllabus-discard"
+                    onClick={discardDraft}
+                  >
+                    {t('syl.discard')}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="button primary"
