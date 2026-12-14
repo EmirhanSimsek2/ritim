@@ -15,6 +15,7 @@ import {
   type SuggestionSource,
 } from '../src/lib/mail-suggestions.ts';
 import { initialState, type Course, type TrackerState } from '../src/lib/model.ts';
+import { fixSuggestionWeekdays } from '../src/lib/weekday-text.ts';
 import { aiResponseText, TEXT_MODEL } from './ai-models.ts';
 import { digest } from './crypto.ts';
 import { authenticateDeviceToken } from './devices.ts';
@@ -115,6 +116,7 @@ function buildAiPrompt(courses: readonly Course[], referenceDate: string): strin
     '- Set urgency="high" ONLY for exams, assignment/project deadlines with dates, or class cancellations/reschedules.',
     '- Write title (<=100 chars) and summary (1-2 concise sentences, <=240 chars) in Turkish.',
     '- The summary must state what happens, when, and what the student should do; never copy greetings, letterheads or signatures.',
+    '- Never write weekday names (Pazartesi, Salı, ..., Pazar) in title or summary; write dates as "18 Aralık" or "18 Aralık 2026".',
   ].join('\n');
 }
 
@@ -330,8 +332,11 @@ export async function ingestSuggestionItems(
       continue;
     }
     const refined = hint ? { ...aiResult.suggestion, courseId: hint } : aiResult.suggestion;
+    // The model sometimes computes the weekday wrong ("18 Aralık 2026 Cumartesi" for a Friday): weekday names next
+    // to an explicit date are recomputed from that date before the suggestion is stored or pushed.
+    const corrected = fixSuggestionWeekdays(refined, referenceDate);
     // Aciliyet bugüne göre: geçmişte kalmış bir tarih (eski duyuru) push tetiklemez.
-    const suggestion = clampPastUrgency(refined, today);
+    const suggestion = clampPastUrgency(corrected, today);
     if (options.keep && !options.keep(suggestion)) {
       result.skipped++;
       continue;
