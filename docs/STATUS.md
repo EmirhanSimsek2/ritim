@@ -27,19 +27,19 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `d16f7087-4aad-4e7a-9c59-25ba002fd795`** (2026-12-13, iOS bottom tab bar / Spark button stay
-  docked: phone shell scrolls inside `.main`; branch `fix/ios-fixed-tabbar` from `feat/sabah-ozeti`, commit `ace0f9b`,
-  no migration; not pushed — waiting for iPhone check).
-- Rollback target: `5c816cae-083c-46cd-80af-1be0a537dcd2`. Backup: `ritim-yedek-IOS-TABBAR-ONCESI-2026-12-13.sql`.
+- Current: **Version `4eacfa1b-a395-4ba3-949b-2cd7d75affc8`** (2026-12-14, course syllabus panel + `get_syllabus` MCP
+  tool, AI weekday fix; deployed from `main` at merge commit `0d94492`, pushed; no migration).
+- Rollback target: `d16f7087-4aad-4e7a-9c59-25ba002fd795`. Backup: `ritim-yedek-IZLENCE-ONCESI-2026-12-14.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Course syllabus ("İzlence")** (merged into `main` from `feat/syllabus`, not deployed, no migration): `TrackerState.syllabi`
-(`src/lib/syllabus-schema.ts`, `src/lib/syllabus.ts`, `src/lib/syllabus-parse.ts`, `src/grades/SyllabusPanel.tsx`,
-`worker/mcp-syllabus.ts` `get_syllabus` read-only MCP tool). No D1 migration needed before deploy.
+**Course syllabus ("İzlence")** (live as `4eacfa1b`): `TrackerState.syllabi` (`src/lib/syllabus-schema.ts`,
+`src/lib/syllabus.ts`, `src/lib/syllabus-parse.ts`, `src/grades/SyllabusPanel.tsx`, `worker/mcp-syllabus.ts`
+`get_syllabus` read-only MCP tool). User steps: enter syllabi in Not durumu › İzlence, then check `get_syllabus` in the
+claude.ai connector.
 
-**Canvas/mail weekday fix** (merged into `main` from `fix/canvas-weekday`, not deployed, no migration): the AI summary said
+**Canvas/mail weekday fix** (live as `4eacfa1b`): the AI summary said
 "18 Aralık 2026 Cumartesi" for a Friday quiz; `src/lib/weekday-text.ts` now recomputes weekday names next to explicit
 dates before a suggestion is stored or pushed (`worker/mail-ingest.ts`). Cards already stored keep their old text.
 
