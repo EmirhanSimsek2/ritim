@@ -14,6 +14,11 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Etkinlik en fazla 200 gün sürebilir.': 'An event can last at most 200 days.',
   'Telafi tarihi yalnızca telafi gününde seçilir.': 'A make-up date can only be set on a make-up day.',
   'Etkinlik kimlikleri tekrarlanamaz.': 'Event IDs cannot repeat.',
+  // syllabus-schema.ts
+  'Farklı işlenen haftada gerçekte ne işlendiğini yaz.': 'Describe what was actually covered in the modified week.',
+  'Hafta numaraları tekrarlanamaz.': 'Week numbers cannot repeat.',
+  'Kaynak boş olamaz.': 'A resource cannot be empty.',
+  'İzlence verisi çok büyük.': 'The syllabus data is too large.',
   // model.ts
   'Ders kimliğini kontrol et.': 'Check the course ID.',
   'Ders adı boş olamaz.': 'The course name cannot be empty.',
