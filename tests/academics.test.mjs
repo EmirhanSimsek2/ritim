@@ -8,6 +8,7 @@ import {
   academicWeekForDate,
   activeCourses,
   activeSlotAt,
+  activeTerm,
   isSlotSkipped,
   makeCourseId,
   resolveCourses,
@@ -99,8 +100,9 @@ test('iki seviyeli üstü çizme: bu hafta ve dönem boyu bağımsız çalışı
   assert.equal(activeSlotAt([slot], '2026-12-07', '15:00', week), null);
 });
 
-test('CoursesView: haftalık program, üstü çizili boş zaman rozeti ve Tarih ekle düğmesini render eder', () => {
+test('CoursesView: kompakt ders programı kartı, büyüyen tablo modalında dönem boyu boş rozeti ve Tarih ekle düğmesini render eder', () => {
   const { default: CoursesView } = loadComponent('../src/components/CoursesView.tsx', import.meta.url);
+  const { default: WeeklyScheduleModal } = loadComponent('../src/components/WeeklyScheduleModal.tsx', import.meta.url);
   const state = {
     ...initialState(),
     scheduleSlots: [
@@ -129,8 +131,31 @@ test('CoursesView: haftalık program, üstü çizili boş zaman rozeti ve Tarih 
   assert.match(html, /data-testid="weekly-schedule-card"/);
   assert.match(html, /Haftalık ders programı/);
   assert.match(html, /Differential Equations/);
-  assert.match(html, /Dönem boyu boş/);
   assert.match(html, /Tarih ekle/);
+
+  const modalHtml = renderToStaticMarkup(
+    createElement(WeeklyScheduleModal, {
+      open: true,
+      onClose: () => {},
+      state,
+      allCourses: resolveCourses(state),
+      liveCourses: activeCourses(state),
+      term: activeTerm(state),
+      slots: state.scheduleSlots,
+      scheduleWeek: '2026-12-07',
+      onChangeWeek: () => {},
+      locked: false,
+      formError: '',
+      onClearError: () => {},
+      onToggleWeekSkip: async () => {},
+      onToggleTermSkip: async () => {},
+      onDeleteSlot: async () => {},
+      onAddSlot: async () => true,
+    }),
+  );
+  assert.match(modalHtml, /data-testid="weekly-schedule-modal"/);
+  assert.match(modalHtml, /data-skipped="term"/);
+  assert.match(modalHtml, /Dönem boyu boş/);
 });
 
 test('Worker PUT /api/state: eski istemci courses/terms/scheduleSlots alanlarını göndermese de korur', async () => {

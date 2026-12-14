@@ -1,4 +1,5 @@
-/* v3 Faz 2: Haftalık ders programı, iki seviyeli üstü çizme (boş zaman görünümü) ve akademik takvim */
+/* Weekly schedule launch card, fullscreen timetable modal, collapsible sections and compact course list. */
+
 .schedule-header-actions {
   display: flex;
   align-items: center;
@@ -6,135 +7,431 @@
   flex-wrap: wrap;
 }
 
-.schedule-week-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 16px;
-}
-
 .schedule-week-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
+  gap: 5px;
+  padding: 4px 10px;
   border-radius: 999px;
   background: var(--light);
   border: 1px solid var(--accent-line);
   color: var(--green);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.schedule-days {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 12px;
+/* Compact launch card on the Courses tab */
+.schedule-launch-section {
+  padding: 0;
+  overflow: hidden;
 }
 
-.schedule-day-col {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 12px;
-  background: var(--field-bg);
+.schedule-launch-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 16px 18px;
+  text-align: left;
+  color: var(--ink);
+  transition: background 0.15s;
+}
+
+.schedule-launch-btn:hover {
+  background: var(--light);
+}
+
+.schedule-launch-main {
+  min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-
-.schedule-day-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   gap: 6px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--line);
 }
 
-.schedule-day-head strong {
-  font-size: 13px;
+.schedule-launch-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.schedule-launch-top h2 {
+  font-size: 16px;
   color: var(--ink);
 }
 
-.schedule-day-head small {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.schedule-day-holiday {
-  font-size: 11px;
-  color: var(--green);
-  background: var(--light);
-  border: 1px solid var(--accent-line);
-  border-radius: 6px;
-  padding: 3px 8px;
-}
-
-.schedule-day-empty {
+.schedule-launch-summary {
   font-size: 12px;
   color: var(--muted);
-  padding: 6px 0;
+  line-height: 1.4;
 }
 
-.schedule-slot {
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--green);
-  border-radius: 9px;
-  padding: 9px 10px;
+.schedule-launch-action {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--light);
+  border: 1px solid var(--accent-line);
+  color: var(--green);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+/* Fullscreen / large weekly timetable modal */
+.sched-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.sched-modal-sheet {
+  width: min(1040px, 100%);
+  height: min(86dvh, 780px);
   background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 18px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  overflow: hidden;
+  box-shadow: 0 20px 50px color-mix(in srgb, var(--ink) 16%, transparent);
 }
 
-.schedule-slot.skipped {
-  opacity: 0.62;
+.sched-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px 10px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.sched-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.sched-modal-title-wrap h2 {
+  font-size: 16px;
+  color: var(--ink);
+}
+
+.sched-modal-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.sched-modal-add-btn {
+  min-height: 34px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.sched-modal-weekbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--field-bg);
+  flex-shrink: 0;
+}
+
+.sched-modal-weekbar .date-nav strong {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.sched-modal-form {
+  margin: 10px 14px;
+  flex-shrink: 0;
+  max-height: 46dvh;
+  overflow-y: auto;
+}
+
+.sched-modal-empty {
+  padding: 32px 18px;
+  text-align: center;
+  flex: 1;
+}
+
+.sched-grid-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 10px 12px 12px;
+  background: var(--paper);
+}
+
+.sched-grid {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-height: 440px;
+  height: 100%;
+  column-gap: 4px;
+  row-gap: 6px;
+}
+
+.sched-grid[data-cols='6'],
+.sched-grid[data-cols='7'] {
+  min-width: 440px;
+}
+
+.sched-grid-corner {
+  min-height: 1px;
+}
+
+.sched-col-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 3px;
+  border-radius: 9px;
+  background: var(--field-bg);
+  border: 1px solid var(--line);
+  text-align: center;
+  min-width: 0;
+}
+
+.sched-col-head.is-today {
+  background: var(--light);
+  border-color: var(--accent-line);
+}
+
+.sched-col-head strong {
+  font-size: 12px;
+  color: var(--ink);
+  line-height: 1.1;
+}
+
+.sched-col-head.is-today strong {
+  color: var(--green);
+}
+
+.sched-col-head small {
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-col-tag {
+  font-size: 9px;
+  font-weight: 600;
+  padding: 1px 5px;
+  border-radius: 999px;
+  line-height: 1.3;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-col-tag.is-holiday {
+  background: var(--light);
+  color: var(--green);
+  border: 1px solid var(--accent-line);
+}
+
+.sched-col-tag.is-makeup {
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px dashed var(--accent-line);
+}
+
+.sched-time-axis {
+  position: relative;
+  min-height: 380px;
+}
+
+.sched-time-tick {
+  position: absolute;
+  left: 0;
+  right: 4px;
+  transform: translateY(-50%);
+  text-align: right;
+  font-size: 10px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.sched-day-lane {
+  position: relative;
+  min-height: 380px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field-bg);
+  overflow: hidden;
+}
+
+.sched-day-lane.is-today {
+  background: color-mix(in srgb, var(--light) 45%, var(--field-bg));
+  border-color: var(--accent-line);
+}
+
+.sched-hour-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  border-top: 1px dashed var(--line);
+  pointer-events: none;
+}
+
+.sched-cell {
+  position: absolute;
+  padding: 4px 5px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--slot-color, var(--green)) 40%, var(--line));
+  border-left: 3px solid var(--slot-color, var(--green));
+  background: color-mix(in srgb, var(--slot-color, var(--green)) 14%, var(--paper));
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 1px;
+  text-align: left;
+  overflow: hidden;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+.sched-cell:hover {
+  z-index: 2;
+  background: color-mix(in srgb, var(--slot-color, var(--green)) 22%, var(--paper));
+}
+
+.sched-cell.is-selected {
+  z-index: 3;
+  outline: 2px solid var(--green);
+  outline-offset: -1px;
+}
+
+.sched-cell.is-skipped {
+  opacity: 0.58;
   border-style: dashed;
   background: var(--bg);
 }
 
-.schedule-slot.skipped .schedule-slot-title,
-.schedule-slot.skipped .schedule-slot-time {
+.sched-cell.is-skipped .sched-cell-code,
+.sched-cell.is-skipped .sched-cell-name {
   text-decoration: line-through;
 }
 
-.schedule-slot-main {
+.sched-cell.is-makeup {
+  border-style: dashed;
+}
+
+.sched-cell-code {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-cell-name {
+  font-size: 10px;
+  color: var(--ink);
+  line-height: 1.15;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.sched-cell-room {
+  font-size: 10px;
+  color: var(--muted);
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Bottom slot inspector inside timetable modal */
+.sched-inspector {
+  border-top: 1px solid var(--line);
+  background: var(--field-bg);
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+.sched-inspector-hint {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 4px 0;
+}
+
+.sched-inspector-body {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  text-align: left;
-  width: 100%;
-  padding: 0;
-  min-height: 0;
+  gap: 10px;
 }
 
-.schedule-slot-time {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.schedule-slot-title {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  overflow-wrap: anywhere;
-}
-
-.schedule-slot-meta {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.schedule-slot-footer {
+.sched-inspector-info {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sched-inspector-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sched-inspector-text strong {
+  font-size: 13px;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-inspector-text small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.sched-inspector-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.sched-inspector-actions .button {
+  min-height: 36px;
+  padding: 6px 12px;
+  font-size: 12px;
+}
+
+.sched-inspector-actions .icon-button.danger {
+  margin-left: auto;
 }
 
 .schedule-free-tag {
@@ -145,23 +442,12 @@
   border: 1px solid var(--accent-line);
   border-radius: 999px;
   padding: 2px 8px;
+  white-space: nowrap;
 }
 
-.schedule-slot-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.schedule-slot-actions .text-button {
-  min-height: 32px;
-  font-size: 11px;
-  padding: 2px 6px;
-}
-
+/* Inline forms inside CoursesView & modal */
 .schedule-inline-form {
-  margin-top: 14px;
+  margin: 12px 0;
   padding: 14px;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -177,36 +463,202 @@
   flex-wrap: wrap;
 }
 
-.course-card-actions {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
+/* Shared collapsible accordion card (My courses & Academic calendar) */
+.collapsible-card {
+  padding: 0;
+  overflow: hidden;
 }
 
-.courses-toolbar {
+.collapsible-trigger {
+  width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
+  padding: 14px 16px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+  list-style: none;
+  transition: background 0.15s;
+}
+
+.collapsible-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.collapsible-body-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+
+.collapsible-trigger:hover {
+  background: var(--light);
+}
+
+.collapsible-lead-icon {
+  color: var(--green);
+  flex-shrink: 0;
+}
+
+.collapsible-title-group {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.collapsible-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.collapsible-title-row h2 {
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.collapsible-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--light);
+  border: 1px solid var(--accent-line);
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.collapsible-preview {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collapsible-chevron {
+  color: var(--muted);
+  flex-shrink: 0;
+  transition: transform 0.18s ease;
+}
+
+.collapsible-card.is-open .collapsible-chevron,
+.course-photos-archive.is-open .collapsible-chevron {
+  transform: rotate(180deg);
+}
+
+.collapsible-add-btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+
+.collapsible-body {
+  padding: 4px 16px 16px;
+  border-top: 1px solid var(--line);
+}
+
+/* Compact single-row My Courses list */
+.course-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+
+.course-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+
+.course-row:last-child {
+  border-bottom: 0;
+}
+
+.course-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.course-row-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.course-row-code {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.course-row-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.course-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.course-row-duration {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--green);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.course-row-study {
+  min-height: 32px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--light);
+  color: var(--green);
+  font-size: 11px;
+  gap: 4px;
 }
 
 .course-archived-list {
-  margin-top: 12px;
+  margin-top: 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 10px 14px;
-  background: var(--paper);
+  border-radius: 10px;
+  padding: 6px 12px;
+  background: var(--field-bg);
 }
 
 .course-archived-list summary {
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12px;
   color: var(--muted);
-  min-height: 36px;
+  min-height: 32px;
   display: flex;
   align-items: center;
 }
@@ -216,19 +668,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 8px 0;
+  padding: 7px 0;
   border-top: 1px solid var(--line);
-  font-size: 13px;
+  font-size: 12px;
 }
 
 .term-summary-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  padding: 12px 14px;
-  margin-bottom: 16px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--light);
@@ -236,17 +688,95 @@
   color: var(--ink);
 }
 
-/* Academic calendar: make-up day note and the slots it borrows from another weekday (read-only). */
-.schedule-day-makeup {
-  font-size: 11px;
-  color: var(--ink);
-  background: var(--field-bg);
-  border: 1px dashed var(--accent-line);
-  border-radius: 6px;
-  padding: 3px 8px;
-}
+@media (max-width: 720px) {
+  .schedule-launch-btn {
+    padding: 14px 14px;
+  }
 
-.schedule-slot.makeup {
-  border-style: dashed;
-  background: var(--field-bg);
+  .schedule-launch-top h2 {
+    font-size: 15px;
+  }
+
+  .sched-modal-backdrop {
+    padding: 0;
+  }
+
+  .sched-modal-sheet {
+    width: 100%;
+    height: 100dvh;
+    border-radius: 0;
+    border: 0;
+  }
+
+  .sched-modal-head {
+    padding: 12px 12px 8px;
+  }
+
+  .sched-modal-add-btn span {
+    display: none;
+  }
+
+  .sched-modal-weekbar {
+    padding: 6px 10px;
+  }
+
+  .sched-grid-scroll {
+    padding: 8px 6px 10px;
+  }
+
+  .sched-grid {
+    min-height: 420px;
+    column-gap: 3px;
+  }
+
+  .sched-cell {
+    padding: 3px 3px;
+  }
+
+  .sched-cell-code {
+    font-size: 10px;
+  }
+
+  .sched-cell-name {
+    display: none;
+  }
+
+  .sched-cell-room {
+    font-size: 9px;
+  }
+
+  .collapsible-trigger {
+    padding: 11px 8px 11px 12px;
+  }
+
+  .collapsible-body {
+    padding: 4px 12px 14px;
+  }
+
+  .collapsible-add-btn span {
+    display: none;
+  }
+
+  .course-row-main {
+    flex-direction: column;
+    gap: 1px;
+  }
+
+  .course-row-study-label {
+    display: none;
+  }
+
+  .exam-calendar-card .card-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+
+  .exam-calendar-card .calendar-list {
+    gap: 8px;
+  }
+
+  .exam-calendar-card .calendar-item {
+    padding: 10px 12px;
+  }
 }
