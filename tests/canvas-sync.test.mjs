@@ -385,3 +385,39 @@ test('prefs: digest hour / days and Canvas toggle are validated and saved', asyn
     ctx.close();
   }
 });
+
+test('scan: a weekday the AI computed wrong is recomputed from the date before the card is stored', async () => {
+  const ctx = await setup({ anns: [DEFAULT_ANNS[0]] });
+  const prompts = [];
+  ctx.env.AI = {
+    async run(_model, { messages }) {
+      prompts.push(messages[0].content);
+      return {
+        response: JSON.stringify({
+          relevant: true,
+          kind: 'exam',
+          urgency: 'high',
+          courseId: null,
+          // 2026-12-17 is a Thursday (Perşembe); the model claims Friday.
+          title: 'Quiz 3 — 17 Aralık Cuma',
+          summary: "17 Aralık 2026 Cuma günü dersin ilk saatinde quiz yapılacak.",
+          startDate: '2026-12-17',
+          endDate: null,
+        }),
+      };
+    },
+  };
+  try {
+    const res = await runCanvasAnnouncementScan(ctx.env, { now: SCAN_AT, fetchImpl: ctx.fetchImpl });
+    assert.deepEqual([res.created, res.pushed], [1, 1]);
+    assert.match(prompts[0], /Never write weekday names/);
+    const row = await ctx.DB.prepare('SELECT title,summary,start_date FROM mail_suggestions').first();
+    assert.deepEqual(row, {
+      title: 'Quiz 3 — 17 Aralık Perşembe',
+      summary: '17 Aralık 2026 Perşembe günü dersin ilk saatinde quiz yapılacak.',
+      start_date: '2026-12-17',
+    });
+  } finally {
+    ctx.close();
+  }
+});
