@@ -27,14 +27,14 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `4eacfa1b-a395-4ba3-949b-2cd7d75affc8`** (2026-12-14, course syllabus panel + `get_syllabus` MCP
-  tool, AI weekday fix; deployed from `main` at merge commit `0d94492`, pushed; no migration).
-- Rollback target: `d16f7087-4aad-4e7a-9c59-25ba002fd795`. Backup: `ritim-yedek-IZLENCE-ONCESI-2026-12-14.sql`.
+- Current: **Version `8cdd64fe-da6d-4a82-9a7d-edc434d3493c`** (2026-12-14, syllabus MCP write/delete tools; deployed
+  from `main` at merge commit `5d5a472`, pushed; no migration).
+- Rollback target: `4eacfa1b-a395-4ba3-949b-2cd7d75affc8`. Backup: `ritim-yedek-IZLENCE-MCP-YAZMA-ONCESI-2026-12-14.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Syllabus MCP write tools** (not deployed, no migration): `update_syllabus_week`, `update_syllabus_course`,
+**Syllabus MCP write tools** (live as `8cdd64fe`, no migration): `update_syllabus_week`, `update_syllabus_course`,
 `delete_syllabus_item` in `worker/mcp-syllabus-write.ts`. After deploy, reconnect the claude.ai connector so the new
 tools appear.
 
