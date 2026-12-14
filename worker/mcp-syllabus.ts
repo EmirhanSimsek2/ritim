@@ -9,7 +9,6 @@ import {
   syllabusProgress,
   termForCourse,
   weekDates,
-  type CourseSyllabus,
 } from '../src/lib/syllabus.ts';
 import { loadMeta, registerMcpTool } from './mcp.ts';
 
@@ -20,16 +19,17 @@ const json = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(d
 
 const compactCode = (s: string) => foldTr(s).replace(/\s+/g, '');
 
-function matchesCourseFilter(
+/** Match a free-text course query (Ritim id, code with/without spaces, or name) against one course. */
+export function matchesCourseQuery(
   query: string,
-  syllabus: CourseSyllabus,
+  courseId: string,
   course: Course | undefined,
 ): boolean {
   const qFold = foldTr(query).trim();
   if (!qFold) return true;
   const qCompact = compactCode(query);
 
-  if (foldTr(syllabus.courseId) === qFold) return true;
+  if (foldTr(courseId) === qFold) return true;
   if (!course) return false;
 
   if (course.code && compactCode(course.code) === qCompact) return true;
@@ -73,7 +73,7 @@ registerMcpTool({
     const rawFilter = typeof args.course === 'string' ? args.course.trim() : '';
 
     const matched = rawFilter
-      ? saved.filter((s) => matchesCourseFilter(rawFilter, s, byId.get(s.courseId)))
+      ? saved.filter((s) => matchesCourseQuery(rawFilter, s.courseId, byId.get(s.courseId)))
       : saved;
 
     if (rawFilter && matched.length === 0) {
