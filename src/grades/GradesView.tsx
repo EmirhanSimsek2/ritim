@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { GraduationCap, Plus, RefreshCw } from 'lucide-react';
 import { LocalText, useT } from '../i18n/index.ts';
 import { fetchJson } from '../lib/api';
@@ -13,15 +13,21 @@ import {
   type GradeCourse,
 } from '../lib/grades';
 import type { TrackerState } from '../lib/model';
+import type { Syllabi } from '../lib/syllabus-schema';
 import GradeCourseCard from './GradeCourseCard';
 import GradeCourseEditor from './GradeCourseEditor';
+import { getSyllabusDrafts, subscribeSyllabusDrafts } from './syllabus-drafts';
 import '../grades.css';
+
+const SyllabusPanel = lazy(() => import('./SyllabusPanel'));
+const syllabusDraftsExist = () => getSyllabusDrafts().size > 0;
 
 type Props = {
   state: TrackerState;
   readOnly?: boolean;
   demo?: boolean;
   onSave: (book: Gradebook, message: string) => Promise<boolean>;
+  onSaveSyllabi?: (syllabi: Syllabi, message: string) => Promise<boolean>;
 };
 
 type CanvasState =
@@ -31,8 +37,10 @@ type CanvasState =
   | { status: 'ready'; data: CanvasGradesPayload };
 
 /** Grades tab: per-course weighted average over the graded part, Canvas items (read-only) + manual items. */
-export default function GradesView({ state, readOnly = false, demo = false, onSave }: Props) {
+export default function GradesView({ state, readOnly = false, demo = false, onSave, onSaveSyllabi }: Props) {
   const t = useT();
+  const [view, setView] = useState<'grades' | 'syllabus'>('grades');
+  const hasSyllabusDrafts = useSyncExternalStore(subscribeSyllabusDrafts, syllabusDraftsExist, syllabusDraftsExist);
   const book: Gradebook = state.gradebook ?? { courses: [] };
   const [canvas, setCanvas] = useState<CanvasState>(demo ? { status: 'demo' } : { status: 'loading' });
   const [adding, setAdding] = useState<GradeCourse | null>(null);
@@ -93,7 +101,28 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
 
   return (
     <div className="grades" data-testid="grades-view">
-      <section className="card grades-head">
+      <div className="grades-switch" role="group" aria-label={t('syl.switchAria')} data-testid="grades-switch">
+        <button type="button" aria-pressed={view === 'grades'} onClick={() => setView('grades')}>
+          {t('syl.tabGrades')}
+        </button>
+        <button type="button" aria-pressed={view === 'syllabus'} onClick={() => setView('syllabus')}>
+          {t('syl.tabSyllabus')}
+          {hasSyllabusDrafts && <span className="grades-switch-draft"> {t('syl.draftMark')}</span>}
+        </button>
+      </div>
+
+      {view === 'syllabus' ? (
+        <Suspense fallback={<p className="helper">{t('syl.loading')}</p>}>
+          <SyllabusPanel
+            state={state}
+            readOnly={readOnly}
+            onSave={onSaveSyllabi ?? (async () => false)}
+            onOpenGrades={() => setView('grades')}
+          />
+        </Suspense>
+      ) : (
+        <>
+          <section className="card grades-head">
         <div className="card-heading">
           <div>
             <h2>
@@ -173,6 +202,8 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
           onDelete={() => commit({ courses: book.courses.filter((c) => c.id !== course.id) }, t('grades.toastDeleted'))}
         />
       ))}
+        </>
+      )}
     </div>
   );
 }

@@ -14,6 +14,7 @@ import { projectsSchema, projectWipLimitSchema } from './projects.ts';
 import { milestoneGoalsSchema } from './milestone-goals.ts';
 import { appearanceSchema } from './appearance-sync.ts';
 import { gradebookSchema } from './grades-schema.ts';
+import { syllabiSchema } from './syllabus-schema.ts';
 import { academicSchema } from './academic-schema.ts';
 import { academicCalendarSchema } from './academic-calendar-schema.ts';
 import { blockSchema, blocksSchema, planTemplatesSchema } from './timeline.ts';
@@ -266,6 +267,8 @@ export const stateSchema = z.object({
   appearance: appearanceSchema.optional(),
   // Grades tab: syllabus weights, manual grades and Canvas mapping per course (older records lack it).
   gradebook: gradebookSchema.optional(),
+  // Course syllabus: planned vs. actually covered topics, resources and notes per Ritim course (older records lack it).
+  syllabi: syllabiSchema.optional(),
   // Academic status: curriculum, attempts, prerequisites, AI notes, GPA scenario (older records lack it).
   academic: academicSchema.optional(),
   // Academic calendar: term dates, holidays, make-up days, exams and deadlines (older records lack it).

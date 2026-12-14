@@ -90,6 +90,15 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   come from `GET /api/canvas/grades` (`worker/canvas-grades.ts`, session cookie, same read-only client) and are never
   stored. The average covers only the graded part (ungraded / missing / excused / pending review count as empty, not 0).
   The Worker keeps `gradebook` when an older client omits it. MCP `get_grades` (mcp-read) returns the same calculation.
+- **Course syllabus ("İzlence")** (`src/grades/SyllabusPanel.tsx`, no migration): `TrackerState.syllabi` (schemas in
+  `src/lib/syllabus-schema.ts`, capped at 60 000 chars; lazy logic in `src/lib/syllabus.ts` and paste parser in
+  `src/lib/syllabus-parse.ts`) stores per-Ritim-course weekly planned topics, actual status (`open` / `asPlanned` /
+  `different` / `noClass`), actual covered text, notes, resources and source. Rendered as a `Notlar | İzlence` view
+  inside the lazy Grades tab (`SyllabusPanel` itself is `React.lazy`); reads grade weights from `state.gradebook`
+  (matched via `courseCodeTokens`) and exams from `state.exams` without duplicating either. The Worker preserves
+  `syllabi` when older clients omit it. MCP `get_syllabus` (`worker/mcp-syllabus.ts`, `mcp-read`) returns all or a
+  filtered course's syllabus with term week dates, progress summary, joined weights/exams and explicit guidance that
+  `actual`/`status` override `planned`.
 - **Academic status tab** (`src/academic/`, no migration): `TrackerState.academic` (schema `src/lib/academic-schema.ts`,
   logic `src/lib/academic.ts`) holds the official summary, curriculum courses with attempt history and prerequisites,
   AI notes and a GPA scenario. GPA is ECTS-weighted (AGÜ: latest graded attempt; S/U/EX/W/I excluded, NA = 0; letter
