@@ -20,13 +20,21 @@ export type CanvasAnnouncementInput = {
 };
 
 /**
- * Course-code tokens ("MATH 103/165" → ["MATH103"], "EE204-S1" → ["EE204"]): 2+ letters then 2+ digits, not preceded
- * by a letter/digit, so "EEE 204" never yields "EE204" and a bare number like "165" never matches on its own.
+ * Course-code tokens ("MATH 103/165" → ["MATH103", "MATH165"], "EE204-S1" → ["EE204"]): 2+ letters then 2+ digits
+ * (with optional `/digits` alternatives sharing the same prefix), not preceded by a letter/digit, so "EEE 204"
+ * never yields "EE204" and a bare number like "165" never matches on its own.
  */
-function codeTokens(text: string): string[] {
+export function courseCodeTokens(text: string): string[] {
   const upper = foldTr(text).toUpperCase();
-  return [...upper.matchAll(/(?<![A-Z0-9])([A-Z]{2,})\s*-?\s*(\d{2,})(?!\d)/g)].map((m) => m[1] + m[2]);
+  const out: string[] = [];
+  for (const m of upper.matchAll(/(?<![A-Z0-9])([A-Z]{2,})\s*-?\s*(\d{2,}(?:\s*\/\s*\d{2,})*)(?!\d)/g)) {
+    const prefix = m[1];
+    for (const num of m[2].split('/')) out.push(prefix + num.trim());
+  }
+  return out;
 }
+
+const codeTokens = courseCodeTokens;
 
 const nameWords = (s: string) => foldTr(s).split(/[^a-z0-9]+/).filter(Boolean);
 
