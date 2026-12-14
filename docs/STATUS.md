@@ -13,8 +13,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 809 unit tests (1 HKCU registry test skipped outside Windows) + 22 smoke tests (run in CI).
-  First bundle 238.04 kB gzip (measured 2026-12-14 on `feat/syllabus`; 235.00 kB previously) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.22 kB gzip, all lazy).
+- Baseline: 812 unit tests (1 HKCU registry test skipped outside Windows) + 22 smoke tests (run in CI).
+  First bundle 238.09 kB gzip (measured 2026-12-14 on `feat/syllabus`; `main` 235.33 kB) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.27 kB gzip, all lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
   (`data-style="glass"` fixed, `src/glass.css`; Classic removed in v3.1, old `ritim-style` key is ignored and deleted).

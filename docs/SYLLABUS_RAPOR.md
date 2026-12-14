@@ -56,7 +56,7 @@
 - **Dokümantasyon:** `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `docs/SYLLABUS_RAPOR.md`
 
 ## Doğrulama Sonuçları
-- **`npm test`:** **809 / 809 geçti** (sandbox içinde 808 geçti + HKCU Windows kayıt defteri erişimi isteyen 1 mevcut test `tests/install-desktop-registry.test.mjs` sandbox dışında tek başına çalıştırılarak 2/2 geçti; yeni testlerin tamamı sandbox içinde geçti).
+- **`npm test`:** **809 / 809 geçti** (taslak düzeltmesinden sonra **812 / 812**) (sandbox içinde 808 geçti + HKCU Windows kayıt defteri erişimi isteyen 1 mevcut test `tests/install-desktop-registry.test.mjs` sandbox dışında tek başına çalıştırılarak 2/2 geçti; yeni testlerin tamamı sandbox içinde geçti).
 - **`npm run build` (`tsc --noEmit && vite build`):** 0 hata, temiz derleme.
   - İlk paket (`dist/assets/index-*.js`): **238.04 kB gzip** (önceki baseline `docs/STATUS.md`: 235.00 kB gzip; +3.04 kB — `syllabus-schema.ts`, `syl.*` i18n dizgileri ve `demo.ts` örneğinden kaynaklı).
   - Tembel `SyllabusPanel` JS parçası: **5.22 kB gzip** (`18.12 kB`), CSS parçası: **1.26 kB gzip** (`5.30 kB`).
@@ -74,7 +74,7 @@
 ## Açık Sorular / Riskler
 - **Config boyutu büyümesi:** `syllabi` (≤ 60 000 karakter) `tracker_meta.config` içinde diğer yapılandırmalarla birlikte saklanır. Azami `syllabi` + `syllabusGradebook()` + `curriculumAcademic()` + `aguCalendar2026()` kombinasyonunun 250 000 bayt `PUT /api/state` sınırından geçtiği Worker testiyle doğrulandı; ancak ileride `config` içine başka büyük modüller eklenirse toplam boyut izlenmelidir.
 - **Gerçek syllabus yapıştırma uç durumları:** PDF kopyalamalarında sütun sırası kayabilen, çok sütunlu veya tarih sütunu başında gelen (`28 Eyl | 1. Hafta | Konu`) egzotik tablolarda önizleme ekranında kullanıcı kontrolü önemlidir; gerçek AGÜ syllabus metinleri denendikçe `src/lib/syllabus-parse.ts` kolayca genişletilebilir.
-- **Ders değiştirirken kaydedilmemiş taslak:** Seçili derste değişiklik yapıp Kaydet'e basmadan başka bir derse geçildiğinde taslak sıfırlanır (ekranda "Kaydedilmemiş değişiklikler var." uyarısı görünür). İleride istenirse geçişte onay istenebilir.
+- **Kaydedilmemiş taslak (düzeltildi):** Taslaklar artık bileşen yerine sayfa oturumu boyunca bellekte duran bir depoda (`src/grades/syllabus-drafts.ts`) ders başına tutuluyor. Ders, `Notlar | İzlence` görünümü veya sekme değiştirmek yazılanı silmez; kaydedilmemiş dersler ve İzlence anahtarı "(taslak)" ile işaretlenir, "Değişiklikleri geri al" kayıtlı sürüme döner, taslak varken sayfayı kapatmak/yenilemek tarayıcı uyarısı verir. Taslaklar yalnızca bellekte durur: sayfa kapanırsa (uyarıya rağmen) kaybolur. iOS Safari `beforeunload` uyarısını göstermez. Testler: `tests/syllabus-drafts.test.mjs` ve genişletilmiş `tests/smoke/syllabus.smoke.mjs`.
 
 ## Kullanıcının Yapması Gereken Adımlar
 1. `feat/syllabus` dalındaki değişiklikleri ve commit geçmişini incele (`git log --stat main..feat/syllabus` veya yerel `npm run dev` ile `Not durumu › İzlence` görünümünü dene).
