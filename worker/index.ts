@@ -15,6 +15,7 @@ import { mcpRequest } from './mcp.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
+import './mcp-syllabus.ts'; // registers read-only course syllabus MCP tool
 import { canvasGradesRequest } from './canvas-grades.ts'; // also registers MCP get_grades
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
@@ -364,6 +365,9 @@ export default {
             // Grades tab: clients from before it existed must not drop the gradebook.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'gradebook'))
               patch.config.gradebook = oldConfig.gradebook;
+            // Syllabus panel: clients from before it existed must not drop syllabi.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'syllabi'))
+              patch.config.syllabi = oldConfig.syllabi;
             // Academic status / calendar: clients from before they existed must not drop them.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'academic'))
               patch.config.academic = oldConfig.academic;
