@@ -35,6 +35,10 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Canvas/mail weekday fix** (branch `fix/canvas-weekday`, not deployed, no migration): the AI summary said
+"18 Aralık 2026 Cumartesi" for a Friday quiz; `src/lib/weekday-text.ts` now recomputes weekday names next to explicit
+dates before a suggestion is stored or pushed (`worker/mail-ingest.ts`). Cards already stored keep their old text.
+
 **Morning digest + Canvas announcement scan** (live as `5c816cae`). User steps left: Settings › Bildirimler ›
 *Özeti şimdi gönder* (not sent by the agent: needs a session) → check the 07:00 digest next morning → turn Duet off.
 
