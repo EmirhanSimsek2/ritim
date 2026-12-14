@@ -5,7 +5,7 @@
 //   today         today, plan, focus, method, learning, review, insight
 //   today-forms   score, dayForm, readingForm, activity, learn, entry, sleepForm, backlog, planRes
 //   habits-goals  habit, goals, milestone, goalsForm
-//   academics     courses, sched, term, photos, mail, notif, mailSet, grades
+//   academics     courses, sched, term, photos, mail, notif, mailSet, grades, syl
 //   academic-status acad, cal
 //   settings      settings, appearance, mcp, push, sleepSync, theme, backup, syncFail, import, transcribeSet, desktopSet
 //   inventory     inv, invForm, catMove, bulk, lowStock

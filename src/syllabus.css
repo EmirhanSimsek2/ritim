@@ -1,0 +1,80 @@
+/* Syllabus panel (src/grades/SyllabusPanel.tsx). Palette variables only; loaded lazily with the panel. */
+.syl { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.syl-head h2 { display: flex; align-items: center; gap: 8px; }
+.syl-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
+
+.syl-courses { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.syl-course-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field-bg); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; min-height: 36px; text-align: left; }
+.syl-course-btn:hover { background: var(--light); border-color: var(--accent-line); }
+.syl-course-btn[aria-pressed='true'] { background: var(--green); border-color: var(--green); color: var(--accent-ink); font-weight: 600; }
+.syl-course-code { font-size: 11px; opacity: 0.85; }
+.syl-course-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--green); flex-shrink: 0; }
+.syl-course-btn[aria-pressed='true'] .syl-course-dot { background: var(--accent-ink); }
+
+.syl-context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.syl-context-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--field-bg); min-width: 0; }
+.syl-context-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.syl-context-head strong { font-size: 13px; color: var(--ink); }
+.syl-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; }
+.syl-chips li { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+.syl-chips li.syl-chip-rule { border-color: var(--accent-line); color: var(--green); }
+.syl-exams { list-style: none; display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; }
+.syl-exams li { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--ink); flex-wrap: wrap; }
+.syl-exams li span:last-child { color: var(--muted); white-space: nowrap; }
+
+.syl-progress { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
+.syl-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 9px; border-radius: 999px; background: var(--light); color: var(--green); font-weight: 600; }
+.syl-pill-warn { background: var(--paper); border: 1px solid var(--danger-text); color: var(--danger-text); }
+
+.syl-weeks { display: flex; flex-direction: column; gap: 10px; }
+.syl-week { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--field-bg); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.syl-week[data-current='1'] { border-color: var(--green); background: var(--light); }
+.syl-week[data-open-past='1'] { border-color: var(--danger-text); }
+.syl-week-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.syl-week-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.syl-week-meta strong { font-size: 14px; color: var(--ink); }
+.syl-week-dates { font-size: 12px; color: var(--muted); }
+
+.syl-status-group { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.syl-status-btn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: inherit; font-size: 12px; padding: 5px 10px; border-radius: 8px; cursor: pointer; min-height: 30px; }
+.syl-status-btn:hover:not(:disabled) { border-color: var(--accent-line); background: var(--light); }
+.syl-status-btn[aria-pressed='true'] { background: var(--green); border-color: var(--green); color: var(--accent-ink); font-weight: 600; }
+.syl-status-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.syl-week-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.syl-week-fields .field { margin: 0; }
+.syl-week-fields .field input,
+.syl-week-fields .field textarea { width: 100%; box-sizing: border-box; }
+.syl-week-actual { border-left: 3px solid var(--green); padding-left: 10px; }
+
+.syl-resources { display: flex; flex-direction: column; gap: 8px; }
+.syl-resource-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.syl-resource-row input { flex: 1 1 auto; min-width: 0; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--field-bg); color: var(--ink); padding: 7px 10px; font: inherit; font-size: 13px; }
+.syl-resource-row input::placeholder { color: var(--muted); }
+
+.syl-meta-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.syl-meta-grid .field { margin: 0; }
+
+.syl-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.syl-actions-group { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.syl-error { margin-top: 12px; }
+.syl-import-actions { margin-top: 12px; }
+.syl-unsaved { font-size: 12px; color: var(--green); font-weight: 500; }
+.syl-danger { color: var(--danger-text); }
+
+.syl-import { display: flex; flex-direction: column; gap: 10px; }
+.syl-import-warn { font-size: 12px; color: var(--danger-text); margin: 0; }
+.syl-import-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.syl-import-table th,
+.syl-import-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); color: var(--ink); vertical-align: top; overflow-wrap: anywhere; }
+.syl-import-table th { background: var(--light); color: var(--green); font-weight: 600; }
+.syl-table-scroll { overflow-x: auto; max-width: 100%; }
+
+@media (max-width: 720px) {
+  .syl-context { grid-template-columns: minmax(0, 1fr); }
+  .syl-week-top { flex-direction: column; align-items: flex-start; }
+  .syl-status-group { width: 100%; }
+  .syl-status-btn { flex: 1 1 auto; text-align: center; }
+  .syl-actions { flex-direction: column; align-items: stretch; }
+  .syl-actions-group { justify-content: flex-end; }
+}
