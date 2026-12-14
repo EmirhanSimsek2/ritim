@@ -92,6 +92,7 @@ export default function WeeklyScheduleModal({
   const intl = INTL_LOCALES[useLocale().locale];
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const cellRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [slotFormOpen, setSlotFormOpen] = useState(false);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
 
@@ -133,7 +134,7 @@ export default function WeeklyScheduleModal({
       const cal = calendarDay(state.academicCalendar, dayDate);
       const makeupFor = cal.makeup?.makeupFor ?? null;
       const makeupSlots = makeupFor
-        ? slots.filter((s) => s.weekday === weekdayOf(makeupFor))
+        ? slots.filter((s) => s.weekday === weekdayOf(makeupFor) && !s.skippedTerm)
         : [];
       const rawBlocks: GridBlock[] = [
         ...makeupSlots.map((slot) => ({
@@ -168,12 +169,38 @@ export default function WeeklyScheduleModal({
     });
   }, [visibleWeekdays, scheduleWeek, slots, term, state.academicCalendar]);
 
-  const allShownSlots = useMemo(
-    () => dayColumns.flatMap((d) => d.blocks.map((b) => b.slot)),
+  // Compute grid bounds from laid-out blocks (after 20-minute visual minimum) so short late slots are never clipped.
+  const allShownBlocks = useMemo(
+    () => dayColumns.flatMap((d) => d.blocks),
     [dayColumns],
   );
-  const bounds = useMemo(() => computeTimeBounds(allShownSlots), [allShownSlots]);
+  const bounds = useMemo(() => computeTimeBounds(allShownBlocks), [allShownBlocks]);
   const totalMinutes = Math.max(60, bounds.endMin - bounds.startMin);
+
+  const weekNotices = useMemo(() => {
+    const items: Array<{ key: string; kind: 'holiday' | 'makeup'; text: string }> = [];
+    for (const col of dayColumns) {
+      const dayPrefix = `${t(WEEKDAY_KEYS[col.weekday])} (${formatDate(col.dayDate, false, intl)})`;
+      const holiday = col.cal.offLabel ?? col.dayInfo.holiday;
+      if (holiday) {
+        const detail =
+          col.cal.offLabel && col.cal.offFrom
+            ? t('sched.halfDay', { label: col.cal.offLabel, time: col.cal.offFrom })
+            : holiday;
+        items.push({ key: `h-${col.dayDate}`, kind: 'holiday', text: `${dayPrefix} · ${detail}` });
+      }
+      if (col.cal.makeup) {
+        const detail = col.makeupFor
+          ? t('sched.makeupFollows', {
+              day: t(WEEKDAY_KEYS[weekdayOf(col.makeupFor)]),
+              date: formatDate(col.makeupFor, false, intl),
+            })
+          : t('sched.makeupUnset');
+        items.push({ key: `m-${col.dayDate}`, kind: 'makeup', text: `${dayPrefix} · ${detail}` });
+      }
+    }
+    return items;
+  }, [dayColumns, t, intl]);
 
   const selectedBlock = useMemo(() => {
     if (!selectedKey) return null;
@@ -196,6 +223,19 @@ export default function WeeklyScheduleModal({
           selectedBlock.cal,
         )
       : null;
+
+  function dismissInspector(target: 'cell' | 'close') {
+    const prevKey = selectedKey;
+    setSelectedKey(null);
+    if (target === 'cell' && prevKey) {
+      const cellEl = cellRefs.current.get(prevKey);
+      if (cellEl?.isConnected) {
+        cellEl.focus();
+        return;
+      }
+    }
+    closeBtnRef.current?.focus();
+  }
 
   return (
     <div
@@ -282,8 +322,21 @@ export default function WeeklyScheduleModal({
           </div>
         </div>
 
+        {weekNotices.length > 0 && (
+          <div className="sched-week-notices" data-testid="schedule-week-notices">
+            {weekNotices.map((notice) => (
+              <span
+                key={notice.key}
+                className={`sched-week-notice is-${notice.kind}`}
+              >
+                {notice.text}
+              </span>
+            ))}
+          </div>
+        )}
+
         {formError && (
-          <div className="error-banner" role="alert">
+          <div className="error-banner sched-modal-error" role="alert">
             <span>{formError}</span>
           </div>
         )}
@@ -378,30 +431,14 @@ export default function WeeklyScheduleModal({
                       <span
                         className="sched-col-tag is-holiday"
                         data-testid="schedule-day-holiday"
-                        title={
-                          col.cal.offLabel && col.cal.offFrom
-                            ? t('sched.halfDay', {
-                                label: col.cal.offLabel,
-                                time: col.cal.offFrom,
-                              })
-                            : holiday
-                        }
                       >
-                        {t('sched.freeHoliday')}
+                        {col.cal.offFrom ? `½ ${col.cal.offFrom}` : t('sched.freeHoliday')}
                       </span>
                     )}
                     {col.cal.makeup && (
                       <span
                         className="sched-col-tag is-makeup"
                         data-testid="schedule-day-makeup"
-                        title={
-                          col.makeupFor
-                            ? t('sched.makeupFollows', {
-                                day: t(WEEKDAY_KEYS[weekdayOf(col.makeupFor)]),
-                                date: formatDate(col.makeupFor, false, intl),
-                              })
-                            : t('sched.makeupUnset')
-                        }
                       >
                         {t('cal.kind.makeup')}
                       </span>
@@ -462,14 +499,17 @@ export default function WeeklyScheduleModal({
                       const selected = selectedKey === block.key;
                       const color = c?.color ?? 'var(--green)';
                       const codeLabel = shortCourseLabel(c, block.slot.courseId);
-                      const statusLabel = status.skipped
-                        ? status.reason === 'term'
-                          ? t('sched.freeTerm')
-                          : status.reason === 'holiday'
-                            ? t('sched.freeHoliday')
-                            : t('sched.freeWeek')
-                        : null;
+                      const statusLabel = block.isMakeup
+                        ? t('cal.kind.makeup')
+                        : status.skipped
+                          ? status.reason === 'term'
+                            ? t('sched.freeTerm')
+                            : status.reason === 'holiday'
+                              ? t('sched.freeHoliday')
+                              : t('sched.freeWeek')
+                          : null;
                       const cellAria = [
+                        `${t(WEEKDAY_KEYS[block.weekday])} ${formatDate(block.dayDate, false, intl)}`,
                         c?.name ?? block.slot.courseId,
                         `${block.slot.start}–${block.slot.end}`,
                         block.slot.room,
@@ -480,6 +520,10 @@ export default function WeeklyScheduleModal({
                       return (
                         <button
                           key={block.key}
+                          ref={(el) => {
+                            if (el) cellRefs.current.set(block.key, el);
+                            else cellRefs.current.delete(block.key);
+                          }}
                           type="button"
                           className={`sched-cell ${status.skipped ? 'is-skipped' : ''} ${block.isMakeup ? 'is-makeup' : ''} ${selected ? 'is-selected' : ''}`}
                           style={{
@@ -515,7 +559,11 @@ export default function WeeklyScheduleModal({
           </div>
         )}
 
-        <footer className="sched-inspector" data-testid="schedule-slot-inspector">
+        <footer
+          className="sched-inspector"
+          data-testid="schedule-slot-inspector"
+          aria-live="polite"
+        >
           {selectedBlock ? (
             <div className="sched-inspector-body">
               <div className="sched-inspector-info">
@@ -554,7 +602,7 @@ export default function WeeklyScheduleModal({
                   type="button"
                   className="icon-button"
                   aria-label={t('quick.close')}
-                  onClick={() => setSelectedKey(null)}
+                  onClick={() => dismissInspector('cell')}
                 >
                   <X size={15} />
                 </button>
@@ -590,7 +638,7 @@ export default function WeeklyScheduleModal({
                     disabled={locked}
                     onClick={() => {
                       const id = selectedBlock.slot.id;
-                      setSelectedKey(null);
+                      dismissInspector('close');
                       void onDeleteSlot(id);
                     }}
                   >

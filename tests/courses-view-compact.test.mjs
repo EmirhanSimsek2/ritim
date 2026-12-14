@@ -1,43 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { act, createElement } from 'react';
-import { Window } from 'happy-dom';
+import { createElement, useState } from 'react';
 import { initialState } from '../src/lib/model.ts';
+import { activeCourses, activeTerm, resolveCourses } from '../src/lib/academics.ts';
 import { loadComponent } from './helpers/load-tsx.mjs';
+import { mountInDom } from './helpers/happy-dom-root.mjs';
 
-function setupDom() {
-  const win = new Window({ url: 'http://localhost/' });
-  const saved = new Map();
-  const setGlobal = (key, value) => {
-    saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
-    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
-  };
-  for (const key of ['HTMLElement', 'HTMLInputElement', 'Element', 'Node', 'Event', 'KeyboardEvent', 'MouseEvent']) {
-    setGlobal(key, win[key]);
-  }
-  setGlobal('window', win);
-  setGlobal('document', win.document);
-  setGlobal('requestAnimationFrame', win.requestAnimationFrame.bind(win));
-  setGlobal('cancelAnimationFrame', win.cancelAnimationFrame.bind(win));
-  setGlobal('IS_REACT_ACT_ENVIRONMENT', true);
-
-  return {
-    win,
-    async teardown() {
-      for (const [key, desc] of saved) {
-        if (desc) Object.defineProperty(globalThis, key, desc);
-        else delete globalThis[key];
-      }
-      await win.happyDOM.close();
-    },
-  };
+async function waitForTick(act) {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
 }
 
-test('CoursesView: compact schedule launches fullscreen timetable modal and My Courses starts collapsed', async () => {
-  const { win, teardown } = setupDom();
-  const { createRoot } = await import('react-dom/client');
+test('CoursesView: compact schedule launches lazy timetable modal, resets week, isolates errors, and expands My Courses', async () => {
   const { default: CoursesView } = loadComponent('../src/components/CoursesView.tsx', import.meta.url);
-
   const state = {
     ...initialState(),
     scheduleSlots: [
@@ -55,130 +31,275 @@ test('CoursesView: compact schedule launches fullscreen timetable modal and My C
   };
 
   let lastSaved = null;
-  const host = win.document.createElement('div');
-  win.document.body.appendChild(host);
-  const root = createRoot(host);
+  const dom = await mountInDom(CoursesView, {
+    state,
+    exams: [],
+    examCard: () => null,
+    onAddExam: () => {},
+    onStudyCourse: () => {},
+    onSaveState: async (next) => {
+      lastSaved = next;
+      return true;
+    },
+    photosSection: createElement('section', { 'data-testid': 'photos-marker' }),
+    calendarSection: createElement('section', { 'data-testid': 'calendar-marker' }),
+  });
 
   try {
-    await act(async () => {
-      root.render(
-        createElement(CoursesView, {
-          state,
-          exams: [],
-          examCard: () => null,
-          onAddExam: () => {},
-          onStudyCourse: () => {},
-          onSaveState: async (next) => {
-            lastSaved = next;
-            return true;
-          },
-          photosSection: createElement('section', { 'data-testid': 'photos-marker' }),
-          calendarSection: createElement('section', { 'data-testid': 'calendar-marker' }),
-        }),
-      );
-    });
+    const { host, win, click, key, act } = dom;
 
     // Page order: schedule launch -> photos -> exams -> my courses -> academic calendar
     const order = [...host.querySelectorAll('[data-testid]')].map((el) => el.getAttribute('data-testid'));
-    assert.ok(order.indexOf('weekly-schedule-card') < order.indexOf('photos-marker'), 'photos should appear right under compact schedule');
+    assert.ok(order.indexOf('weekly-schedule-card') < order.indexOf('photos-marker'));
     assert.ok(order.indexOf('photos-marker') < order.indexOf('exam-calendar-card'));
     assert.ok(order.indexOf('exam-calendar-card') < order.indexOf('my-courses-card'));
     assert.ok(order.indexOf('my-courses-card') < order.indexOf('calendar-marker'));
 
-    // Schedule modal is closed initially and opens with one click
+    // Open lazy weekly schedule modal
     assert.equal(host.querySelector('[data-testid="weekly-schedule-modal"]'), null);
-    await act(async () => {
-      host.querySelector('[data-testid="open-weekly-schedule-btn"]').click();
-    });
+    await click(host.querySelector('[data-testid="open-weekly-schedule-btn"]'));
+    await waitForTick(act);
+
     const modal = host.querySelector('[data-testid="weekly-schedule-modal"]');
     assert.ok(modal, 'fullscreen weekly schedule modal should open');
 
-    // Clicking a class cell reveals bottom inspector with actions
-    const cell = modal.querySelector('[data-slot-id="slot-1"]');
-    assert.ok(cell, 'slot cell should render inside timetable grid');
-    await act(async () => {
-      cell.click();
-    });
-    const inspector = modal.querySelector('[data-testid="schedule-slot-inspector"]');
+    // Navigate to next week, close, and reopen -> must reset back to current week
+    const initialRange = modal.querySelector('.sched-modal-weekbar strong').textContent;
+    await click(modal.querySelector('button[aria-label*="Sonraki"]'));
+    assert.notEqual(modal.querySelector('.sched-modal-weekbar strong').textContent, initialRange);
+
+    await key(win.document, 'Escape');
+    assert.equal(host.querySelector('[data-testid="weekly-schedule-modal"]'), null);
+
+    await click(host.querySelector('[data-testid="open-weekly-schedule-btn"]'));
+    await waitForTick(act);
+    const modalAgain = host.querySelector('[data-testid="weekly-schedule-modal"]');
+    assert.equal(modalAgain.querySelector('.sched-modal-weekbar strong').textContent, initialRange);
+
+    // Click slot cell -> inspector opens with aria-live and day/date in cell aria-label
+    const cell = modalAgain.querySelector('[data-slot-id="slot-1"]');
+    assert.ok(cell);
+    assert.match(cell.getAttribute('aria-label'), /Pzt/);
+    await click(cell);
+
+    const inspector = modalAgain.querySelector('[data-testid="schedule-slot-inspector"]');
+    assert.equal(inspector.getAttribute('aria-live'), 'polite');
     assert.match(inspector.textContent, /Signals and Systems/);
     assert.match(inspector.textContent, /09:30–11:20/);
 
-    // Triggering "Bu hafta çiz" calls onSaveState
+    // Dismissing inspector returns focus to the cell (never drops to body)
+    const dismissBtn = inspector.querySelector('button[aria-label="Kapat"]');
+    await click(dismissBtn);
+    assert.equal(win.document.activeElement, cell);
+
+    // Re-select and trigger "Bu hafta çiz"
+    await click(cell);
     const skipBtn = [...inspector.querySelectorAll('button')].find((b) => b.textContent.includes('Bu hafta çiz'));
-    assert.ok(skipBtn);
-    await act(async () => {
-      skipBtn.click();
-    });
-    assert.ok(lastSaved?.scheduleWeekSkips, 'skipping a slot updates scheduleWeekSkips');
+    await click(skipBtn);
+    assert.ok(lastSaved?.scheduleWeekSkips);
 
-    // Escape closes the modal
-    await act(async () => {
-      win.document.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    });
-    assert.equal(host.querySelector('[data-testid="weekly-schedule-modal"]'), null);
+    // Trigger invalid slot form error -> stays inside modal, does not leak to exam card after close
+    const prevFormData = globalThis.FormData;
+    globalThis.FormData = win.FormData;
+    try {
+      await click(modalAgain.querySelector('.sched-modal-add-btn'));
+      const slotForm = modalAgain.querySelector('form.sched-modal-form');
+      slotForm.querySelector('input[name="start"]').value = '14:00';
+      slotForm.querySelector('input[name="end"]').value = '12:00';
+      await act(async () => {
+        slotForm.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+      });
+      assert.ok(modalAgain.querySelector('.error-banner'), 'slot error shows inside modal');
+      assert.equal(host.querySelector('[data-testid="exam-calendar-card"] .error-banner'), null);
+    } finally {
+      globalThis.FormData = prevFormData;
+    }
 
-    // My Courses starts collapsed and expands to a compact list
+    await key(win.document, 'Escape');
+    assert.equal(host.querySelector('[data-testid="exam-calendar-card"] .error-banner'), null);
+
+    // My Courses starts collapsed and opens natively via details toggle
     const coursesCard = host.querySelector('[data-testid="my-courses-card"]');
     const coursesToggle = host.querySelector('[data-testid="my-courses-toggle"]');
     assert.equal(coursesCard.hasAttribute('open'), false);
-    assert.equal(coursesToggle.getAttribute('aria-expanded'), 'false');
-
-    await act(async () => {
-      coursesToggle.click();
-    });
+    await click(coursesToggle);
     assert.equal(coursesCard.hasAttribute('open'), true);
-    assert.equal(coursesToggle.getAttribute('aria-expanded'), 'true');
-    const rows = host.querySelectorAll('[data-testid="my-courses-list"] .course-row');
-    assert.ok(rows.length >= 6, 'compact single-row list should render all active courses');
+    assert.ok(host.querySelectorAll('[data-testid="my-courses-list"] .course-row').length >= 6);
   } finally {
-    await act(async () => root.unmount());
-    await teardown();
+    await dom.cleanup();
   }
 });
 
-test('AcademicCalendarCard: starts collapsed with preview when populated and expands on click', async () => {
-  const { win, teardown } = setupDom();
-  const { createRoot } = await import('react-dom/client');
-  const { default: AcademicCalendarCard } = loadComponent('../src/academic/AcademicCalendarCard.tsx', import.meta.url);
-
+test('WeeklyScheduleModal renders visible half-day holiday and make-up day notices without tooltips', async () => {
+  const { default: WeeklyScheduleModal } = loadComponent('../src/components/WeeklyScheduleModal.tsx', import.meta.url);
+  // Week of 2026-10-26: Wed 2026-10-28 half-day holiday from 13:00, Sat 2026-10-31 make-up for Mon 2026-10-26
   const state = {
     ...initialState(),
+    scheduleSlots: [
+      { id: 'mon-1', courseId: 'ss', weekday: 1, start: '09:30', end: '11:20', room: 'B104', kind: 'Ders', skippedTerm: false },
+      { id: 'wed-1', courseId: 'de', weekday: 3, start: '14:00', end: '15:30', room: 'A101', kind: 'Ders', skippedTerm: false },
+    ],
     academicCalendar: {
       source: 'AGU 2026-27',
       events: [
-        { id: 'ev-1', kind: 'holiday', label: 'Cumhuriyet Bayramı', start: '2099-10-29', end: '2099-10-29' },
+        { id: 'h-half', kind: 'holiday', label: 'Cumhuriyet Bayramı arifesi', start: '2026-10-28', end: '2026-10-28', fromTime: '13:00' },
+        { id: 'm-sat', kind: 'makeup', label: 'Telafi', start: '2026-10-31', end: '2026-10-31', makeupFor: '2026-10-26' },
       ],
     },
   };
 
-  const host = win.document.createElement('div');
-  win.document.body.appendChild(host);
-  const root = createRoot(host);
+  const dom = await mountInDom(WeeklyScheduleModal, {
+    open: true,
+    onClose: () => {},
+    state,
+    allCourses: resolveCourses(state),
+    liveCourses: activeCourses(state),
+    term: activeTerm(state),
+    slots: state.scheduleSlots,
+    scheduleWeek: '2026-10-26',
+    onChangeWeek: () => {},
+    locked: false,
+    formError: '',
+    onClearError: () => {},
+    onToggleWeekSkip: async () => {},
+    onToggleTermSkip: async () => {},
+    onDeleteSlot: async () => {},
+    onAddSlot: async () => true,
+  });
 
   try {
-    await act(async () => {
-      root.render(
-        createElement(AcademicCalendarCard, {
-          state,
-          onSave: async () => true,
-        }),
-      );
-    });
+    const { host } = dom;
+    const notices = host.querySelector('[data-testid="schedule-week-notices"]');
+    assert.ok(notices, 'visible notices strip must render for holidays and make-up days');
+    assert.match(notices.textContent, /Cumhuriyet Bayramı arifesi \(13:00 sonrası\)/);
+    assert.match(notices.textContent, /Telafi: Pzt/);
 
-    const card = host.querySelector('[data-testid="academic-calendar"]');
-    const toggle = host.querySelector('[data-testid="academic-calendar-toggle"]');
-    assert.equal(card.hasAttribute('open'), false);
-    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-    assert.match(toggle.textContent, /Cumhuriyet Bayramı/);
+    const holidayTag = host.querySelector('[data-testid="schedule-day-holiday"]');
+    assert.match(holidayTag.textContent, /½ 13:00/);
 
-    await act(async () => {
-      toggle.click();
-    });
-    assert.equal(card.hasAttribute('open'), true);
-    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-    assert.equal(host.querySelectorAll('.calendar-events li').length, 1);
+    const makeupCell = host.querySelector('[data-makeup-slot="mon-1"]');
+    assert.ok(makeupCell, 'make-up slot appears in Saturday column');
+    assert.match(makeupCell.getAttribute('aria-label'), /Telafi/);
   } finally {
-    await act(async () => root.unmount());
-    await teardown();
+    await dom.cleanup();
+  }
+});
+
+test('AcademicCalendarCard: stays open after saving first event and toggles cleanly when populated', async () => {
+  const { default: AcademicCalendarCard } = loadComponent('../src/academic/AcademicCalendarCard.tsx', import.meta.url);
+
+  function StatefulHarness() {
+    const [st, setSt] = useState(() => initialState());
+    return createElement(AcademicCalendarCard, {
+      state: st,
+      onSave: async (patch) => {
+        setSt((prev) => ({ ...prev, ...patch }));
+        return true;
+      },
+    });
+  }
+
+  const dom = await mountInDom(StatefulHarness, {});
+  const prevFormData = globalThis.FormData;
+  globalThis.FormData = dom.win.FormData;
+  try {
+    const { host, win, click, act } = dom;
+    const card = host.querySelector('[data-testid="academic-calendar"]');
+    assert.equal(card.hasAttribute('open'), true, 'empty calendar starts open');
+
+    // Add first event -> card must STAY open so user sees what they just added
+    const addBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes('Etkinlik ekle'));
+    await click(addBtn);
+    const form = host.querySelector('[data-testid="calendar-event-editor"]');
+    form.querySelector('input[name="label"]').value = 'Yeni Tatil';
+    form.querySelector('input[name="start"]').value = '2099-10-29';
+    form.querySelector('input[name="end"]').value = '2099-10-29';
+    await act(async () => {
+      form.dispatchEvent(new win.Event('submit', { bubbles: true, cancelable: true }));
+    });
+    assert.equal(card.hasAttribute('open'), true, 'calendar must stay open after adding first event');
+    assert.equal(host.querySelectorAll('.calendar-events li').length, 1);
+
+    // Toggling summary collapses the populated card
+    await click(host.querySelector('[data-testid="academic-calendar-toggle"]'));
+    assert.equal(card.hasAttribute('open'), false);
+  } finally {
+    globalThis.FormData = prevFormData;
+    await dom.cleanup();
+  }
+});
+
+test('CoursePhotosSection: gallery collapses on narrow viewport and resets stale week filter after deleting last photo in week', async () => {
+  const { default: CoursePhotosSection } = loadComponent('../src/components/CoursePhotosSection.tsx', import.meta.url);
+
+  const photos = [
+    {
+      id: 'aaaaaaaa-0000-4000-8000-000000000001',
+      courseId: 'ss',
+      termId: 'fall-2026',
+      week: 3,
+      takenDate: '2026-12-01',
+      takenAt: 1,
+      mime: 'image/jpeg',
+      bytes: 8,
+      caption: 'Week 3 board',
+      createdAt: 1,
+    },
+    {
+      id: 'aaaaaaaa-0000-4000-8000-000000000002',
+      courseId: 'de',
+      termId: 'fall-2026',
+      week: 4,
+      takenDate: '2026-12-08',
+      takenAt: 2,
+      mime: 'image/jpeg',
+      bytes: 8,
+      caption: 'Week 4 board',
+      createdAt: 2,
+    },
+  ];
+
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (init?.method === 'DELETE') return new Response('{}', { status: 200 });
+    assert.match(String(url), /^\/api\/course-photos/);
+    return new Response(JSON.stringify({ photos }), { headers: { 'Content-Type': 'application/json' } });
+  };
+
+  function NarrowViewportHarness() {
+    window.happyDOM.setInnerWidth(390);
+    return createElement(CoursePhotosSection, { state: initialState() });
+  }
+
+  const dom = await mountInDom(NarrowViewportHarness, {});
+  try {
+    const { host, win, click, act } = dom;
+    await waitForTick(act);
+
+    const toggle = host.querySelector('[data-testid="course-photos-gallery-toggle"]');
+    assert.ok(toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false', 'gallery starts collapsed on narrow viewport');
+    assert.equal(host.querySelector('.course-photo-grid'), null);
+
+    // Open gallery
+    await click(toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+    assert.equal(host.querySelectorAll('.course-photo-tile').length, 2);
+
+    // Filter to Week 3, then delete the only photo in Week 3 -> filter must recover to 'all' and show Week 4 photo
+    const weekSelect = host.querySelector('select[aria-label="Hafta"]');
+    await act(async () => {
+      weekSelect.value = '3';
+      weekSelect.dispatchEvent(new win.Event('change', { bubbles: true }));
+    });
+    assert.equal(host.querySelectorAll('.course-photo-tile').length, 1);
+
+    await click(host.querySelector('button[aria-label="Fotoğrafı sil"]'));
+    await waitForTick(act);
+    assert.equal(host.querySelectorAll('.course-photo-tile').length, 1, 'remaining Week 4 photo should be visible');
+    assert.match(host.textContent, /Week 4 board/);
+  } finally {
+    globalThis.fetch = prevFetch;
+    await dom.cleanup();
   }
 });
