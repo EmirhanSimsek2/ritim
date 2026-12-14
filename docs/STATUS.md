@@ -13,8 +13,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 783 unit tests (1 HKCU registry test skipped outside Windows) + 21 smoke tests (run in CI).
-  First bundle 235.00 kB gzip (measured 2026-12-12; 234.32 kB before the morning digest) (`NoteEditor` 149.3 kB, `ProjectsView` 10.42 kB gzip, both lazy).
+- Baseline: 809 unit tests (1 HKCU registry test skipped outside Windows) + 22 smoke tests (run in CI).
+  First bundle 238.04 kB gzip (measured 2026-12-14 on `feat/syllabus`; 235.00 kB previously) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.22 kB gzip, all lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
   (`data-style="glass"` fixed, `src/glass.css`; Classic removed in v3.1, old `ritim-style` key is ignored and deleted).
@@ -35,6 +35,11 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Course syllabus ("İzlence")** (branch `feat/syllabus`, not deployed, no migration): `TrackerState.syllabi`
+(`src/lib/syllabus-schema.ts`, `src/lib/syllabus.ts`, `src/lib/syllabus-parse.ts`, `src/grades/SyllabusPanel.tsx`,
+`worker/mcp-syllabus.ts` `get_syllabus` read-only MCP tool). Ready for user review; no D1 migration needed before
+deploy.
+
 **Morning digest + Canvas announcement scan** (live as `5c816cae`). User steps left: Settings › Bildirimler ›
 *Özeti şimdi gönder* (not sent by the agent: needs a session) → check the 07:00 digest next morning → turn Duet off.
 
