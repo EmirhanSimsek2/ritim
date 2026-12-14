@@ -99,6 +99,10 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   `syllabi` when older clients omit it. MCP `get_syllabus` (`worker/mcp-syllabus.ts`, `mcp-read`) returns all or a
   filtered course's syllabus with term week dates, progress summary, joined weights/exams and explicit guidance that
   `actual`/`status` override `planned`.
+  Write tools (`worker/mcp-syllabus-write.ts`, `mcp-append`, revision-locked `saveConfigAtomic` + `syllabiSchema`):
+  `update_syllabus_week` (partial week update, defaults to the current academic week), `update_syllabus_course`
+  (note, additive resources, planned topics via `mergeParsedWeeks`) and `delete_syllabus_item` (week / resource /
+  course; requires `userConfirmed: true`, `destructiveHint`, description tells Claude to ask the user first).
 - **Academic status tab** (`src/academic/`, no migration): `TrackerState.academic` (schema `src/lib/academic-schema.ts`,
   logic `src/lib/academic.ts`) holds the official summary, curriculum courses with attempt history and prerequisites,
   AI notes and a GPA scenario. GPA is ECTS-weighted (AGÜ: latest graded attempt; S/U/EX/W/I excluded, NA = 0; letter
