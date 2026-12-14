@@ -1,4 +1,52 @@
 /* v3 Faz 4: Ders Fotoğrafları (Ders -> Hafta -> Tarih galerisi) */
+.course-photos-archive {
+  margin-top: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field-bg);
+  overflow: hidden;
+}
+
+.course-photos-archive-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  text-align: left;
+  color: var(--ink);
+  transition: background 0.15s;
+}
+
+.course-photos-archive-toggle:hover {
+  background: var(--light);
+}
+
+.course-photos-archive-summary {
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.course-photos-archive-summary strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.course-photos-archive-summary small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.course-photos-archive-body {
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+
 .course-photos-bar {
   display: flex;
   align-items: center;
@@ -214,4 +262,24 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
+}
+
+@media (max-width: 720px) {
+  [data-testid='course-photos-card'] .card-heading {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  [data-testid='course-photos-card'] .schedule-header-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  [data-testid='course-photos-card'] .schedule-header-actions .button {
+    width: 100%;
+    padding-inline: 10px;
+  }
 }

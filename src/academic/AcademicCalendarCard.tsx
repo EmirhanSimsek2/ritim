@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { CalendarDays, CalendarSync, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { CalendarDays, CalendarSync, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { LocalText, useT } from '../i18n/index.ts';
 import { KIND_KEYS, useDateRange } from './calendar-ui';
 import {
@@ -33,11 +33,15 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
   const [proposals, setProposals] = useState<TermProposal[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const disabled = readOnly || busy;
   const now = today();
   const events = sortEvents(calendar.events);
-  const visible = showPast ? events : events.filter((e) => e.end >= now);
-  const hiddenPast = events.length - visible.length;
+  const upcoming = events.filter((e) => e.end >= now);
+  const visible = showPast ? events : upcoming;
+  const hiddenPast = events.length - upcoming.length;
+  const nextEvent = upcoming[0] ?? null;
+  const expanded = open || events.length === 0;
 
   async function commit(patch: { academicCalendar?: AcademicCalendar; terms?: AcademicTerm[] }, message: string) {
     if (patch.academicCalendar) {
@@ -61,7 +65,7 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
     const { aguCalendar2026 } = await import('../lib/academic-calendar-seed');
     const seeded = aguCalendar2026();
     const have = new Set(calendar.events.map((e) => e.id));
-    await commit(
+    const ok = await commit(
       {
         academicCalendar: {
           source: calendar.source || seeded.source,
@@ -70,6 +74,7 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
       },
       t('cal.toastSeeded'),
     );
+    if (ok) setOpen(true);
   }
 
   async function saveEvent(event: CalendarEvent) {
@@ -87,158 +92,200 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
   const currentTerm = activeTerm(state);
 
   return (
-    <section className="card academic-calendar" data-testid="academic-calendar">
-      <div className="card-heading">
-        <div>
-          <h2>
-            <CalendarDays size={17} aria-hidden="true" /> {t('cal.title')}
-          </h2>
-          <p>
-            {t('cal.subtitle')}
-            {calendar.source && ` · ${calendar.source}`}
-          </p>
-        </div>
-        <span className="academic-head-actions">
-          {events.some((e) => e.kind === 'term') && (
-            <button type="button" className="button secondary" disabled={disabled} onClick={() => setProposals(termProposals(calendar, existingTerms))}>
-              <CalendarSync size={15} /> {t('cal.syncTerms')}
-            </button>
-          )}
-          {!editing && (
-            <button
-              type="button"
-              className="button secondary"
-              disabled={disabled}
-              onClick={() => setEditing({ id: `ev-${crypto.randomUUID().slice(0, 8)}`, kind: 'holiday', label: '', start: now, end: now })}
-            >
-              <Plus size={15} /> {t('cal.add')}
-            </button>
+    <details
+      className={`card academic-calendar collapsible-card ${expanded ? 'is-open' : ''}`}
+      data-testid="academic-calendar"
+      open={expanded}
+    >
+      <summary
+        className="collapsible-trigger"
+        data-testid="academic-calendar-toggle"
+        aria-expanded={expanded}
+        onClick={(e) => {
+          e.preventDefault();
+          setOpen((v) => !v);
+        }}
+      >
+        <CalendarDays size={17} aria-hidden="true" className="collapsible-lead-icon" />
+        <span className="collapsible-title-group">
+          <span className="collapsible-title-row">
+            <h2>{t('cal.title')}</h2>
+            {events.length > 0 && (
+              <span className="collapsible-count">{upcoming.length || events.length}</span>
+            )}
+          </span>
+          {!expanded && (
+            <small className="collapsible-preview">
+              {nextEvent
+                ? `${range(nextEvent.start, nextEvent.end)} · ${nextEvent.label}`
+                : t('cal.activeTerm', { name: currentTerm.name })}
+            </small>
           )}
         </span>
-      </div>
+        <ChevronDown size={17} aria-hidden="true" className="collapsible-chevron" />
+      </summary>
 
-      {error && (
-        <div className="error-banner" role="alert">
-          <LocalText text={error} />
-        </div>
-      )}
+      <div className="collapsible-body">
+          <div className="academic-calendar-subbar">
+            <p className="helper">
+              {t('cal.subtitle')}
+              {calendar.source && ` · ${calendar.source}`}
+            </p>
+            <span className="academic-head-actions">
+              {events.some((e) => e.kind === 'term') && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={disabled}
+                  onClick={() => setProposals(termProposals(calendar, existingTerms))}
+                >
+                  <CalendarSync size={15} /> {t('cal.syncTerms')}
+                </button>
+              )}
+              {!editing && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={disabled}
+                  onClick={() =>
+                    setEditing({
+                      id: `ev-${crypto.randomUUID().slice(0, 8)}`,
+                      kind: 'holiday',
+                      label: '',
+                      start: now,
+                      end: now,
+                    })
+                  }
+                >
+                  <Plus size={15} /> {t('cal.add')}
+                </button>
+              )}
+            </span>
+          </div>
 
-      {events.length === 0 && (
-        <div className="academic-empty">
-          <p>{t('cal.empty')}</p>
-          <button type="button" className="button primary" disabled={disabled} onClick={() => void seed()}>
-            <CalendarDays size={16} /> {t('cal.seed')}
-          </button>
-        </div>
-      )}
+          {error && (
+            <div className="error-banner" role="alert">
+              <LocalText text={error} />
+            </div>
+          )}
 
-      {proposals && (
-        <div className="calendar-proposals" data-testid="calendar-term-proposals">
-          <h3>{t('cal.syncTitle')}</h3>
-          <p className="helper">{t('cal.syncHelp')}</p>
-          {proposals.length === 0 ? (
-            <p className="helper">{t('cal.syncNone')}</p>
-          ) : (
-            <ul>
-              {proposals.map((p) => (
-                <li key={p.event.id}>
-                  <strong>{p.match?.name ?? p.event.label}</strong>{' '}
-                  {t('cal.syncRow', {
-                    start: range(p.weekOneStart, p.weekOneStart),
-                    weeks: p.totalWeeks,
-                    breaks: p.breakWeeks.length ? p.breakWeeks.join(', ') : t('cal.syncNoBreak'),
-                  })}
-                  {p.match ? (
-                    <small>
-                      {' '}
-                      {t('cal.syncWas', {
-                        weeks: p.match.totalWeeks,
-                        breaks: p.match.breakWeeks.length ? p.match.breakWeeks.join(', ') : t('cal.syncNoBreak'),
+          {events.length === 0 && (
+            <div className="academic-empty">
+              <p>{t('cal.empty')}</p>
+              <button type="button" className="button primary" disabled={disabled} onClick={() => void seed()}>
+                <CalendarDays size={16} /> {t('cal.seed')}
+              </button>
+            </div>
+          )}
+
+          {proposals && (
+            <div className="calendar-proposals" data-testid="calendar-term-proposals">
+              <h3>{t('cal.syncTitle')}</h3>
+              <p className="helper">{t('cal.syncHelp')}</p>
+              {proposals.length === 0 ? (
+                <p className="helper">{t('cal.syncNone')}</p>
+              ) : (
+                <ul>
+                  {proposals.map((p) => (
+                    <li key={p.event.id}>
+                      <strong>{p.match?.name ?? p.event.label}</strong>{' '}
+                      {t('cal.syncRow', {
+                        start: range(p.weekOneStart, p.weekOneStart),
+                        weeks: p.totalWeeks,
+                        breaks: p.breakWeeks.length ? p.breakWeeks.join(', ') : t('cal.syncNoBreak'),
                       })}
-                    </small>
-                  ) : (
-                    <small> {t('cal.syncNew')}</small>
-                  )}
+                      {p.match ? (
+                        <small>
+                          {' '}
+                          {t('cal.syncWas', {
+                            weeks: p.match.totalWeeks,
+                            breaks: p.match.breakWeeks.length ? p.match.breakWeeks.join(', ') : t('cal.syncNoBreak'),
+                          })}
+                        </small>
+                      ) : (
+                        <small> {t('cal.syncNew')}</small>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="academic-form-actions">
+                <button type="button" className="button secondary" onClick={() => setProposals(null)}>
+                  {t('quick.cancel')}
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={disabled || proposals.length === 0}
+                  onClick={async () => {
+                    if (await commit({ terms: applyTermProposals(existingTerms, proposals, now) }, t('cal.toastTermsSynced'))) setProposals(null);
+                  }}
+                >
+                  {t('cal.syncApply')}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {editing && (
+            <CalendarEventEditor event={editing} disabled={disabled} onCancel={() => setEditing(null)} onSave={(e) => void saveEvent(e)} />
+          )}
+
+          {visible.length > 0 && (
+            <ul className="calendar-events">
+              {visible.map((e) => (
+                <li key={e.id} data-kind={e.kind} data-event={e.id} data-current={e.start <= now && now <= e.end ? '1' : '0'}>
+                  <span className="calendar-date">{range(e.start, e.end)}</span>
+                  <span className="calendar-kind" data-kind={e.kind}>
+                    {t(KIND_KEYS[e.kind])}
+                  </span>
+                  <span className="calendar-label">
+                    {e.label}
+                    {e.fromTime && (
+                      <small>
+                        {t('cal.fromTime', { time: e.fromTime })}
+                        {e.unconfirmed && ` · ${t('cal.unconfirmed')}`}
+                      </small>
+                    )}
+                    {e.kind === 'makeup' && (
+                      <small data-testid="makeup-follows">
+                        {e.makeupFor ? t('cal.makeupFollows', { date: range(e.makeupFor, e.makeupFor) }) : t('cal.makeupUnset')}
+                      </small>
+                    )}
+                  </span>
+                  <span className="calendar-actions">
+                    <button type="button" className="icon-button" aria-label={t('cal.edit', { label: e.label })} disabled={disabled} onClick={() => setEditing(e)}>
+                      <Pencil size={14} />
+                    </button>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={t('cal.delete', { label: e.label })}
+                      disabled={disabled}
+                      onClick={() => void commit({ academicCalendar: { ...calendar, events: calendar.events.filter((x) => x.id !== e.id) } }, t('cal.toastDeleted'))}
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </span>
                 </li>
               ))}
             </ul>
           )}
-          <div className="academic-form-actions">
-            <button type="button" className="button secondary" onClick={() => setProposals(null)}>
-              {t('quick.cancel')}
-            </button>
-            <button
-              type="button"
-              className="button primary"
-              disabled={disabled || proposals.length === 0}
-              onClick={async () => {
-                if (await commit({ terms: applyTermProposals(existingTerms, proposals, now) }, t('cal.toastTermsSynced'))) setProposals(null);
-              }}
-            >
-              {t('cal.syncApply')}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {editing && (
-        <CalendarEventEditor event={editing} disabled={disabled} onCancel={() => setEditing(null)} onSave={(e) => void saveEvent(e)} />
-      )}
-
-      {visible.length > 0 && (
-        <ul className="calendar-events">
-          {visible.map((e) => (
-            <li key={e.id} data-kind={e.kind} data-event={e.id} data-current={e.start <= now && now <= e.end ? '1' : '0'}>
-              <span className="calendar-date">{range(e.start, e.end)}</span>
-              <span className="calendar-kind" data-kind={e.kind}>
-                {t(KIND_KEYS[e.kind])}
-              </span>
-              <span className="calendar-label">
-                {e.label}
-                {e.fromTime && (
-                  <small>
-                    {t('cal.fromTime', { time: e.fromTime })}
-                    {e.unconfirmed && ` · ${t('cal.unconfirmed')}`}
-                  </small>
-                )}
-                {e.kind === 'makeup' && (
-                  <small data-testid="makeup-follows">
-                    {e.makeupFor ? t('cal.makeupFollows', { date: range(e.makeupFor, e.makeupFor) }) : t('cal.makeupUnset')}
-                  </small>
-                )}
-              </span>
-              <span className="calendar-actions">
-                <button type="button" className="icon-button" aria-label={t('cal.edit', { label: e.label })} disabled={disabled} onClick={() => setEditing(e)}>
-                  <Pencil size={14} />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t('cal.delete', { label: e.label })}
-                  disabled={disabled}
-                  onClick={() => void commit({ academicCalendar: { ...calendar, events: calendar.events.filter((x) => x.id !== e.id) } }, t('cal.toastDeleted'))}
-                >
-                  <Trash2 size={14} />
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {events.length > 0 && (
-        <p className="helper calendar-footer">
-          {t('cal.activeTerm', { name: currentTerm.name })}
-          {hiddenPast > 0 && (
-            <>
-              {' · '}
-              <button type="button" className="text-button" onClick={() => setShowPast(!showPast)}>
-                {showPast ? t('cal.hidePast') : t('cal.showPast', { count: hiddenPast })}
-              </button>
-            </>
+          {events.length > 0 && (
+            <p className="helper calendar-footer">
+              {t('cal.activeTerm', { name: currentTerm.name })}
+              {hiddenPast > 0 && (
+                <>
+                  {' · '}
+                  <button type="button" className="text-button" onClick={() => setShowPast(!showPast)}>
+                    {showPast ? t('cal.hidePast') : t('cal.showPast', { count: hiddenPast })}
+                  </button>
+                </>
+              )}
+            </p>
           )}
-        </p>
-      )}
-    </section>
+        </div>
+    </details>
   );
 }
 

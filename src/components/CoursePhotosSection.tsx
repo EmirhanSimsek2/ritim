@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { Camera, Download, ImagePlus, Trash2, X } from 'lucide-react';
+import { Camera, ChevronDown, Download, ImagePlus, Trash2, X } from 'lucide-react';
 import { activeCourses, activeTerm, resolveCourses } from '../lib/academics';
 import {
   buildStoreZipParts,
@@ -44,6 +44,18 @@ type StagedBatch = {
   matchedFromSchedule: boolean;
 };
 
+function isNarrowViewport(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(max-width: 720px)').matches
+    );
+  } catch {
+    return false;
+  }
+}
+
 export default function CoursePhotosSection({
   state,
   demo = false,
@@ -59,6 +71,7 @@ export default function CoursePhotosSection({
 
   const [photos, setPhotos] = useState<CoursePhoto[]>([]);
   const [loading, setLoading] = useState(!demo);
+  const [galleryOpen, setGalleryOpen] = useState(() => !isNarrowViewport());
   const [filterCourse, setFilterCourse] = useState('all');
   const [filterWeek, setFilterWeek] = useState('all');
   const [staged, setStaged] = useState<StagedBatch | null>(null);
@@ -566,98 +579,129 @@ export default function CoursePhotosSection({
             </div>
           )}
 
-          <div className="course-photos-bar">
-            <div className="course-photos-filters">
-              <select
-                aria-label={t('entry.course')}
-                value={filterCourse}
-                onChange={(e) => setFilterCourse(e.target.value)}
-              >
-                <option value="all">{t('photos.allCourses')}</option>
-                {allCourses.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={t('photos.weekLabel')}
-                value={filterWeek}
-                onChange={(e) => setFilterWeek(e.target.value)}
-              >
-                <option value="all">{t('photos.allWeeks')}</option>
-                {availableWeeks.map((w) => (
-                  <option key={w} value={String(w)}>
-                    {t('photos.weekOption', { week: w })}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {visiblePhotos.length > 0 && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={zipping}
-                onClick={() => void downloadZip()}
-              >
-                <Download size={15} />
-                {zipping ? t('photos.zipping') : t('photos.downloadZip', { count: visiblePhotos.length })}
-              </button>
-            )}
-          </div>
-
           {loading ? (
             <p className="helper">{t('notes.loading')}</p>
-          ) : grouped.length === 0 ? (
+          ) : photos.length === 0 ? (
             <p className="helper">{t('photos.empty')}</p>
           ) : (
-            <div className="course-photo-groups">
-              {grouped.map((g) => {
-                const c = courseMap.get(g.courseId);
-                return (
-                  <div key={`${g.courseId}:${g.week}`}>
-                    <div className="course-photo-group-head">
-                      <strong>
-                        {c?.name ?? g.courseId} · {t('photos.weekOption', { week: g.week })}
-                      </strong>
-                      <small>{g.items.length}</small>
+            <div className={`course-photos-archive ${galleryOpen ? 'is-open' : ''}`}>
+              <button
+                type="button"
+                className="course-photos-archive-toggle"
+                data-testid="course-photos-gallery-toggle"
+                aria-expanded={galleryOpen}
+                onClick={() => setGalleryOpen((v) => !v)}
+              >
+                <span className="course-photos-archive-summary">
+                  <strong>{t('photos.archiveSummary', { count: photos.length })}</strong>
+                  {grouped[0] && (
+                    <small>
+                      {courseMap.get(grouped[0].courseId)?.code ||
+                        courseMap.get(grouped[0].courseId)?.name ||
+                        grouped[0].courseId}{' '}
+                      · {t('photos.weekOption', { week: grouped[0].week })}
+                    </small>
+                  )}
+                </span>
+                <ChevronDown size={16} aria-hidden="true" className="collapsible-chevron" />
+              </button>
+
+              {galleryOpen && (
+                <div className="course-photos-archive-body">
+                  <div className="course-photos-bar">
+                    <div className="course-photos-filters">
+                      <select
+                        aria-label={t('entry.course')}
+                        value={filterCourse}
+                        onChange={(e) => setFilterCourse(e.target.value)}
+                      >
+                        <option value="all">{t('photos.allCourses')}</option>
+                        {allCourses.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                      <select
+                        aria-label={t('photos.weekLabel')}
+                        value={filterWeek}
+                        onChange={(e) => setFilterWeek(e.target.value)}
+                      >
+                        <option value="all">{t('photos.allWeeks')}</option>
+                        {availableWeeks.map((w) => (
+                          <option key={w} value={String(w)}>
+                            {t('photos.weekOption', { week: w })}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                    <div className="course-photo-grid">
-                      {g.items.map((photo) => (
-                        <div className="course-photo-tile" key={photo.id}>
-                          <button
-                            type="button"
-                            className="course-photo-thumb-button"
-                            aria-label={t('photos.openAria', { name: photo.caption || `${c?.name ?? photo.courseId} W${photo.week}` })}
-                            onClick={() => setLightbox(photo)}
-                          >
-                            <img
-                              className="course-photo-thumb"
-                              src={coursePhotoFileUrl(photo.id)}
-                              alt=""
-                              loading="lazy"
-                            />
-                          </button>
-                          <div className="course-photo-tile-meta">
-                            <span>
-                              {photo.caption || formatDate(photo.takenDate, false, intl)}
-                            </span>
-                            <button
-                              type="button"
-                              className="icon-button danger"
-                              aria-label={t('photos.deleteAria')}
-                              disabled={readOnly}
-                              onClick={() => void removePhoto(photo)}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    {visiblePhotos.length > 0 && (
+                      <button
+                        type="button"
+                        className="button secondary"
+                        disabled={zipping}
+                        onClick={() => void downloadZip()}
+                      >
+                        <Download size={15} />
+                        {zipping ? t('photos.zipping') : t('photos.downloadZip', { count: visiblePhotos.length })}
+                      </button>
+                    )}
                   </div>
-                );
-              })}
+
+                  {grouped.length === 0 ? (
+                    <p className="helper">{t('photos.emptyFilter')}</p>
+                  ) : (
+                    <div className="course-photo-groups">
+                      {grouped.map((g) => {
+                        const c = courseMap.get(g.courseId);
+                        return (
+                          <div key={`${g.courseId}:${g.week}`}>
+                            <div className="course-photo-group-head">
+                              <strong>
+                                {c?.name ?? g.courseId} · {t('photos.weekOption', { week: g.week })}
+                              </strong>
+                              <small>{g.items.length}</small>
+                            </div>
+                            <div className="course-photo-grid">
+                              {g.items.map((photo) => (
+                                <div className="course-photo-tile" key={photo.id}>
+                                  <button
+                                    type="button"
+                                    className="course-photo-thumb-button"
+                                    aria-label={t('photos.openAria', { name: photo.caption || `${c?.name ?? photo.courseId} W${photo.week}` })}
+                                    onClick={() => setLightbox(photo)}
+                                  >
+                                    <img
+                                      className="course-photo-thumb"
+                                      src={coursePhotoFileUrl(photo.id)}
+                                      alt=""
+                                      loading="lazy"
+                                    />
+                                  </button>
+                                  <div className="course-photo-tile-meta">
+                                    <span>
+                                      {photo.caption || formatDate(photo.takenDate, false, intl)}
+                                    </span>
+                                    <button
+                                      type="button"
+                                      className="icon-button danger"
+                                      aria-label={t('photos.deleteAria')}
+                                      disabled={readOnly}
+                                      onClick={() => void removePhoto(photo)}
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </>

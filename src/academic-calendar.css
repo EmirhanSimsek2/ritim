@@ -1,5 +1,7 @@
 /* Academic calendar card (Courses tab) and the Today strip. Palette variables only (AA in all palettes). */
 .academic-calendar h2 { display: flex; align-items: center; gap: 8px; }
+.academic-calendar-subbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin: 8px 0 12px; }
+.academic-calendar-subbar .helper { flex: 1; min-width: 180px; }
 .academic-calendar .academic-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .academic-calendar .academic-empty { margin-top: 4px; padding: 16px; border: 1px dashed var(--line); border-radius: 12px; background: var(--field-bg); }
 .academic-calendar .academic-empty p { font-size: 13px; color: var(--ink); margin-bottom: 12px; }
