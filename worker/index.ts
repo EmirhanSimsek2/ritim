@@ -15,6 +15,7 @@ import { mcpRequest } from './mcp.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
+import './mcp-syllabus.ts'; // registers read-only course syllabus MCP tool
 import { canvasGradesRequest } from './canvas-grades.ts'; // also registers MCP get_grades
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
