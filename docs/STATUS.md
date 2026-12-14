@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `ef8aed95-384f-4ad9-8f3d-6dba287aa582`** (2026-12-14, compact Courses & calendar mobile redesign: single-tap fullscreen timetable modal, Lecture Photos near top with collapsible mobile gallery, collapsible single-row My Courses & Academic Calendar; no migration).
-- Rollback target: `8cdd64fe-da6d-4a82-9a7d-edc434d3493c`. Backup: `ritim-yedek-DERSLER-MOBIL-ONCESI-2026-12-14.sql`.
+- Current: **Version `56fc3536-9090-450f-9443-b0b97d35dc41`** (2026-12-14, Courses mobile redesign review fixes — calendar first-save open state, Istanbul live clock, visible half-day/make-up notices, WCAG AA contrast >= 4.5, safe-area/sticky grid, lazy `WeeklyScheduleModal`, stale photo filter recovery; commit `8c4fc82`; no migration).
+- Rollback target: `ef8aed95-384f-4ad9-8f3d-6dba287aa582`. Backup: `ritim-yedek-DERSLER-INCELEME-ONCESI-2026-12-14.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
