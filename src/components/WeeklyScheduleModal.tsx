@@ -562,7 +562,6 @@ export default function WeeklyScheduleModal({
         <footer
           className="sched-inspector"
           data-testid="schedule-slot-inspector"
-          aria-live="polite"
         >
           {selectedBlock ? (
             <div className="sched-inspector-body">
@@ -572,7 +571,7 @@ export default function WeeklyScheduleModal({
                   style={{ background: selectedCourse?.color ?? 'var(--green)' }}
                   aria-hidden="true"
                 />
-                <div className="sched-inspector-text">
+                <div className="sched-inspector-text" aria-live="polite">
                   <strong>
                     {selectedCourse?.code ? `${selectedCourse.code} · ` : ''}
                     {selectedCourse?.name ?? selectedBlock.slot.courseId}
