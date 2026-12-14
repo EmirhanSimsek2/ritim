@@ -364,6 +364,9 @@ export default {
             // Grades tab: clients from before it existed must not drop the gradebook.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'gradebook'))
               patch.config.gradebook = oldConfig.gradebook;
+            // Syllabus panel: clients from before it existed must not drop syllabi.
+            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'syllabi'))
+              patch.config.syllabi = oldConfig.syllabi;
             // Academic status / calendar: clients from before they existed must not drop them.
             if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'academic'))
               patch.config.academic = oldConfig.academic;

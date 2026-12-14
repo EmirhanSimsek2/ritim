@@ -4,6 +4,10 @@ import { createHash } from 'node:crypto';
 import worker from '../worker/index.ts';
 import { blankDay, initialState, shiftDate, today, weekStart } from '../src/lib/model.ts';
 import { scheduleGoals } from '../src/lib/goals.ts';
+import { syllabusGradebook } from '../src/lib/grades-seed.ts';
+import { curriculumAcademic } from '../src/lib/academic-seed.ts';
+import { aguCalendar2026 } from '../src/lib/academic-calendar-seed.ts';
+import { SYLLABI_MAX_CHARS, syllabiSchema } from '../src/lib/syllabus-schema.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 
 const VALID_KEY = 'synthetic-test-key-with-sufficient-length-32-chars';
@@ -358,6 +362,65 @@ test('Worker PUT /api/state: 409 revision çakışması, hedef geçmişi ve gele
       },
     });
     assert.equal(badSleep.status, 400);
+  } finally {
+    db.close();
+  }
+});
+
+test('Worker PUT /api/state: eski istemci syllabi alanını göndermezse korur ve azami syllabi + tohumlar 250 KB sınırından geçer', async () => {
+  const db = setup();
+  try {
+    const login = await db.call('/api/login', { method: 'POST', body: { key: VALID_KEY } });
+    const cookie = login.headers.get('Set-Cookie').split(';')[0];
+    const initial = await db.call('/api/state', { cookie });
+    const { entries: _e, days: _d, habitDays: _h, ...baseConfig } = initial.data.data;
+
+    // Build a maximal syllabi object close to the 60 000-char cap.
+    const courses = Array.from({ length: 11 }, (_, ci) => ({
+      courseId: `course-${ci}`,
+      weeks: Array.from({ length: 12 }, (__, wi) => ({
+        week: wi + 1,
+        planned: 'p'.repeat(160),
+        status: 'different',
+        actual: 'a'.repeat(160),
+        note: 'n'.repeat(40),
+      })),
+      resources: ['Book 1', 'Notes 2'],
+      note: 'Instructor policy note',
+      source: 'syllabus.pdf',
+    }));
+    const maxSyllabi = { courses };
+    const syllabiLen = JSON.stringify(maxSyllabi).length;
+    assert.ok(syllabiLen > 50_000 && syllabiLen <= SYLLABI_MAX_CHARS, `unexpected syllabiLen: ${syllabiLen}`);
+    assert.equal(syllabiSchema.safeParse(maxSyllabi).success, true);
+
+    const fullConfig = {
+      ...baseConfig,
+      gradebook: syllabusGradebook(),
+      academic: curriculumAcademic(),
+      academicCalendar: aguCalendar2026(),
+      syllabi: maxSyllabi,
+    };
+    const saveFull = await db.call('/api/state', {
+      method: 'PUT',
+      cookie,
+      body: { revision: initial.data.revision, patch: { config: fullConfig } },
+    });
+    assert.equal(saveFull.status, 200);
+
+    // Older client omits `syllabi` in its config patch -> server preserves the stored syllabi.
+    const { syllabi: _omitted, ...olderClientConfig } = fullConfig;
+    const saveOlder = await db.call('/api/state', {
+      method: 'PUT',
+      cookie,
+      body: { revision: saveFull.data.revision, patch: { config: olderClientConfig } },
+    });
+    assert.equal(saveOlder.status, 200);
+
+    const after = await db.call('/api/state', { cookie });
+    assert.equal(after.status, 200);
+    assert.equal(after.data.data.syllabi.courses.length, 11);
+    assert.equal(after.data.data.syllabi.courses[0].courseId, 'course-0');
   } finally {
     db.close();
   }
