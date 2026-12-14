@@ -82,6 +82,7 @@
 }
 
 /* Fullscreen / large weekly timetable modal */
+:root[data-palette][data-style='glass'] .page-content > .sched-modal-backdrop,
 .sched-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -92,6 +93,7 @@
   align-items: center;
   justify-content: center;
   padding: 16px;
+  animation: none;
 }
 
 .sched-modal-sheet {
@@ -157,6 +159,39 @@
   color: var(--ink);
 }
 
+.sched-week-notices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 14px;
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+  flex-shrink: 0;
+}
+
+.sched-week-notice {
+  font-size: 11px;
+  line-height: 1.35;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--accent-line);
+}
+
+.sched-week-notice.is-holiday {
+  background: var(--light);
+  color: var(--green);
+}
+
+.sched-week-notice.is-makeup {
+  background: var(--field-bg);
+  color: var(--ink);
+  border-style: dashed;
+}
+
+.sched-modal-error {
+  margin: 8px 14px 0;
+}
+
 .sched-modal-form {
   margin: 10px 14px;
   flex-shrink: 0;
@@ -194,9 +229,17 @@
 
 .sched-grid-corner {
   min-height: 1px;
+  position: sticky;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  background: var(--paper);
 }
 
 .sched-col-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -231,7 +274,7 @@
 }
 
 .sched-col-tag {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 999px;
@@ -255,7 +298,10 @@
 }
 
 .sched-time-axis {
-  position: relative;
+  position: sticky;
+  left: 0;
+  z-index: 3;
+  background: var(--paper);
   min-height: 380px;
 }
 
@@ -313,7 +359,7 @@
 
 .sched-cell:hover {
   z-index: 2;
-  background: color-mix(in srgb, var(--slot-color, var(--green)) 22%, var(--paper));
+  background: color-mix(in srgb, var(--slot-color, var(--green)) 18%, var(--paper));
 }
 
 .sched-cell.is-selected {
@@ -323,13 +369,16 @@
 }
 
 .sched-cell.is-skipped {
-  opacity: 0.58;
   border-style: dashed;
-  background: var(--bg);
+  border-color: var(--line);
+  border-left-color: var(--muted);
+  background: var(--field-bg);
 }
 
 .sched-cell.is-skipped .sched-cell-code,
-.sched-cell.is-skipped .sched-cell-name {
+.sched-cell.is-skipped .sched-cell-name,
+.sched-cell.is-skipped .sched-cell-room {
+  color: var(--muted);
   text-decoration: line-through;
 }
 
@@ -360,8 +409,8 @@
 
 .sched-cell-room {
   font-size: 10px;
-  color: var(--muted);
-  line-height: 1.1;
+  color: var(--ink);
+  line-height: 1.15;
   max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -372,7 +421,7 @@
 .sched-inspector {
   border-top: 1px solid var(--line);
   background: var(--field-bg);
-  padding: 10px 14px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px));
   flex-shrink: 0;
 }
 
@@ -516,8 +565,11 @@
   gap: 8px;
 }
 
+.collapsible-title,
 .collapsible-title-row h2 {
   font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.3px;
   color: var(--ink);
 }
 
@@ -709,7 +761,7 @@
   }
 
   .sched-modal-head {
-    padding: 12px 12px 8px;
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px 8px;
   }
 
   .sched-modal-add-btn span {
@@ -742,7 +794,7 @@
   }
 
   .sched-cell-room {
-    font-size: 9px;
+    font-size: 10px;
   }
 
   .collapsible-trigger {

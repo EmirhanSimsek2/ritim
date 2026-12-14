@@ -84,8 +84,10 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
         { academicCalendar: { ...calendar, events: exists ? calendar.events.map((e) => (e.id === event.id ? event : e)) : [...calendar.events, event] } },
         t('cal.toastSaved'),
       )
-    )
+    ) {
+      setOpen(true);
       setEditing(null);
+    }
   }
 
   const existingTerms = state.terms ?? [];
@@ -96,20 +98,22 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
       className={`card academic-calendar collapsible-card ${expanded ? 'is-open' : ''}`}
       data-testid="academic-calendar"
       open={expanded}
+      onToggle={(e) => {
+        if (events.length === 0) return;
+        setOpen(e.currentTarget.open);
+      }}
     >
       <summary
         className="collapsible-trigger"
         data-testid="academic-calendar-toggle"
-        aria-expanded={expanded}
         onClick={(e) => {
-          e.preventDefault();
-          setOpen((v) => !v);
+          if (events.length === 0) e.preventDefault();
         }}
       >
         <CalendarDays size={17} aria-hidden="true" className="collapsible-lead-icon" />
         <span className="collapsible-title-group">
           <span className="collapsible-title-row">
-            <h2>{t('cal.title')}</h2>
+            <span className="collapsible-title">{t('cal.title')}</span>
             {events.length > 0 && (
               <span className="collapsible-count">{upcoming.length || events.length}</span>
             )}

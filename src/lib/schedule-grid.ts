@@ -13,7 +13,7 @@ import {
 } from './academic-calendar.ts';
 import { weekStart } from './model.ts';
 
-/** Converts "HH:MM" into minutes since midnight. */
+/** Converts "HH:MM" or "H:MM" into minutes since midnight. */
 export function timeToMinutes(hhmm: string): number {
   const [h, m] = hhmm.split(':').map(Number);
   return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
@@ -25,11 +25,16 @@ export type TimeBounds = {
   hours: number[];
 };
 
-/** Computes clean whole-hour grid boundaries covering all schedule slots. */
+const MIN_BLOCK_MINUTES = 20;
+
+/**
+ * Computes clean whole-hour grid boundaries covering all schedule slots or laid-out blocks.
+ * Respects the 20-minute visual minimum height so short late slots are never clipped.
+ */
 export function computeTimeBounds(
-  slots: readonly Pick<ScheduleSlot, 'start' | 'end'>[],
+  items: readonly (Pick<ScheduleSlot, 'start' | 'end'> | { startMin: number; endMin: number })[],
 ): TimeBounds {
-  if (slots.length === 0) {
+  if (items.length === 0) {
     const startHour = 8;
     const endHour = 17;
     return {
@@ -40,9 +45,10 @@ export function computeTimeBounds(
   }
   let minStart = Infinity;
   let maxEnd = -Infinity;
-  for (const s of slots) {
-    const start = timeToMinutes(s.start);
-    const end = timeToMinutes(s.end);
+  for (const item of items) {
+    const start = 'startMin' in item ? item.startMin : timeToMinutes(item.start);
+    const rawEnd = 'endMin' in item ? item.endMin : timeToMinutes(item.end);
+    const end = Math.max(rawEnd, start + MIN_BLOCK_MINUTES);
     if (start < minStart) minStart = start;
     if (end > maxEnd) maxEnd = end;
   }
@@ -72,11 +78,14 @@ export function layoutDayBlocks<T extends { start: string; end: string }>(
 ): LaidOutBlock<T>[] {
   if (items.length === 0) return [];
   const sorted = items
-    .map((item) => ({
-      item,
-      startMin: timeToMinutes(item.start),
-      endMin: Math.max(timeToMinutes(item.end), timeToMinutes(item.start) + 20),
-    }))
+    .map((item) => {
+      const startMin = timeToMinutes(item.start);
+      return {
+        item,
+        startMin,
+        endMin: Math.max(timeToMinutes(item.end), startMin + MIN_BLOCK_MINUTES),
+      };
+    })
     .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin);
 
   const result: LaidOutBlock<T>[] = [];
@@ -157,19 +166,28 @@ export function summarizeTodaySchedule(
   const wd = weekdayOf(todayDate);
   const dayInfo = academicWeekForDate(term, todayDate);
   const cal = calendarDay(calendar, todayDate);
+  const nowMin = timeToMinutes(nowHhmm);
 
   const makeupFor = cal.makeup?.makeupFor ?? null;
-  const makeupSlots = makeupFor ? slots.filter((s) => s.weekday === weekdayOf(makeupFor)) : [];
+  const makeupSlots = makeupFor
+    ? slots.filter((s) => s.weekday === weekdayOf(makeupFor) && !s.skippedTerm)
+    : [];
   const regularActive = slots
     .filter((s) => s.weekday === wd)
     .filter((s) => !slotCalendarStatus(s, wk, skips, cal).skipped);
 
   const active = [...makeupSlots, ...regularActive].sort(
-    (a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end),
+    (a, b) =>
+      timeToMinutes(a.start) - timeToMinutes(b.start) ||
+      timeToMinutes(a.end) - timeToMinutes(b.end),
   );
-  const remaining = active.filter((s) => s.end > nowHhmm);
+  const remaining = active.filter((s) => timeToMinutes(s.end) > nowMin);
   const nextSlot = remaining[0] ?? null;
-  const ongoing = Boolean(nextSlot && nextSlot.start <= nowHhmm && nextSlot.end > nowHhmm);
+  const ongoing = Boolean(
+    nextSlot &&
+      timeToMinutes(nextSlot.start) <= nowMin &&
+      timeToMinutes(nextSlot.end) > nowMin,
+  );
 
   const holidayLabel =
     active.length === 0 ? (cal.offLabel ?? dayInfo.holiday) : null;

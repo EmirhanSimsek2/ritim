@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -22,18 +22,20 @@ import {
   type Course,
   type ScheduleSlot,
 } from '../lib/academics';
-import { formatDate, today, weekStart } from '../lib/model';
+import { formatDate, weekStart } from '../lib/model';
 import {
   toggleSlotWeekWithCalendar,
   type CalendarDay,
 } from '../lib/academic-calendar';
+import { timestampToIstanbul } from '../lib/course-photos';
 import { summarizeTodaySchedule } from '../lib/schedule-grid';
 import { localizedDuration } from '../lib/display';
 import type { TrackerState, Exam } from '../lib/model';
 import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
-import WeeklyScheduleModal from './WeeklyScheduleModal';
 import '../courses-schedule.css';
+
+const WeeklyScheduleModal = lazy(() => import('./WeeklyScheduleModal'));
 
 type Props = {
   state: TrackerState;
@@ -52,9 +54,12 @@ type Props = {
   calendarSection?: ReactNode;
 };
 
-function currentHhmm(): string {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+function currentIstanbulNow(): { date: string; time: string } {
+  const ts = timestampToIstanbul(Date.now());
+  return {
+    date: ts.date,
+    time: ts.time.startsWith('24:') ? `00:${ts.time.slice(3)}` : ts.time,
+  };
 }
 
 export default function CoursesView({
@@ -79,22 +84,37 @@ export default function CoursesView({
   const liveCourses = activeCourses(state);
   const archivedCourses = allCourses.filter((c) => c.archived);
   const term = activeTerm(state);
-  const slots = sortSlots(state.scheduleSlots ?? []);
+  const slots = useMemo(() => sortSlots(state.scheduleSlots ?? []), [state.scheduleSlots]);
 
-  const todayDate = today();
-  const [scheduleWeek, setScheduleWeek] = useState(() => weekStart(todayDate));
+  const [nowStamp, setNowStamp] = useState(currentIstanbulNow);
+  const [scheduleWeek, setScheduleWeek] = useState(() => weekStart(nowStamp.date));
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [coursesOpen, setCoursesOpen] = useState(false);
   const [courseFormOpen, setCourseFormOpen] = useState(false);
   const [termFormOpen, setTermFormOpen] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [slotError, setSlotError] = useState('');
+  const [courseError, setCourseError] = useState('');
+  const [termError, setTermError] = useState('');
+
+  useEffect(() => {
+    const refresh = () => setNowStamp(currentIstanbulNow());
+    const id = window.setInterval(refresh, 60_000);
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refresh();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
 
   const courseById = useMemo(
     () => new Map(allCourses.map((c) => [c.id, c])),
     [allCourses],
   );
 
-  const currentWeekInfo = academicWeekForDate(term, weekStart(todayDate));
+  const currentWeekInfo = academicWeekForDate(term, weekStart(nowStamp.date));
   const todaySummary = useMemo(
     () =>
       summarizeTodaySchedule(
@@ -102,10 +122,10 @@ export default function CoursesView({
         state.scheduleWeekSkips,
         state.academicCalendar,
         term,
-        todayDate,
-        currentHhmm(),
+        nowStamp.date,
+        nowStamp.time,
       ),
-    [slots, state.scheduleWeekSkips, state.academicCalendar, term, todayDate],
+    [slots, state.scheduleWeekSkips, state.academicCalendar, term, nowStamp.date, nowStamp.time],
   );
 
   const scheduleSummaryText = useMemo(() => {
@@ -170,7 +190,7 @@ export default function CoursesView({
 
   async function handleAddSlot(form: HTMLFormElement): Promise<boolean> {
     if (locked) return false;
-    setFormError('');
+    setSlotError('');
     const f = new FormData(form);
     const courseId = String(f.get('courseId') ?? '').trim();
     const weekday = Number(f.get('weekday'));
@@ -179,7 +199,7 @@ export default function CoursesView({
     const room = String(f.get('room') ?? '').trim();
     const kind = String(f.get('kind') ?? '').trim();
     if (!courseId || !start || !end || end <= start) {
-      setFormError(t('sched.errSlot'));
+      setSlotError(t('sched.errSlot'));
       return false;
     }
     const slot: ScheduleSlot = {
@@ -201,13 +221,13 @@ export default function CoursesView({
 
   async function handleAddCourse(form: HTMLFormElement) {
     if (locked) return;
-    setFormError('');
+    setCourseError('');
     const f = new FormData(form);
     const name = String(f.get('name') ?? '').trim();
     const code = String(f.get('code') ?? '').trim();
     const color = String(f.get('color') ?? DEFAULT_COURSE_COLORS[0]).trim();
     if (!name) {
-      setFormError(t('courses.errName'));
+      setCourseError(t('courses.errName'));
       return;
     }
     const baseList = [...allCourses];
@@ -237,7 +257,7 @@ export default function CoursesView({
 
   async function handleSaveTerm(form: HTMLFormElement) {
     if (locked) return;
-    setFormError('');
+    setTermError('');
     const f = new FormData(form);
     const name = String(f.get('name') ?? '').trim();
     const weekOneStart = String(f.get('weekOneStart') ?? '').trim();
@@ -260,7 +280,7 @@ export default function CoursesView({
       totalWeeks < 1 ||
       totalWeeks > 30
     ) {
-      setFormError(t('term.errFields'));
+      setTermError(t('term.errFields'));
       return;
     }
     const updatedTerm: AcademicTerm = {
@@ -292,7 +312,8 @@ export default function CoursesView({
           className="schedule-launch-btn"
           data-testid="open-weekly-schedule-btn"
           onClick={() => {
-            setFormError('');
+            setSlotError('');
+            setScheduleWeek(weekStart(nowStamp.date));
             setScheduleOpen(true);
           }}
         >
@@ -329,7 +350,7 @@ export default function CoursesView({
               className="button secondary"
               disabled={locked}
               onClick={() => {
-                setFormError('');
+                setTermError('');
                 setTermFormOpen((open) => !open);
               }}
             >
@@ -356,9 +377,9 @@ export default function CoursesView({
           )}
         </div>
 
-        {formError && !scheduleOpen && (
+        {termError && (
           <div className="error-banner" role="alert">
-            <span>{formError}</span>
+            <span>{termError}</span>
           </div>
         )}
 
@@ -440,20 +461,13 @@ export default function CoursesView({
         className={`card collapsible-card ${coursesOpen ? 'is-open' : ''}`}
         data-testid="my-courses-card"
         open={coursesOpen}
+        onToggle={(e) => setCoursesOpen(e.currentTarget.open)}
       >
-        <summary
-          className="collapsible-trigger"
-          data-testid="my-courses-toggle"
-          aria-expanded={coursesOpen}
-          onClick={(e) => {
-            e.preventDefault();
-            setCoursesOpen((v) => !v);
-          }}
-        >
+        <summary className="collapsible-trigger" data-testid="my-courses-toggle">
           <BookOpen size={17} aria-hidden="true" className="collapsible-lead-icon" />
           <span className="collapsible-title-group">
             <span className="collapsible-title-row">
-              <h2>{t('courses.listTitle')}</h2>
+              <span className="collapsible-title">{t('courses.listTitle')}</span>
               <span className="collapsible-count">{liveCourses.length}</span>
             </span>
             {!coursesOpen && liveCourses.length > 0 && (
@@ -477,7 +491,7 @@ export default function CoursesView({
               aria-label={t('courses.addCourse')}
               disabled={locked}
               onClick={() => {
-                setFormError('');
+                setCourseError('');
                 setCoursesOpen(true);
                 setCourseFormOpen((open) => !open);
               }}
@@ -486,6 +500,11 @@ export default function CoursesView({
               <span>{t('courses.addCourse')}</span>
             </button>
           </div>
+          {courseError && (
+            <div className="error-banner" role="alert">
+              <span>{courseError}</span>
+            </div>
+          )}
           {courseFormOpen && (
             <form
               className="schedule-inline-form"
@@ -618,24 +637,31 @@ export default function CoursesView({
 
       {calendarSection}
 
-      <WeeklyScheduleModal
-        open={scheduleOpen}
-        onClose={() => setScheduleOpen(false)}
-        state={state}
-        allCourses={allCourses}
-        liveCourses={liveCourses}
-        term={term}
-        slots={slots}
-        scheduleWeek={scheduleWeek}
-        onChangeWeek={setScheduleWeek}
-        locked={locked}
-        formError={formError}
-        onClearError={() => setFormError('')}
-        onToggleWeekSkip={handleToggleWeekSkip}
-        onToggleTermSkip={handleToggleTermSkip}
-        onDeleteSlot={handleDeleteSlot}
-        onAddSlot={handleAddSlot}
-      />
+      {scheduleOpen && (
+        <Suspense fallback={null}>
+          <WeeklyScheduleModal
+            open={scheduleOpen}
+            onClose={() => {
+              setSlotError('');
+              setScheduleOpen(false);
+            }}
+            state={state}
+            allCourses={allCourses}
+            liveCourses={liveCourses}
+            term={term}
+            slots={slots}
+            scheduleWeek={scheduleWeek}
+            onChangeWeek={setScheduleWeek}
+            locked={locked}
+            formError={slotError}
+            onClearError={() => setSlotError('')}
+            onToggleWeekSkip={handleToggleWeekSkip}
+            onToggleTermSkip={handleToggleTermSkip}
+            onDeleteSlot={handleDeleteSlot}
+            onAddSlot={handleAddSlot}
+          />
+        </Suspense>
+      )}
     </>
   );
 }

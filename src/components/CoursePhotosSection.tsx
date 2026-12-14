@@ -316,20 +316,27 @@ export default function CoursePhotosSection({
     }
   }
 
+  const availableWeeks = useMemo(
+    () => Array.from(new Set(photos.map((p) => p.week))).sort((a, b) => b - a),
+    [photos],
+  );
+
+  const effectiveFilterWeek =
+    filterWeek === 'all' || availableWeeks.includes(Number(filterWeek))
+      ? filterWeek
+      : 'all';
+
   const visiblePhotos = useMemo(
     () =>
       photos.filter(
         (p) =>
           (filterCourse === 'all' || p.courseId === filterCourse) &&
-          (filterWeek === 'all' || String(p.week) === filterWeek),
+          (effectiveFilterWeek === 'all' || String(p.week) === effectiveFilterWeek),
       ),
-    [photos, filterCourse, filterWeek],
+    [photos, filterCourse, effectiveFilterWeek],
   );
 
-  const availableWeeks = useMemo(
-    () => Array.from(new Set(photos.map((p) => p.week))).sort((a, b) => b - a),
-    [photos],
-  );
+  const latestPhoto = photos[0] ?? null;
 
   const grouped = useMemo(() => {
     const map = new Map<string, { courseId: string; week: number; items: CoursePhoto[] }>();
@@ -373,7 +380,7 @@ export default function CoursePhotosSection({
       const a = document.createElement('a');
       a.href = url;
       const slug = filterCourse === 'all' ? term.id : filterCourse;
-      const wk = filterWeek === 'all' ? 'all' : `w${filterWeek}`;
+      const wk = effectiveFilterWeek === 'all' ? 'all' : `w${effectiveFilterWeek}`;
       a.download = `ritim-ders-fotograflari-${slug}-${wk}.zip`;
       document.body.appendChild(a);
       a.click();
@@ -594,12 +601,12 @@ export default function CoursePhotosSection({
               >
                 <span className="course-photos-archive-summary">
                   <strong>{t('photos.archiveSummary', { count: photos.length })}</strong>
-                  {grouped[0] && (
+                  {latestPhoto && (
                     <small>
-                      {courseMap.get(grouped[0].courseId)?.code ||
-                        courseMap.get(grouped[0].courseId)?.name ||
-                        grouped[0].courseId}{' '}
-                      · {t('photos.weekOption', { week: grouped[0].week })}
+                      {courseMap.get(latestPhoto.courseId)?.code ||
+                        courseMap.get(latestPhoto.courseId)?.name ||
+                        latestPhoto.courseId}{' '}
+                      · {t('photos.weekOption', { week: latestPhoto.week })}
                     </small>
                   )}
                 </span>
@@ -624,7 +631,7 @@ export default function CoursePhotosSection({
                       </select>
                       <select
                         aria-label={t('photos.weekLabel')}
-                        value={filterWeek}
+                        value={effectiveFilterWeek}
                         onChange={(e) => setFilterWeek(e.target.value)}
                       >
                         <option value="all">{t('photos.allWeeks')}</option>

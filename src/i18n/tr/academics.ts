@@ -43,7 +43,7 @@ const messages = {
   'sched.restoreWeek': 'Bu hafta için geri aç',
   'sched.compactEmpty': 'Henüz oturum yok · eklemek için dokun',
   'sched.compactHoliday': 'Bugün tatil · {label}',
-  'sched.compactOngoing': 'Şimdi: {course} ({end}’e kadar) · bugün {count} ders kaldı',
+  'sched.compactOngoing': 'Şimdi: {course} (bitiş {end}) · bugün {count} ders kaldı',
   'sched.compactNext': 'Sıradaki: {course} · {start} (bugün {count} ders kaldı)',
   'sched.compactDoneToday': 'Bugünün {count} dersi tamamlandı · tüm haftayı gör',
   'sched.compactFreeToday': 'Bugün ders yok · tüm haftayı gör',
