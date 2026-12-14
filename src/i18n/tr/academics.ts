@@ -335,6 +335,8 @@ const messages = {
   'syl.fSourcePh': 'Örn. EE 204 sylabi.pdf',
   'syl.save': 'İzlenceyi kaydet',
   'syl.unsaved': 'Kaydedilmemiş değişiklikler var.',
+  'syl.discard': 'Değişiklikleri geri al',
+  'syl.draftMark': '(taslak)',
   'syl.delete': 'İzlenceyi sil',
   'syl.confirmDelete': 'Evet, izlenceyi sil',
   'syl.cancel': 'Vazgeç',

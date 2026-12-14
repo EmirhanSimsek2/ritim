@@ -336,6 +336,8 @@ const messages = {
   'syl.fSourcePh': 'e.g. EE 204 syllabus.pdf',
   'syl.save': 'Save syllabus',
   'syl.unsaved': 'You have unsaved changes.',
+  'syl.discard': 'Discard changes',
+  'syl.draftMark': '(draft)',
   'syl.delete': 'Delete syllabus',
   'syl.confirmDelete': 'Yes, delete syllabus',
   'syl.cancel': 'Cancel',
