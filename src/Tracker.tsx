@@ -89,6 +89,7 @@ function initialTab() {
   if (section === 'gun-plani') return 'planner';
   if (section === 'aliskanliklar') return 'habits';
   if (section === 'dersler') return 'courses';
+  if (section === 'not-durumu') return 'grades';
   if (section === 'akademik') return 'academic';
   if (section === 'hedefler') return 'goals';
   if (section === 'notlar') return 'notes';
@@ -708,6 +709,7 @@ export default function Tracker({
                 demo={demo}
                 readOnly={isOffline}
                 onSave={(next, message) => save({ ...latest.current.data!, gradebook: next }, message)}
+                onSaveSyllabi={(next, message) => save({ ...latest.current.data!, syllabi: next }, message)}
               />
             </LazyTab>
           )}

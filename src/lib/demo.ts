@@ -33,6 +33,46 @@ export function demoState(planner = false, goals = false): TrackerState {
   state.projectSpaces = demoProjectSpaces();
   state.projects = demoProjects();
   state.milestoneGoals = demoMilestoneGoals();
+  state.syllabi = {
+    courses: [
+      {
+        courseId: 'ss',
+        weeks: [
+          {
+            week: 1,
+            planned: 'Sürekli ve ayrık zamanlı sinyaller, temel dönüşümler',
+            status: 'asPlanned',
+            actual: '',
+            note: '',
+          },
+          {
+            week: 2,
+            planned: 'Doğrusal zamanla değişmeyen (LTI) sistemler ve konvolüsyon',
+            status: 'different',
+            actual: 'Sinyal özellikleri uzadı; LTI girişi yapıldı, konvolüsyon 3. haftaya kaldı.',
+            note: 'Hoca ek örnek çözdü.',
+          },
+          {
+            week: 3,
+            planned: 'Fourier serileri ve periyodik sinyaller',
+            status: 'noClass',
+            actual: '',
+            note: 'Resmi tatil',
+          },
+          {
+            week: 4,
+            planned: 'Fourier dönüşümü ve frekans tepkisi',
+            status: 'open',
+            actual: '',
+            note: '',
+          },
+        ],
+        resources: ['Oppenheim & Willsky — Signals and Systems (2nd ed.)'],
+        note: 'Devam zorunlu; lab raporları cuma 23:59.',
+        source: 'EE 204 sylabi_AB.pdf',
+      },
+    ],
+  };
   state.days[today()] = {
     ...blankDay(),
     pages: 3,

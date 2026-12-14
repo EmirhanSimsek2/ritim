@@ -1,4 +1,8 @@
 /* Grades tab (src/grades/*). Palette variables only, so all 7 palettes × light/dark keep AA contrast. */
+.grades-switch { display: inline-flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--progress-track); margin-bottom: 14px; }
+.grades-switch button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 14px; border-radius: 9px; cursor: pointer; min-height: 34px; }
+.grades-switch button:hover { color: var(--ink); }
+.grades-switch button[aria-pressed='true'] { background: var(--green); color: var(--accent-ink); font-weight: 600; }
 .grades-head h2 { display: flex; align-items: center; gap: 8px; }
 .grades-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .grades-canvas-status { font-size: 12px; color: var(--muted); margin: -6px 0 0; line-height: 1.6; }

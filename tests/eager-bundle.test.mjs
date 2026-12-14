@@ -25,6 +25,16 @@ test('notes.css ve inventory.css ilk pakette değil; kendi tembel sekmeleriyle b
   assert.ok(inventoryChunk.has('inventory.css'), 'InventoryView parçası inventory.css yüklemeli');
 });
 
+test('İzlence (syllabus) mantığı, ayrıştırıcısı, paneli ve CSS dosyası ilk pakete girmez', () => {
+  for (const rel of ['lib/syllabus.ts', 'lib/syllabus-parse.ts', 'grades/SyllabusPanel.tsx', 'syllabus.css']) {
+    assert.ok(!eagerRel.has(rel), `${rel} ilk yükleme paketine girmemeli`);
+  }
+  const gradesChunk = new Set([...staticClosure(srcPath('grades/GradesView.tsx'))].map(srcRel));
+  assert.ok(!gradesChunk.has('grades/SyllabusPanel.tsx'), 'SyllabusPanel GradesView içinden tembel yüklenmeli');
+  assert.ok(!gradesChunk.has('lib/syllabus.ts'), 'syllabus.ts GradesView statik grafiğine girmemeli');
+  assert.ok(!gradesChunk.has('lib/syllabus-parse.ts'), 'syllabus-parse.ts GradesView statik grafiğine girmemeli');
+});
+
 test('Ağır editör paketleri (TipTap, lowlight, highlight.js) ilk pakete statik olarak girmez', () => {
   const heavy = [...eager].flatMap((file) =>
     moduleImports(file).packages
