@@ -35,6 +35,7 @@ import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
 // v3 Faz 3: Remote MCP (Model Context Protocol — Streamable HTTP, JSON-RPC 2.0) sunucusu.
 // Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append).
 // Prompt injection ve veri kaybına karşı silme, toplu güncelleme ve geçmiş değiştirme araçları yoktur.
+// Single exception: syllabus edits (worker/mcp-syllabus-write.ts), whose delete tool requires explicit user consent.
 
 export interface McpEnv {
   DB: D1Database;
@@ -71,6 +72,8 @@ type ToolDef = {
   description: string;
   scope: 'mcp-read' | 'mcp-append';
   inputSchema: Record<string, unknown>;
+  /** Optional MCP tool annotations (e.g. destructiveHint) passed through in tools/list. */
+  annotations?: Record<string, unknown>;
   handler: (args: Record<string, unknown>, env: McpEnv) => Promise<McpContent[]>;
 };
 
@@ -132,7 +135,7 @@ async function loadState(env: McpEnv): Promise<{ revision: number; state: Tracke
   };
 }
 
-async function saveConfigAtomic(
+export async function saveConfigAtomic(
   env: McpEnv,
   expectedRevision: number,
   config: Omit<TrackerState, 'entries' | 'days' | 'habitDays'>,
@@ -735,6 +738,7 @@ export async function mcpRequest(
       name: t.name,
       description: t.description,
       inputSchema: t.inputSchema,
+      ...(t.annotations ? { annotations: t.annotations } : {}),
     }));
     return rpcOk(id, { tools });
   }
