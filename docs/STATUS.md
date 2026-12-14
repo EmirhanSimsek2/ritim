@@ -34,6 +34,10 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Syllabus MCP write tools** (not deployed, no migration): `update_syllabus_week`, `update_syllabus_course`,
+`delete_syllabus_item` in `worker/mcp-syllabus-write.ts`. After deploy, reconnect the claude.ai connector so the new
+tools appear.
+
 **Course syllabus ("İzlence")** (live as `4eacfa1b`): `TrackerState.syllabi` (`src/lib/syllabus-schema.ts`,
 `src/lib/syllabus.ts`, `src/lib/syllabus-parse.ts`, `src/grades/SyllabusPanel.tsx`, `worker/mcp-syllabus.ts`
 `get_syllabus` read-only MCP tool). User steps: enter syllabi in Not durumu › İzlence, then check `get_syllabus` in the
