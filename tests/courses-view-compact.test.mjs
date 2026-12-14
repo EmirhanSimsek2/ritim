@@ -76,7 +76,13 @@ test('CoursesView: compact schedule launches lazy timetable modal, resets week, 
     const modalAgain = host.querySelector('[data-testid="weekly-schedule-modal"]');
     assert.equal(modalAgain.querySelector('.sched-modal-weekbar strong').textContent, initialRange);
 
-    // Click slot cell -> inspector opens with aria-live and day/date in cell aria-label
+    // Live region is mounted and empty before any cell is selected
+    const liveRegion = modalAgain.querySelector('[data-testid="schedule-inspector-live"]');
+    assert.ok(liveRegion, 'live region must be mounted before first selection');
+    assert.equal(liveRegion.getAttribute('aria-live'), 'polite');
+    assert.equal(liveRegion.textContent, '');
+
+    // Click slot cell -> inspector opens and live region announces course + time
     const cell = modalAgain.querySelector('[data-slot-id="slot-1"]');
     assert.ok(cell);
     assert.match(cell.getAttribute('aria-label'), /Pzt/);
@@ -85,7 +91,9 @@ test('CoursesView: compact schedule launches lazy timetable modal, resets week, 
     const inspector = modalAgain.querySelector('[data-testid="schedule-slot-inspector"]');
     const inspectorText = inspector.querySelector('.sched-inspector-text');
     assert.equal(inspector.getAttribute('aria-live'), null);
-    assert.equal(inspectorText.getAttribute('aria-live'), 'polite');
+    assert.equal(inspectorText.getAttribute('aria-live'), null);
+    assert.match(liveRegion.textContent, /Signals and Systems/);
+    assert.match(liveRegion.textContent, /09:30–11:20/);
     assert.match(inspector.textContent, /Signals and Systems/);
     assert.match(inspector.textContent, /09:30–11:20/);
 

@@ -214,6 +214,10 @@ export default function WeeklyScheduleModal({
   if (!open) return null;
 
   const selectedCourse = selectedBlock ? courseById.get(selectedBlock.slot.courseId) : undefined;
+  const selectedTitle = selectedBlock
+    ? `${selectedCourse?.code ? `${selectedCourse.code} · ` : ''}${selectedCourse?.name ?? selectedBlock.slot.courseId}`
+    : '';
+  const selectedDay = selectedBlock ? t(WEEKDAY_KEYS[selectedBlock.weekday]) : '';
   const selectedStatus =
     selectedBlock && !selectedBlock.isMakeup
       ? slotCalendarStatus(
@@ -563,6 +567,15 @@ export default function WeeklyScheduleModal({
           className="sched-inspector"
           data-testid="schedule-slot-inspector"
         >
+          <span
+            className="sr-only"
+            aria-live="polite"
+            data-testid="schedule-inspector-live"
+          >
+            {selectedBlock
+              ? `${selectedTitle} · ${selectedDay} ${selectedBlock.slot.start}–${selectedBlock.slot.end}`
+              : ''}
+          </span>
           {selectedBlock ? (
             <div className="sched-inspector-body">
               <div className="sched-inspector-info">
@@ -571,13 +584,10 @@ export default function WeeklyScheduleModal({
                   style={{ background: selectedCourse?.color ?? 'var(--green)' }}
                   aria-hidden="true"
                 />
-                <div className="sched-inspector-text" aria-live="polite">
-                  <strong>
-                    {selectedCourse?.code ? `${selectedCourse.code} · ` : ''}
-                    {selectedCourse?.name ?? selectedBlock.slot.courseId}
-                  </strong>
+                <div className="sched-inspector-text">
+                  <strong>{selectedTitle}</strong>
                   <small>
-                    {t(WEEKDAY_KEYS[selectedBlock.weekday])} · {selectedBlock.slot.start}–
+                    {selectedDay} · {selectedBlock.slot.start}–
                     {selectedBlock.slot.end}
                     {selectedBlock.slot.kind || selectedBlock.slot.room
                       ? ` · ${[selectedBlock.slot.kind, selectedBlock.slot.room].filter(Boolean).join(' · ')}`
