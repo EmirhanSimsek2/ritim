@@ -83,7 +83,9 @@ test('CoursesView: compact schedule launches lazy timetable modal, resets week, 
     await click(cell);
 
     const inspector = modalAgain.querySelector('[data-testid="schedule-slot-inspector"]');
-    assert.equal(inspector.getAttribute('aria-live'), 'polite');
+    const inspectorText = inspector.querySelector('.sched-inspector-text');
+    assert.equal(inspector.getAttribute('aria-live'), null);
+    assert.equal(inspectorText.getAttribute('aria-live'), 'polite');
     assert.match(inspector.textContent, /Signals and Systems/);
     assert.match(inspector.textContent, /09:30–11:20/);
 
@@ -225,6 +227,38 @@ test('AcademicCalendarCard: stays open after saving first event and toggles clea
     assert.equal(card.hasAttribute('open'), false);
   } finally {
     globalThis.FormData = prevFormData;
+    await dom.cleanup();
+  }
+});
+
+test('AcademicCalendarCard: starts collapsed with preview when populated and expands on click', async () => {
+  const { default: AcademicCalendarCard } = loadComponent('../src/academic/AcademicCalendarCard.tsx', import.meta.url);
+  const state = {
+    ...initialState(),
+    academicCalendar: {
+      source: 'AGU 2026-27',
+      events: [
+        { id: 'ev-1', kind: 'holiday', label: 'Cumhuriyet Bayramı', start: '2099-10-29', end: '2099-10-29' },
+      ],
+    },
+  };
+
+  const dom = await mountInDom(AcademicCalendarCard, {
+    state,
+    onSave: async () => true,
+  });
+  try {
+    const { host, click } = dom;
+    const card = host.querySelector('[data-testid="academic-calendar"]');
+    const toggle = host.querySelector('[data-testid="academic-calendar-toggle"]');
+    assert.equal(card.hasAttribute('open'), false);
+    assert.match(toggle.textContent, /Cumhuriyet Bayramı/);
+    assert.match(toggle.querySelector('.collapsible-preview').textContent, /Cumhuriyet Bayramı/);
+
+    await click(toggle);
+    assert.equal(card.hasAttribute('open'), true);
+    assert.equal(host.querySelectorAll('.calendar-events li').length, 1);
+  } finally {
     await dom.cleanup();
   }
 });

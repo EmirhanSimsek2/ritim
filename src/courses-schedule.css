@@ -319,6 +319,7 @@
 
 .sched-day-lane {
   position: relative;
+  isolation: isolate;
   min-height: 380px;
   border: 1px solid var(--line);
   border-radius: 9px;
