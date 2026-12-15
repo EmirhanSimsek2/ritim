@@ -119,6 +119,9 @@
 .milestone-bridge-actions { display: inline-flex; gap: 8px; }
 
 /* v3.1 Paket 6: Ayarlar › Görünüm senkronu */
+.appearance-wrap { display: grid; gap: 8px; }
+.theme-studio-override { margin: 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.theme-studio-override .text-button { min-height: auto; padding: 0; color: var(--green); font-size: 12px; }
 .appearance-sync { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .appearance-sync .helper { margin: 0 0 10px; }
 .appearance-sync-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -142,3 +145,39 @@
 .demo-banner p { margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--muted); }
 .demo-banner .button { min-height: 36px; padding: 7px 14px; }
 .demo-banner .text-button { min-height: 36px; padding: 6px 4px; color: var(--green); }
+
+/* School hub quick switcher across Courses, Grades, and Academic status */
+.school-hub-nav {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: -14px 0 20px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--progress-track);
+  border: 1px solid var(--line);
+  max-width: 100%;
+}
+.school-hub-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.school-hub-nav button:hover { color: var(--green); }
+.school-hub-nav button.active {
+  background: var(--paper);
+  color: var(--green);
+  font-weight: 600;
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--ink) 12%, transparent);
+}
+@media (max-width: 720px) {
+  .school-hub-nav { margin: -8px 0 16px; border-radius: 16px; }
+  .school-hub-nav button { min-height: 36px; padding: 6px 11px; font-size: 11.5px; }
+}

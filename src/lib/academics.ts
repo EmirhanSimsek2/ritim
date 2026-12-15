@@ -23,7 +23,13 @@ export const courseSchema = z.object({
   color: z.string().regex(HEX_COLOR_RE, 'Geçerli bir renk seç.'),
   termId: z.string().min(1).max(60).optional(),
   archived: z.boolean().optional(),
+  canvasCourseId: z.number().int().positive().nullable().optional(),
 });
+
+/** Canonical course code for cross-tab matching (e.g. "EE 204" and "EE204" -> "EE204"). */
+export function normalizeCourseCode(raw: string): string {
+  return raw.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
 
 export const coursesSchema = z
   .array(courseSchema)

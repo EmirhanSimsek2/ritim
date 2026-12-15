@@ -14,12 +14,15 @@ import {
   blankGradeCourse,
   gradebookSchema,
   matchCanvasCourse,
+  missingGradeCourses,
   computeCourse,
   newGradeId,
+  syncCanvasIdsToCourses,
   type CanvasGradesPayload,
   type Gradebook,
   type GradeCourse,
 } from '../lib/grades';
+import { activeCourses, resolveCourses, type Course } from '../lib/academics';
 import type { TrackerState } from '../lib/model';
 import type { Syllabi } from '../lib/syllabus-schema';
 import GradeCourseCard from './GradeCourseCard';
@@ -34,7 +37,7 @@ type Props = {
   state: TrackerState;
   readOnly?: boolean;
   demo?: boolean;
-  onSave: (book: Gradebook, message: string) => Promise<boolean>;
+  onSave: (book: Gradebook, message: string, syncedCourses?: Course[]) => Promise<boolean>;
   onSaveSyllabi?: (syllabi: Syllabi, message: string) => Promise<boolean>;
 };
 
@@ -96,16 +99,17 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
       if (!response.ok) throw Error(data.error ?? String(response.status));
       if (!mountedRef.current) return;
       if (data.error) {
-        // Keep previously cached courses visible if Canvas returned a top-level error.
+        // Keep previously cached courses visible (or server-returned fallback courses) if Canvas returned a top-level error.
+        const fallbackAt = typeof data.fetchedAt === 'number' && data.fetchedAt > 0 ? data.fetchedAt : null;
         setCanvas((prev) => ({
           data: prev.data && prev.data.courses.length > 0 ? prev.data : data,
-          fetchedAt: prev.fetchedAt,
+          fetchedAt: prev.fetchedAt ?? fallbackAt,
           refreshing: false,
           error: data.error ?? '',
         }));
         return;
       }
-      const now = Date.now();
+      const now = typeof data.fetchedAt === 'number' && data.fetchedAt > 0 ? data.fetchedAt : Date.now();
       void writeCanvasGradesCache(data, now);
       setCanvas({ data, fetchedAt: now, refreshing: false, error: '' });
     } catch (cause) {
@@ -117,17 +121,39 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
     }
   }, [demo]);
 
-  // Hydrate from persistent IndexedDB cache immediately, then refresh silently in the background.
+  // Hydrate from persistent IndexedDB cache (and server D1 snapshot on cold start), then refresh silently in the background.
   useEffect(() => {
     if (demo) return;
     let active = true;
-    void readCanvasGradesCache().then((cached) => {
-      if (!active || !cached) return;
-      setCanvas((prev) =>
-        prev.data && (prev.fetchedAt ?? 0) >= cached.fetchedAt
-          ? prev
-          : { ...prev, data: cached.data, fetchedAt: cached.fetchedAt },
-      );
+    void readCanvasGradesCache().then(async (cached) => {
+      if (!active) return;
+      if (cached) {
+        setCanvas((prev) =>
+          prev.data && (prev.fetchedAt ?? 0) >= cached.fetchedAt
+            ? prev
+            : { ...prev, data: cached.data, fetchedAt: cached.fetchedAt },
+        );
+        return;
+      }
+      if (readOnly) return;
+      try {
+        const { response, data } = await fetchJson<CanvasGradesPayload>(
+          '/api/canvas/grades?cached=1',
+          { credentials: 'same-origin' },
+          '',
+          8_000,
+        );
+        if (!active || !response.ok || !data.fetchedAt || data.courses.length === 0) return;
+        const ts = data.fetchedAt;
+        void writeCanvasGradesCache(data, ts);
+        setCanvas((prev) =>
+          prev.data && (prev.fetchedAt ?? 0) >= ts
+            ? prev
+            : { ...prev, data, fetchedAt: ts },
+        );
+      } catch {
+        // Live fetch below handles fresh data or errors.
+      }
     });
     if (!readOnly) void loadCanvas();
     return () => {
@@ -152,6 +178,10 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
   }, [demo, readOnly, loadCanvas]);
 
   const canvasCourses = canvas.data?.courses ?? [];
+  const missingFromActive = useMemo(
+    () => missingGradeCourses(activeCourses(state), book),
+    [state, book],
+  );
   const results = useMemo(
     () => book.courses.map((course) => ({ course, result: computeCourse(course, matchCanvasCourse(course, canvasCourses)) })),
     [book.courses, canvasCourses],
@@ -201,7 +231,8 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
     setBusy(true);
     setError('');
     try {
-      return await onSave(parsed.data, message);
+      const syncedCourses = syncCanvasIdsToCourses(resolveCourses(state), parsed.data) ?? undefined;
+      return await onSave(parsed.data, message, syncedCourses);
     } finally {
       setBusy(false);
     }
@@ -214,6 +245,14 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
     const { syllabusGradebook } = await import('../lib/grades-seed');
     const seeded = syllabusGradebook().courses.filter((s) => !book.courses.some((c) => c.id === s.id));
     await commit({ courses: [...book.courses, ...seeded] }, t('grades.toastSeeded'));
+  }
+
+  async function syncActiveCourses() {
+    if (missingFromActive.length === 0) return;
+    await commit(
+      { courses: [...book.courses, ...missingFromActive] },
+      t('grades.toastSyncedCourses', { count: missingFromActive.length }),
+    );
   }
 
   return (
@@ -256,6 +295,11 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
                 onClick={() => void loadCanvas()}
               >
                 <RefreshCw size={15} className={canvas.refreshing ? 'spin' : undefined} /> {t('grades.refresh')}
+              </button>
+            )}
+            {!adding && book.courses.length > 0 && missingFromActive.length > 0 && (
+              <button type="button" className="button secondary" disabled={disabled} onClick={() => void syncActiveCourses()}>
+                <Plus size={15} /> {t('grades.syncCourses', { count: missingFromActive.length })}
               </button>
             )}
             {!adding && (

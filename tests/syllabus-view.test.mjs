@@ -12,10 +12,10 @@ const { default: SyllabusPanel } = loadComponent('../src/grades/SyllabusPanel.ts
 
 const noop = async () => true;
 
-test('GradesView renders the Notlar | İzlence switch', () => {
+test('GradesView renders the Not ortalaması | İzlence switch', () => {
   const html = renderToStaticMarkup(createElement(GradesView, { state: initialState(), demo: true, onSave: noop }));
   assert.match(html, /data-testid="grades-switch"/);
-  assert.match(html, /aria-pressed="true"[^>]*>Notlar</);
+  assert.match(html, /aria-pressed="true"[^>]*>Not ortalaması</);
   assert.match(html, /aria-pressed="false"[^>]*>İzlence</);
 });
 

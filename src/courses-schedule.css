@@ -765,6 +765,62 @@
   opacity: 0.85;
 }
 
+.extra-deadlines {
+  margin-top: 16px;
+}
+
+.extra-deadlines h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.extra-deadlines-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.extra-deadline-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--field-bg);
+}
+
+.extra-deadline-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.extra-deadline-body strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.extra-deadline-body small {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.extra-deadline-body .pill {
+  padding: 2px 8px;
+  font-size: 10px;
+}
+
 @media (max-width: 720px) {
   .schedule-launch-btn {
     padding: 14px 14px;

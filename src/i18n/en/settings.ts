@@ -89,6 +89,8 @@ const messages = {
   'theme.palette.amber': 'Amber',
   'theme.palette.vscode': 'Slate',
   'theme.palette.youtube': 'Obsidian',
+  'theme.studioOverride': 'Theme Studio custom surface colors are active; changing palette or light/dark resets only surfaces.',
+  'theme.studioRelease': 'Use palette surfaces',
   'theme.palette.night': 'Night',
   'theme.mode': 'Appearance',
   'theme.mode.system': 'System',

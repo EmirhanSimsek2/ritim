@@ -206,3 +206,70 @@ test('PUT /api/state: gradebook alanını bilmeyen eski istemci kayıtlı not de
     ctx.close();
   }
 });
+
+test('/api/canvas/grades D1 önbelleğine yazar, ?cached=1 Canvas çağırmadan döner ve cron yeni notu tespit eder', async () => {
+  const { runCanvasGradesSync, formatNewGradesPush } = await import('../worker/canvas-grades.ts');
+  const { diffNewCanvasGrades } = await import('../src/lib/grades.ts');
+  let quiz3Score = null;
+  const fake = fakeCanvas((url) => {
+    if (url.pathname === '/api/v1/courses') {
+      return json([{ id: 11, name: 'Linear Algebra', course_code: 'MATH165-1' }]);
+    }
+    if (url.pathname === '/api/v1/courses/11/assignment_groups') {
+      return json([
+        {
+          name: 'Quizzes',
+          assignments: [
+            { id: 1, name: 'Quiz 1', points_possible: 10, submission: { score: 9, workflow_state: 'graded' } },
+            {
+              id: 3,
+              name: 'Quiz 3',
+              points_possible: 10,
+              submission: quiz3Score === null
+                ? { score: null, workflow_state: 'unsubmitted' }
+                : { score: quiz3Score, workflow_state: 'graded' },
+            },
+          ],
+        },
+      ]);
+    }
+    return undefined;
+  });
+  const ctx = await setup();
+  try {
+    // 1. Live fetch populates D1 cache and returns fetchedAt
+    const liveRes = await ctx.get('/api/canvas/grades');
+    assert.equal(liveRes.status, 200);
+    const liveData = await liveRes.json();
+    assert.ok(typeof liveData.fetchedAt === 'number' && liveData.fetchedAt > 0);
+    const callsAfterLive = fake.calls.length;
+
+    // 2. ?cached=1 returns snapshot immediately with 0 Canvas calls
+    const cachedRes = await ctx.get('/api/canvas/grades?cached=1');
+    assert.equal(cachedRes.status, 200);
+    const cachedData = await cachedRes.json();
+    assert.equal(cachedData.cached, true);
+    assert.equal(cachedData.courses.length, 1);
+    assert.equal(fake.calls.length, callsAfterLive, '?cached=1 must not call Canvas');
+
+    // 3. Cron sync detects newly graded Quiz 3, records dedupe key, and does not duplicate on re-run
+    assert.deepEqual(diffNewCanvasGrades([], liveData.courses), [], 'first baseline never diffs');
+    quiz3Score = 8.5;
+    const sync1 = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
+    assert.equal(sync1.ran, true);
+    assert.equal(sync1.newGrades, 1);
+
+    const sync2 = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
+    assert.equal(sync2.ran, true);
+    assert.equal(sync2.newGrades, 0, 'already-notified grade must not trigger again');
+
+    const formatted = formatNewGradesPush([
+      { courseId: 11, courseCode: 'MATH165-1', courseName: 'Linear Algebra', itemId: '3', itemName: 'Quiz 3', score: 8.5, max: 10 },
+    ]);
+    assert.match(formatted.title, /MATH165-1/);
+    assert.match(formatted.body, /Quiz 3: 8\.5 \/ 10/);
+  } finally {
+    fake.restore();
+    ctx.close();
+  }
+});

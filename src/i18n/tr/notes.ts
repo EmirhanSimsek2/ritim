@@ -259,6 +259,10 @@ const messages = {
   'idea.stage.design': 'Tasarım',
   'idea.stage.prototype': 'Prototip',
   'idea.stage.done': 'Tamamlandı',
+  'notes.openTasksTitle': 'Açık iş maddeleri',
+  'notes.addTaskToPlan': 'Bugünkü plana ekle',
+  'notes.taskPlanned': 'Plana eklendi',
+  'notes.toastTaskPlanned': '"{title}" bugünkü Gün Planına eklendi.',
 } as const;
 
 export default messages;
