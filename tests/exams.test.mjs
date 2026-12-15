@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialState} from '../src/lib/model.ts';
-import {examSortDate, sortExams} from '../src/lib/exams.ts';
+import {examEndDate, examSortDate, isExamPast, sortExams, splitExamsByPast} from '../src/lib/exams.ts';
 
 const exam = (id, course, label, start='', end='', note='') => ({id,course,label,start,end,note,source:''});
 
@@ -22,4 +22,28 @@ test('Exact dates, range starts, academic weeks, alphabetical ties and unknown d
   assert.equal(examSortDate(input[5]), null);
   assert.equal(input[0].id,'unknown');
   assert.equal(examSortDate(exam('override','eng','9. hafta','2026-12-01')), '2026-12-01');
+});
+
+test('isExamPast and splitExamsByPast filter exact dates, ranges, and syllabus week-only past exams', () => {
+  const list = [
+    exam('past-exact', 'de', 'Vize', '2026-11-09'),
+    exam('past-range', 'na', 'Vize', '2026-11-09', '2026-11-10'),
+    exam('past-week', 'eng', 'Vize · 7. hafta'), // week 7 = Nov 9..Nov 15
+    exam('today-exact', 'ss', 'Quiz', '2026-12-15'),
+    exam('active-range', 'la', 'Sunum', '2026-12-10', '2026-12-16'),
+    exam('future-week', 'de', 'Final · 15. hafta'), // week 15 = Jan 4..Jan 10
+    exam('undated', 'ee', 'Proje teslimi'),
+  ];
+  assert.equal(examEndDate(list[2]), '2026-11-15');
+  assert.equal(isExamPast(list[0], '2026-12-15'), true);
+  assert.equal(isExamPast(list[1], '2026-12-15'), true);
+  assert.equal(isExamPast(list[2], '2026-12-15'), true);
+  assert.equal(isExamPast(list[3], '2026-12-15'), false);
+  assert.equal(isExamPast(list[4], '2026-12-15'), false);
+  assert.equal(isExamPast(list[5], '2026-12-15'), false);
+  assert.equal(isExamPast(list[6], '2026-12-15'), false);
+
+  const { upcoming, past } = splitExamsByPast(list, '2026-12-15');
+  assert.deepEqual(upcoming.map((e) => e.id), ['today-exact', 'active-range', 'future-week', 'undated']);
+  assert.deepEqual(past.map((e) => e.id), ['past-exact', 'past-range', 'past-week']);
 });

@@ -137,6 +137,7 @@ const messages = {
   'invForm.invalidMin': 'The alert threshold must be a whole number between 0 and 1,000,000.',
 
   'lowStock.title': 'Running low',
+  'lowStock.summaryOne': '1 item is below its alert threshold.',
   'lowStock.summary': '{count} items are below their alert threshold.',
   'lowStock.qty': '{qty} / at least {min}',
   'lowStock.more': 'and {count} more',

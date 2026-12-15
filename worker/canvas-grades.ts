@@ -64,24 +64,38 @@ export async function fetchCanvasGrades(env: CanvasEnv, fetcher?: typeof fetch):
   const courses: CanvasGradeCourse[] = [];
   const errors: { courseId: number; error: string }[] = [];
   let partial = listed.partial || usable.length > MAX_COURSES;
-  for (const c of usable.slice(0, MAX_COURSES)) {
-    try {
-      const groups = await client.list<RawGroup>(
-        `/api/v1/courses/${c.id}/assignment_groups?include[]=assignments&include[]=submission&per_page=50`,
-        2,
-      );
-      partial ||= groups.partial;
-      courses.push({
-        id: c.id,
-        code: c.course_code ?? '',
-        name: c.name ?? '',
-        items: groups.items.flatMap((g) =>
-          (g.assignments ?? []).filter((a) => !a.omit_from_final_grade).map((a) => toItem(g.name ?? '', a)),
-        ),
-      });
-    } catch (cause) {
-      if (!(cause instanceof CanvasError)) throw cause;
-      errors.push({ courseId: c.id, error: cause.message });
+  // Fetch course assignment groups in parallel so the Grades refresh finishes quickly within Workers limits.
+  const settled = await Promise.all(
+    usable.slice(0, MAX_COURSES).map(async (c) => {
+      try {
+        const groups = await client.list<RawGroup>(
+          `/api/v1/courses/${c.id}/assignment_groups?include[]=assignments&include[]=submission&per_page=50`,
+          2,
+        );
+        return {
+          ok: true as const,
+          partial: groups.partial,
+          course: {
+            id: c.id,
+            code: c.course_code ?? '',
+            name: c.name ?? '',
+            items: groups.items.flatMap((g) =>
+              (g.assignments ?? []).filter((a) => !a.omit_from_final_grade).map((a) => toItem(g.name ?? '', a)),
+            ),
+          },
+        };
+      } catch (cause) {
+        if (!(cause instanceof CanvasError)) throw cause;
+        return { ok: false as const, courseId: c.id, error: cause.message };
+      }
+    }),
+  );
+  for (const item of settled) {
+    if (item.ok) {
+      partial ||= item.partial;
+      courses.push(item.course);
+    } else {
+      errors.push({ courseId: item.courseId, error: item.error });
     }
   }
   return { configured: true, courses, partial: partial || client.partial, errors };

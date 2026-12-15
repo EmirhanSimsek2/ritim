@@ -32,7 +32,8 @@
 :root[data-palette] .pill,:root[data-palette] .timer-badge,:root[data-palette] .tags>span,:root[data-palette] .is-today button{background:var(--light);border-color:var(--accent-line);color:var(--green)}
 :root[data-palette] .tiny-dot,:root[data-palette] .live-dot,:root[data-palette] .green-dot,:root[data-palette] .bar-study{background:var(--green)}
 :root[data-palette] .bar-stack,:root[data-palette] .segmented{background:var(--progress-track)}
-:root[data-palette] .segmented .selected{background:var(--light);color:var(--green)}
+:root[data-palette] .segmented button{color:var(--ink)}
+:root[data-palette] .segmented .selected{background:var(--paper);color:var(--green);font-weight:600;box-shadow:0 1px 4px color-mix(in srgb,var(--ink) 12%,transparent)}
 :root[data-palette] .field input,:root[data-palette] .field select,:root[data-palette] .field textarea{background:var(--field-bg);border-color:var(--accent-line);color:var(--ink)}
 :root[data-palette] .field input::placeholder,:root[data-palette] .field textarea::placeholder{color:var(--muted)}
 :root[data-palette] .learning-details,:root[data-palette] .calendar-item{border-color:var(--line)}

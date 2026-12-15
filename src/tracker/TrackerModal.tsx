@@ -80,7 +80,9 @@ export default function TrackerModal({
       >
         <header>
           <div>
-            <span className="little-label">{t('trk.modalLabel')}</span>
+            {modal.type !== 'navigation' && (
+              <span className="little-label">{t('trk.modalLabel')}</span>
+            )}
             <h2 id="modal-title">
               {modal.type === 'entry'
                 ? modal.entry && !modal.fromTimer

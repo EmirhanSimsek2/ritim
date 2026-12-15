@@ -741,6 +741,30 @@
   color: var(--ink);
 }
 
+.past-exams-details {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 6px 12px;
+  background: var(--field-bg);
+}
+
+.past-exams-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  min-height: 36px;
+  display: flex;
+  align-items: center;
+}
+
+.past-exams-list {
+  margin-top: 10px;
+  padding-bottom: 6px;
+  opacity: 0.85;
+}
+
 @media (max-width: 720px) {
   .schedule-launch-btn {
     padding: 14px 14px;

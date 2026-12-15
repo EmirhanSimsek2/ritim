@@ -12,6 +12,37 @@ export function examSortDate(exam: Exam, weekOneStart = TERM_WEEK_ONE): string |
   return week >= 1 && week <= 20 ? shiftDate(weekOneStart, (week - 1) * 7) : null;
 }
 
+/** Last active day of an exam/deadline (inclusive); week-only entries end on Sunday of that week. */
+export function examEndDate(exam: Exam, weekOneStart = TERM_WEEK_ONE): string | null {
+  if (exam.end) return exam.end;
+  if (exam.start) return exam.start;
+  const weekStart = examSortDate(exam, weekOneStart);
+  return weekStart ? shiftDate(weekStart, 6) : null;
+}
+
+export function isExamPast(
+  exam: Exam,
+  referenceDate: string,
+  weekOneStart = TERM_WEEK_ONE,
+): boolean {
+  const end = examEndDate(exam, weekOneStart);
+  return end !== null && end < referenceDate;
+}
+
+export function splitExamsByPast(
+  exams: readonly Exam[],
+  referenceDate: string,
+  weekOneStart = TERM_WEEK_ONE,
+): { upcoming: Exam[]; past: Exam[] } {
+  const upcoming: Exam[] = [];
+  const past: Exam[] = [];
+  for (const exam of exams) {
+    if (isExamPast(exam, referenceDate, weekOneStart)) past.push(exam);
+    else upcoming.push(exam);
+  }
+  return { upcoming, past };
+}
+
 export function sortExams(
   exams: readonly Exam[],
   courses: readonly Course[] = COURSES,

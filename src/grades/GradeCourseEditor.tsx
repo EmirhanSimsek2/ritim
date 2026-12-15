@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Check, Plus, X } from 'lucide-react';
-import { useT, type MessageKey } from '../i18n/index.ts';
+import { useLocale, useT, type MessageKey } from '../i18n/index.ts';
 import {
   GRADE_KINDS,
   IGNORE,
@@ -30,6 +30,7 @@ const num = (s: string) => Number(s.trim().replace(',', '.'));
 /** Edit one course: code/name, Canvas link, components (weights), pass rules, reminder note. */
 export default function GradeCourseEditor({ course, canvasCourses, disabled, onCancel, onSave }: Props) {
   const t = useT();
+  const { locale } = useLocale();
   const componentRule = course.rules.find((r): r is Extract<PassRule, { kind: 'componentMin' }> => r.kind === 'componentMin');
   const overallRule = course.rules.find((r) => r.kind === 'overallMin');
   const [code, setCode] = useState(course.code === 'NEW' ? '' : course.code);
@@ -123,7 +124,7 @@ export default function GradeCourseEditor({ course, canvasCourses, disabled, onC
 
       <fieldset className="grade-components">
         <legend>
-          {t('grades.components')} · %{Math.round(total * 10) / 10}
+          {t('grades.components')} · {locale === 'tr' ? `%${Math.round(total * 10) / 10}` : `${Math.round(total * 10) / 10}%`}
         </legend>
         {comps.map((c, i) => (
           <div className="grade-comp-row" key={c.id}>

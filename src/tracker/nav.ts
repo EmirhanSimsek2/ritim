@@ -52,6 +52,8 @@ export const HEAD_KEYS: Record<string, MessageKey> = {
   academic: 'head.academic',
   goals: 'head.goals',
   notes: 'head.notes',
+  inventory: 'head.inventory',
+  projects: 'head.projects',
   settings: 'head.settings',
 };
 

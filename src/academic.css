@@ -93,4 +93,7 @@
   .academic-stats { grid-template-columns: 1fr; }
   .academic-form { grid-template-columns: 1fr 1fr; }
   .academic-span-2 { grid-column: 1 / -1; }
+  .academic-table th,
+  .academic-table td { padding: 10px 7px; font-size: 11px; }
+  .academic-table td:nth-child(2) { min-width: 140px; }
 }

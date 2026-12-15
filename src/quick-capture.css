@@ -421,6 +421,10 @@ footer {
   .record-notices {
     bottom: calc(144px + env(safe-area-inset-bottom));
   }
+
+  footer {
+    padding-bottom: 84px;
+  }
 }
 
 @media (forced-colors: active) {

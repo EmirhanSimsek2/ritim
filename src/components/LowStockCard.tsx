@@ -47,7 +47,7 @@ export default function LowStockCard({
         </span>
         <div>
           <h2>{t('lowStock.title')}</h2>
-          <p>{t('lowStock.summary', { count: low.length })}</p>
+          <p>{low.length === 1 ? t('lowStock.summaryOne') : t('lowStock.summary', { count: low.length })}</p>
         </div>
       </div>
       <ul className="low-stock-list">

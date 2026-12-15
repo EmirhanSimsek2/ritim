@@ -24,7 +24,7 @@ import {
   type QuickCaptureMode,
 } from './lib/quick-capture';
 import type { Note } from './lib/notes';
-import { sortExams } from './lib/exams';
+import { isExamPast, sortExams } from './lib/exams';
 import { version as appVersion } from '../package.json';
 import { useLocalizeText, useT } from './i18n/index.ts';
 import { syncStatusKey } from './lib/load-status';
@@ -345,12 +345,11 @@ export default function Tracker({
   const timer = state.timer,
     elapsedMs = elapsed(timer, now),
     timerReady = !!timer && timer.mode === 'pomo' && elapsedMs >= 1500000;
-  const exams = sortExams(state.exams, allCourses, activeTerm(state).weekOneStart);
-  const upcoming = exams.filter(
-    (e) => !e.start || (e.end || e.start) >= today(),
-  );
-  // v3.1 Paket 2: Bildirim Merkezi listesi (saf; her çizimde ucuz).
   const currentDay = today();
+  const termWeekOne = activeTerm(state).weekOneStart;
+  const exams = sortExams(state.exams, allCourses, termWeekOne);
+  const upcoming = exams.filter((e) => !isExamPast(e, currentDay, termWeekOne));
+  // v3.1 Paket 2: Bildirim Merkezi listesi (saf; her çizimde ucuz).
   const visibleNotifs = trackerNotifications({
     state,
     allCourses,
