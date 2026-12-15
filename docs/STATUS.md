@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `fix/ios-fixed-tabbar` (from `feat/sabah-ozeti`) · **Last updated:** 2026-12-13
+- **Version:** 3.1.0 · **Branch:** `fix/ios-fixed-tabbar` (from `feat/sabah-ozeti`) · **Last updated:** 2026-12-15
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `3f6aeeb6-b3bb-42ef-a25e-99a581e3e2dd`** (2026-12-14, Courses follow-up fixes — isolated timetable lane stacking context, persistent `aria-live="polite"` inspector region, restored calendar collapsed-preview test; commits `f6d5f38`, `0a4fc91`; no migration).
-- Rollback target: `56fc3536-9090-450f-9443-b0b97d35dc41`. Backup: `ritim-yedek-DERSLER-TAKIP-ONCESI-2026-12-14.sql`.
+- Current: **Version `865359bf-7ec0-4c4f-bae5-f2ff4ba6e30f`** (2026-12-15, past exam filtering, Canvas grades persistent cache + parallel fetch, UI/i18n QA fixes; no migration).
+- Rollback target: `3f6aeeb6-b3bb-42ef-a25e-99a581e3e2dd`. Backup: `ritim-yedek-ARAYUZ-NOTLAR-ONCESI-2026-12-15.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
