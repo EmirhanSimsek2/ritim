@@ -5,7 +5,7 @@
 
 ## Summary
 Ritim (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
-latest `0013`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
+latest `0014`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
 calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
 TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
 
@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `865359bf-7ec0-4c4f-bae5-f2ff4ba6e30f`** (2026-12-15, past exam filtering, Canvas grades persistent cache + parallel fetch, UI/i18n QA fixes; no migration).
-- Rollback target: `3f6aeeb6-b3bb-42ef-a25e-99a581e3e2dd`. Backup: `ritim-yedek-ARAYUZ-NOTLAR-ONCESI-2026-12-15.sql`.
+- Current: **Version `b36b1c8a-0d2a-4660-ac2e-87714aceada2`** (2026-12-15, idle timer fix, Theme Studio ↔ Light/Dark harmony, unified course linking + School Hub switcher, unified upcoming deadlines, Notes task-to-Day-Plan bridge, server Canvas grades D1 cache + new-grade cron push; migration `0014` applied remote).
+- Rollback target: `865359bf-7ec0-4c4f-bae5-f2ff4ba6e30f`. Backup: `ritim-yedek-0014-CANVAS-CACHE-ONCESI-2026-12-15.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
