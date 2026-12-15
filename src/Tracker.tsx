@@ -254,12 +254,24 @@ export default function Tracker({
     resolveMailSuggestion: mail.resolveMailSuggestion,
   });
   useModalFocusTrap(modal, closeModal, busy);
+  const hasRunningTimer = Boolean(data?.timer && data.timer.runningSince !== null);
   useEffect(() => {
-    const timer = setInterval(() => {
-      setNow(Date.now());
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
+    const tick = () => setNow(Date.now());
+    if (hasRunningTimer) {
+      tick();
+      const id = setInterval(tick, 1000);
+      return () => clearInterval(id);
+    }
+    const id = setInterval(tick, 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [hasRunningTimer]);
   // Day rollover: a window left open overnight (desktop app / PWA) must not stay on the old day.
   const lastToday = useRef(today());
   useEffect(() => {
@@ -573,6 +585,26 @@ export default function Tracker({
               </h1>
             </div>
           </div>
+          {(tab === 'courses' || tab === 'grades' || tab === 'academic') && (
+            <nav className="school-hub-nav" aria-label={t('nav.schoolHubAria')} data-testid="school-hub-nav">
+              {(['courses', 'grades', 'academic'] as const).map((id) => {
+                const item = ALL_NAV_ITEMS.find((n) => n.id === id);
+                if (!item) return null;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    aria-current={tab === id ? 'page' : undefined}
+                    className={tab === id ? 'active' : undefined}
+                    onClick={() => navigate(id)}
+                  >
+                    <item.icon size={15} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
           {tab === 'planner' && (
             <LazyTab scope="planner">
               <Timeline
@@ -649,9 +681,11 @@ export default function Tracker({
                 state={state}
                 exams={exams}
                 examCard={examCard}
+                demo={demo}
                 readOnly={isOffline}
                 saving={saving}
                 onAddExam={() => setModal({ type: 'exam' })}
+                onOpenProject={(id) => openProject(id)}
                 onSaveState={save}
                 onStudyCourse={(id) => {
                   timerActions.setTimerKind('study');
@@ -707,7 +741,16 @@ export default function Tracker({
                 state={state}
                 demo={demo}
                 readOnly={isOffline}
-                onSave={(next, message) => save({ ...latest.current.data!, gradebook: next }, message)}
+                onSave={(next, message, syncedCourses) =>
+                  save(
+                    {
+                      ...latest.current.data!,
+                      gradebook: next,
+                      ...(syncedCourses ? { courses: syncedCourses } : {}),
+                    },
+                    message,
+                  )
+                }
                 onSaveSyllabi={(next, message) => save({ ...latest.current.data!, syllabi: next }, message)}
               />
             </LazyTab>
@@ -752,6 +795,7 @@ export default function Tracker({
                   onProjectSpaceAction={isOffline ? undefined : projects.changeProjectSpace}
                   projects={state.projects ?? []}
                   onOpenProject={openProject}
+                  onAddTaskToPlan={isOffline ? undefined : projects.addTaskToTodayPlan}
                   onEditingChange={setHabitEditing}
                   onNotice={setToast}
                   onOpenSettings={() => navigate('settings')}

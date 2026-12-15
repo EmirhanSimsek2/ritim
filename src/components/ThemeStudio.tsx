@@ -13,6 +13,7 @@ import {
 import {
   applyCustomThemeToRoot,
   buildAmbientBackground,
+  CUSTOM_THEME_EVENT,
   DEFAULT_CUSTOM_THEME,
   deleteUserTemplate,
   generateHarmoniousStops,
@@ -110,6 +111,13 @@ export default function ThemeStudio() {
 
   useEffect(() => {
     applyCustomThemeToRoot(config);
+    const onExternalChange = () => {
+      const latest = readCustomTheme();
+      configRef.current = latest;
+      setConfig(latest);
+    };
+    window.addEventListener(CUSTOM_THEME_EVENT, onExternalChange);
+    return () => window.removeEventListener(CUSTOM_THEME_EVENT, onExternalChange);
   }, []);
 
   function applyConfig(next: CustomThemeConfig) {

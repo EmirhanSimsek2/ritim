@@ -24,6 +24,9 @@ import {
 } from '../lib/academics';
 import { formatDate, weekStart } from '../lib/model';
 import { splitExamsByPast } from '../lib/exams';
+import { readCanvasGradesCache } from '../lib/canvas-grades-cache';
+import { collectExtraDeadlines } from '../lib/upcoming-deadlines';
+import type { CanvasGradeCourse } from '../lib/grades';
 import {
   toggleSlotWeekWithCalendar,
   type CalendarDay,
@@ -42,10 +45,12 @@ type Props = {
   state: TrackerState;
   exams: Exam[];
   examCard: (exam: Exam) => ReactNode;
+  demo?: boolean;
   readOnly?: boolean;
   saving?: boolean;
   onAddExam: () => void;
   onStudyCourse: (id: string) => void;
+  onOpenProject?: (projectId: string) => void;
   onSaveState?: (next: TrackerState, message?: string) => Promise<boolean>;
   /** Lecture photos card injected near the top for fast mobile access. */
   photosSection?: ReactNode;
@@ -67,10 +72,12 @@ export default function CoursesView({
   state,
   exams,
   examCard,
+  demo = false,
   readOnly = false,
   saving = false,
   onAddExam,
   onStudyCourse,
+  onOpenProject,
   onSaveState,
   photosSection,
   mailSection,
@@ -88,6 +95,7 @@ export default function CoursesView({
   const slots = useMemo(() => sortSlots(state.scheduleSlots ?? []), [state.scheduleSlots]);
 
   const [nowStamp, setNowStamp] = useState(currentIstanbulNow);
+  const [cachedCanvasCourses, setCachedCanvasCourses] = useState<CanvasGradeCourse[]>([]);
   const [scheduleWeek, setScheduleWeek] = useState(() => weekStart(nowStamp.date));
   const [scheduleOpen, setScheduleOpen] = useState(false);
   const [coursesOpen, setCoursesOpen] = useState(false);
@@ -113,6 +121,28 @@ export default function CoursesView({
   const courseById = useMemo(
     () => new Map(allCourses.map((c) => [c.id, c])),
     [allCourses],
+  );
+
+  useEffect(() => {
+    if (demo) return;
+    let alive = true;
+    void readCanvasGradesCache().then((snap) => {
+      if (alive && snap?.data.courses.length) setCachedCanvasCourses(snap.data.courses);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [demo]);
+
+  const extraDeadlines = useMemo(
+    () =>
+      collectExtraDeadlines({
+        projects: state.projects ?? [],
+        canvasCourses: cachedCanvasCourses,
+        courses: allCourses,
+        todayDate: nowStamp.date,
+      }),
+    [state.projects, cachedCanvasCourses, allCourses, nowStamp.date],
   );
 
   const { upcoming: upcomingExams, past: pastExams } = useMemo(
@@ -463,8 +493,44 @@ export default function CoursesView({
           <div className="calendar-list" data-testid="upcoming-exams-list">
             {upcomingExams.map(renderCalendarItem)}
           </div>
-        ) : (
+        ) : extraDeadlines.length === 0 ? (
           <p className="helper" data-testid="upcoming-exams-empty">{t('courses.calEmptyUpcoming')}</p>
+        ) : null}
+        {extraDeadlines.length > 0 && (
+          <div className="extra-deadlines" data-testid="extra-deadlines-list">
+            <h3>{t('courses.extraDeadlinesTitle')}</h3>
+            <ul className="extra-deadlines-list">
+              {extraDeadlines.map((item) => (
+                <li key={item.id} className="extra-deadline-row">
+                  <span className="exam-date">
+                    <strong>{new Date(item.date + 'T12:00Z').getUTCDate()}</strong>
+                    <small>
+                      {new Date(item.date + 'T12:00Z').toLocaleDateString(intl, { month: 'short' })}
+                    </small>
+                  </span>
+                  <div className="extra-deadline-body">
+                    <strong>{item.title}</strong>
+                    <small>
+                      <span className="pill">
+                        {t(item.kind === 'project' ? 'courses.deadlineProject' : 'courses.deadlineCanvas')}
+                      </span>
+                      {item.subtitle && <> · {item.subtitle}</>}
+                      {item.time && <> · {item.time}</>}
+                    </small>
+                  </div>
+                  {item.kind === 'project' && onOpenProject && (
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => onOpenProject(item.projectId)}
+                    >
+                      {t('courses.openProject')} <ArrowRight size={14} />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
         {pastExams.length > 0 && (
           <details className="past-exams-details" data-testid="past-exams-details">

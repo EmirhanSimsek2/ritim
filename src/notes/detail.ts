@@ -113,6 +113,42 @@ export function removeNoteTag(current: readonly string[], tag: string): string[]
   return current.filter((item) => item !== tag);
 }
 
+/** Extracts text of unchecked TipTap `taskItem` nodes for quick handoff to Today's Day Plan. */
+export function extractOpenTasks(doc: unknown, limit = 10): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const collectText = (node: unknown, depth: number): string => {
+    if (!node || typeof node !== 'object' || depth > 25) return '';
+    const n = node as { type?: unknown; text?: unknown; content?: unknown };
+    if (n.type === 'text' && typeof n.text === 'string') return n.text;
+    if (n.type === 'hardBreak') return ' ';
+    if (!Array.isArray(n.content)) return '';
+    // Stop before nested taskLists so parent item text stays focused on itself.
+    return n.content
+      .filter((child) => !(child && typeof child === 'object' && (child as { type?: unknown }).type === 'taskList'))
+      .map((child) => collectText(child, depth + 1))
+      .join(' ');
+  };
+  const walk = (node: unknown, depth: number) => {
+    if (!node || typeof node !== 'object' || depth > 25 || out.length >= limit) return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, depth + 1);
+      return;
+    }
+    const n = node as { type?: unknown; attrs?: Record<string, unknown>; content?: unknown };
+    if (n.type === 'taskItem' && n.attrs?.checked !== true) {
+      const text = collectText(n, depth).replace(/\s+/g, ' ').trim().slice(0, 120);
+      if (text && !seen.has(text)) {
+        seen.add(text);
+        out.push(text);
+      }
+    }
+    if (Array.isArray(n.content)) walk(n.content, depth + 1);
+  };
+  walk(doc, 0);
+  return out;
+}
+
 export function addBomItem(
   current: Note['bom'],
   draft: { part: string; qty: number | string; note?: string; id?: string },

@@ -50,6 +50,7 @@ const messages = {
   'nav.mainMenu': 'Ana menü',
   'nav.groupDaily': 'GÜNLÜK & OKUL',
   'nav.groupWorkshop': 'ATÖLYE',
+  'nav.schoolHubAria': 'Okul bölümleri',
   'shell.homeAria': 'Ritim ana sayfa',
   'shell.docTitle': 'Ritim · Kişisel takip',
   'shell.tagline': 'kendine zaman ayır.',

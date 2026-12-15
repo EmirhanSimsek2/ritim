@@ -17,7 +17,7 @@ import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
 import './mcp-syllabus.ts'; // registers read-only course syllabus MCP tool
 import './mcp-syllabus-write.ts'; // registers syllabus update/delete MCP tools
-import { canvasGradesRequest } from './canvas-grades.ts'; // also registers MCP get_grades
+import { canvasGradesRequest, runCanvasGradesSync } from './canvas-grades.ts'; // also registers MCP get_grades
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
@@ -43,6 +43,20 @@ export interface Env {
   CANVAS_BASE_URL?: string;
 }
 const COOKIE = 'ritim_session';
+
+/** Canvas scan cron (`30 * * * *`): announcement scan + grades snapshot cache/push; isolated so neither skips the other. */
+async function runCanvasCronJobs(env: Env): Promise<void> {
+  try {
+    await runCanvasAnnouncementScan(env);
+  } catch (error) {
+    console.warn('cron: canvas scan failed', error instanceof Error ? error.message : error);
+  }
+  try {
+    await runCanvasGradesSync(env);
+  } catch (error) {
+    console.warn('cron: canvas grades sync failed', error instanceof Error ? error.message : error);
+  }
+}
 
 /** Hourly cron (`0 * * * *`): reading / exam pushes, then the morning digest; one failing does not skip the other. */
 async function runHourlyJobs(env: Env): Promise<void> {
@@ -633,6 +647,6 @@ export default {
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     // Two crons so the Canvas scan (Canvas + AI + push) and the hourly pushes each get their own
     // per-invocation subrequest / D1 query budget (Workers Free: 50 each).
-    ctx.waitUntil(controller.cron === CANVAS_SCAN_CRON ? runCanvasAnnouncementScan(env) : runHourlyJobs(env));
+    ctx.waitUntil(controller.cron === CANVAS_SCAN_CRON ? runCanvasCronJobs(env) : runHourlyJobs(env));
   },
 };

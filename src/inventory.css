@@ -85,6 +85,7 @@
 
 .inventory-category-filter {
   flex: 0 1 220px;
+  height: 40px;
   min-height: 40px;
   padding: 0 10px;
   border-radius: 10px;
@@ -92,6 +93,7 @@
   background: var(--field-bg);
   color: var(--ink);
   font-size: 13.5px;
+  line-height: 1.2;
 }
 
 .inventory-groups {

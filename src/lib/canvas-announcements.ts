@@ -58,6 +58,8 @@ export function matchRitimCourse(
   gradebook?: Gradebook | null,
 ): string | null {
   const active = courses.filter((c) => !c.archived);
+  const direct = active.find((c) => c.canvasCourseId === canvas.id);
+  if (direct) return direct.id;
   const byTokens = (tokens: readonly string[]) =>
     tokens.length ? active.find((c) => codeTokens(c.code ?? '').some((t) => tokens.includes(t))) : undefined;
   const linked = gradebook?.courses.find((g) => g.canvasCourseId === canvas.id);

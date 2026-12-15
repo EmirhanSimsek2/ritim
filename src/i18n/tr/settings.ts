@@ -88,6 +88,8 @@ const messages = {
   'theme.palette.amber': 'Kehribar',
   'theme.palette.vscode': 'Arduvaz',
   'theme.palette.youtube': 'Obsidyen',
+  'theme.studioOverride': 'Tema Stüdyosu özel zemin rengi etkin; palet veya açık/koyu değişince yalnızca zemin sıfırlanır.',
+  'theme.studioRelease': 'Zemini palete bırak',
   'theme.palette.night': 'Gece',
   'theme.mode': 'Görünüm',
   'theme.mode.system': 'Sistem',

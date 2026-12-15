@@ -40,6 +40,7 @@ import {
   type TrackerState,
 } from '../lib/model';
 import type { Project } from '../lib/projects';
+import { collectExtraDeadlines } from '../lib/upcoming-deadlines';
 import EntryList from './EntryList';
 import Stat from './Stat';
 import WeekChart from './WeekChart';
@@ -373,7 +374,44 @@ export default function TodayView({
           <CalendarDays size={20} />
         </div>
         {upcoming.slice(0, 3).map(examCard)}
-        {!upcoming.length && <Empty>{t('today.noExams')}</Empty>}
+        {collectExtraDeadlines({
+          projects: state.projects ?? [],
+          courses,
+          todayDate: today(),
+        })
+          .slice(0, 2)
+          .map((item) => (
+            <div className="exam" key={item.id} data-testid="today-extra-deadline">
+              <span className="exam-date">
+                <strong>{new Date(item.date + 'T12:00Z').getUTCDate()}</strong>
+                <small>
+                  {new Date(item.date + 'T12:00Z').toLocaleDateString(intl, { month: 'short' })}
+                </small>
+              </span>
+              <div>
+                <strong>{item.title}</strong>
+                <p>
+                  {t('courses.deadlineProject')}
+                  {item.subtitle ? ` · ${item.subtitle}` : ''}
+                </p>
+                <small>{formatDate(item.date, false, intl)}</small>
+              </div>
+              {item.kind === 'project' && (
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={t('courses.openProject')}
+                  onClick={() => onOpenProject(item.projectId)}
+                >
+                  <ArrowRight size={15} />
+                </button>
+              )}
+            </div>
+          ))}
+        {!upcoming.length &&
+          collectExtraDeadlines({ projects: state.projects ?? [], courses, todayDate: today() }).length === 0 && (
+            <Empty>{t('today.noExams')}</Empty>
+          )}
         <button
           className="text-button card-link"
           onClick={() => onNavigate('courses')}

@@ -156,6 +156,45 @@ export function useProjectActions({
       t('proj.toastAddedToPlan', { name: project.name }),
     );
   }
+  async function addTaskToTodayPlan(rawTitle: string, courseId?: string | null) {
+    const title = rawTitle.trim().slice(0, 120);
+    if (!title || busy.current || isOffline) return false;
+    const current = latest.current.data!;
+    const targetDate = today();
+    const targetDay = current.days[targetDate] ?? blankDay();
+    const blockId =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `nt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const validCourses = activeCourses(current).map((c) => c.id);
+    const validCourse = courseId && validCourses.includes(courseId) ? courseId : null;
+    const fallbackActivity = current.activities.includes('Kişisel proje')
+      ? 'Kişisel proje'
+      : (current.activities[0] ?? 'Kişisel proje');
+    const block = {
+      id: blockId,
+      lane: 'activity' as const,
+      title,
+      category: validCourse ? ('study' as const) : ('personal' as const),
+      subject: validCourse ?? fallbackActivity,
+      start: 0,
+      end: 45,
+      flexible: true,
+      status: 'planned' as const,
+      approximate: false,
+      notes: '',
+    };
+    const parsed = blocksSchema.safeParse([...(targetDay.blocks ?? []), block]);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      setToast(issue?.code === 'too_big' ? t('proj.planFull') : lt(issue?.message ?? t('proj.planFull')));
+      return false;
+    }
+    return save(
+      { ...current, days: { ...current.days, [targetDate]: { ...targetDay, blocks: parsed.data } } },
+      t('notes.toastTaskPlanned', { title }),
+    );
+  }
   return {
     milestoneBridge,
     acceptMilestoneBridge,
@@ -166,5 +205,6 @@ export function useProjectActions({
     changeProjectSpace,
     completeProjectStep,
     addProjectToTodayPlan,
+    addTaskToTodayPlan,
   };
 }

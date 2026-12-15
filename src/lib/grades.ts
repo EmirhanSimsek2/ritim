@@ -3,6 +3,7 @@
 // Ungraded / unsubmitted / excused items count as empty (excluded), never as 0.
 
 export * from './grades-schema.ts';
+import { normalizeCourseCode, type Course } from './academics.ts';
 import { IGNORE, type GradeComponent, type GradeCourse, type GradeKind, type Gradebook, type PassRule } from './grades-schema.ts';
 
 /** One graded-or-not Canvas assignment, as returned by GET /api/canvas/grades and used by MCP. */
@@ -25,7 +26,55 @@ export type CanvasGradesPayload = {
   partial: boolean;
   errors: { courseId: number; error: string }[];
   error?: string;
+  fetchedAt?: number;
+  cached?: boolean;
 };
+
+export type NewCanvasGrade = {
+  courseId: number;
+  courseCode: string;
+  courseName: string;
+  itemId: string;
+  itemName: string;
+  score: number;
+  max: number | null;
+};
+
+/**
+ * Finds items that became graded (score !== null, not excused) compared to a previous Canvas snapshot.
+ * Returns empty on the initial baseline snapshot (`previous.length === 0`) so first sync never spams pushes.
+ */
+export function diffNewCanvasGrades(
+  previous: readonly CanvasGradeCourse[],
+  current: readonly CanvasGradeCourse[],
+): NewCanvasGrade[] {
+  if (previous.length === 0) return [];
+  const wasGraded = new Set<string>();
+  for (const course of previous) {
+    for (const item of course.items) {
+      if (item.score !== null && !item.excused) {
+        wasGraded.add(`${course.id}:${item.id}`);
+      }
+    }
+  }
+  const newlyGraded: NewCanvasGrade[] = [];
+  for (const course of current) {
+    for (const item of course.items) {
+      if (item.score === null || item.excused) continue;
+      if (wasGraded.has(`${course.id}:${item.id}`)) continue;
+      newlyGraded.push({
+        courseId: course.id,
+        courseCode: course.code,
+        courseName: course.name,
+        itemId: item.id,
+        itemName: item.name,
+        score: item.score,
+        max: item.max,
+      });
+    }
+  }
+  return newlyGraded;
+}
 
 export const newGradeId = () =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
@@ -61,7 +110,7 @@ export function canvasComponentFor(course: GradeCourse, item: CanvasGradeItem): 
   return null;
 }
 
-const normCode = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+const normCode = normalizeCourseCode;
 
 /** Linked Canvas course: the saved id, else the first Canvas course whose code/name contains the Ritim course code. */
 export function matchCanvasCourse(course: GradeCourse, canvas: readonly CanvasGradeCourse[]): CanvasGradeCourse | null {
@@ -205,4 +254,39 @@ export function blankGradeCourse(id: string): GradeCourse {
     unconfirmed: false,
     source: '',
   };
+}
+
+/** Active Ritim courses that do not yet have a matching entry in the gradebook. */
+export function missingGradeCourses(courses: readonly Course[], book: Gradebook): GradeCourse[] {
+  const existingCodes = new Set(book.courses.map((c) => normCode(c.code)).filter(Boolean));
+  const existingIds = new Set(book.courses.map((c) => c.id));
+  const out: GradeCourse[] = [];
+  for (const c of courses) {
+    if (c.archived) continue;
+    const codeNorm = normCode(c.code || c.name);
+    if (existingIds.has(c.id) || (codeNorm && existingCodes.has(codeNorm))) continue;
+    out.push({
+      ...blankGradeCourse(c.id),
+      code: (c.code || c.name).slice(0, 20),
+      name: c.name.slice(0, 100),
+      canvasCourseId: c.canvasCourseId ?? null,
+    });
+  }
+  return out;
+}
+
+/** Mirrors Canvas course links from the gradebook back onto matching active courses. */
+export function syncCanvasIdsToCourses(courses: readonly Course[], book: Gradebook): Course[] | null {
+  let changed = false;
+  const next = courses.map((course) => {
+    if (course.archived) return course;
+    const codeNorm = normCode(course.code || '');
+    const match = book.courses.find(
+      (g) => g.canvasCourseId !== null && (g.id === course.id || (codeNorm && normCode(g.code) === codeNorm)),
+    );
+    if (!match || course.canvasCourseId === match.canvasCourseId) return course;
+    changed = true;
+    return { ...course, canvasCourseId: match.canvasCourseId };
+  });
+  return changed ? next : null;
 }

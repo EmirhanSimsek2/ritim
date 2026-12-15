@@ -260,6 +260,10 @@ const messages = {
   'idea.stage.design': 'Design',
   'idea.stage.prototype': 'Prototype',
   'idea.stage.done': 'Done',
+  'notes.openTasksTitle': 'Open tasks',
+  'notes.addTaskToPlan': 'Add to today\'s plan',
+  'notes.taskPlanned': 'Added to plan',
+  'notes.toastTaskPlanned': '"{title}" added to today\'s Day plan.',
 } as const satisfies Record<keyof typeof source, string>;
 
 export default messages;

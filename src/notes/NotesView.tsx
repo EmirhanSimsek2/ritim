@@ -2,6 +2,8 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  CalendarPlus,
+  Check,
   ListChecks,
   ChevronDown,
   ClipboardPaste,
@@ -65,6 +67,7 @@ import NoteAudioSection from './NoteAudioSection';
 import NoteAttachments, { type NoteAttachmentsHandle } from './NoteAttachments';
 import NoteDetailMeta from './NoteDetailMeta';
 import NoteDocView from './NoteDocView';
+import { extractOpenTasks } from './detail';
 import DrawingPanel from './DrawingPanel';
 import { drawingPreviewSrc } from './drawing';
 import { noteDisplayTitle, notePreview } from './preview';
@@ -222,6 +225,8 @@ type Props = {
   /** Proje ↔ Alan 1:1 bağı: bağlı projeyi göstermek ve Projeler sekmesinde açmak için. */
   projects?: readonly Project[];
   onOpenProject?: (projectId: string) => void;
+  /** Açık not görev maddelerini bugünkü Gün Planına ekler. */
+  onAddTaskToPlan?: (title: string, courseId?: string | null) => Promise<boolean>;
 };
 
 const NO_PROJECTS: readonly Project[] = [];
@@ -261,8 +266,12 @@ export default function NotesView({
   onOpenSettings,
   projects = NO_PROJECTS,
   onOpenProject,
+  onAddTaskToPlan,
 }: Props) {
+  const t = useT();
   const TEXT = useText();
+  const [plannedTasks, setPlannedTasks] = useState<Record<string, boolean>>({});
+  const [planningTask, setPlanningTask] = useState<string | null>(null);
   const intl = INTL_LOCALES[useLocale().locale];
   const defaultSection = normalizeSimpleSection(initialSection);
   const client = useMemo(
@@ -1351,6 +1360,46 @@ export default function NotesView({
                 </Suspense>
                 </ErrorBoundary>
               </div>
+              {onAddTaskToPlan && !isTrashed(selectedNote) && (() => {
+                const openTasks = extractOpenTasks(selectedNote.doc);
+                if (openTasks.length === 0) return null;
+                const courseId = selectedNote.space?.type === 'course' ? selectedNote.space.id : null;
+                return (
+                  <div className="note-tasks-plan" data-testid="note-tasks-plan">
+                    <span className="note-tasks-plan-title">{t('notes.openTasksTitle')}</span>
+                    <ul>
+                      {openTasks.map((task) => {
+                        const key = `${selectedNote.id}:${task}`;
+                        const done = plannedTasks[key] === true;
+                        const working = planningTask === key;
+                        return (
+                          <li key={task}>
+                            <span>{task}</span>
+                            <button
+                              type="button"
+                              className="text-button"
+                              disabled={working || done}
+                              onClick={async () => {
+                                setPlanningTask(key);
+                                try {
+                                  if (await onAddTaskToPlan(task, courseId)) {
+                                    setPlannedTasks((prev) => ({ ...prev, [key]: true }));
+                                  }
+                                } finally {
+                                  setPlanningTask(null);
+                                }
+                              }}
+                            >
+                              {done ? <Check size={14} aria-hidden="true" /> : <CalendarPlus size={14} aria-hidden="true" />}
+                              {done ? t('notes.taskPlanned') : t('notes.addTaskToPlan')}
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              })()}
               <NoteAttachments
                 key={`attachments:${selectedNote.id}`}
                 note={selectedNote}

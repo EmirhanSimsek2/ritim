@@ -48,6 +48,7 @@ const messages = {
   'nav.mainMenu': 'Main menu',
   'nav.groupDaily': 'DAILY & SCHOOL',
   'nav.groupWorkshop': 'WORKSHOP',
+  'nav.schoolHubAria': 'School sections',
   'shell.homeAria': 'Ritim home',
   'shell.docTitle': 'Ritim · Personal tracker',
   'shell.tagline': 'make time for yourself.',

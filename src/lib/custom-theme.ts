@@ -1,4 +1,5 @@
 export const CUSTOM_THEME_KEY = 'ritim-custom-theme';
+export const CUSTOM_THEME_EVENT = 'ritim-custom-theme-change';
 export const MAX_AMBIENT_STOPS = 3;
 
 export type AmbientStop = {
@@ -610,6 +611,14 @@ export function readCustomTheme(storage?: Pick<Storage, 'getItem'>): CustomTheme
   }
 }
 
+export function hasCustomSurfaceOverride(config: CustomThemeConfig): boolean {
+  return config.enabled && (Boolean(config.bg) || Boolean(config.paper));
+}
+
+export function clearCustomSurfaces(config: CustomThemeConfig): CustomThemeConfig {
+  return { ...config, bg: null, paper: null };
+}
+
 export function saveCustomTheme(
   config: CustomThemeConfig,
   storage?: Pick<Storage, 'setItem' | 'removeItem'>,
@@ -623,6 +632,9 @@ export function saveCustomTheme(
     }
   } catch {
     // depolama kapalıysa bellek içi uygulama sürer
+  }
+  if (!storage && typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event(CUSTOM_THEME_EVENT));
   }
   return normalized;
 }
