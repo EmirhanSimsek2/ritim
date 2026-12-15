@@ -123,3 +123,22 @@
 .appearance-sync .helper { margin: 0 0 10px; }
 .appearance-sync-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .appearance-sync-actions .text-button { color: var(--green); }
+
+/* Preview mode banner (/onizleme) */
+.demo-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 14px 18px;
+  margin-bottom: 18px;
+  border: 1px solid var(--accent-line);
+  border-radius: 16px;
+  background: var(--light);
+  color: var(--ink);
+}
+.demo-banner > div { flex: 1 1 240px; min-width: 0; }
+.demo-banner strong { display: block; font-size: 13px; font-weight: 600; color: var(--ink); }
+.demo-banner p { margin-top: 4px; font-size: 12px; line-height: 1.55; color: var(--muted); }
+.demo-banner .button { min-height: 36px; padding: 7px 14px; }
+.demo-banner .text-button { min-height: 36px; padding: 6px 4px; color: var(--green); }

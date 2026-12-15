@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, Clock, Pencil, Plus, Trash2, X } from 'lucide-react';
-import { useT, type MessageKey } from '../i18n/index.ts';
+import { useLocale, useT, type MessageKey } from '../i18n/index.ts';
 import {
   IGNORE,
   newGradeId,
@@ -32,6 +32,8 @@ type ItemDraft = { id: string | null; componentId: string; label: string; score:
 
 export default function GradeCourseCard({ course, result, canvasCourses, disabled, onSave, onDelete }: Props) {
   const t = useT();
+  const { locale } = useLocale();
+  const fmtPct = (n: number) => (locale === 'tr' ? `%${fmt(n)}` : `${fmt(n)}%`);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -145,7 +147,7 @@ export default function GradeCourseCard({ course, result, canvasCourses, disable
             {result.components.map((c) => (
               <tr key={c.id}>
                 <td>{c.label}</td>
-                <td>%{fmt(c.weight)}</td>
+                <td>{fmtPct(c.weight)}</td>
                 <td>{c.count === null ? c.graded : `${c.graded}/${c.count}`}</td>
                 <td>{fmt(c.pct)}</td>
               </tr>

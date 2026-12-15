@@ -30,9 +30,14 @@ export function readLocale(): Locale {
   }
 }
 
-/** `<html lang>` ve tercihi uygular (localStorage engelliyse yalnızca lang). */
+/** `<html lang>`, document title, and persisted preference (if storage is blocked, only lang/title). */
 export function applyLocale(locale: Locale) {
-  if (typeof document !== 'undefined') document.documentElement.lang = locale;
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = locale;
+    if (document.title !== 'Ritim Odak') {
+      document.title = translate(locale, 'shell.docTitle');
+    }
+  }
   try {
     localStorage.setItem(LOCALE_STORAGE_KEY, locale);
   } catch {}

@@ -23,6 +23,7 @@ import {
   type ScheduleSlot,
 } from '../lib/academics';
 import { formatDate, weekStart } from '../lib/model';
+import { splitExamsByPast } from '../lib/exams';
 import {
   toggleSlotWeekWithCalendar,
   type CalendarDay,
@@ -112,6 +113,25 @@ export default function CoursesView({
   const courseById = useMemo(
     () => new Map(allCourses.map((c) => [c.id, c])),
     [allCourses],
+  );
+
+  const { upcoming: upcomingExams, past: pastExams } = useMemo(
+    () => splitExamsByPast(exams, nowStamp.date, term.weekOneStart),
+    [exams, nowStamp.date, term.weekOneStart],
+  );
+
+  const renderCalendarItem = (e: Exam) => (
+    <div className="calendar-item" key={e.id}>
+      {examCard(e)}
+      <div className="exam-detail">
+        <p>{e.note}</p>
+        <small>{t('courses.source', { source: e.source })}</small>
+        {!e.start && <span className="pill">{t('courses.noExactDay')}</span>}
+        {e.end && e.end !== e.start && (
+          <span className="pill">{t('courses.dateRange')}</span>
+        )}
+      </div>
+    </div>
   );
 
   const currentWeekInfo = academicWeekForDate(term, weekStart(nowStamp.date));
@@ -439,21 +459,21 @@ export default function CoursesView({
           </form>
         )}
 
-        <div className="calendar-list">
-          {exams.map((e) => (
-            <div className="calendar-item" key={e.id}>
-              {examCard(e)}
-              <div className="exam-detail">
-                <p>{e.note}</p>
-                <small>{t('courses.source', { source: e.source })}</small>
-                {!e.start && <span className="pill">{t('courses.noExactDay')}</span>}
-                {e.end && e.end !== e.start && (
-                  <span className="pill">{t('courses.dateRange')}</span>
-                )}
-              </div>
+        {upcomingExams.length > 0 ? (
+          <div className="calendar-list" data-testid="upcoming-exams-list">
+            {upcomingExams.map(renderCalendarItem)}
+          </div>
+        ) : (
+          <p className="helper" data-testid="upcoming-exams-empty">{t('courses.calEmptyUpcoming')}</p>
+        )}
+        {pastExams.length > 0 && (
+          <details className="past-exams-details" data-testid="past-exams-details">
+            <summary>{t('courses.pastExamsSummary', { count: pastExams.length })}</summary>
+            <div className="calendar-list past-exams-list">
+              {pastExams.map(renderCalendarItem)}
             </div>
-          ))}
-        </div>
+          </details>
+        )}
         <p className="helper">{t('courses.helper')}</p>
       </section>
 

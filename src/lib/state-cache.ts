@@ -5,6 +5,7 @@ import { localDelete, localGet, localPut } from './local-db.ts';
 import { stateSchema, type TrackerState } from './model.ts';
 
 export const STATE_CACHE_KEY = 'tracker-state';
+export const CANVAS_GRADES_CACHE_KEY = 'canvas-grades';
 const TIME_ZONE = 'Europe/Istanbul';
 
 export interface CachedTrackerState {
@@ -83,7 +84,10 @@ export async function readStateCache(): Promise<CachedTrackerState | null> {
 /** Önbelleğe alınmış durumu temizler (`notes-cursor` ve `inventory-synced` anahtarlarına dokunmaz). */
 export async function clearStateCache(): Promise<void> {
   try {
-    await localDelete('state-cache', STATE_CACHE_KEY);
+    await Promise.all([
+      localDelete('state-cache', STATE_CACHE_KEY),
+      localDelete('state-cache', CANVAS_GRADES_CACHE_KEY),
+    ]);
   } catch {
     // Temizleme hatası akışı kesmez.
   }

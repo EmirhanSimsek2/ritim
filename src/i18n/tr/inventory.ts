@@ -136,6 +136,7 @@ const messages = {
   'invForm.invalidMin': 'Uyarı eşiği 0 ile 1 000 000 arasında tam sayı olmalı.',
 
   'lowStock.title': 'Azalan parçalar',
+  'lowStock.summaryOne': '1 parça uyarı eşiğinin altında.',
   'lowStock.summary': '{count} parça uyarı eşiğinin altında.',
   'lowStock.qty': '{qty} / en az {min}',
   'lowStock.more': 've {count} parça daha',

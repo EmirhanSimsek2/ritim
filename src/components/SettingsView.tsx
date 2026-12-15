@@ -142,9 +142,6 @@ export default function SettingsView({
           </div>
         )}
       </section>
-      <Suspense fallback={null}>
-        <ThemeStudio />
-      </Suspense>
       <section className="card">
         <div className="card-heading">
           <div>
@@ -153,6 +150,9 @@ export default function SettingsView({
         </div>
         <LanguageControl />
       </section>
+      <Suspense fallback={null}>
+        <ThemeStudio />
+      </Suspense>
       <section className="card">
         <div className="card-heading">
           <div>
@@ -186,9 +186,11 @@ export default function SettingsView({
             onImported={() => reload(false, true)}
           />
         )}
-        <a className="text-button" href="/onizleme" target="_blank" rel="noreferrer">
-          {t('settings.preview')} <ArrowUpRight size={16} />
-        </a>
+        {!demo && (
+          <a className="text-button" href="/onizleme" target="_blank" rel="noreferrer">
+            {t('settings.preview')} <ArrowUpRight size={16} />
+          </a>
+        )}
       </section>
       <TranscribeSettings demo={demo} />
       <Suspense fallback={null}>

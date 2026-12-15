@@ -75,3 +75,120 @@ test('Ders düzenleyici: bileşen satırları, Canvas ders seçimi ve geçme şa
   assert.equal(html.match(/class="grade-comp-row"/g)?.length, 4);
   assert.match(html, /value="50"/);
 });
+
+test('Not durumu: önbellekteki Canvas notları anında görünür, arka planda yenilenir ve hata olursa korunur', async () => {
+  const { mountInDom } = await import('./helpers/happy-dom-root.mjs');
+  const { resetLocalDbForTests } = await import('../src/lib/local-db.ts');
+  const canvasCache = await import('../src/lib/canvas-grades-cache.ts');
+  const { default: GradesViewFresh } = loadComponent('../src/grades/GradesView.tsx', import.meta.url, {
+    '../lib/canvas-grades-cache': canvasCache,
+  });
+
+  resetLocalDbForTests();
+  await canvasCache.clearCanvasGradesCache();
+  canvasCache.resetCanvasGradesMemoryCacheForTests();
+
+  const cachedPayload = {
+    configured: true,
+    partial: false,
+    errors: [],
+    courses: [
+      {
+        id: 5,
+        code: 'EE204',
+        name: 'Signals',
+        items: [{ id: 'q1', name: 'Quiz 1', group: 'Quizzes', score: 8, max: 10, excused: false, missing: false, submitted: true, due: null }],
+      },
+    ],
+  };
+  await canvasCache.writeCanvasGradesCache(cachedPayload, Date.now() - 60_000);
+
+  let resolveFetch = null;
+  const prevFetch = globalThis.fetch;
+  globalThis.fetch = () =>
+    new Promise((resolve) => {
+      resolveFetch = resolve;
+    });
+
+  const dom = await mountInDom(GradesViewFresh, {
+    state: { ...initialState(), gradebook: syllabusGradebook() },
+    demo: false,
+    onSave: noop,
+  });
+
+  try {
+    const { host, act } = dom;
+    // Immediately shows cached Canvas grade while background refresh is still pending
+    assert.match(host.textContent, /Quiz 1/);
+    assert.match(host.textContent, /8 \/ 10/);
+    assert.match(host.textContent, /Güncelleniyor/);
+
+    // Complete refresh with an updated score
+    const freshPayload = {
+      ...cachedPayload,
+      courses: [
+        {
+          id: 5,
+          code: 'EE204',
+          name: 'Signals',
+          items: [{ id: 'q1', name: 'Quiz 1', group: 'Quizzes', score: 10, max: 10, excused: false, missing: false, submitted: true, due: null }],
+        },
+      ],
+    };
+    await act(async () => {
+      const done = resolveFetch;
+      resolveFetch = null;
+      done(new Response(JSON.stringify(freshPayload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    assert.match(host.textContent, /10 \/ 10/);
+    const stored = await canvasCache.readCanvasGradesCache();
+    assert.equal(stored?.data.courses[0].items[0].score, 10);
+
+    // Next refresh fails -> previously loaded Canvas grades stay on screen
+    globalThis.fetch = async () => new Response(JSON.stringify({ error: 'Canvas timeout' }), { status: 503 });
+    const refreshBtn = [...host.querySelectorAll('button')].find((b) => b.textContent.includes("Canvas'tan yenile"));
+    await dom.click(refreshBtn);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    assert.match(host.textContent, /10 \/ 10/, 'cached grades must remain visible on refresh failure');
+    assert.match(host.textContent, /Son kayıtlı veri/);
+  } finally {
+    resolveFetch?.(new Response(JSON.stringify(cachedPayload), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    globalThis.fetch = prevFetch;
+    await canvasCache.clearCanvasGradesCache();
+    resetLocalDbForTests();
+    await dom.cleanup();
+  }
+});
+
+test('GradeCourseCard: English locale formats weights as 40% instead of %40', () => {
+  const i18n = loadComponent('../src/i18n/index.ts', import.meta.url);
+  const { default: EnGradeCourseCard } = loadComponent('../src/grades/GradeCourseCard.tsx', import.meta.url, {
+    '../i18n/index.ts': i18n,
+  });
+  const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: { getItem: (k) => (k === 'ritim-locale' ? 'en' : null), setItem() {}, removeItem() {} },
+    configurable: true,
+    writable: true,
+  });
+  try {
+    const course = syllabusGradebook().courses.find((c) => c.code === 'MATH 207');
+    const result = computeCourse(course, null);
+    const html = renderToStaticMarkup(
+      createElement(
+        i18n.LocaleProvider,
+        null,
+        createElement(EnGradeCourseCard, { course, result, canvasCourses: [], disabled: false, onSave: noop, onDelete: noop }),
+      ),
+    );
+    assert.match(html, /<td>40%<\/td>/);
+    assert.doesNotMatch(html, /<td>%40<\/td>/);
+  } finally {
+    if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+    else delete globalThis.localStorage;
+  }
+});

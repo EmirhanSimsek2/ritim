@@ -298,7 +298,7 @@ export default function SyllabusPanel({
                 <ul className="syl-chips">
                   {weights.components.map((c) => (
                     <li key={`${c.kind}-${c.label}`}>
-                      {c.label} %{c.weight}
+                      {c.label} {locale === 'tr' ? `%${c.weight}` : `${c.weight}%`}
                       {c.count !== null ? ` (${c.count})` : ''}
                     </li>
                   ))}

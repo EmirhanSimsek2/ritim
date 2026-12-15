@@ -345,3 +345,34 @@ test('CoursePhotosSection: gallery collapses on narrow viewport and resets stale
     await dom.cleanup();
   }
 });
+
+test('CoursesView: hides past exams behind a collapsed details section while keeping upcoming exams visible', async () => {
+  const { default: CoursesView } = loadComponent('../src/components/CoursesView.tsx', import.meta.url);
+  const exams = [
+    { id: 'past-1', course: 'de', label: 'Vize', start: '2020-01-10', end: '', note: 'Old exam', source: 'syllabus' },
+    { id: 'future-1', course: 'ss', label: 'Final', start: '2099-06-10', end: '', note: 'Upcoming final', source: 'syllabus' },
+  ];
+
+  const dom = await mountInDom(CoursesView, {
+    state: initialState(),
+    exams,
+    examCard: (e) => createElement('div', { 'data-exam-id': e.id }, e.label),
+    onAddExam: () => {},
+    onStudyCourse: () => {},
+  });
+
+  try {
+    const { host } = dom;
+    const upcomingList = host.querySelector('[data-testid="upcoming-exams-list"]');
+    assert.ok(upcomingList);
+    assert.ok(upcomingList.querySelector('[data-exam-id="future-1"]'), 'upcoming exam stays in primary list');
+    assert.equal(upcomingList.querySelector('[data-exam-id="past-1"]'), null, 'past exam must not appear in upcoming list');
+
+    const pastDetails = host.querySelector('[data-testid="past-exams-details"]');
+    assert.ok(pastDetails, 'past exams move into collapsible section');
+    assert.equal(pastDetails.hasAttribute('open'), false, 'past exams section starts collapsed');
+    assert.ok(pastDetails.querySelector('[data-exam-id="past-1"]'), 'past exam remains accessible inside details');
+  } finally {
+    await dom.cleanup();
+  }
+});

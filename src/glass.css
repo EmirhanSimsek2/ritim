@@ -168,7 +168,7 @@
   :root[data-palette][data-style=glass] .brand { display: none; }
   :root[data-palette][data-style=glass] .sidebar { justify-content: flex-start; padding-left: 16px; }
   :root[data-palette][data-style=glass] .topbar { right: 16px; }
-  :root[data-palette][data-style=glass] .sync > button > span { font-size: 0; gap: 0; }
+  :root[data-palette][data-style=glass] .sync > .sync-status > span { font-size: 0; gap: 0; }
 }
 
 /* Telefon: ekranın altına tam oturan cam sekme çubuğu (altında içerik sızması olmaz). */
