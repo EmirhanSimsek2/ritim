@@ -10,6 +10,7 @@ export const USAGE_BUDGET = {
   aiNeuronsPerDay: 8_000, // ücretsiz 10 000/gün'ün %80'i
   mailAiNeuronsPerDay: 3_000, // aiNeuronsPerDay içinden AGÜ mail ayrıştırmasına en çok bu kadarı (~20 mail/gün)
   canvasAiNeuronsPerDay: 1_500, // Canvas duyuru taraması (~10 duyuru/gün; gerçek hacim ~2/gün)
+  canvasOcrNeuronsPerDay: 2_500, // Canvas taranmış PDF OCR alt tavanı (~12 sayfa/gün, temkinli 200 nöron/sayfa)
 } as const;
 
 // Whisper large-v3-turbo ≈ 47 neuron/dakika (Cloudflare fiyat tablosu). Süre bilinmediği için kötümser tahmin:
@@ -20,6 +21,9 @@ const ASSUMED_MIN_BYTES_PER_SECOND = 2_000;
 const SUMMARY_NEURONS = 300;
 // Llama 3.1 8B (~4 000 karakterlik tek okul maili sınıflandırma + kısa JSON çıkarım) için temkinli pay.
 export const MAIL_AI_NEURONS = 150;
+// Conservative per-page reservation for Workers AI vision OCR (@cf/moondream/moondream3.1-9B-A2B):
+// ~2k input tokens (~55 neurons at 27,273/M) + ~1.0–1.5k output tokens (~91–136 neurons at 90,909/M).
+export const CANVAS_OCR_NEURONS_PER_PAGE = 200;
 
 export function estimateTranscribeNeurons(audioBytes: number): number {
   const minutes = Math.max(1, Math.ceil(audioBytes / ASSUMED_MIN_BYTES_PER_SECOND / 60));
@@ -53,6 +57,8 @@ export const aiKey = (now = Date.now()) => `ai:${dayKey(now)}`;
 export const mailAiKey = (now = Date.now()) => `mai:${dayKey(now)}`;
 /** Canvas announcement scan's daily sub-cap counter (on top of the shared `ai:` counter). */
 export const canvasAiKey = (now = Date.now()) => `cai:${dayKey(now)}`;
+/** Canvas PDF OCR's daily sub-cap counter (on top of the shared `ai:` counter). */
+export const ocrAiKey = (now = Date.now()) => `ocr:${dayKey(now)}`;
 
 export const reserveR2ClassA = (db: D1Database, now = Date.now()) =>
   reserveUsage(db, r2ClassAKey(now), 1, USAGE_BUDGET.r2ClassAPerMonth);

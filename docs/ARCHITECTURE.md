@@ -89,7 +89,14 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   paths (sent without `Authorization` first, single same-origin Bearer retry on 401/403), follow up to 3 HTTPS-only
   redirects without ever sending the token on subsequent hops, and enforce streaming byte caps (10 MiB for
   PDF/Office/PPTX, 2 MiB for text/HTML). PDF/Office files convert via Workers AI `toMarkdown`, while PPTX slides and
-  speaker notes are extracted with a bounded native `DecompressionStream('deflate-raw')` ZIP/XML reader.
+  speaker notes are extracted with a bounded native `DecompressionStream('deflate-raw')` ZIP/XML reader. For scanned
+  PDFs whose `toMarkdown` pages are near-empty (< 40 non-whitespace chars), `read_canvas_file` triggers a zero-render
+  OCR fallback (`worker/pdf-images.ts`, `worker/canvas-ocr.ts`): it extracts embedded `/DCTDecode` JPEG (and 8-bit
+  `/FlateDecode` Gray/RGB → PNG) page XObjects from the already-downloaded bytes (max 4 MiB/image, max 60 pages walked;
+  vector-only pages report `no_raster_image`, CCITT/JBIG2/JPX report `unsupported_filter`) and either transcribes them
+  via Workers AI `@cf/moondream/moondream3.1-9B-A2B` (`ocr: 'auto' | 'text'`, max 6 pages/call, guarded by
+  `USAGE_BUDGET.canvasOcrNeuronsPerDay` / `ocr:<day>` plus shared `ai:<day>`) or returns raw MCP image content blocks
+  (`ocr: 'images'`, 0 neurons, max 4 pages/call, 1.5 MiB/image, 4 MiB/response). Typed PDFs never run PDF parsing or OCR.
 - **Grades tab** (`src/grades/`, no migration): `TrackerState.gradebook` (config field, schemas in
   `src/lib/grades-schema.ts`, calculation in `src/lib/grades.ts`, syllabus seed in `src/lib/grades-seed.ts`) stores
   per-course components (weights), manual items, a Canvas assignment → component map and pass rules. Canvas grades

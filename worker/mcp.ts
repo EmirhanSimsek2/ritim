@@ -64,7 +64,7 @@ type JsonRpcRequest = {
   params?: Record<string, unknown>;
 };
 
-type McpContent =
+export type McpContent =
   | { type: 'text'; text: string }
   | { type: 'image'; data: string; mimeType: string };
 

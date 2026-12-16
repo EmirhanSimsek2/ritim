@@ -33,6 +33,13 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Canvas scanned PDF OCR fallback** (branch `feat/canvas-ocr`, branched from `feat/canvas-files-mcp`, **not deployed**,
+no migration): `worker/pdf-images.ts` (zero-dependency embedded PDF image extractor), `worker/canvas-ocr.ts`
+(`@cf/moondream/moondream3.1-9B-A2B` vision OCR + zero-neuron `ocr:'images'` mode, `ocr:<day>` / 2,500 neuron sub-cap in
+`worker/usage-budget.ts`), and extended `read_canvas_file` (`ocr`, `pageStart`, `maxPages`; report in
+`docs/CANVAS_OCR_RAPOR.md`). User steps: review → deploy themselves → reconnect the claude.ai connector → test MATH165
+fileIds `72787` (`Week_10.pdf`) and `77082` (`Week_11_part_a.pdf`) with `ocr:'images'` and `ocr:'text'`.
+
 **Read-only Canvas file MCP tools** (live as `a2806bed`, branch `feat/canvas-files-mcp`, no migration): `list_canvas_files`
 and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`
 in `worker/canvas-client.ts`; report in `docs/CANVAS_DOSYALAR_RAPOR.md`). User steps left: reconnect claude.ai connector
