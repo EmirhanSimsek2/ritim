@@ -11,7 +11,11 @@ export const MAX_ENTRY_INFLATED_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_TOTAL_INFLATED_BYTES = 20 * 1024 * 1024; // 20 MB
 
 const SLIDE_RE = /^ppt\/slides\/slide(\d+)\.xml$/i;
+const SLIDE_RELS_RE = /^ppt\/slides\/_rels\/slide(\d+)\.xml\.rels$/i;
 const NOTES_RE = /^ppt\/notesSlides\/notesSlide(\d+)\.xml$/i;
+const REL_TAG_RE = /<Relationship\b[^>]*>/gi;
+const TYPE_ATTR_RE = /\bType=["']([^"']+)["']/i;
+const TARGET_ATTR_RE = /\bTarget=["']([^"']+)["']/i;
 
 export class PptxError extends Error {}
 
@@ -223,8 +227,27 @@ export function extractDrawingMlText(xml: string): string {
   return paragraphs.join('\n');
 }
 
+function findNotesTargetPath(relsXml: string): string | null {
+  REL_TAG_RE.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = REL_TAG_RE.exec(relsXml)) !== null) {
+    const tag = match[0];
+    const typeMatch = tag.match(TYPE_ATTR_RE);
+    if (!typeMatch || !typeMatch[1].toLowerCase().endsWith('/notesslide')) continue;
+    const targetMatch = tag.match(TARGET_ATTR_RE);
+    if (!targetMatch) continue;
+    try {
+      return new URL(targetMatch[1], 'https://pptx.local/ppt/slides/').pathname.replace(/^\/+/, '').toLowerCase();
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 /**
  * Extracts ordered slide text (and optional speaker notes) from a PPTX buffer.
+ * Resolves speaker notes via `ppt/slides/_rels/slideN.xml.rels` when present, falling back to `notesSlideN.xml`.
  * Returns `{ text, slideCount, truncated }`.
  */
 export async function extractPptxText(
@@ -239,7 +262,9 @@ export async function extractPptxText(
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 
   const slides: { num: number; entry: ZipEntry }[] = [];
+  const relsBySlideNum = new Map<number, ZipEntry>();
   const notesByNum = new Map<number, ZipEntry>();
+  const notesByPath = new Map<string, ZipEntry>();
 
   for (const entry of entries) {
     const slideMatch = entry.name.match(SLIDE_RE);
@@ -247,9 +272,15 @@ export async function extractPptxText(
       slides.push({ num: Number(slideMatch[1]), entry });
       continue;
     }
+    const relsMatch = entry.name.match(SLIDE_RELS_RE);
+    if (relsMatch) {
+      relsBySlideNum.set(Number(relsMatch[1]), entry);
+      continue;
+    }
     const notesMatch = entry.name.match(NOTES_RE);
     if (notesMatch) {
       notesByNum.set(Number(notesMatch[1]), entry);
+      notesByPath.set(entry.name.toLowerCase(), entry);
     }
   }
 
@@ -276,8 +307,30 @@ export async function extractPptxText(
 
     let notesText = '';
     let notesOverflow = false;
-    const notesEntry = notesByNum.get(slide.num);
-    if (notesEntry) {
+    let notesEntry: ZipEntry | undefined;
+    const relsEntry = relsBySlideNum.get(slide.num);
+
+    if (relsEntry) {
+      const relsRemaining = maxTotalBytes - totalInflated;
+      if (relsRemaining <= 0) {
+        truncated = true;
+        notesOverflow = true;
+      } else {
+        const relsRes = await extractEntryBytes(bytes, view, relsEntry, Math.min(maxEntryBytes, relsRemaining));
+        if (relsRes.exceeded) {
+          truncated = true;
+          notesOverflow = true;
+        } else {
+          totalInflated += relsRes.data.byteLength;
+          const targetPath = findNotesTargetPath(utf8.decode(relsRes.data));
+          if (targetPath) notesEntry = notesByPath.get(targetPath);
+        }
+      }
+    } else {
+      notesEntry = notesByNum.get(slide.num);
+    }
+
+    if (!notesOverflow && notesEntry) {
       const notesRemaining = maxTotalBytes - totalInflated;
       if (notesRemaining <= 0) {
         truncated = true;

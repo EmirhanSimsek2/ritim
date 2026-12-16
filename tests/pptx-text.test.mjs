@@ -189,3 +189,28 @@ test('extractPptxText: entry-count and total-inflated limits mark truncated and 
   assert.equal(entryCapped.truncated, true);
   assert.equal(entryCapped.slideCount, 2);
 });
+
+test('extractPptxText: resolves speaker notes via slideN.xml.rels when slide and notes numbers differ', async () => {
+  const slide1Rels = `<?xml version="1.0" encoding="UTF-8"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide" Target="../notesSlides/notesSlide5.xml"/>
+    </Relationships>`;
+  const slide2Rels = `<?xml version="1.0" encoding="UTF-8"?>
+    <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+      <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout" Target="../slideLayouts/slideLayout1.xml"/>
+    </Relationships>`;
+
+  const zip = await buildZip([
+    { name: 'ppt/slides/slide1.xml', data: '<a:p><a:t>First</a:t></a:p>', method: 0 },
+    { name: 'ppt/slides/_rels/slide1.xml.rels', data: slide1Rels, method: 8 },
+    { name: 'ppt/slides/slide2.xml', data: '<a:p><a:t>Second</a:t></a:p>', method: 0 },
+    { name: 'ppt/slides/_rels/slide2.xml.rels', data: slide2Rels, method: 0 },
+    { name: 'ppt/notesSlides/notesSlide5.xml', data: '<a:p><a:t>Linked note for slide 1</a:t></a:p>', method: 8 },
+    { name: 'ppt/notesSlides/notesSlide2.xml', data: '<a:p><a:t>Unreferenced note</a:t></a:p>', method: 0 },
+  ]);
+
+  const res = await extractPptxText(zip);
+  assert.equal(res.slideCount, 2);
+  assert.ok(res.text.includes('--- Slide 1 ---\nFirst\nNotes:\nLinked note for slide 1'));
+  assert.ok(!res.text.includes('Unreferenced note'), 'slide 2 rels has no notesSlide link and must not attach notesSlide2');
+});

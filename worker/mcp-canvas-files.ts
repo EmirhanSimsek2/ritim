@@ -102,27 +102,6 @@ function fileEntryFromMeta(f: CanvasFile): ListedFile {
   };
 }
 
-let aiPptxSupported: boolean | null = null;
-
-async function aiSupportsPptx(ai: Ai | undefined): Promise<boolean> {
-  if (!ai || typeof ai.toMarkdown !== 'function') return false;
-  if (aiPptxSupported !== null) return aiPptxSupported;
-  // Simple test doubles defined as `(doc, opts) => ...` have length > 0; real Workers AI binding supports 0-arg call.
-  if (ai.toMarkdown.length > 0) return false;
-  try {
-    const service = ai.toMarkdown();
-    if (!service || typeof service.supported !== 'function') return false;
-    const formats = await service.supported();
-    aiPptxSupported =
-      Array.isArray(formats) &&
-      formats.some((f) => typeof f?.extension === 'string' && f.extension.toLowerCase().replace(/^\./, '') === 'pptx');
-    return aiPptxSupported;
-  } catch {
-    aiPptxSupported = false;
-    return false;
-  }
-}
-
 async function convertWithToMarkdown(
   ai: Ai,
   name: string,
@@ -336,6 +315,10 @@ registerMcpTool({
     }
 
     const downloaded = await canvas.download(meta.url, maxBytes);
+    const downloadedMime = downloaded.contentType?.split(';')[0].trim().toLowerCase() ?? '';
+    if (kind !== 'html' && (downloadedMime === 'text/html' || downloadedMime === 'application/xhtml+xml')) {
+      throw new CanvasError('Canvas dosya içeriği yerine HTML sayfası döndürdü (yetki veya oturum hatası olabilir).');
+    }
     const contentType = metaContentType ?? downloaded.contentType ?? null;
 
     let fullText = '';
@@ -354,19 +337,14 @@ registerMcpTool({
         }
       }
     } else if (kind === 'pptx') {
-      if (env.AI && (await aiSupportsPptx(env.AI))) {
-        converter = 'workers-ai-toMarkdown';
-        fullText = await convertWithToMarkdown(env.AI, name, downloaded.bytes, contentType);
-      } else {
-        converter = 'pptx-xml';
-        try {
-          const extracted = await extractPptxText(downloaded.bytes);
-          fullText = extracted.text;
-          extractTruncated = extracted.truncated;
-        } catch (cause) {
-          if (cause instanceof PptxError) throw new CanvasError(cause.message);
-          throw cause;
-        }
+      converter = 'pptx-xml';
+      try {
+        const extracted = await extractPptxText(downloaded.bytes);
+        fullText = extracted.text;
+        extractTruncated = extracted.truncated;
+      } catch (cause) {
+        if (cause instanceof PptxError) throw new CanvasError(cause.message);
+        throw cause;
       }
     } else if (kind === 'html') {
       converter = 'html-text';
