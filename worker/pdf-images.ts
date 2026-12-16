@@ -47,6 +47,8 @@ export type PdfPageImageResult = {
   image?: PdfExtractedImage;
   filter?: string;
   imageBytes?: number;
+  width?: number;
+  height?: number;
   note?: string;
 };
 
@@ -1263,12 +1265,15 @@ export async function extractPdfPageImages(
 
     const streamLen = await doc.resolveStreamLength(best.stream);
     const filterLabel = best.filters.length > 0 ? best.filters.join('+') : 'raw';
+    const dims =
+      best.width > 0 && best.height > 0 ? { width: best.width, height: best.height } : {};
 
     if (best.imageMask) {
       results.push({
         page: p.page,
         status: 'unsupported_filter',
         filter: 'ImageMask',
+        ...dims,
         ...(streamLen !== null ? { imageBytes: streamLen } : {}),
         note: 'Görüntü maskesi (ImageMask) desteklenmiyor.',
       });
@@ -1280,6 +1285,7 @@ export async function extractPdfPageImages(
         page: p.page,
         status: 'unsupported_filter',
         filter: `${filterLabel} (${best.bitsPerComponent}-bpc)`,
+        ...dims,
         ...(streamLen !== null ? { imageBytes: streamLen } : {}),
         note: `Desteklenmeyen bit derinliği (${best.bitsPerComponent} bpc, ${filterLabel}).`,
       });
@@ -1289,7 +1295,7 @@ export async function extractPdfPageImages(
     // 1. JPEG (/DCTDecode) -> verbatim bytes, zero decoding or re-encoding.
     if (best.filters.length === 1 && best.filters[0] === 'DCTDecode') {
       if (streamLen === null) {
-        results.push({ page: p.page, status: 'parse_error' });
+        results.push({ page: p.page, status: 'parse_error', ...dims });
         continue;
       }
       if (streamLen > maxImageBytes) {
@@ -1297,6 +1303,7 @@ export async function extractPdfPageImages(
           page: p.page,
           status: 'too_large',
           imageBytes: streamLen,
+          ...dims,
           filter: 'DCTDecode',
         });
         continue;
@@ -1307,6 +1314,7 @@ export async function extractPdfPageImages(
         page: p.page,
         status: 'ok',
         imageBytes: imgBytes.byteLength,
+        ...dims,
         image: {
           bytes: imgBytes,
           mimeType: 'image/jpeg',
@@ -1330,7 +1338,7 @@ export async function extractPdfPageImages(
       (best.bitsPerComponent === null || best.bitsPerComponent === 8)
     ) {
       if (streamLen === null) {
-        results.push({ page: p.page, status: 'parse_error' });
+        results.push({ page: p.page, status: 'parse_error', ...dims });
         continue;
       }
       const channels = best.colorSpace.kind === 'rgb' ? 3 : 1;
@@ -1346,13 +1354,14 @@ export async function extractPdfPageImages(
         const rawStream = bytes.subarray(best.stream.streamStart, best.stream.streamStart + streamLen);
         const png = buildPngFromIdat(best.width, best.height, colorType, rawStream);
         if (png.byteLength > maxImageBytes) {
-          results.push({ page: p.page, status: 'too_large', imageBytes: png.byteLength, filter: 'FlateDecode' });
+          results.push({ page: p.page, status: 'too_large', imageBytes: png.byteLength, ...dims, filter: 'FlateDecode' });
           continue;
         }
         results.push({
           page: p.page,
           status: 'ok',
           imageBytes: png.byteLength,
+          ...dims,
           image: {
             bytes: png,
             mimeType: 'image/png',
@@ -1368,7 +1377,7 @@ export async function extractPdfPageImages(
         const rawStream = bytes.subarray(best.stream.streamStart, best.stream.streamStart + streamLen);
         const inflated = await inflateZlibBounded(rawStream, MAX_FLATE_IMAGE_RAW_BYTES);
         if (!inflated || inflated.byteLength < expectedRaw) {
-          results.push({ page: p.page, status: 'parse_error', filter: 'FlateDecode' });
+          results.push({ page: p.page, status: 'parse_error', ...dims, filter: 'FlateDecode' });
           continue;
         }
         const scanlined = new Uint8Array(best.height * (rowBytes + 1));
@@ -1380,13 +1389,14 @@ export async function extractPdfPageImages(
         const idat = await deflateZlib(scanlined);
         const png = buildPngFromIdat(best.width, best.height, colorType, idat);
         if (png.byteLength > maxImageBytes) {
-          results.push({ page: p.page, status: 'too_large', imageBytes: png.byteLength, filter: 'FlateDecode' });
+          results.push({ page: p.page, status: 'too_large', imageBytes: png.byteLength, ...dims, filter: 'FlateDecode' });
           continue;
         }
         results.push({
           page: p.page,
           status: 'ok',
           imageBytes: png.byteLength,
+          ...dims,
           image: {
             bytes: png,
             mimeType: 'image/png',
@@ -1399,7 +1409,7 @@ export async function extractPdfPageImages(
       }
 
       if (expectedRaw > MAX_FLATE_IMAGE_RAW_BYTES || streamLen > maxImageBytes) {
-        results.push({ page: p.page, status: 'too_large', imageBytes: streamLen, filter: 'FlateDecode' });
+        results.push({ page: p.page, status: 'too_large', imageBytes: streamLen, ...dims, filter: 'FlateDecode' });
         continue;
       }
     }
@@ -1409,6 +1419,7 @@ export async function extractPdfPageImages(
       page: p.page,
       status: 'unsupported_filter',
       filter: filterLabel,
+      ...dims,
       ...(streamLen !== null ? { imageBytes: streamLen } : {}),
       note: `Desteklenmeyen görüntü sıkıştırması: ${filterLabel}.`,
     });

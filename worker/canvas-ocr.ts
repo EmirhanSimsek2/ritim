@@ -18,16 +18,22 @@ import {
 // Model choice:
 // - `@cf/moondream/moondream3.1-9B-A2B`: 9B MoE (2B active) vision model with OCR capability via `task: 'query'`.
 //   Cloudflare pricing: $0.30/M input (27,273 neurons/M), $1.00/M output (90,909 neurons/M).
-//   With `reasoning: false`, a typical scanned lecture page (~2k input + ~1k output tokens) costs ~145 neurons.
+//   With `reasoning: false` and `max_tokens: 1500`, worst-case cost per page is
+//   ~2,000 input tokens (~55 neurons) + 1,500 output tokens (~136 neurons) ~= 191 neurons/page.
 //   We reserve a conservative 200 neurons/page from both the shared `ai:` counter and the `ocr:` sub-cap (2,500/day,
-//   ~12 pages/day).
+//   12 pages/day).
 // - Alternative: `ocr: 'images'` bypasses Workers AI completely (0 neurons) and returns raw JPEG/PNG pages as MCP
 //   image content so the client model (e.g. Claude) reads handwriting and math directly.
 
 export const CANVAS_OCR_MODEL = '@cf/moondream/moondream3.1-9B-A2B';
+export const CANVAS_OCR_MAX_TOKENS = 1_500;
 
 export const NEAR_EMPTY_PAGE_CHARS = 40;
 export const MIN_PDF_TEXT_CHARS = 20;
+// Minimum embedded image pixel area (width * height) required for `ocr: 'auto'` to treat a near-empty page
+// as a scanned page rather than a sparse slide with a small logo/figure (real scans like Week_10.pdf are ~3.9 MP).
+// Applies to `auto` only; explicit `ocr: 'text'` and `ocr: 'images'` always process smaller images.
+export const MIN_SCAN_IMAGE_PIXELS = 1_000_000;
 
 export const DEFAULT_OCR_TEXT_PAGES = 4;
 export const MAX_OCR_TEXT_PAGES = 6;
@@ -50,6 +56,7 @@ export type OcrMode = 'auto' | 'text' | 'images' | 'off';
 export type OcrPageStatus =
   | 'ok'
   | 'text_layer'
+  | 'small_image'
   | 'no_raster_image'
   | 'unsupported_filter'
   | 'too_large'
@@ -62,6 +69,8 @@ export type OcrPageReport = {
   status: OcrPageStatus;
   chars?: number;
   imageBytes?: number;
+  width?: number;
+  height?: number;
 };
 
 export type OcrMetadata = {
@@ -108,11 +117,7 @@ export type PdfOcrResult = {
 const PAGE_HEADING_RE = /^#{1,6}\s+Page\s+(\d+)\s*$/i;
 
 export function nonWhitespaceLength(s: string): number {
-  let count = 0;
-  for (let i = 0; i < s.length; i++) {
-    if (s.charCodeAt(i) > 32 && !/\s/.test(s[i])) count++;
-  }
-  return count;
+  return s.replace(/\s+/g, '').length;
 }
 
 /**
@@ -207,6 +212,8 @@ function buildOcrNote(params: {
 }): string {
   const { mode, used, reports, unsupportedFilters, nextPage, parseFailed } = params;
   const okPages = reports.filter((r) => r.status === 'ok').map((r) => r.page);
+  const textLayerCount = reports.filter((r) => r.status === 'text_layer').length;
+  const smallImageCount = reports.filter((r) => r.status === 'small_image').length;
   const budgetCount = reports.filter((r) => r.status === 'budget_exhausted').length;
   const noRasterCount = reports.filter((r) => r.status === 'no_raster_image').length;
   const unsupportedCount = reports.filter((r) => r.status === 'unsupported_filter').length;
@@ -219,6 +226,11 @@ function buildOcrNote(params: {
     parts.push(
       `Sayfa ${formatPageRange(okPages)} gömülü görüntü olarak döndürüldü (AI nöronu harcanmadı).`,
     );
+    if (textLayerCount > 0) {
+      parts.push(
+        `Bu aralıktaki ${textLayerCount} metin katmanlı sayfa görsel modunda metin olarak döndürülmedi; metinlerini okumak için ocr='off' ile yeniden çağır.`,
+      );
+    }
   } else if (used) {
     parts.push(
       `Sayfa ${formatPageRange(okPages)} için OCR uygulandı (${CANVAS_OCR_MODEL}); OCR çıktısı el yazısı ve matematikte hata içerebilir.`,
@@ -232,6 +244,10 @@ function buildOcrNote(params: {
     parts.push(
       `Gömülü görüntü sıkıştırması desteklenmiyor (${names}); siyah-beyaz tarayıcılar sıklıkla CCITTFaxDecode veya JBIG2Decode kullanır.`,
     );
+  } else if (smallImageCount > 0 && noRasterCount === 0 && tooLargeCount === 0 && failedCount === 0) {
+    parts.push(
+      "Otomatik OCR atlandı: sayfalardaki görseller taranmış tam sayfa yerine küçük şekil veya logo boyutunda görünüyor. Zorla okumak için ocr='text' veya ocr='images' ile çağır.",
+    );
   } else if (noRasterCount > 0) {
     parts.push(
       'OCR çalıştırılamadı: sayfalarda gömülü taranmış görüntü bulunamadı (PDF muhtemelen vektör çizim/mürekkep içeriyor).',
@@ -243,6 +259,11 @@ function buildOcrNote(params: {
   }
 
   if (used) {
+    if (smallImageCount > 0) {
+      parts.push(
+        `${smallImageCount} sayfa küçük görsel/logo (taranmış sayfa boyutu altında) olduğu için otomatik OCR'da atlandı; gerekirse ocr='text' veya ocr='images' ile okunabilir.`,
+      );
+    }
     if (budgetCount > 0) {
       parts.push(`Kalan ${budgetCount} sayfa için günlük OCR bütçesi doldu; ocr='images' denenebilir.`);
     }
@@ -466,6 +487,21 @@ export async function runPdfOcrFallback(params: {
     }
 
     // Mode B: Workers AI vision OCR (sequential, budget-guarded, subrequest-bounded).
+    // In `auto` mode only, skip small images (e.g. logos/figures on sparse title slides) so they do not
+    // burn daily OCR neurons. Explicit `ocr: 'text'` (and `ocr: 'images'` above) ignore this threshold.
+    const width = imgRes.width ?? imgRes.image.width;
+    const height = imgRes.height ?? imgRes.image.height;
+    if (ocrMode === 'auto' && width * height < MIN_SCAN_IMAGE_PIXELS) {
+      reports.push({
+        page: pageNum,
+        status: 'small_image',
+        imageBytes: imgBytes.byteLength,
+        ...(width > 0 ? { width } : {}),
+        ...(height > 0 ? { height } : {}),
+      });
+      continue;
+    }
+
     if (budgetExhausted) {
       if (firstUnprocessedPage === null) firstUnprocessedPage = pageNum;
       reports.push({ page: pageNum, status: 'budget_exhausted', imageBytes: imgBytes.byteLength });
@@ -507,7 +543,7 @@ export async function runPdfOcrFallback(params: {
         question: OCR_PROMPT,
         reasoning: false,
         temperature: 0,
-        max_tokens: 2048,
+        max_tokens: CANVAS_OCR_MAX_TOKENS,
       } as Parameters<Ai['run']>[1]);
       const text = visionResponseText(out);
       if (text === null) {

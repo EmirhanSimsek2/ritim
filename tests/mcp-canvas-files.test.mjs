@@ -5,7 +5,12 @@ import { digest } from '../worker/crypto.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 import { createCanvasClient, MAX_SUBREQUESTS } from '../worker/canvas-client.ts';
 import { MAX_FILE_BYTES, MAX_TEXT_BYTES } from '../worker/canvas-files.ts';
-import { CANVAS_OCR_MODEL, IMAGE_MODE_MAX_PER_IMAGE_BYTES } from '../worker/canvas-ocr.ts';
+import {
+  CANVAS_OCR_MAX_TOKENS,
+  CANVAS_OCR_MODEL,
+  IMAGE_MODE_MAX_PER_IMAGE_BYTES,
+  MIN_SCAN_IMAGE_PIXELS,
+} from '../worker/canvas-ocr.ts';
 import { aiKey, CANVAS_OCR_NEURONS_PER_PAGE, ocrAiKey, USAGE_BUDGET } from '../worker/usage-budget.ts';
 
 const ORIGIN = 'https://ritim.test';
@@ -1082,8 +1087,10 @@ function buildSyntheticPdf(pageSpecs) {
       const filter = spec.filter ?? '/DCTDecode';
       const cs = spec.colorSpace ?? '/DeviceRGB';
       const bpc = spec.bpc ?? 8;
+      const width = spec.width ?? 1000;
+      const height = spec.height ?? 1400;
       const head = enc.encode(
-        `<< /Type /XObject /Subtype /Image /Width 1000 /Height 1400 /ColorSpace ${cs} /BitsPerComponent ${bpc} /Filter ${filter} /Length ${bytes.byteLength} >>\nstream\n`,
+        `<< /Type /XObject /Subtype /Image /Width ${width} /Height ${height} /ColorSpace ${cs} /BitsPerComponent ${bpc} /Filter ${filter} /Length ${bytes.byteLength} >>\nstream\n`,
       );
       const tail = enc.encode('\nendstream');
       const combined = new Uint8Array(head.byteLength + bytes.byteLength + tail.byteLength);
@@ -1443,6 +1450,151 @@ test('read_canvas_file OCR: vector-only PDF reports no_raster_image; CCITT PDF r
 
     assert.equal(visionCalls, 0);
     assertNoSecrets(vecRes.raw + ccittRes.raw);
+    assertSafeRequests(fake.calls);
+  } finally {
+    fake.restore();
+    ctx.close();
+  }
+});
+
+test('read_canvas_file OCR: auto skips small images (< MIN_SCAN_IMAGE_PIXELS) with small_image status, while text/images and scan-sized pages still run with max_tokens=1500', async () => {
+  const logoOnlyPdf = buildSyntheticPdf([{ kind: 'jpeg', width: 200, height: 100 }]);
+  const largeThresholdPdf = buildSyntheticPdf([{ kind: 'jpeg', width: 1000, height: 1000 }]); // exactly MIN_SCAN_IMAGE_PIXELS
+  const mixedSizePdf = buildSyntheticPdf([
+    { kind: 'jpeg', width: 200, height: 100 },
+    { kind: 'jpeg', width: 1200, height: 1000 },
+  ]);
+
+  const fake = fakeFetch(
+    (url) =>
+      pdfRoute(7010, 'TitleSlide.pdf', logoOnlyPdf)(url) ??
+      pdfRoute(7011, 'ThresholdScan.pdf', largeThresholdPdf)(url) ??
+      pdfRoute(7012, 'MixedSize.pdf', mixedSizePdf)(url),
+  );
+
+  const visionCalls = [];
+  const ctx = await setup({
+    ai: {
+      toMarkdown: async (doc) => {
+        if (doc.name === 'MixedSize.pdf') {
+          return { format: 'markdown', data: '### Page 1\nQuestions?\n### Page 2\n' };
+        }
+        return { format: 'markdown', data: '### Page 1\nIntroduction' };
+      },
+      run: async (model, input) => {
+        visionCalls.push({ model, input });
+        return { answer: `OCR text #${visionCalls.length}` };
+      },
+    },
+  });
+
+  try {
+    // 1) auto + small image (200x100) -> skipped, no AI call, no budget write, status small_image
+    const smallAuto = await ctx.call('read_canvas_file', { fileId: 7010, ocr: 'auto' });
+    assert.equal(smallAuto.isError, false);
+    assert.equal(visionCalls.length, 0);
+    assert.equal(await getUsage(ctx.db, aiKey()), 0);
+    assert.equal(await getUsage(ctx.db, ocrAiKey()), 0);
+    assert.equal(smallAuto.meta.ocr.used, false);
+    assert.equal(smallAuto.meta.ocr.model, null);
+    assert.deepEqual(smallAuto.meta.ocr.pages, [
+      {
+        page: 1,
+        status: 'small_image',
+        imageBytes: SAMPLE_JPEG.byteLength,
+        width: 200,
+        height: 100,
+      },
+    ]);
+    assert.match(smallAuto.meta.ocr.note, /logo|küçük/i);
+    assert.match(smallAuto.meta.ocr.note, /ocr='text'/);
+    assert.match(smallAuto.meta.ocr.note, /ocr='images'/);
+
+    // 2) ocr='images' + small image -> still returns image with 0 AI calls and 0 budget writes
+    const smallImages = await ctx.call('read_canvas_file', { fileId: 7010, ocr: 'images' });
+    assert.equal(smallImages.isError, false);
+    assert.equal(visionCalls.length, 0);
+    assert.equal(await getUsage(ctx.db, ocrAiKey()), 0);
+    assert.equal(smallImages.meta.ocr.used, true);
+    assert.equal(smallImages.meta.ocr.pages[0].status, 'ok');
+    assert.equal(smallImages.content[2].type, 'image');
+
+    // 3) ocr='text' (explicit) + small image -> OCR'd with max_tokens=1500
+    const smallText = await ctx.call('read_canvas_file', { fileId: 7010, ocr: 'text' });
+    assert.equal(smallText.isError, false);
+    assert.equal(visionCalls.length, 1);
+    assert.equal(visionCalls[0].input.max_tokens, CANVAS_OCR_MAX_TOKENS);
+    assert.equal(visionCalls[0].input.max_tokens, 1500);
+    assert.equal(smallText.meta.ocr.used, true);
+    assert.equal(smallText.meta.ocr.pages[0].status, 'ok');
+    assert.equal(await getUsage(ctx.db, ocrAiKey()), CANVAS_OCR_NEURONS_PER_PAGE);
+
+    // 4) auto + image >= MIN_SCAN_IMAGE_PIXELS (1000x1000) -> OCR'd normally with max_tokens=1500
+    assert.equal(1000 * 1000, MIN_SCAN_IMAGE_PIXELS);
+    const largeAuto = await ctx.call('read_canvas_file', { fileId: 7011, ocr: 'auto' });
+    assert.equal(largeAuto.isError, false);
+    assert.equal(visionCalls.length, 2);
+    assert.equal(visionCalls[1].input.max_tokens, 1500);
+    assert.equal(largeAuto.meta.ocr.used, true);
+    assert.equal(largeAuto.meta.ocr.pages[0].status, 'ok');
+
+    // 5) Mixed range (page 1 small 200x100, page 2 large 1200x1000) -> only page 2 OCR'd, 1 reservation added
+    const beforeUsage = await getUsage(ctx.db, ocrAiKey());
+    const mixedRes = await ctx.call('read_canvas_file', { fileId: 7012, ocr: 'auto' });
+    assert.equal(mixedRes.isError, false);
+    assert.equal(visionCalls.length, 3);
+    assert.equal(await getUsage(ctx.db, ocrAiKey()), beforeUsage + CANVAS_OCR_NEURONS_PER_PAGE);
+    assert.deepEqual(
+      mixedRes.meta.ocr.pages.map((p) => [p.page, p.status]),
+      [
+        [1, 'small_image'],
+        [2, 'ok'],
+      ],
+    );
+    assert.equal(mixedRes.meta.ocr.pages[0].width, 200);
+    assert.equal(mixedRes.meta.ocr.pages[0].height, 100);
+    assert.equal(mixedRes.meta.ocr.used, true);
+    assert.match(mixedRes.meta.ocr.note, /küçük görsel|logo/i);
+
+    assertNoSecrets(smallAuto.raw + smallImages.raw + smallText.raw + largeAuto.raw + mixedRes.raw);
+    assertSafeRequests(fake.calls);
+  } finally {
+    fake.restore();
+    ctx.close();
+  }
+});
+
+test('read_canvas_file OCR: images mode with text_layer pages in range mentions omitted typed pages in ocr.note', async () => {
+  const pdfBytes = buildSyntheticPdf([{ kind: 'jpeg' }, { kind: 'jpeg' }]);
+  const fake = fakeFetch(pdfRoute(7013, 'MixedImages.pdf', pdfBytes));
+  const ctx = await setup({
+    ai: {
+      toMarkdown: async () => ({
+        format: 'markdown',
+        data: [
+          '### Page 1',
+          'This page has a full typed text layer describing homework and grading details.',
+          '### Page 2',
+          '',
+        ].join('\n'),
+      }),
+    },
+  });
+  try {
+    const res = await ctx.call('read_canvas_file', { fileId: 7013, ocr: 'images', maxPages: 2 });
+    assert.equal(res.isError, false);
+    assert.equal(res.meta.totalChars, 0);
+    assert.equal(res.meta.ocr.used, true);
+    assert.deepEqual(
+      res.meta.ocr.pages.map((p) => [p.page, p.status]),
+      [
+        [1, 'text_layer'],
+        [2, 'ok'],
+      ],
+    );
+    assert.match(res.meta.ocr.note, /metin katmanlı/i);
+    assert.match(res.meta.ocr.note, /ocr='off'/);
+    assertNoSecrets(res.raw);
     assertSafeRequests(fake.calls);
   } finally {
     fake.restore();

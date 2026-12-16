@@ -156,3 +156,15 @@ Tek sabitte (`worker/canvas-ocr.ts` → `CANVAS_OCR_MODEL`) **`@cf/moondream/moo
 2. **OCR metin önbelleği:** Yeni bir D1 migration (`0015_*`) ile `(file_id, updated_at, page, model)` anahtarlı kısa ömürlü OCR metin önbelleği tutulabilir; aynı sayfa tekrar okunduğunda nöron harcanmaz.
 3. **Workers Paid üzerinde Browser Run (vektör mürekkep için):** Workers Paid planına geçilirse `browser` bağlamı + `@cloudflare/puppeteer` ile `pdf.js` üzerinden vektör mürekkepli tablet PDF'leri (GoodNotes/Notability/OneNote) gerçek sayfa görüntüsüne render edilebilir.
 4. **MCP gömülü PDF kaynağı (`embedded resource`):** `claude.ai` bağlayıcısı MCP `resource` (`application/pdf`, base64) bloklarını desteklerse, küçük taranmış PDF'ler doğrudan PDF olarak istemciye aktarılabilir.
+
+---
+
+## 10. İnceleme Düzeltmeleri
+
+Kod incelemesi sonrasında `feat/canvas-ocr` dalında şu 4 iyileştirme eklendi:
+
+1. **`auto` modunda küçük görsel / logo eşiği (`small_image`):** Başlık slaytları ("Introduction", "Questions?") gibi az metinli sayfalardaki küçük logoların her okumada günlük OCR nöron bütçesini tüketmemesi için `worker/canvas-ocr.ts` içine `MIN_SCAN_IMAGE_PIXELS = 1_000_000` (1 MP; `Week_10.pdf` taramaları ~3,9 MP) eşiği eklendi. Yalnızca `ocr: 'auto'` modunda bu eşiğin altındaki görseller görme modeline gönderilmez, bütçeden düşülmez ve yeni `small_image` durumu (`imageBytes`, `width`, `height` ile birlikte; `worker/pdf-images.ts` seçilen görselin boyutlarını doğrudan dışa aktarır) raporlanır; tüm aday sayfalar `small_image` ise `ocr.used: false` kalır ve Türkçe not `ocr='text'` veya `ocr='images'` önerir. Açıkça istenen `ocr: 'text'` ve `ocr: 'images'` modları eşiği yoksaymaya devam eder.
+2. **Sayfa başı `max_tokens` ve nöron bütçesi uyumu:** `moondream3.1-9B-A2B` çağrısındaki `max_tokens` sınırı `2048`'den **`1500`**'e (`CANVAS_OCR_MAX_TOKENS`) indirildi. En kötü durumda çıktı (`1.500 × 90.909 / 1M ≈ 136` nöron) + girdi (`~2.000 × 27.273 / 1M ≈ 55` nöron) ≈ **191 nöron/sayfa** ile `CANVAS_OCR_NEURONS_PER_PAGE = 200` rezervasyonunun güvenli altında kalır (`canvasOcrNeuronsPerDay = 2.500` değişmedi).
+3. **`images` modunun metin takasının belgelenmesi:** `ocr: 'images'` davranışı değiştirilmeden (`totalChars: 0`, yalnızca sayfa görselleri) `read_canvas_file` araç açıklamasına metin katmanlı sayfalar için `ocr='off'` ile yeniden çağırma notu eklendi; aralıkta `text_layer` sayfası varsa `ocr.note` alanı da bu durumu Türkçe olarak belirtir.
+4. **Daha ucuz boşluksuz karakter sayımı (`nonWhitespaceLength`):** Her karakter için ayrı düzenli ifade çalıştıran döngü `s.replace(/\s+/g, '').length` ile değiştirildi; ASCII (boşluk, sekme, CRLF) ve Unicode boşlukları (NBSP, em-space, U+3000, BOM vb.) üzerinde birebir eşdeğerlik birim testiyle doğrulandı.
+- **Güncel test sayısı:** Hedefli paket **48 / 48**, toplam birim test paketi **880 test** (3 yeni test eklendi), `npm run build` hatasız.
