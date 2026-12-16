@@ -281,7 +281,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'read_canvas_file',
   description:
-    'Download and extract text from a Canvas LMS file (PDF, DOCX, XLSX, ODT, ODS, PPTX, HTML, plain text/code; read-only). Workflow: list_canvas_courses -> list_canvas_files(courseId) -> read_canvas_file(fileId, courseId). For long text files, call again with offset=nextOffset. For scanned/handwritten PDFs, use ocr="images" (best accuracy for handwriting/math, 0 AI neurons; returns embedded page images directly) or ocr="text"/"auto" (Workers AI vision OCR; re-runs on every call with no cache), and page through with pageStart=ocr.nextPage. Note: ocr="images" returns only page images (no text); call again with ocr="off" to read the text of typed pages.',
+    'Download and extract text from a Canvas LMS file (PDF, DOCX, XLSX, ODT, ODS, PPTX, HTML, plain text/code; read-only). Workflow: list_canvas_courses -> list_canvas_files(courseId) -> read_canvas_file(fileId, courseId). For long text files, call again with offset=nextOffset. For scanned/handwritten PDFs, ocr="auto" (default) returns embedded page images of scanned pages at 0 AI neurons plus any extracted text; ocr="images" returns only page images (call again with ocr="off" for typed pages); ocr="text" runs experimental Workers AI vision OCR (re-runs on every call with no cache); ocr="off" returns text only. Page through scanned pages with pageStart=ocr.nextPage.',
   scope: 'mcp-read',
   inputSchema: {
     type: 'object',
@@ -294,7 +294,7 @@ registerMcpTool({
         type: 'string',
         enum: ['auto', 'text', 'images', 'off'],
         description:
-          'Scanned PDF fallback: auto (default, Workers AI OCR on near-empty pages), text (Workers AI OCR), images (return embedded page images directly — best for handwritten math, 0 neurons), or off',
+          'Scanned PDF fallback: auto (default, returns embedded page images of scanned pages at 0 neurons plus any extracted text), images (returns only page images, 0 neurons), text (experimental Workers AI vision OCR), or off (text only)',
       },
       pageStart: {
         type: 'number',
@@ -302,7 +302,7 @@ registerMcpTool({
       },
       maxPages: {
         type: 'number',
-        description: 'Max pages to OCR/return per call (text/auto: 1-6, default 4; images: 1-4, default 3)',
+        description: 'Max pages to OCR/return per call (auto/images: 1-4, default 3; text: 1-6, default 4)',
       },
     },
     required: ['fileId'],
@@ -315,7 +315,7 @@ registerMcpTool({
     const ocrMode = parseOcrMode(args.ocr);
     const pageStart = parseBoundedInt(args.pageStart, 1, 1, MAX_PAGE_START);
     const maxPages =
-      ocrMode === 'images'
+      ocrMode === 'auto' || ocrMode === 'images'
         ? parseBoundedInt(args.maxPages, DEFAULT_OCR_IMAGE_PAGES, 1, MAX_OCR_IMAGE_PAGES)
         : parseBoundedInt(args.maxPages, DEFAULT_OCR_TEXT_PAGES, 1, MAX_OCR_TEXT_PAGES);
 
@@ -363,6 +363,7 @@ registerMcpTool({
     let note: string | undefined;
     let ocrMeta: OcrMetadata | undefined;
     let imageItems: Array<{ page: number; data: string; mimeType: 'image/jpeg' | 'image/png' }> = [];
+    let includeTextWithImages = false;
 
     if (kind === 'pdf' || kind === 'office') {
       converter = 'workers-ai-toMarkdown';
@@ -381,10 +382,13 @@ registerMcpTool({
         fullText = ocrRes.text;
         ocrMeta = ocrRes.ocr;
         imageItems = ocrRes.images;
+        includeTextWithImages = ocrRes.includeTextWithImages;
         if (ocrRes.fallbackNote) note = ocrRes.fallbackNote;
         if (ocrRes.ocr.used) {
           converter =
-            ocrMode === 'images' ? 'workers-ai-toMarkdown+pdf-images' : 'workers-ai-toMarkdown+vision-ocr';
+            ocrRes.ocr.effectiveMode === 'images'
+              ? 'workers-ai-toMarkdown+pdf-images'
+              : 'workers-ai-toMarkdown+vision-ocr';
         }
       }
     } else if (kind === 'pptx') {
@@ -406,6 +410,39 @@ registerMcpTool({
     }
 
     if (imageItems.length > 0) {
+      if (includeTextWithImages) {
+        const totalChars = fullText.length;
+        const slice = fullText.slice(offset, offset + maxChars);
+        const returnedChars = slice.length;
+        const nextOffset = offset + returnedChars < totalChars ? offset + returnedChars : null;
+        const truncated = nextOffset !== null || extractTruncated;
+        const metadata = {
+          fileId: typeof meta.id === 'number' ? meta.id : fileId,
+          courseId: courseId ?? null,
+          name,
+          contentType,
+          sizeKB: toKB(typeof meta.size === 'number' ? meta.size : downloaded.bytes.byteLength),
+          updated: localTime(meta.updated_at ?? meta.modified_at ?? meta.created_at),
+          converter,
+          totalChars,
+          offset,
+          returnedChars,
+          nextOffset,
+          truncated,
+          ...(note ? { note } : {}),
+          ...(ocrMeta ? { ocr: ocrMeta } : {}),
+        };
+        const content: McpContent[] = [
+          { type: 'text', text: JSON.stringify(metadata, null, 2) },
+          { type: 'text', text: `${CONTENT_NOTICE}\n${slice}` },
+        ];
+        for (const img of imageItems) {
+          content.push({ type: 'text', text: `Page ${img.page}` });
+          content.push({ type: 'image', data: img.data, mimeType: img.mimeType });
+        }
+        return content;
+      }
+
       const metadata = {
         fileId: typeof meta.id === 'number' ? meta.id : fileId,
         courseId: courseId ?? null,

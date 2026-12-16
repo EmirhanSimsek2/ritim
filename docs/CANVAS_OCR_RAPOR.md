@@ -168,3 +168,29 @@ Kod incelemesi sonrasında `feat/canvas-ocr` dalında şu 4 iyileştirme eklendi
 3. **`images` modunun metin takasının belgelenmesi:** `ocr: 'images'` davranışı değiştirilmeden (`totalChars: 0`, yalnızca sayfa görselleri) `read_canvas_file` araç açıklamasına metin katmanlı sayfalar için `ocr='off'` ile yeniden çağırma notu eklendi; aralıkta `text_layer` sayfası varsa `ocr.note` alanı da bu durumu Türkçe olarak belirtir.
 4. **Daha ucuz boşluksuz karakter sayımı (`nonWhitespaceLength`):** Her karakter için ayrı düzenli ifade çalıştıran döngü `s.replace(/\s+/g, '').length` ile değiştirildi; ASCII (boşluk, sekme, CRLF) ve Unicode boşlukları (NBSP, em-space, U+3000, BOM vb.) üzerinde birebir eşdeğerlik birim testiyle doğrulandı.
 - **Güncel test sayısı:** Hedefli paket **48 / 48**, toplam birim test paketi **880 test** (3 yeni test eklendi), `npm run build` hatasız.
+
+---
+
+## 11. Canlı Test ve `auto` → Görüntü Kararı
+
+Worker sürümü `06dabdd1` üzerinde MATH165 (`courseId: 406`) ile yapılan canlı deneme sonuçları:
+
+- **`Week_10.pdf` (`fileId: 72787`), `ocr: 'images'`:** Sorunsuz çalıştı. Gömülü JPEG sayfaları **0 nöronla** MCP `image` bloğu olarak döndü; istemci modeli (Claude) 90° dönük taramalarda bile el yazısı ve matematik ifadelerini doğru okudu.
+- **`Week_10.pdf`, `ocr: 'text'`, `maxPages: 1`:** Sayfa 1 `status: 'failed'` ve `"OCR modeli yanıt vermedi"` notuyla döndü; üç farklı hata yolu (alt istek sınırı, boş/beklenmeyen model yanıtı, `ai.run` hatası) aynı `failed` durumuna düştüğü ve günlük yazılmadığı için kök neden canlıda ayırt edilemedi.
+- **`Week_11_part_a.pdf` (`fileId: 77082`):** `unsupported_filter` (`CCITTFaxDecode (1-bpc)`) doğru raporlandı; ancak notun sonunda `"Sonraki sayfalar için pageStart=5 ile yeniden çağır"` yazması, kalan sayfalar da aynı sıkıştırmayı kullandığı için yanıltıcıydı.
+
+Bu bulgularla **0 nöronlu görsel yolu ana yol** yapıldı, `moondream` ise açıkça seçilen deneysel seçenek haline getirildi:
+
+1. **`ocr: 'auto'` artık gömülü sayfa görsellerini döndürür (`effectiveMode: 'images'`):**
+   - `MIN_SCAN_IMAGE_PIXELS` (1 MP) üzerindeki neredeyse boş sayfalar **0 nöron** ve **0 bütçe yazmasıyla** MCP görseli olarak döndürülür (`maxPages` 1–4, varsayılan 3; görsel ≤ 1,5 MiB, yanıt ≤ 4 MiB). `small_image` eşiği `auto` modunda korunur.
+   - Karma PDF'lerde (`ocr: 'auto'`) `toMarkdown` çıktısında anlamlı metin varsa metin bloğu (`offset`/`maxChars` sayfalamasıyla) korunur ve taranmış sayfa görselleri peşinden eklenir; saf taranmış PDF'lerde yalnızca üst veri ve görseller döndürülür.
+   - `ocr` üst verisine `effectiveMode` (`'images' | 'text' | 'off'`) eklendi (`mode` istenen değeri, `effectiveMode` fiilen çalışan yolu gösterir).
+   - `ocr: 'text'` mevcut deneysel `moondream3.1-9B-A2B` yolunu (`max_tokens: 1500`, bütçe rezervasyonu, `small_image` muafiyeti) korur; `ocr: 'images'` ve `ocr: 'off'` değişmedi.
+2. **Tanılanabilir OCR hataları (`reason` + güvenli `console.error`):**
+   - `status === 'failed'` sayfalarına `reason` eklendi: `'ai_error'` (`ai.run` hata fırlattı, bütçe rezervasyonu iade edilir), `'empty_response'` (yanıttan metin okunamadı, çağrı tamamlandığı için bütçe rezervasyonu korunur) veya `'subrequest_limit'` (alt istek koruması).
+   - `ai_error` durumunda `[canvas-ocr] ai_error` ile yalnızca `model`, `page`, `imageBytes`, `mimeType`, `name` ve en fazla 200 karakterlik `message`; `empty_response` durumunda `[canvas-ocr] empty_response` ile yalnızca `model`, `page`, `responseType` ve en fazla 20 üst düzey anahtar (`Object.keys(out)`) yazılır. Veri URI'si, görsel baytları, yanıt değerleri, OCR metni veya token/URL asla loglanmaz.
+   - Türkçe `ocr.note` alanı neden adını açıkça içerir ve `ocr='images'` önerisini korur.
+   - **Canlıda hata inceleme:** Kullanıcı kendi terminalinde `npx wrangler tail` çalıştırıp `ocr: 'text'` çağrısı yaparak `[canvas-ocr]` satırlarından `ai_error` / `empty_response` kök nedenini doğrudan görebilir.
+3. **Desteklenmeyen sıkıştırma için düzeltilmiş devam notu:**
+   - İstenen aralıktaki tüm sayfalar `unsupported_filter` ise `ocr.nextPage` üst veride korunur, ancak Türkçe not `"yeniden çağır"` demek yerine kalan sayfaların da muhtemelen aynı sıkıştırmayı kullandığını ve kontrol etmek için `pageStart=N` kullanılabileceğini belirtir.
+- **Güncel test sayısı:** Hedefli paket **50 / 50**, toplam birim test paketi **882 test** (2 yeni test), `npm run build` hatasız. Bu değişiklik henüz deploy edilmedi (`feat/canvas-ocr`).
