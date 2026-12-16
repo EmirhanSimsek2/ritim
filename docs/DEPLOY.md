@@ -70,7 +70,7 @@ Cloudflare R2 and Workers AI lack hard billing caps, so the Worker reserves budg
 | R2 storage | 10 GB | 9 GB (`media` sum) | Reject upload (507); deletes allowed |
 | R2 Class A (writes) | 1M / month | 500k / month | Reject writes (429) until next month |
 | R2 Class B (reads) | 10M / month | 5M / month | Reject reads (429) until next month |
-| Workers AI (transcribe/mail/Canvas) | 10k neurons / day | 8k neurons / day (mail ≤ 3k, Canvas ≤ 1.5k) | Reject AI calls (429) / rule-based fallback until next day |
+| Workers AI (transcribe/mail/Canvas/OCR) | 10k neurons / day | 8k neurons / day (mail ≤ 3k, Canvas ≤ 1.5k, OCR ≤ 2.5k) | Reject AI calls (429) / rule-based or `ocr='images'` fallback until next day |
 
 R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Workers & Pages → Plans`) so overages fail cleanly instead of billing.
 
@@ -79,6 +79,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-16 | Scanned PDF OCR fallback for `read_canvas_file` (`worker/pdf-images.ts`, `worker/canvas-ocr.ts`, `@cf/moondream/moondream3.1-9B-A2B` with `max_tokens=1500` + `ocr:<day>` 2,500 neuron sub-cap, `MIN_SCAN_IMAGE_PIXELS` `small_image` guard in `auto`, zero-neuron `ocr='images'` mode); no migration. Backup: `ritim-yedek-CANVAS-OCR-ONCESI-2026-12-16.sql`. Branch `feat/canvas-ocr` (`7855d7c`, `b14d414`). | `06dabdd1-a724-407a-92a0-64a6cf2cf4b0` | `a2806bed-34f4-4240-9fac-b91fdd0d67b4` |
 | 2026-12-16 | Read-only Canvas file MCP tools (`list_canvas_files`, `read_canvas_file`, `worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download` with `302 -> /login` Bearer retry and HTML guard); no migration. Backup: `ritim-yedek-CANVAS-DOSYALAR-ONCESI-2026-12-16.sql`. Branch `feat/canvas-files-mcp` (`f736558`, `f141aef`). | `a2806bed-34f4-4240-9fac-b91fdd0d67b4` | `b36b1c8a-0d2a-4660-ac2e-87714aceada2` |
 | 2026-12-15 | Idle timer re-render fix (`Tracker.tsx`), Theme Studio ↔ Light/Dark harmony, unified course linking + School Hub switcher + `Not ortalaması` rename, unified upcoming deadlines (`upcoming-deadlines.ts`), Notes task-to-Day-Plan bridge, server-side Canvas grades D1 cache (`?cached=1`) + cron new-grade push (`runCanvasGradesSync`), Vite 8 config cleanup; migration `0014_canvas_grades_cache.sql` applied remote. Backup: `ritim-yedek-0014-CANVAS-CACHE-ONCESI-2026-12-15.sql`. | `b36b1c8a-0d2a-4660-ac2e-87714aceada2` | `865359bf-7ec0-4c4f-bae5-f2ff4ba6e30f` |
 | 2026-12-15 | Past exam filtering (collapsed past dates `<details>` in Courses, week-only past check in `exams.ts`), Canvas grades persistent IndexedDB/memory cache + stale-while-revalidate + parallel Canvas fetch (`canvas-grades-cache.ts`, `GradesView.tsx`, `worker/canvas-grades.ts`), and UI/i18n QA fixes (narrow-desktop bell badge, Inventory/Projects `<h1>`, mobile modal eyebrow, `.demo-banner` styles, EN `%` formatting, mobile Grades/Academic tables, Settings grid & preview link, `.segmented` contrast, Notes sticky rail & toolbar alignment, mobile FAB footer clearance, `document.title` & low-stock singular); no migration. Backup: `ritim-yedek-ARAYUZ-NOTLAR-ONCESI-2026-12-15.sql`. | `865359bf-7ec0-4c4f-bae5-f2ff4ba6e30f` | `3f6aeeb6-b3bb-42ef-a25e-99a581e3e2dd` |
