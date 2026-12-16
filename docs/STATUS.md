@@ -33,6 +33,11 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Read-only Canvas file MCP tools** (branch `feat/canvas-files-mcp`, not deployed, no migration): `list_canvas_files`
+and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`
+in `worker/canvas-client.ts`; report in `docs/CANVAS_DOSYALAR_RAPOR.md`). User steps: review → deploy (`npm run deploy`
+after D1 backup) → reconnect claude.ai connector → try `list_canvas_files` and `read_canvas_file` on e.g. MATH207 / EE204.
+
 **Syllabus MCP write tools** (live as `8cdd64fe`, no migration): `update_syllabus_week`, `update_syllabus_course`,
 `delete_syllabus_item` in `worker/mcp-syllabus-write.ts`. After deploy, reconnect the claude.ai connector so the new
 tools appear.

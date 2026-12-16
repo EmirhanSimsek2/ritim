@@ -40,7 +40,8 @@ import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
 export interface McpEnv {
   DB: D1Database;
   MEDIA?: R2Bucket;
-  /** Canvas LMS (read-only MCP tools, worker/mcp-canvas.ts). Token is a Worker secret. */
+  AI?: Ai;
+  /** Canvas LMS (read-only MCP tools, worker/mcp-canvas.ts, worker/mcp-canvas-files.ts). Token is a Worker secret. */
   CANVAS_TOKEN?: string;
   CANVAS_BASE_URL?: string;
 }

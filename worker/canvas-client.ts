@@ -13,16 +13,31 @@ export interface CanvasEnv {
 
 export const MAX_SUBREQUESTS = 40;
 const MAX_PAGES = 3;
+const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 10_000;
+const DOWNLOAD_PATH_RE = /^\/(?:courses\/\d{1,15}\/)?files\/\d{1,15}\/download$/;
 
-export class CanvasError extends Error {}
+export class CanvasError extends Error {
+  readonly status?: number;
+  constructor(message: string, status?: number) {
+    super(message);
+    this.status = status;
+  }
+}
 
 export type CanvasClient = {
   origin: string;
   /** GETs an /api/v1 path (with query) and follows same-origin `next` links up to `pages` pages. */
   list: <T>(pathAndQuery: string, pages?: number) => Promise<{ items: T[]; partial: boolean }>;
   get: <T>(pathAndQuery: string) => Promise<T>;
+  /**
+   * Downloads a Canvas file binary from a same-origin file-download URL.
+   * Sends the first hop without Authorization (Canvas verifier authorizes it) and retries once with Bearer on 401/403.
+   * Follows up to 3 HTTPS-only redirects without ever sending the token to any subsequent hop.
+   */
+  download: (fileUrl: string, maxBytes: number) => Promise<{ bytes: Uint8Array; contentType: string | null }>;
   readonly partial: boolean;
+  readonly remaining: number;
 };
 
 function resolveOrigin(raw: string | undefined): string {
@@ -72,12 +87,25 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
     }
   }
 
-  async function request(url: URL): Promise<Response> {
+  function sameOriginDownload(raw: string): URL | null {
+    try {
+      const url = new URL(raw);
+      return url.protocol === 'https:' && url.origin === origin && DOWNLOAD_PATH_RE.test(url.pathname) ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function consumeBudget() {
     if (used >= MAX_SUBREQUESTS) {
       partial = true;
       throw new CanvasError('Canvas istek bütçesi doldu.');
     }
     used++;
+  }
+
+  async function request(url: URL): Promise<Response> {
+    consumeBudget();
     let res: Response;
     try {
       res = await fetcher(url.toString(), {
@@ -89,8 +117,61 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
     } catch {
       throw new CanvasError('Canvas sunucusuna ulaşılamadı.');
     }
-    if (!res.ok) throw new CanvasError(statusMessage(res.status));
+    if (!res.ok) throw new CanvasError(statusMessage(res.status), res.status);
     return res;
+  }
+
+  async function downloadHop(url: URL, withAuth: boolean): Promise<Response> {
+    consumeBudget();
+    const headers: Record<string, string> = withAuth ? { Authorization: `Bearer ${token}` } : {};
+    try {
+      return await fetcher(url.toString(), {
+        method: 'GET',
+        redirect: 'manual',
+        headers,
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw new CanvasError('Canvas dosyası indirilemedi.');
+    }
+  }
+
+  async function readBoundedBytes(res: Response, maxBytes: number): Promise<Uint8Array> {
+    const rawLen = res.headers.get('content-length');
+    if (rawLen !== null) {
+      const declared = Number(rawLen);
+      if (Number.isFinite(declared) && declared > maxBytes) {
+        res.body?.cancel().catch(() => {});
+        throw new CanvasError('Dosya indirme boyut sınırını aşıyor.');
+      }
+    }
+    if (!res.body) return new Uint8Array(0);
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new CanvasError('Dosya indirme boyut sınırını aşıyor.');
+        }
+        chunks.push(value);
+      }
+    } catch (cause) {
+      if (cause instanceof CanvasError) throw cause;
+      await reader.cancel().catch(() => {});
+      throw new CanvasError('Canvas dosyası okunamadı.');
+    }
+    const out = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      out.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return out;
   }
 
   async function readJson<T>(res: Response): Promise<T> {
@@ -105,6 +186,9 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
     origin,
     get partial() {
       return partial;
+    },
+    get remaining() {
+      return Math.max(0, MAX_SUBREQUESTS - used);
     },
     async get<T>(pathAndQuery: string) {
       const url = sameOriginApi(pathAndQuery);
@@ -135,6 +219,46 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
         }
       }
       return { items, partial: listPartial };
+    },
+    async download(fileUrl: string, maxBytes: number) {
+      const firstUrl = sameOriginDownload(fileUrl);
+      if (!firstUrl) throw new CanvasError('Geçersiz Canvas dosya indirme adresi.');
+
+      let currentUrl = firstUrl;
+      let res = await downloadHop(currentUrl, false);
+      if (res.status === 401 || res.status === 403) {
+        res.body?.cancel().catch(() => {});
+        // Only the Canvas-origin first hop may ever retry with Bearer auth.
+        res = await downloadHop(currentUrl, true);
+      }
+
+      let redirects = 0;
+      while (res.status === 301 || res.status === 302 || res.status === 303 || res.status === 307 || res.status === 308) {
+        const location = res.headers.get('location');
+        res.body?.cancel().catch(() => {});
+        if (!location) throw new CanvasError('Canvas dosya yönlendirmesi geçersiz.');
+        redirects++;
+        if (redirects > MAX_REDIRECTS) throw new CanvasError('Canvas dosya yönlendirme sınırı aşıldı.');
+        let nextUrl: URL;
+        try {
+          nextUrl = new URL(location, currentUrl);
+        } catch {
+          throw new CanvasError('Canvas dosya yönlendirmesi geçersiz.');
+        }
+        if (nextUrl.protocol !== 'https:') {
+          throw new CanvasError('Canvas dosya yönlendirmesi https olmalı.');
+        }
+        currentUrl = nextUrl;
+        res = await downloadHop(currentUrl, false);
+      }
+
+      if (!res.ok) {
+        res.body?.cancel().catch(() => {});
+        throw new CanvasError(statusMessage(res.status), res.status);
+      }
+
+      const bytes = await readBoundedBytes(res, maxBytes);
+      return { bytes, contentType: res.headers.get('content-type') };
     },
   };
 }
