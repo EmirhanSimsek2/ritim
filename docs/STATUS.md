@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `feat/canvas-ocr` (from `feat/canvas-files-mcp`) · **Last updated:** 2026-12-16
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-16
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -33,20 +33,12 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
-**Canvas scanned PDF OCR fallback (`auto` → images + diagnosable failures)** (live as `9483afdd`, branch
-`feat/canvas-ocr`, not yet merged to `main`, no migration): `ocr:'auto'` returns embedded scanned page images at 0
-neurons (`effectiveMode:'images'`, max 4 / default 3 pages, preserving extracted text on mixed PDFs and keeping
-`small_image` filtering), experimental Workers AI OCR (`@cf/moondream/moondream3.1-9B-A2B`) stays under explicit
-`ocr:'text'` with diagnosable failure `reason` (`ai_error` / `empty_response` / `subrequest_limit`) + safe
-`console.error` logs (`wrangler tail`), and all-`unsupported_filter` ranges drop the misleading continuation prompt
-(report in `docs/CANVAS_OCR_RAPOR.md`). User steps left: verify `Week_10.pdf` (`72787`) with default `ocr:'auto'`,
-check `ocr:'text'` failure `reason` (with `npx wrangler tail` if `ai_error`), verify `Week_11_part_a.pdf` (`77082`)
-note, then merge `feat/canvas-ocr` into `main`.
-
-**Read-only Canvas file MCP tools** (live as `a2806bed`, branch `feat/canvas-files-mcp`, no migration): `list_canvas_files`
-and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`
-in `worker/canvas-client.ts`; report in `docs/CANVAS_DOSYALAR_RAPOR.md`). User steps left: reconnect claude.ai connector
-→ try `list_canvas_files` and `read_canvas_file` on e.g. MATH207 / EE204.
+**Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
+`list_canvas_files` / `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`,
+`worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/CANVAS_DOSYALAR_RAPOR.md`, `docs/CANVAS_OCR_RAPOR.md`).
+Verified live 2026-12-16 on MATH165: typed PDFs return text; `Week_10.pdf` (`72787`, DCT JPEG scans) returns page images
+at 0 neurons with default `ocr:'auto'`; `Week_11_part_a.pdf` (`77082`, CCITTFaxDecode) reports `unsupported_filter`.
+Open follow-ups are under "Open questions / risks".
 
 **Syllabus MCP write tools** (live as `8cdd64fe`, no migration): `update_syllabus_week`, `update_syllabus_course`,
 `delete_syllabus_item` in `worker/mcp-syllabus-write.ts`. After deploy, reconnect the claude.ai connector so the new
@@ -92,6 +84,13 @@ Pending **user** steps:
 - Deferred by user: Package 5 (wristband / sleep).
 
 ## Open questions / risks
+- **Canvas CCITT/JBIG2 scans (e.g. MATH165 `Week_11_part_a.pdf`):** `read_canvas_file` cannot return these pages
+  (`unsupported_filter`). A CCITT G4 → PNG decoder is possible but its CPU cost on Workers Free (10 ms) is unmeasured;
+  build it only if such files turn out to be common, behind a per-page CPU benchmark (or on Workers Paid). Workaround:
+  download the PDF and upload it to Claude directly.
+- **Canvas `ocr:'text'` (moondream) returns `empty_response`:** live call on `Week_10.pdf` page 1 completed but yielded
+  no text (200 neurons spent). Left as an explicit experimental mode; diagnose with `npx wrangler tail` (logs response
+  keys only) if it is ever needed. Default `auto` → page images works and costs 0 neurons.
 - **Morning digest / Canvas scan (untested live):** Workers Free allows 10 ms CPU per cron run; the scan (Canvas JSON +
   push encryption) was not measured on Cloudflare. One AI JSON object per announcement: an announcement with two dated
   events yields one card. Canvas → Ritim course mapping is by gradebook link, code or name: `ENGLISH I-S9` does not map
