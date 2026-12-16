@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `feat/canvas-files-mcp` (from `main`) · **Last updated:** 2026-12-16
+- **Version:** 3.1.0 · **Branch:** `feat/canvas-ocr` (from `feat/canvas-files-mcp`) · **Last updated:** 2026-12-16
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,18 +27,18 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `a2806bed-34f4-4240-9fac-b91fdd0d67b4`** (2026-12-16, read-only Canvas file MCP tools `list_canvas_files` + `read_canvas_file`, `worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download` with `302 -> /login` retry & HTML guard; no migration).
-- Rollback target: `b36b1c8a-0d2a-4660-ac2e-87714aceada2`. Backup: `ritim-yedek-CANVAS-DOSYALAR-ONCESI-2026-12-16.sql`.
+- Current: **Version `06dabdd1-a724-407a-92a0-64a6cf2cf4b0`** (2026-12-16, scanned PDF OCR fallback for `read_canvas_file`: `worker/pdf-images.ts`, `worker/canvas-ocr.ts`, `@cf/moondream/moondream3.1-9B-A2B` with `max_tokens=1500` + `ocr:<day>` 2,500 neuron sub-cap, `small_image` threshold in `auto`, zero-neuron `ocr:'images'` mode; no migration).
+- Rollback target: `a2806bed-34f4-4240-9fac-b91fdd0d67b4`. Backup: `ritim-yedek-CANVAS-OCR-ONCESI-2026-12-16.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Canvas scanned PDF OCR fallback** (branch `feat/canvas-ocr`, branched from `feat/canvas-files-mcp`, **not deployed**,
-no migration): `worker/pdf-images.ts` (zero-dependency embedded PDF image extractor), `worker/canvas-ocr.ts`
-(`@cf/moondream/moondream3.1-9B-A2B` vision OCR + zero-neuron `ocr:'images'` mode, `ocr:<day>` / 2,500 neuron sub-cap in
-`worker/usage-budget.ts`), and extended `read_canvas_file` (`ocr`, `pageStart`, `maxPages`; report in
-`docs/CANVAS_OCR_RAPOR.md`). User steps: review → deploy themselves → reconnect the claude.ai connector → test MATH165
-fileIds `72787` (`Week_10.pdf`) and `77082` (`Week_11_part_a.pdf`) with `ocr:'images'` and `ocr:'text'`.
+**Canvas scanned PDF OCR fallback** (live as `06dabdd1`, branch `feat/canvas-ocr`, no migration): `worker/pdf-images.ts`
+(zero-dependency embedded PDF image extractor), `worker/canvas-ocr.ts` (`@cf/moondream/moondream3.1-9B-A2B` vision OCR +
+zero-neuron `ocr:'images'` mode, `ocr:<day>` / 2,500 neuron sub-cap in `worker/usage-budget.ts`, `small_image` guard in
+`auto`), and extended `read_canvas_file` (`ocr`, `pageStart`, `maxPages`; report in `docs/CANVAS_OCR_RAPOR.md`). User
+steps left: reconnect the claude.ai connector → test MATH165 fileIds `72787` (`Week_10.pdf`) and `77082`
+(`Week_11_part_a.pdf`) with `ocr:'images'` and `ocr:'text'`.
 
 **Read-only Canvas file MCP tools** (live as `a2806bed`, branch `feat/canvas-files-mcp`, no migration): `list_canvas_files`
 and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`
