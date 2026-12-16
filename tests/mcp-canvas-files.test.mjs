@@ -907,3 +907,132 @@ test('read_canvas_file: HTML stripped without AI, toMarkdown error handled, Cont
   }
 });
 
+test('read_canvas_file: 302 -> /login retries once with Bearer; persistent /login redirect or text/html response is rejected', async () => {
+  // 1) Unauthenticated first hop redirects to /login/canvas -> retries with Bearer -> succeeds via storage redirect
+  {
+    const fake = fakeFetch((url, init) => {
+      if (url.pathname === '/api/v1/files/60') {
+        return json({
+          id: 60,
+          display_name: 'lec.txt',
+          'content-type': 'text/plain',
+          size: 12,
+          url: `${CANVAS}/files/60/download?verifier=${VERIFIER}`,
+        });
+      }
+      if (url.origin === CANVAS && url.pathname === '/files/60/download') {
+        if (!init.headers.Authorization) {
+          return new Response(null, { status: 302, headers: { location: `${CANVAS}/login/canvas` } });
+        }
+        return new Response(null, { status: 302, headers: { location: `${STORAGE}/obj/60.txt` } });
+      }
+      if (url.origin === STORAGE && url.pathname === '/obj/60.txt') {
+        return new Response('real content', { status: 200, headers: { 'content-type': 'text/plain' } });
+      }
+      return undefined;
+    });
+    const ctx = await setup();
+    try {
+      const res = await ctx.call('read_canvas_file', { fileId: 60 });
+      assert.equal(res.isError, false);
+      assert.ok(res.bodyText.includes('real content'));
+      assert.ok(!fake.calls.some((c) => c.url.pathname.startsWith('/login')), '/login must never be fetched');
+      const dlHops = fake.calls.filter((c) => c.url.pathname === '/files/60/download');
+      assert.equal(dlHops.length, 2);
+      assert.equal(dlHops[0].init.headers.Authorization, undefined);
+      assert.equal(dlHops[1].init.headers.Authorization, `Bearer ${TOKEN}`);
+      assertNoSecrets(res.raw);
+      assertSafeRequests(fake.calls);
+    } finally {
+      fake.restore();
+      ctx.close();
+    }
+  }
+
+  // 2) Persistent 302 -> /login even after Bearer retry -> fails with 401 and never fetches /login
+  {
+    const fake = fakeFetch((url) => {
+      if (url.pathname === '/api/v1/files/61') {
+        return json({
+          id: 61,
+          display_name: 'lec.txt',
+          'content-type': 'text/plain',
+          size: 12,
+          url: `${CANVAS}/files/61/download?verifier=${VERIFIER}`,
+        });
+      }
+      if (url.origin === CANVAS && url.pathname === '/files/61/download') {
+        return new Response(null, { status: 302, headers: { location: `${CANVAS}/login` } });
+      }
+      return undefined;
+    });
+    const ctx = await setup();
+    try {
+      const res = await ctx.call('read_canvas_file', { fileId: 61 });
+      assert.equal(res.isError, true);
+      assert.match(res.raw, /401|giriş sayfası/i);
+      assert.ok(!fake.calls.some((c) => c.url.pathname.startsWith('/login')));
+      assertNoSecrets(res.raw);
+      assertSafeRequests(fake.calls);
+    } finally {
+      fake.restore();
+      ctx.close();
+    }
+  }
+
+  // 3) Non-HTML file (PDF or TXT) receiving text/html 200 -> rejected before converter runs
+  {
+    let aiCalls = 0;
+    const fake = fakeFetch((url) => {
+      if (url.pathname === '/api/v1/files/62') {
+        return json({
+          id: 62,
+          display_name: 'slides.pdf',
+          'content-type': 'application/pdf',
+          size: 500,
+          url: `${CANVAS}/files/62/download?verifier=${VERIFIER}`,
+        });
+      }
+      if (url.pathname === '/api/v1/files/63') {
+        return json({
+          id: 63,
+          display_name: 'readme.txt',
+          'content-type': 'text/plain',
+          size: 500,
+          url: `${CANVAS}/files/63/download?verifier=${VERIFIER}`,
+        });
+      }
+      if (url.pathname === '/files/62/download' || url.pathname === '/files/63/download') {
+        return new Response('<html><body>Please sign in</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      }
+      return undefined;
+    });
+    const ctx = await setup({
+      ai: {
+        toMarkdown: async (_doc, _opts) => {
+          aiCalls++;
+          return { id: '1', name: 'slides.pdf', mimeType: 'application/pdf', format: 'markdown', tokens: 1, data: 'x' };
+        },
+      },
+    });
+    try {
+      const pdfRes = await ctx.call('read_canvas_file', { fileId: 62 });
+      assert.equal(pdfRes.isError, true);
+      assert.match(pdfRes.raw, /HTML/);
+      assert.equal(aiCalls, 0, 'toMarkdown must not be called on HTML login/error pages');
+
+      const txtRes = await ctx.call('read_canvas_file', { fileId: 63 });
+      assert.equal(txtRes.isError, true);
+      assert.match(txtRes.raw, /HTML/);
+      assertNoSecrets(pdfRes.raw + txtRes.raw);
+      assertSafeRequests(fake.calls);
+    } finally {
+      fake.restore();
+      ctx.close();
+    }
+  }
+});
+

@@ -96,6 +96,29 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
     }
   }
 
+  function isRedirect(status: number): boolean {
+    return status === 301 || status === 302 || status === 303 || status === 307 || status === 308;
+  }
+
+  function resolveRedirect(res: Response, currentUrl: URL): URL {
+    const location = res.headers.get('location');
+    if (!location) throw new CanvasError('Canvas dosya yönlendirmesi geçersiz.');
+    let nextUrl: URL;
+    try {
+      nextUrl = new URL(location, currentUrl);
+    } catch {
+      throw new CanvasError('Canvas dosya yönlendirmesi geçersiz.');
+    }
+    if (nextUrl.protocol !== 'https:') {
+      throw new CanvasError('Canvas dosya yönlendirmesi https olmalı.');
+    }
+    return nextUrl;
+  }
+
+  function isSameOriginNonDownload(url: URL): boolean {
+    return url.origin === origin && !DOWNLOAD_PATH_RE.test(url.pathname);
+  }
+
   function consumeBudget() {
     if (used >= MAX_SUBREQUESTS) {
       partial = true;
@@ -226,28 +249,43 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
 
       let currentUrl = firstUrl;
       let res = await downloadHop(currentUrl, false);
-      if (res.status === 401 || res.status === 403) {
+      let firstHopRedirectUrl: URL | null = null;
+      let needsAuthRetry = res.status === 401 || res.status === 403;
+
+      if (!needsAuthRetry && isRedirect(res.status)) {
+        // Canvas may respond with 302 -> /login instead of 401 when a download URL lacks or rejects a verifier.
+        // Treat any same-origin redirect to a non-download path as an auth challenge and retry once with Bearer.
+        firstHopRedirectUrl = resolveRedirect(res, currentUrl);
+        if (isSameOriginNonDownload(firstHopRedirectUrl)) {
+          needsAuthRetry = true;
+          firstHopRedirectUrl = null;
+        }
+      }
+
+      if (needsAuthRetry) {
         res.body?.cancel().catch(() => {});
         // Only the Canvas-origin first hop may ever retry with Bearer auth.
         res = await downloadHop(currentUrl, true);
+        if (isRedirect(res.status)) {
+          const retryRedirect = resolveRedirect(res, currentUrl);
+          if (isSameOriginNonDownload(retryRedirect)) {
+            res.body?.cancel().catch(() => {});
+            throw new CanvasError('Canvas 401: dosya indirme yetkilendirmesi başarısız (giriş sayfasına yönlendirildi).', 401);
+          }
+          firstHopRedirectUrl = retryRedirect;
+        }
       }
 
       let redirects = 0;
-      while (res.status === 301 || res.status === 302 || res.status === 303 || res.status === 307 || res.status === 308) {
-        const location = res.headers.get('location');
+      while (isRedirect(res.status)) {
+        const nextUrl = firstHopRedirectUrl ?? resolveRedirect(res, currentUrl);
+        firstHopRedirectUrl = null;
         res.body?.cancel().catch(() => {});
-        if (!location) throw new CanvasError('Canvas dosya yönlendirmesi geçersiz.');
+        if (isSameOriginNonDownload(nextUrl)) {
+          throw new CanvasError('Canvas 401: dosya indirme yetkilendirmesi başarısız (giriş sayfasına yönlendirildi).', 401);
+        }
         redirects++;
         if (redirects > MAX_REDIRECTS) throw new CanvasError('Canvas dosya yönlendirme sınırı aşıldı.');
-        let nextUrl: URL;
-        try {
-          nextUrl = new URL(location, currentUrl);
-        } catch {
-          throw new CanvasError('Canvas dosya yönlendirmesi geçersiz.');
-        }
-        if (nextUrl.protocol !== 'https:') {
-          throw new CanvasError('Canvas dosya yönlendirmesi https olmalı.');
-        }
         currentUrl = nextUrl;
         res = await downloadHop(currentUrl, false);
       }

@@ -49,10 +49,10 @@ Claude'un (`claude.ai` bağlayıcısı / Duet) mevcut `CANVAS_BASE_URL` (`https:
 - PDF üst veri gürültüsünü engellemek için `{ conversionOptions: { pdf: { metadata: false } } }` geçilir.
 
 ### 3.2. PPTX İçin Yerleşik Küçük ZIP + XML Ayıklayıcı
-- `toMarkdown()` şu an `.pptx` biçimini desteklenen formatlar arasında listelemediği için, yalnızca `ppt/slides/slideN.xml` ve `ppt/notesSlides/notesSlideN.xml` girdilerini açan küçük bir okuyucu yazıldı (`worker/pptx-text.ts`).
+- `toMarkdown()` şu an `.pptx` biçimini desteklenen formatlar arasında listelemediği için, yalnızca `ppt/slides/slideN.xml`, `ppt/slides/_rels/slideN.xml.rels` ve ilgili `ppt/notesSlides/notesSlide*.xml` girdilerini açan küçük bir okuyucu yazıldı (`worker/pptx-text.ts`).
+- Konuşmacı notları varsa `slideN.xml.rels` ilişki dosyasındaki `notesSlide` hedefinden çözümlenir; `.rels` dosyası bulunmayan minimal arşivlerde `notesSlideN.xml` numarasına geriye dönük yedek (fallback) uygulanır.
 - Açma işlemi yerleşik `DecompressionStream('deflate-raw')` akışıyla yapıldığı için JS CPU yükü düşük tutulur; medya dosyaları (görseller, sesler) hiç açılmaz.
 - XML ayrıştırması yalnızca doğrusal (backtracking riski olmayan) düzenli ifadelerle yapılır.
-- İsteğe bağlı iyileştirme olarak `env.AI.toMarkdown().supported()` listesinde `.pptx` görünürse (isolate başına bir kez memoize edilir) `toMarkdown` tercih edilir; mevcut durumda doğrudan yerleşik `pptx-xml` ayıklayıcı çalışır.
 
 ### 3.3. Önce Modüller, İkinci Sırada Dosyalar ("Modules-First")
 - Canvas derslerinin çoğunda eğitmenler sol menüdeki **Files** sekmesini öğrencilere gizler (`/courses/:id/files` → `401`/`403`), buna karşın modül öğeleri ve tekil dosya uç noktası (`/courses/:id/files/:fileId`) erişilebilir kalır.
@@ -62,7 +62,8 @@ Claude'un (`claude.ai` bağlayıcısı / Duet) mevcut `CANVAS_BASE_URL` (`https:
 ### 3.4. Token ve `verifier` Güvenliği
 - **Yalnızca GET:** Canvas'a yazan hiçbir kod yolu yoktur.
 - **Token izolasyonu:** `Authorization: Bearer <token>` başlığı hiçbir koşulda `CANVAS_BASE_URL` dışındaki bir host'a gönderilmez.
-- **İki aşamalı ilk adım:** `CanvasClient.download` ilk adımı yalnızca aynı origin ve `/files/:id/download` (veya `/courses/:cid/files/:id/download`) HTTPS yollarına açar. İlk istek **Authorization başlığı olmadan** gönderilir (Canvas `verifier` parametresi yetkilendirir); yalnızca `401`/`403` dönerse aynı origin'de tek sefer `Bearer` ile yeniden denenir.
+- **İki aşamalı ilk adım ve `/login` yönlendirme koruması:** `CanvasClient.download` ilk adımı yalnızca aynı origin ve `/files/:id/download` (veya `/courses/:cid/files/:id/download`) HTTPS yollarına açar. İlk istek **Authorization başlığı olmadan** gönderilir (Canvas `verifier` parametresi yetkilendirir); `401`/`403` dönerse **veya** aynı Canvas origin'inde dosya dışı bir yola (ör. `302 → /login`) yönlendirirse aynı origin'de tek sefer `Bearer` ile yeniden denenir. Yetkili deneme sonrasında da aynı origin'de dosya dışı bir yola yönlendirme gelirse HTML indirilmeden `401` hatasıyla durdurulur.
+- **HTML içerik koruması:** `read_canvas_file`, HTML dışı bir dosya (PDF, Office, PPTX, metin) beklerken `text/html` / `application/xhtml+xml` yanıtı gelirse dönüştürücüye göndermeden veya giriş HTML'ini sızdırmadan hata verir.
 - **Elle yönlendirme:** En fazla 3 adet `https://` yönlendirme (`redirect: 'manual'`) izlenir; yönlendirme hedeflerine (S3 / dosya depolama sunucuları) asla `Authorization` başlığı eklenmez. `http://` yönlendirmeler ve 3'ten fazla yönlendirme reddedilir.
 - **Sızıntı önleme:** `verifier` içeren indirme URL'si, ham Canvas yanıt gövdeleri ve token hiçbir başarı çıktısında veya hata mesajında yer almaz; modül öğelerindeki URL'ler de `verifier` / `/download` içeriyorsa temizlenir (`null`).
 
@@ -83,14 +84,11 @@ Claude'un (`claude.ai` bağlayıcısı / Duet) mevcut `CANVAS_BASE_URL` (`https:
 
 ### Test Sonuçları
 - **Hedefli yeni testler + mevcut Canvas testleri** (`node --experimental-strip-types --test tests/mcp-canvas-files.test.mjs tests/pptx-text.test.mjs tests/mcp-canvas.test.mjs`):
-  - `tests/mcp-canvas-files.test.mjs`: **11 / 11 geçti**
-  - `tests/pptx-text.test.mjs`: **5 / 5 geçti**
+  - `tests/mcp-canvas-files.test.mjs`: **12 / 12 geçti**
+  - `tests/pptx-text.test.mjs`: **6 / 6 geçti**
   - `tests/mcp-canvas.test.mjs`: **10 / 10 geçti** (mevcut 4 aracın davranışı değişmedi)
 - **Tüm birim test paketi (`npm test`)**:
-  - Toplam **858 test** (842 mevcut + 16 yeni).
-  - Korumalı (sandbox) paralel çalıştırmada **856 geçti**, **2 görev dışı başarısızlık** gözlendi:
-    1. `tests/install-desktop-registry.test.mjs`: gerçek Windows `HKCU:\Software\...` kayıt defteri yazma testi (sandbox izin kısıtı nedeniyle reddedildi).
-    2. `tests/notes-projects-hardening.test.mjs`: tüm paket paralel çalışırken zamanlama kaynaklı dalgalanma; tek başına çalıştırıldığında (`node --experimental-strip-types --test tests/notes-projects-hardening.test.mjs`) **3 / 3 geçti**.
+  - Toplam **860 test** (842 mevcut + 18 yeni).
 - **Derleme (`npm run build`)**:
   - `tsc --noEmit` ve `vite build` hatasız tamamlandı.
   - `src/` altında değişiklik yapılmadığı için `npm run test:smoke` gerekmedi.
