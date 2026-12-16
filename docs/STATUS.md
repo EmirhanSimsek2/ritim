@@ -27,20 +27,21 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `06dabdd1-a724-407a-92a0-64a6cf2cf4b0`** (2026-12-16, scanned PDF OCR fallback for `read_canvas_file`: `worker/pdf-images.ts`, `worker/canvas-ocr.ts`, `@cf/moondream/moondream3.1-9B-A2B` with `max_tokens=1500` + `ocr:<day>` 2,500 neuron sub-cap, `small_image` threshold in `auto`, zero-neuron `ocr:'images'` mode; no migration).
-- Rollback target: `a2806bed-34f4-4240-9fac-b91fdd0d67b4`. Backup: `ritim-yedek-CANVAS-OCR-ONCESI-2026-12-16.sql`.
+- Current: **Version `9483afdd-6e62-4d91-9fdd-8037d2b0a1f9`** (2026-12-16, Canvas OCR `auto` → zero-neuron page images + mixed-PDF text retention, diagnosable `ocr:'text'` failure `reason` + safe logs, refined `unsupported_filter` note; no migration).
+- Rollback target: `06dabdd1-a724-407a-92a0-64a6cf2cf4b0`. Backup: `ritim-yedek-CANVAS-OCR-AUTO-ONCESI-2026-12-16.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Canvas scanned PDF OCR fallback (`auto` → images + diagnosable failures)** (branch `feat/canvas-ocr`, **latest update
-not deployed yet**; earlier version live as `06dabdd1`, no migration): `ocr:'auto'` now returns embedded scanned page
-images at 0 neurons (`effectiveMode:'images'`, max 4 / default 3 pages, preserving extracted text on mixed PDFs and
-keeping `small_image` filtering), experimental Workers AI OCR (`@cf/moondream/moondream3.1-9B-A2B`) stays under
-explicit `ocr:'text'` with diagnosable failure `reason` (`ai_error` / `empty_response` / `subrequest_limit`) + safe
+**Canvas scanned PDF OCR fallback (`auto` → images + diagnosable failures)** (live as `9483afdd`, branch
+`feat/canvas-ocr`, not yet merged to `main`, no migration): `ocr:'auto'` returns embedded scanned page images at 0
+neurons (`effectiveMode:'images'`, max 4 / default 3 pages, preserving extracted text on mixed PDFs and keeping
+`small_image` filtering), experimental Workers AI OCR (`@cf/moondream/moondream3.1-9B-A2B`) stays under explicit
+`ocr:'text'` with diagnosable failure `reason` (`ai_error` / `empty_response` / `subrequest_limit`) + safe
 `console.error` logs (`wrangler tail`), and all-`unsupported_filter` ranges drop the misleading continuation prompt
-(report in `docs/CANVAS_OCR_RAPOR.md`). User steps: review → deploy → reconnect the claude.ai connector → verify
-`Week_10.pdf` (`72787`) with default `ocr:'auto'`, and optionally diagnose `ocr:'text'` via `npx wrangler tail`.
+(report in `docs/CANVAS_OCR_RAPOR.md`). User steps left: verify `Week_10.pdf` (`72787`) with default `ocr:'auto'`,
+check `ocr:'text'` failure `reason` (with `npx wrangler tail` if `ai_error`), verify `Week_11_part_a.pdf` (`77082`)
+note, then merge `feat/canvas-ocr` into `main`.
 
 **Read-only Canvas file MCP tools** (live as `a2806bed`, branch `feat/canvas-files-mcp`, no migration): `list_canvas_files`
 and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`
