@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `fix/ios-fixed-tabbar` (from `feat/sabah-ozeti`) · **Last updated:** 2026-12-15
+- **Version:** 3.1.0 · **Branch:** `feat/canvas-files-mcp` (from `main`) · **Last updated:** 2026-12-16
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,16 +27,16 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `b36b1c8a-0d2a-4660-ac2e-87714aceada2`** (2026-12-15, idle timer fix, Theme Studio ↔ Light/Dark harmony, unified course linking + School Hub switcher, unified upcoming deadlines, Notes task-to-Day-Plan bridge, server Canvas grades D1 cache + new-grade cron push; migration `0014` applied remote).
-- Rollback target: `865359bf-7ec0-4c4f-bae5-f2ff4ba6e30f`. Backup: `ritim-yedek-0014-CANVAS-CACHE-ONCESI-2026-12-15.sql`.
+- Current: **Version `a2806bed-34f4-4240-9fac-b91fdd0d67b4`** (2026-12-16, read-only Canvas file MCP tools `list_canvas_files` + `read_canvas_file`, `worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download` with `302 -> /login` retry & HTML guard; no migration).
+- Rollback target: `b36b1c8a-0d2a-4660-ac2e-87714aceada2`. Backup: `ritim-yedek-CANVAS-DOSYALAR-ONCESI-2026-12-16.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Read-only Canvas file MCP tools** (branch `feat/canvas-files-mcp`, not deployed, no migration): `list_canvas_files`
+**Read-only Canvas file MCP tools** (live as `a2806bed`, branch `feat/canvas-files-mcp`, no migration): `list_canvas_files`
 and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`
-in `worker/canvas-client.ts`; report in `docs/CANVAS_DOSYALAR_RAPOR.md`). User steps: review → deploy (`npm run deploy`
-after D1 backup) → reconnect claude.ai connector → try `list_canvas_files` and `read_canvas_file` on e.g. MATH207 / EE204.
+in `worker/canvas-client.ts`; report in `docs/CANVAS_DOSYALAR_RAPOR.md`). User steps left: reconnect claude.ai connector
+→ try `list_canvas_files` and `read_canvas_file` on e.g. MATH207 / EE204.
 
 **Syllabus MCP write tools** (live as `8cdd64fe`, no migration): `update_syllabus_week`, `update_syllabus_course`,
 `delete_syllabus_item` in `worker/mcp-syllabus-write.ts`. After deploy, reconnect the claude.ai connector so the new
