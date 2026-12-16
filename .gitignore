@@ -14,6 +14,8 @@ ritim-yedek-*.sql
 
 # Claude Code kişisel izin ayarları (paylaşılan ayarlar .claude/settings.json'da)
 .claude/settings.local.json
+# Claude desktop app local preview servers (machine-specific)
+.claude/launch.json
 
 # §10 masaüstü yardımcısı derleme çıktısı
 desktop/quick-note/build/
