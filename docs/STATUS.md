@@ -33,12 +33,14 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
-**Canvas scanned PDF OCR fallback** (live as `06dabdd1`, branch `feat/canvas-ocr`, no migration): `worker/pdf-images.ts`
-(zero-dependency embedded PDF image extractor), `worker/canvas-ocr.ts` (`@cf/moondream/moondream3.1-9B-A2B` vision OCR +
-zero-neuron `ocr:'images'` mode, `ocr:<day>` / 2,500 neuron sub-cap in `worker/usage-budget.ts`, `small_image` guard in
-`auto`), and extended `read_canvas_file` (`ocr`, `pageStart`, `maxPages`; report in `docs/CANVAS_OCR_RAPOR.md`). User
-steps left: reconnect the claude.ai connector → test MATH165 fileIds `72787` (`Week_10.pdf`) and `77082`
-(`Week_11_part_a.pdf`) with `ocr:'images'` and `ocr:'text'`.
+**Canvas scanned PDF OCR fallback (`auto` → images + diagnosable failures)** (branch `feat/canvas-ocr`, **latest update
+not deployed yet**; earlier version live as `06dabdd1`, no migration): `ocr:'auto'` now returns embedded scanned page
+images at 0 neurons (`effectiveMode:'images'`, max 4 / default 3 pages, preserving extracted text on mixed PDFs and
+keeping `small_image` filtering), experimental Workers AI OCR (`@cf/moondream/moondream3.1-9B-A2B`) stays under
+explicit `ocr:'text'` with diagnosable failure `reason` (`ai_error` / `empty_response` / `subrequest_limit`) + safe
+`console.error` logs (`wrangler tail`), and all-`unsupported_filter` ranges drop the misleading continuation prompt
+(report in `docs/CANVAS_OCR_RAPOR.md`). User steps: review → deploy → reconnect the claude.ai connector → verify
+`Week_10.pdf` (`72787`) with default `ocr:'auto'`, and optionally diagnose `ocr:'text'` via `npx wrangler tail`.
 
 **Read-only Canvas file MCP tools** (live as `a2806bed`, branch `feat/canvas-files-mcp`, no migration): `list_canvas_files`
 and `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`, `CanvasClient.download`

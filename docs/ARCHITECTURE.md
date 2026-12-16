@@ -93,10 +93,12 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   PDFs whose `toMarkdown` pages are near-empty (< 40 non-whitespace chars), `read_canvas_file` triggers a zero-render
   OCR fallback (`worker/pdf-images.ts`, `worker/canvas-ocr.ts`): it extracts embedded `/DCTDecode` JPEG (and 8-bit
   `/FlateDecode` Gray/RGB → PNG) page XObjects from the already-downloaded bytes (max 4 MiB/image, max 60 pages walked;
-  vector-only pages report `no_raster_image`, CCITT/JBIG2/JPX report `unsupported_filter`) and either transcribes them
-  via Workers AI `@cf/moondream/moondream3.1-9B-A2B` (`ocr: 'auto' | 'text'`, max 6 pages/call, guarded by
-  `USAGE_BUDGET.canvasOcrNeuronsPerDay` / `ocr:<day>` plus shared `ai:<day>`) or returns raw MCP image content blocks
-  (`ocr: 'images'`, 0 neurons, max 4 pages/call, 1.5 MiB/image, 4 MiB/response). Typed PDFs never run PDF parsing or OCR.
+  vector-only pages report `no_raster_image`, CCITT/JBIG2/JPX report `unsupported_filter`) and by default (`ocr: 'auto'`
+  with `MIN_SCAN_IMAGE_PIXELS` small-image filtering, or `ocr: 'images'`) returns raw MCP image content blocks (0
+  neurons, max 4 pages/call, 1.5 MiB/image, 4 MiB/response; `auto` also keeps extracted text on mixed PDFs). Explicit
+  experimental `ocr: 'text'` transcribes pages via Workers AI `@cf/moondream/moondream3.1-9B-A2B` (max 6 pages/call,
+  `max_tokens: 1500`, guarded by `USAGE_BUDGET.canvasOcrNeuronsPerDay` / `ocr:<day>` plus shared `ai:<day>`). Typed PDFs
+  never run PDF parsing or OCR.
 - **Grades tab** (`src/grades/`, no migration): `TrackerState.gradebook` (config field, schemas in
   `src/lib/grades-schema.ts`, calculation in `src/lib/grades.ts`, syllabus seed in `src/lib/grades-seed.ts`) stores
   per-course components (weights), manual items, a Canvas assignment → component map and pass rules. Canvas grades
