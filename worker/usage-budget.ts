@@ -22,7 +22,8 @@ const SUMMARY_NEURONS = 300;
 // Llama 3.1 8B (~4 000 karakterlik tek okul maili sınıflandırma + kısa JSON çıkarım) için temkinli pay.
 export const MAIL_AI_NEURONS = 150;
 // Conservative per-page reservation for Workers AI vision OCR (@cf/moondream/moondream3.1-9B-A2B):
-// ~2k input tokens (~55 neurons at 27,273/M) + ~1.0–1.5k output tokens (~91–136 neurons at 90,909/M).
+// worst case with max_tokens=1500 is ~1,500 * 90,909/1M (~136 neurons output) + ~2,000 * 27,273/1M (~55 neurons input)
+// ~= 191 neurons/page, safely covered by the 200-neuron reservation.
 export const CANVAS_OCR_NEURONS_PER_PAGE = 200;
 
 export function estimateTranscribeNeurons(audioBytes: number): number {

@@ -9,6 +9,7 @@ import {
 import {
   bytesToBase64,
   NEAR_EMPTY_PAGE_CHARS,
+  nonWhitespaceLength,
   splitMarkdownPages,
 } from '../worker/canvas-ocr.ts';
 
@@ -460,4 +461,26 @@ test('splitMarkdownPages: splits toMarkdown page headings and flags near-empty p
 
   // Base64 helper matches Buffer.from(...).toString('base64')
   assert.equal(bytesToBase64(TINY_JPEG), Buffer.from(TINY_JPEG).toString('base64'));
+});
+
+test('nonWhitespaceLength: matches reference character-by-character count across ASCII and Unicode whitespace', () => {
+  const reference = (s) => {
+    let n = 0;
+    for (let i = 0; i < s.length; i++) {
+      if (!/\s/.test(s[i])) n++;
+    }
+    return n;
+  };
+  const samples = [
+    '',
+    '   \t\r\n\f\v  ',
+    '\u00a0\u2003\u202f\u3000\ufeff',
+    '  Merhaba\tDünya\r\n\u00a0∫x²dx\u2003=\u202f1/3\u3000!\ufeff ',
+    'Introduction\r\n\t\u00a0Questions?',
+    'abc 123\u2028def\u2029ghi',
+  ];
+  for (const s of samples) {
+    assert.equal(nonWhitespaceLength(s), reference(s), `mismatch on ${JSON.stringify(s)}`);
+  }
+  assert.equal(nonWhitespaceLength('  Merhaba\tDünya\r\n\u00a0! '), 13);
 });

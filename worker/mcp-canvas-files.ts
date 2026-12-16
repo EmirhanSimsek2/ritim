@@ -281,7 +281,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'read_canvas_file',
   description:
-    'Download and extract text from a Canvas LMS file (PDF, DOCX, XLSX, ODT, ODS, PPTX, HTML, plain text/code; read-only). Workflow: list_canvas_courses -> list_canvas_files(courseId) -> read_canvas_file(fileId, courseId). For long text files, call again with offset=nextOffset. For scanned/handwritten PDFs, use ocr="images" (best accuracy for handwriting/math, 0 AI neurons; returns embedded page images directly) or ocr="text"/"auto" (Workers AI vision OCR; re-runs on every call with no cache), and page through with pageStart=ocr.nextPage.',
+    'Download and extract text from a Canvas LMS file (PDF, DOCX, XLSX, ODT, ODS, PPTX, HTML, plain text/code; read-only). Workflow: list_canvas_courses -> list_canvas_files(courseId) -> read_canvas_file(fileId, courseId). For long text files, call again with offset=nextOffset. For scanned/handwritten PDFs, use ocr="images" (best accuracy for handwriting/math, 0 AI neurons; returns embedded page images directly) or ocr="text"/"auto" (Workers AI vision OCR; re-runs on every call with no cache), and page through with pageStart=ocr.nextPage. Note: ocr="images" returns only page images (no text); call again with ocr="off" to read the text of typed pages.',
   scope: 'mcp-read',
   inputSchema: {
     type: 'object',
