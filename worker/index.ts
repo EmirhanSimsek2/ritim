@@ -14,6 +14,7 @@ import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devi
 import { mcpRequest } from './mcp.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
+import './mcp-canvas-files.ts'; // registers read-only Canvas LMS file listing & reading MCP tools
 import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
 import './mcp-syllabus.ts'; // registers read-only course syllabus MCP tool
 import './mcp-syllabus-write.ts'; // registers syllabus update/delete MCP tools

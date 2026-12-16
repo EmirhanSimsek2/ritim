@@ -81,9 +81,15 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   append: `log_habit`, `add_daily_entry`, `append_day_note`). Appends accept only today or yesterday (Europe/Istanbul),
   never overwrite an existing habit log, and go through the revision lock (`guardedRowWrite` in `worker/day-write.ts`).
   Read-only Canvas LMS tools live in `worker/mcp-canvas.ts` (`list_canvas_courses`, `get_canvas_grades`,
-  `list_canvas_upcoming`, `list_canvas_announcements`) over `worker/canvas-client.ts`: GET only, token from the
-  `CANVAS_TOKEN` secret sent only to the `CANVAS_BASE_URL` origin (no redirects, no foreign pagination links, no
-  response bodies in errors), at most 15 courses and 40 subrequests per call (Workers Free limit is 50).
+  `list_canvas_upcoming`, `list_canvas_announcements`) and `worker/mcp-canvas-files.ts` (`list_canvas_files`,
+  `read_canvas_file`, backed by `worker/canvas-files.ts` and `worker/pptx-text.ts`) over `worker/canvas-client.ts`:
+  GET only, token from the `CANVAS_TOKEN` secret sent only to the `CANVAS_BASE_URL` origin (no foreign pagination
+  links, no response bodies or URLs/verifiers in errors), at most 15 courses and 40 subrequests per call (Workers Free
+  limit is 50). File downloads (`CanvasClient.download`) restrict the first hop to same-origin `/files/:id/download`
+  paths (sent without `Authorization` first, single same-origin Bearer retry on 401/403), follow up to 3 HTTPS-only
+  redirects without ever sending the token on subsequent hops, and enforce streaming byte caps (10 MiB for
+  PDF/Office/PPTX, 2 MiB for text/HTML). PDF/Office files convert via Workers AI `toMarkdown`, while PPTX slides and
+  speaker notes are extracted with a bounded native `DecompressionStream('deflate-raw')` ZIP/XML reader.
 - **Grades tab** (`src/grades/`, no migration): `TrackerState.gradebook` (config field, schemas in
   `src/lib/grades-schema.ts`, calculation in `src/lib/grades.ts`, syllabus seed in `src/lib/grades-seed.ts`) stores
   per-course components (weights), manual items, a Canvas assignment → component map and pass rules. Canvas grades
