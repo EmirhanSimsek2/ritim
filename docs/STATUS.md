@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-16
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-19
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `9483afdd-6e62-4d91-9fdd-8037d2b0a1f9`** (2026-12-16, Canvas OCR `auto` → zero-neuron page images + mixed-PDF text retention, diagnosable `ocr:'text'` failure `reason` + safe logs, refined `unsupported_filter` note; no migration).
-- Rollback target: `06dabdd1-a724-407a-92a0-64a6cf2cf4b0`. Backup: `ritim-yedek-CANVAS-OCR-AUTO-ONCESI-2026-12-16.sql`.
+- Current: **Version `ced91db1-c8b1-4af0-95b4-de54345d2fe0`** (2026-12-19, English sample data in `/onizleme` when the UI is English; README + screenshots refreshed; no migration).
+- Rollback target: `9483afdd-6e62-4d91-9fdd-8037d2b0a1f9`. Backup: `ritim-yedek-DEMO-EN-ONCESI-2026-12-19.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
@@ -126,6 +126,9 @@ Pending **user** steps:
   stores may not open.
 - **Manual desktop shortcut:** after the rename back to Ritim, re-run `npm run install:app` (renames `PID.lnk` → `Ritim.lnk`, new
   `ritim.ico`) and rebuild/reinstall the Kıvılcım helper (`npm run build:desktop`, `npm run install:desktop`).
+
+- **Stale date in `tests/canvas-sync.test.mjs`:** the `digest-test` case uses a fixed exam on 2026-12-17 while the endpoint
+  uses the real clock, so it fails from 2026-12-18 on (nothing upcoming to send). Test-only; pin the clock or use a relative date.
 
 ## Deferred review notes (user decision 2026-12-05: "not now")
 - `src/main.tsx`: on 401 only `state-cache` is cleared; keeping local note/inventory data (outbox protection) should be documented.
