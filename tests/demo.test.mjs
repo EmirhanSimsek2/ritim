@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DEMO_PROJECT_SPACE_ID,
+  demoInventory,
   demoNotes,
+  demoProjects,
   demoProjectSpaces,
   demoState,
 } from '../src/lib/demo.ts';
@@ -99,4 +101,50 @@ test('demoNotes bağımsız kopya döner, 0 zaman damgasında güvenlidir ve ara
   assert.ok(second.some((note) => matchesQuery(note, 'stm32 osiloskop')));
   assert.ok(second.some((note) => matchesQuery(note, 'fft pencereleme')));
   assert.ok(second.some((note) => matchesQuery(note, 'guc olcum')));
+});
+
+test('English demo data passes the schemas, keeps the same ids and has no Turkish sample text', () => {
+  const turkish = /[çğıöşüÇĞİÖŞÜ]/;
+  for (const [planner, goals] of [
+    [false, false],
+    [true, true],
+  ]) {
+    const tr = demoState(planner, goals);
+    const en = demoState(planner, goals, 'en');
+    const parsed = stateSchema.safeParse(en);
+    assert.equal(parsed.success, true, parsed.success ? '' : JSON.stringify(parsed.error.issues));
+    assert.equal(en.projectSpaces[0].id, DEMO_PROJECT_SPACE_ID);
+    assert.equal(en.projectSpaces[0].name, 'Smart Greenhouse');
+    assert.deepEqual(Object.keys(en.days).sort(), Object.keys(tr.days).sort());
+    for (const day of Object.values(en.days)) {
+      // Activity subjects ('Dinlenme', 'Kişisel proje', ...) are canonical keys the UI translates.
+      for (const block of day.blocks) assert.doesNotMatch(block.title, turkish, block.title);
+      for (const learning of day.learnings) assert.doesNotMatch(learning.text, turkish, learning.text);
+      assert.doesNotMatch(day.notes, turkish);
+    }
+    assert.doesNotMatch(en.terms[0].name, turkish);
+    for (const goal of en.milestoneGoals) assert.doesNotMatch(`${goal.title} ${goal.unit}`, turkish);
+  }
+
+  for (const project of demoProjects(1_765_000_000_000, 'en')) {
+    assert.doesNotMatch(project.name, turkish, project.name);
+    for (const step of project.steps ?? []) assert.doesNotMatch(step.text, turkish, step.text);
+  }
+  for (const item of demoInventory(1_765_000_000_000, 'en')) {
+    assert.doesNotMatch(`${item.name} ${item.spec}`, turkish, item.name);
+  }
+  assert.equal(demoInventory(0, 'en').filter((item) => item.minQuantity).length, 1);
+
+  const notes = demoNotes(1_765_000_000_000, 'en');
+  assert.deepEqual(
+    notes.map((note) => note.id),
+    demoNotes(1_765_000_000_000).map((note) => note.id),
+  );
+  for (const note of notes) {
+    assert.equal(noteSchema.safeParse(note).success, true, note.id);
+    assert.doesNotMatch(note.text, turkish, note.id);
+    assert.doesNotMatch(note.title, turkish, note.id);
+    for (const tag of note.tags) assert.doesNotMatch(tag, turkish, tag);
+  }
+  assert.ok(notes.some((note) => matchesQuery(note, 'greenhouse irrigation')));
 });

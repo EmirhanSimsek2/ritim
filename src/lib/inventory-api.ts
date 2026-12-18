@@ -1,3 +1,4 @@
+import { readLocale } from '../i18n/index.ts';
 import { demoInventory } from './demo.ts';
 import { inventoryItemSchema, type InventoryItem } from './inventory.ts';
 import { requestJson, type NotesFetcher } from './notes-api.ts';
@@ -161,7 +162,7 @@ export function createApiInventoryClient(options?: {
 
 // /onizleme için bellek-içi uyarlayıcı: ağ çağrısı yapmaz, sürüm kilidi kurallarını sunucuyla aynı uygular.
 export function createMemoryInventoryClient(
-  seed: () => InventoryItem[] = () => demoInventory(),
+  seed: () => InventoryItem[] = () => demoInventory(Date.now(), readLocale()),
 ): InventoryClient {
   const items = new Map<string, InventoryItem>();
 

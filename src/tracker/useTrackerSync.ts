@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useT } from '../i18n/index.ts';
+import { readLocale, useT } from '../i18n/index.ts';
 import { fetchJson } from '../lib/api';
 import { markBackup, readBackupInfo, type BackupInfo } from '../lib/backup-reminder';
 import { demoState } from '../lib/demo';
@@ -24,7 +24,7 @@ type StateResponse = { data: TrackerState; revision: number; error?: string };
 /** `?bolum=` parametresine göre önizleme (demo) örnek durumu. */
 export function demoStateForLocation() {
   const section = new URLSearchParams(location.search).get('bolum');
-  return demoState(section === 'gun-plani', section === 'hedefler');
+  return demoState(section === 'gun-plani', section === 'hedefler', readLocale());
 }
 
 /**
