@@ -9,6 +9,7 @@ import {
   MAX_ANNOUNCEMENTS_PER_RUN,
   runCanvasAnnouncementScan,
 } from '../worker/canvas-sync.ts';
+import { REMINDER_CRON } from '../worker/event-reminders.ts';
 import { runMorningDigest } from '../worker/digest-job.ts';
 import { toBase64Url } from '../worker/web-push-crypto.ts';
 import { digest } from '../worker/crypto.ts';
@@ -141,8 +142,9 @@ test('scan hours: 07:30 … 22:30 every 3 h plus the half hour before the digest
 
 test('the scan cron in wrangler config matches the dispatch constant', () => {
   const config = readFileSync(new URL('../wrangler.example.jsonc', import.meta.url), 'utf8');
-  assert.match(config, /"crons": \["0 \* \* \* \*", "30 \* \* \* \*"\]/);
+  assert.match(config, /"crons": \["0 \* \* \* \*", "30 \* \* \* \*", "\* \* \* \* \*"\]/);
   assert.equal(CANVAS_SCAN_CRON, '30 * * * *');
+  assert.equal(REMINDER_CRON, '* * * * *');
 });
 
 test('worker entry exports only the default handler (workerd rejects other named exports in wrangler dev)', () => {

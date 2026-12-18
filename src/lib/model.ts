@@ -156,6 +156,8 @@ export const daySchema = z
     pmMood: nullableScore,
     notes: z.string().max(2000),
   });
+export const EXAM_KINDS = ['exam', 'quiz', 'assignment', 'other'] as const;
+export type ExamKind = (typeof EXAM_KINDS)[number];
 export const examSchema = z
   .object({
     id: z.string().min(1).max(100),
@@ -165,6 +167,10 @@ export const examSchema = z
     end: dateSchema.or(z.literal('')),
     note: z.string().max(2000),
     source: z.string().max(500),
+    /** Optional start time "HH:mm" (Europe/Istanbul) for timed reminders; older records have none. */
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Saati kontrol et.').optional(),
+    /** Optional event kind; when missing it is inferred from the label (see `examKind`). */
+    kind: z.enum(EXAM_KINDS).optional(),
   })
   .refine(
     (e) => !e.end || (!!e.start && e.end >= e.start),

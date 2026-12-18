@@ -5,7 +5,7 @@
 
 ## Summary
 Ritim (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
-latest `0014`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
+latest `0015`, not yet applied remote) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
 calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
 TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
 
@@ -13,8 +13,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 818 unit tests (1 HKCU registry test skipped outside Windows) + 22 smoke tests (run in CI).
-  First bundle 238.09 kB gzip (measured 2026-12-14 after merging the syllabus panel; 235.33 kB before) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.27 kB gzip, all lazy).
+- Baseline: 902 unit tests + 22 smoke tests (run in CI), measured 2026-12-19 on `feat/event-reminders`.
+  First bundle 243.62 kB gzip (2026-12-19; 242.66 kB on `main` before event reminders, the delta is i18n strings) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.27 kB gzip, all lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
   (`data-style="glass"` fixed, `src/glass.css`; Classic removed in v3.1, old `ritim-style` key is ignored and deleted).
@@ -33,6 +33,12 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Timed event reminders** (branch `feat/event-reminders`, not merged/deployed): per-minute cron `* * * * *`
+(`worker/event-reminders.ts`, `src/lib/event-reminders.ts`), migration `0015_event_reminders.sql` (prefs JSON column,
+`reminder_cache` queue row, `notification_sent_log(sent_at)` index), Settings › Bildirimler › *Etkinlik hatırlatmaları*,
+optional exam time/kind in the exam form. Deploy: backup → apply `0015` remote → deploy (3 cron triggers). Then set a
+test exam ~70 min ahead with a time and check the 1 h push arrives up to 1 min early.
+
 **Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
 `list_canvas_files` / `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`,
 `worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/CANVAS_DOSYALAR_RAPOR.md`, `docs/CANVAS_OCR_RAPOR.md`).
@@ -84,6 +90,14 @@ Pending **user** steps:
 - Deferred by user: Package 5 (wristband / sleep).
 
 ## Open questions / risks
+- **Event reminders (untested live):** a missed Cloudflare cron tick skips that minute's reminders (no late catch-up,
+  by the user's "never late" rule). Push encryption costs ~1.7 ms per subscribed device (Node measurement), so a due
+  tick with many devices (≥5) may exceed the Free 10 ms CPU limit; the idle tick is one D1 statement and a queue
+  rebuild ~1 ms (45 KB config). Canvas submission state is up to 30 min old (grades cache), so a just-submitted
+  assignment can still be reminded.
+- **Flaky test (pre-existing):** `NotesView: geçici hatada başarısız medya silmesi …` in
+  `tests/notes-projects-hardening.test.mjs` fails in full `npm test` runs on `main` too (2 of 3 runs on 2026-12-19,
+  passes alone): it checks the outbox after a fixed 40 ms sleep instead of polling.
 - **Canvas CCITT/JBIG2 scans (e.g. MATH165 `Week_11_part_a.pdf`):** `read_canvas_file` cannot return these pages
   (`unsupported_filter`). A CCITT G4 → PNG decoder is possible but its CPU cost on Workers Free (10 ms) is unmeasured;
   build it only if such files turn out to be common, behind a per-page CPU benchmark (or on Workers Paid). Workaround:
