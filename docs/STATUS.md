@@ -28,7 +28,9 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 
 ## Live deployment
 - Current: **Version `ad4d3657-568e-4741-9806-b51d7371466c`** (2026-12-19, timed event reminders, migration `0015` applied remote; deployed from branch `feat/event-reminders`, not yet merged to `main`).
-- Rollback target: `ced91db1-c8b1-4af0-95b4-de54345d2fe0` (safe: it never reads the `0015` objects). Backup: `ritim-yedek-0015-HATIRLATMA-ONCESI-2026-12-19.sql`.
+- Rollback target: `ced91db1-c8b1-4af0-95b4-de54345d2fe0` (schema-safe: it never reads the `0015` objects). Cron
+  triggers are not part of a version: on rollback also drop `* * * * *` from `wrangler.jsonc` and run
+  `npx wrangler triggers deploy`, or the old code runs the hourly jobs every minute. Backup: `ritim-yedek-0015-HATIRLATMA-ONCESI-2026-12-19.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
