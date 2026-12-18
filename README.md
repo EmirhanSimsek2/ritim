@@ -3,13 +3,17 @@
 A full-stack personal study, day-planning, habit, and daily reflection tracker built for an Electrical & Electronics Engineering semester on **React 19**, **TypeScript**, **Cloudflare Workers**, and **Cloudflare D1 (SQLite)**.
 
 > **Live Interactive Preview (No Login Required):** [ritim-habit-tracker.sotm-proje-merkezi.workers.dev/onizleme](https://ritim-habit-tracker.sotm-proje-merkezi.workers.dev/onizleme)  
-> *Note: The application UI is in Turkish, designed for a personal academic workflow. The `/onizleme` preview route runs entirely in-memory with sample data and resets on reload.*
+> *Note: The UI is Turkish by default and fully available in English (switch under **Account and settings › Language**; the preview then uses English sample data as well). The `/onizleme` preview route runs entirely in-memory with sample data and resets on reload.*
 
 ## Screenshots
 
-| Day View (`Günüm`) | Day Planner (`Gün planı`) | Weekly Overview (`Haftalık bakış`) |
+Taken from the `/onizleme` preview with the English UI.
+
+| My day (`Günüm`) | Day plan (`Gün planı`) | Weekly review (`Haftalık bakış`) |
 | --- | --- | --- |
-| ![Day View](docs/screenshots/day-view.png) | ![Day Planner](docs/screenshots/day-planner.png) | ![Weekly Overview](docs/screenshots/weekly-overview.png) |
+| ![My day](docs/screenshots/day-view.png) | ![Day plan](docs/screenshots/day-planner.png) | ![Weekly review](docs/screenshots/weekly-overview.png) |
+| **Notes & Ideas (`Notlar & Fikirler`)** | **Projects (`Projeler`)** | **My goals (`Hedeflerim`)** |
+| ![Notes & Ideas](docs/screenshots/notes.png) | ![Projects](docs/screenshots/projects.png) | ![My goals](docs/screenshots/goals.png) |
 
 ## Features
 
@@ -18,19 +22,22 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Day Planner (`Gün planı`)**: Agenda and interactive hourly timeline with drag/resize blocks, 15-minute keyboard adjustments, day templates, overdue backlog (*"Geçmişten kalanlar"*), atomic block rescheduling (`planMoves`), and completion outcomes.
 - **Goal Periods (`Hedeflerim`)**: Weekly total or daily-schedule study targets per course, daily reading/sleep targets with a coloured status indicator, and immutable historical goal periods (`goalHistory`). **Output goals** count concrete results instead of time (weekly / monthly / per term / one-off, e.g. *one physical PCB or perfboard build a month*), with a six-period history strip; when a project of the linked kind is marked *Done*, the Projects tab asks whether it should count.
 - **Habit Tracker (`Alışkanlıklar`)**: Build/break habits with cue, environment, minimum step, schedule revisions (`reviseSchedule`), pause ranges, daily status logging, and weekly reviews.
-- **Weekly Overview & Courses (`Haftalık bakış`, `Dersler & takvim`)**: Weekly study breakdown, focus/question accuracy stats, habit matrix, weekly learnings roll-up, course totals and exam tracking. Courses are **dynamic** (`state.courses`, archivable), with academic terms/weeks (`state.terms`), a weekly class schedule (`state.scheduleSlots`) and per-week skips (`state.scheduleWeekSkips`). **Course photos** (board/whiteboard shots with EXIF date, ZIP export) live in R2.
-- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, trash, photo/PDF attachments, voice recordings (optional AI transcription), Markdown export and print. Drawings from older notes stay visible as read-only previews (the drawing editor was removed in v3). Quick capture via command palette and PWA shortcuts. **Inbox triage** (*Ayıkla*): go through Inbox notes one by one with the keyboard – `1`–`9` move to a course/project, `K` take out of the Inbox, `A` archive, `S` skip, `D` delete, `Enter` open.
+- **Weekly Overview & Courses (`Haftalık bakış`, `Dersler & takvim`)**: Weekly study breakdown, focus/question accuracy stats, habit matrix, weekly learnings roll-up, course totals and exam tracking. Courses are **dynamic** (`state.courses`, archivable), with academic terms/weeks (`state.terms`), a weekly class schedule (`state.scheduleSlots`, with a fullscreen timetable) and per-week skips (`state.scheduleWeekSkips`). **Course photos** (board/whiteboard shots with EXIF date, ZIP export) live in R2.
+- **Grades & Syllabus (`Not durumu`, `İzlence`)**: A weighted gradebook per course that combines syllabus weights, Canvas grades (cached in D1) and exams you enter yourself, with the average of the graded part. The syllabus panel keeps each course's weekly plan, what was actually covered (*as planned / different / no class*), resources and notes; a syllabus can be pasted in and parsed.
+- **Academic Status (`Akademik durum`)**: Imports transcript and curriculum-form text into a GPA/CGPA summary, curriculum table, prerequisite view and a GPA simulator, plus an academic calendar card (term dates, holidays) that can set up the terms in one step.
+- **Canvas LMS**: Read-only Canvas integration (`CANVAS_TOKEN` secret): grades for the gradebook, a scheduled announcement scan that turns new announcements into suggestion cards, and MCP tools for announcements, upcoming items, grades and course files (PDF/PPTX text, page images for scanned PDFs).
+- **Notes & Ideas (`Notlar`)**: Rich-text notes (TipTap) with title, tags, project space, priority, pin/archive, trash, photo/PDF attachments, voice recordings (optional AI transcription), Markdown export and print. Open checklist items in a note can be sent straight to today's plan. Drawings from older notes stay visible as read-only previews (the drawing editor was removed in v3). Quick capture via command palette and PWA shortcuts. **Inbox triage** (*Ayıkla*): go through Inbox notes one by one with the keyboard – `1`–`9` move to a course/project, `K` take out of the Inbox, `A` archive, `S` skip, `D` delete, `Enter` open.
 - **Projects (`Projeler`)**: Focus hub with a WIP limit (`projectWipLimit`, default 2), statuses `active/parked/idea/done/archived`, steps, due dates, a swap dialog when the limit is reached, parts lists linked to the inventory, and an *Active projects* card on the Today screen.
 - **Inventory (`Envanter`)**: Stock of electronic components (name, category, spec, quantity, low-stock threshold) with per-record conflict detection, bulk add from shopping lists, photos, PDF invoices or product links (optional Gemini/Groq recognition).
 - **AGÜ mail suggestions**: A free Google Apps Script forwards university emails to `POST /api/mail-ingest`; Workers AI (with a rule-based fallback) turns them into exam/deadline/cancellation suggestions. Attachment names and HTML-only emails are understood; a cancellation can cross out that week's sessions in the timetable, a deadline can open a school project or a plan block, and recently handled suggestions can be undone. The script sends a heartbeat every 6 hours so a silent pipeline is flagged after 48 hours. Raw email bodies are never stored.
-- **Remote MCP + OAuth 2.1**: `/mcp` exposes read-only and safe append-only tools to MCP clients such as claude.ai Custom Connectors (PKCE S256 + dynamic client registration, scoped device tokens).
+- **Remote MCP + OAuth 2.1**: `/mcp` exposes tools to MCP clients such as claude.ai Custom Connectors (PKCE S256 + dynamic client registration, scoped device tokens): read tools for the overview, notes, courses, grades, syllabi, academic status and Canvas, plus a limited set of safe write tools (log a habit, add a daily entry, plan block, exam, class slot, note or inventory item, edit syllabi).
 - **Notification centre**: A bell in the top bar collects urgent AGU emails, exams in the next 7 days, a missed reading goal, the backup reminder, sync failures, idle active projects and low-stock parts; items can be hidden for today, categories muted, and the whole section turned off (Settings › Appearance).
-- **Web Push & sleep sync**: Hourly reminders (reading goal, upcoming exams, urgent mail) via dependency-free VAPID Web Push; iPhone Apple Health sleep imported through an iOS Shortcut (`POST /api/sleep-sync`) without overwriting manual records.
+- **Web Push & sleep sync**: Hourly reminders (reading goal, upcoming exams, urgent mail) and an optional **morning digest** (exams, unsubmitted Canvas assignments and pending urgent suggestions in one notification at a chosen hour) via dependency-free VAPID Web Push; iPhone Apple Health sleep imported through an iOS Shortcut (`POST /api/sleep-sync`) without overwriting manual records.
 - **Offline PWA**: Installable app shell, notes/media/inventory writable offline through an IndexedDB outbox that syncs when back online; other tabs are read-only offline. Changes the server keeps rejecting are listed under *Hesap ve ayarlar → Senkron* with *Yeniden dene* (retry); an attachment that can never be uploaded can be discarded there so it no longer blocks later note saves.
-- **Desktop Quick Note (Windows)**: A tiny native tray helper (`desktop/quick-note/`, ~70 KB, ~3.5 MB RAM idle) opens a note window from anywhere with **Win+Alt+N** (changeable from the tray menu), works keyboard-only, starts with Windows and queues notes on disk while offline. Notes land in the Notes inbox.
+- **Desktop Quick Note "Kıvılcım" / Spark (Windows)**: A tiny native tray helper (`desktop/quick-note/`, ~70 KB, ~3.5 MB RAM idle) opens a note window from anywhere with **Win+Alt+N** (changeable from the tray menu), works keyboard-only, starts with Windows and queues notes on disk while offline. Notes land in the Notes inbox. **Win+Alt+O** opens a compact Focus timer window.
 - **Turkish / English UI**: Switchable language (`src/i18n/`), Turkish by default.
 - **Free-tier guard**: R2 and Workers AI usage is capped inside the Worker (`worker/usage-budget.ts`) so the free quota is never exceeded.
-- **Backup & Appearance**: Full JSON export with a gentle reminder (*Son yedeğin X gün önce*, after 14 days on the Today screen; snooze 7 days), chunked transactional backup import, 7 colour palettes with dark/light/system modes, a glass interface style and a **Theme Studio** (custom ambient light, accent/background/card colours with WCAG AA contrast).
+- **Backup & Appearance**: Full JSON export with a gentle reminder (*Son yedeğin X gün önce*, after 14 days on the Today screen; snooze 7 days), chunked transactional backup import, 7 colour palettes with dark/light/system modes, a glass interface and a **Theme Studio** (custom ambient light, accent/background/card colours with WCAG AA contrast).
 
 ## Tech Stack & Engineering Highlights
 
@@ -38,7 +45,7 @@ A full-stack personal study, day-planning, habit, and daily reflection tracker b
 - **Backend**: Cloudflare Workers (`worker/index.ts`, `worker/import.ts`) + Cloudflare D1 (`migrations/`).
 - **Optimistic Concurrency**: Diff-based patches (`src/lib/patch.ts`) and atomic `D1.batch()` revision checks (`HTTP 409` conflict protection) prevent stale tabs from overwriting newer data.
 - **Shared Validation**: Identical Zod schemas validate data on the client, API boundaries, and staged backup imports.
-- **Testing**: 600+ automated unit, component and Worker/D1 integration tests (`npm test`), plus one smoke test per UI state that mounts the built app (`npm run test:smoke`), using Node's native `--experimental-strip-types --test` runner and an in-memory `node:sqlite` D1 adapter (all 12 real migrations).
+- **Testing**: 880+ automated unit, component and Worker/D1 integration tests (`npm test`), plus one smoke test per UI state that mounts the built app (`npm run test:smoke`, 22 states), using Node's native `--experimental-strip-types --test` runner and an in-memory `node:sqlite` D1 adapter (all 14 real migrations).
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for details on the data model, revision locking, chunked import pipeline, and security model.
 
@@ -120,7 +127,7 @@ A background helper that adds a global shortcut for Ritim's quick notes, even wh
    npm run install:desktop
    ```
    Updates always come from a local build of this repository; the helper never downloads executables. Pairing and settings survive updates. The tray menu shows the installed version (`package version+git commit`), also available via `ritim-quick-note.exe --version`.
-2. On first run the window asks for a pairing code. The first window asks for a pairing code.
+2. On first run the window asks for a pairing code.
 3. In Ritim open **Hesap ve ayarlar → Masaüstü Hızlı Not**, name the device, click **Bağlantı kodu oluştur** and copy the code (`ritim1|…`; shown only once, it also carries your palette and theme).
 4. Paste it into the helper window and press **Enter**. The helper turns on *Windows ile başlat* and switches to note mode.
 
