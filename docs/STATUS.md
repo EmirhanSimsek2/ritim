@@ -5,7 +5,7 @@
 
 ## Summary
 Ritim (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
-latest `0015`, not yet applied remote) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
+latest `0015`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
 calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
 TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
 
@@ -27,17 +27,17 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `ced91db1-c8b1-4af0-95b4-de54345d2fe0`** (2026-12-19, English sample data in `/onizleme` when the UI is English; README + screenshots refreshed; no migration).
-- Rollback target: `9483afdd-6e62-4d91-9fdd-8037d2b0a1f9`. Backup: `ritim-yedek-DEMO-EN-ONCESI-2026-12-19.sql`.
+- Current: **Version `ad4d3657-568e-4741-9806-b51d7371466c`** (2026-12-19, timed event reminders, migration `0015` applied remote; deployed from branch `feat/event-reminders`, not yet merged to `main`).
+- Rollback target: `ced91db1-c8b1-4af0-95b4-de54345d2fe0` (safe: it never reads the `0015` objects). Backup: `ritim-yedek-0015-HATIRLATMA-ONCESI-2026-12-19.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Timed event reminders** (branch `feat/event-reminders`, not merged/deployed): per-minute cron `* * * * *`
+**Timed event reminders** (live as `ad4d3657`, branch `feat/event-reminders` not merged to `main`): per-minute cron `* * * * *`
 (`worker/event-reminders.ts`, `src/lib/event-reminders.ts`), migration `0015_event_reminders.sql` (prefs JSON column,
 `reminder_cache` queue row, `notification_sent_log(sent_at)` index), Settings › Bildirimler › *Etkinlik hatırlatmaları*,
-optional exam time/kind in the exam form. Deploy: backup → apply `0015` remote → deploy (3 cron triggers). Then set a
-test exam ~70 min ahead with a time and check the 1 h push arrives up to 1 min early.
+optional exam time/kind in the exam form. First per-minute run built the queue at 22:45 UTC on 2026-12-19. User step:
+add a test exam ~70 min ahead with a time and check the 1 h push arrives up to 1 min early; then merge to `main`.
 
 **Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
 `list_canvas_files` / `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`,
