@@ -1,3 +1,4 @@
+import { readLocale } from '../i18n/index.ts';
 import { demoNotes } from './demo.ts';
 import { noteSchema, storedNoteSchema, type Note } from './notes.ts';
 
@@ -257,7 +258,7 @@ export function createApiNotesClient(options?: {
 }
 
 // /onizleme için bellek-içi uyarlayıcı (§3.3 / §4.2): ağ çağrısı yapmaz, sürüm kilidi kurallarını uygular.
-export function createMemoryNotesClient(seed: () => Note[] = () => demoNotes()): NotesClient {
+export function createMemoryNotesClient(seed: () => Note[] = () => demoNotes(Date.now(), readLocale())): NotesClient {
   const notes = new Map<string, Note>();
   const scenes = new Map<string, unknown>();
 
