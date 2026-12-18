@@ -12,6 +12,7 @@ import {
 import { runMorningDigest } from '../worker/digest-job.ts';
 import { toBase64Url } from '../worker/web-push-crypto.ts';
 import { digest } from '../worker/crypto.ts';
+import { istanbulDate } from '../src/lib/canvas-announcements.ts';
 import { initialState } from '../src/lib/model.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 
@@ -303,8 +304,10 @@ test('digest: an empty day sends nothing; a broken Canvas token alone is reporte
 });
 
 test('digest: disabled → nothing; POST /api/push/digest-test sends now regardless of hour (session only)', async () => {
+  // The endpoint uses the real clock, so the exam must stay inside the digest window whenever the suite runs.
+  const examDay = istanbulDate(Date.now() + 2 * 86_400_000);
   const ctx = await setup({
-    exams: [{ id: 'q3', course: 'la', label: 'Quiz 3', start: '2026-12-17', end: '', note: '', source: '' }],
+    exams: [{ id: 'q3', course: 'la', label: 'Quiz 3', start: examDay, end: '', note: '', source: '' }],
   });
   const originalFetch = globalThis.fetch;
   globalThis.fetch = ctx.fetchImpl;
