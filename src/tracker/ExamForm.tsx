@@ -1,7 +1,15 @@
 import { Field } from '../components/FormFields';
 import { useT } from '../i18n/index.ts';
 import { activeCourses, resolveCourses } from '../lib/academics';
-import type { Exam, TrackerState } from '../lib/model';
+import { EXAM_KINDS, type Exam, type ExamKind, type TrackerState } from '../lib/model';
+import type { MessageKey } from '../i18n/index.ts';
+
+const KIND_LABEL: Record<ExamKind, MessageKey> = {
+  exam: 'trk.examKindExam',
+  quiz: 'trk.examKindQuiz',
+  assignment: 'trk.examKindAssignment',
+  other: 'trk.examKindOther',
+};
 
 /** Sınav / teslim ekleme-düzenleme formu; kaydetme ve silme mantığı Tracker'dadır. */
 export default function ExamForm({
@@ -67,6 +75,22 @@ export default function ExamForm({
         </Field>
       </div>
       <p className="helper">{t('trk.examHelp')}</p>
+      <div className="form-grid">
+        <Field label={t('trk.examTime')}>
+          <input name="time" type="time" defaultValue={exam?.time ?? draft?.time ?? ''} />
+        </Field>
+        <Field label={t('trk.examKind')}>
+          <select name="kind" defaultValue={exam?.kind ?? draft?.kind ?? ''}>
+            <option value="">{t('trk.examKindAuto')}</option>
+            {EXAM_KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {t(KIND_LABEL[kind])}
+              </option>
+            ))}
+          </select>
+        </Field>
+      </div>
+      <p className="helper">{t('trk.examTimeHelp')}</p>
       <Field label={t('trk.examNote')}>
         <textarea
           name="note"

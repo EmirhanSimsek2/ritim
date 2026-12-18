@@ -24,6 +24,7 @@ import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
 import { CANVAS_SCAN_CRON, runCanvasAnnouncementScan } from './canvas-sync.ts';
 import { digestRequest, runMorningDigest } from './digest-job.ts';
+import { REMINDER_CRON, runEventReminders } from './event-reminders.ts';
 import { sleepSyncRequest } from './sleep-sync.ts';
 import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
 import { linkPageRequest } from './link-page.ts';
@@ -646,8 +647,16 @@ export default {
     }
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Two crons so the Canvas scan (Canvas + AI + push) and the hourly pushes each get their own
-    // per-invocation subrequest / D1 query budget (Workers Free: 50 each).
+    // Separate crons so the Canvas scan (Canvas + AI + push), the hourly pushes and the per-minute event reminders
+    // each get their own per-invocation CPU / subrequest / D1 query budget (Workers Free: 10 ms, 50 each).
+    if (controller.cron === REMINDER_CRON) {
+      ctx.waitUntil(
+        runEventReminders(env, { scheduledTime: controller.scheduledTime }).catch((error) => {
+          console.warn('cron: event reminders failed', error instanceof Error ? error.message : error);
+        }),
+      );
+      return;
+    }
     ctx.waitUntil(controller.cron === CANVAS_SCAN_CRON ? runCanvasCronJobs(env) : runHourlyJobs(env));
   },
 };

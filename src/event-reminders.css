@@ -1,0 +1,49 @@
+/* Timed event reminders section inside the push settings card. Palette variables only (7 palettes × light/dark). */
+.reminder-settings {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.reminder-settings h3 {
+  margin: 0 0 4px;
+  font-size: 14px;
+  color: var(--ink);
+}
+.reminder-group {
+  margin-top: 12px;
+}
+.reminder-group .settings-toggle {
+  margin-top: 8px;
+  padding-top: 8px;
+}
+.reminder-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.reminder-chip {
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--field-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.reminder-chip[aria-pressed='true'] {
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.reminder-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.reminder-chip:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
