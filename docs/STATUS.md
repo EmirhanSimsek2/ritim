@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-19
+- **Version:** 3.1.0 · **Branch:** `feat/ui-fixes-2026-12-20` · **Last updated:** 2026-12-20
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `ced91db1-c8b1-4af0-95b4-de54345d2fe0`** (2026-12-19, English sample data in `/onizleme` when the UI is English; README + screenshots refreshed; no migration).
-- Rollback target: `9483afdd-6e62-4d91-9fdd-8037d2b0a1f9`. Backup: `ritim-yedek-DEMO-EN-ONCESI-2026-12-19.sql`.
+- Current: **Version `471a9c91-cd2b-4a02-a4c0-18b0a34db425`** (2026-12-20, `feat/ui-fixes-2026-12-20`: reading book pre-fill & history picker, sage gray-green geometric `r.` logo & PWA/Apple icons `?v=ritim-3`, iPhone modal stacking & safe-area layout fix; no migration).
+- Rollback target: `ced91db1-c8b1-4af0-95b4-de54345d2fe0`. Backup: `ritim-yedek-UI-FIXES-ONCESI-2026-12-20.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 

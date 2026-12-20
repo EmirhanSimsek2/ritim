@@ -423,7 +423,7 @@ footer {
   }
 
   footer {
-    padding-bottom: 84px;
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   }
 }
 
