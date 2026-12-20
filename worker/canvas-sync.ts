@@ -21,7 +21,7 @@ import { canvasAiKey, USAGE_BUDGET } from './usage-budget.ts';
  * wrangler.jsonc. Lives here, not in worker/index.ts: workerd treats every named export of the entry module
  * as a handler, so a string export there stops `wrangler dev` from starting.
  */
-export const CANVAS_SCAN_CRON = '30 * * * *';
+export const CANVAS_SCAN_CRON = '*/15 * * * *';
 
 // Cron jobs over Canvas: the announcement scan (new announcements → shared suggestion pipeline → pending cards)
 // and the unsubmitted-assignment list for the morning digest. Read-only towards Canvas; never writes the state.
@@ -90,7 +90,9 @@ export async function runCanvasAnnouncementScan(
   const prefs = await readPrefs(env);
   if (!prefs.canvasEnabled) return { ran: false, reason: 'disabled', ...empty };
   if (!env.CANVAS_TOKEN?.trim()) return { ran: false, reason: 'not_configured', ...empty };
-  if (!force && !isScanHour(istanbulHour(now), prefs.digestHour)) return { ran: false, reason: 'not_due', ...empty };
+  if (!force && (now.getUTCMinutes() !== 30 || !isScanHour(istanbulHour(now), prefs.digestHour))) {
+    return { ran: false, reason: 'not_due', ...empty };
+  }
 
   const nowMs = now.valueOf();
   try {

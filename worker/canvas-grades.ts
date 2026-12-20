@@ -1,7 +1,6 @@
 import type { CanvasGradeCourse, CanvasGradeItem, CanvasGradesPayload, NewCanvasGrade } from '../src/lib/grades.ts';
-import { computeGradebook, diffNewCanvasGrades } from '../src/lib/grades.ts';
+import { computeGradebook } from '../src/lib/grades.ts';
 import { CanvasError, createCanvasClient, localTime, type CanvasEnv } from './canvas-client.ts';
-import { isScanHour, istanbulHour } from './canvas-sync.ts';
 import { loadMeta, registerMcpTool } from './mcp.ts';
 import { readPrefs, sendPushToAll, type PushEnv } from './push.ts';
 
@@ -10,7 +9,7 @@ import { readPrefs, sendPushToAll, type PushEnv } from './push.ts';
 
 const MAX_COURSES = 15;
 const CACHE_ROW_ID = 'owner';
-const GRADE_PUSH_PREFIX = 'canvas-grade:';
+const GRADE_NOTIFICATION_INITIALIZED = '__initialized__';
 
 export interface CanvasGradesEnv extends CanvasEnv, PushEnv {}
 
@@ -54,33 +53,21 @@ export async function writeServerCanvasGrades(
 const fmtScore = (n: number) => String(Math.round(n * 10) / 10);
 
 export function formatNewGradesPush(items: readonly NewCanvasGrade[]): { title: string; body: string } {
-  if (items.length === 1) {
-    const g = items[0];
+  const lines = items.map((g) => {
     const course = g.courseCode || g.courseName;
-    const score = g.max ? `${fmtScore(g.score)} / ${fmtScore(g.max)}` : fmtScore(g.score);
-    return {
-      title: course ? `Yeni Canvas notu · ${course}` : 'Yeni Canvas notu',
-      body: `${g.itemName}: ${score}`,
-    };
-  }
-  const preview = items
-    .slice(0, 3)
-    .map((g) => {
-      const course = g.courseCode || g.courseName;
-      const score = g.max ? `${fmtScore(g.score)}/${fmtScore(g.max)}` : fmtScore(g.score);
-      return `${course ? `${course} · ` : ''}${g.itemName} (${score})`;
-    })
-    .join(', ');
-  const more = items.length > 3 ? ` +${items.length - 3}` : '';
+    const max = g.max === null ? '?' : fmtScore(g.max);
+    return `${course}: ${g.itemName} - ${fmtScore(g.score)}/${max}`;
+  });
   return {
-    title: `Canvas’ta ${items.length} yeni not açıklandı`,
-    body: `${preview}${more}`,
+    title: items.length === 1 ? 'Yeni Canvas notu' : `Canvas’ta ${items.length} yeni not`,
+    body: lines.join('\n'),
   };
 }
 
 type RawSubmission = {
   score?: number | null;
   submitted_at?: string | null;
+  graded_at?: string | null;
   workflow_state?: string;
   missing?: boolean;
   excused?: boolean | null;
@@ -108,6 +95,7 @@ function toItem(group: string, a: RawAssignment): CanvasGradeItem {
     group,
     score: graded && typeof s?.score === 'number' ? s.score : null,
     max: typeof a.points_possible === 'number' && a.points_possible > 0 ? a.points_possible : null,
+    gradedAt: s?.graded_at ?? null,
     excused: Boolean(s?.excused),
     missing: Boolean(s?.missing),
     submitted: Boolean(s?.submitted_at),
@@ -125,7 +113,7 @@ export async function fetchCanvasGrades(env: CanvasEnv, fetcher?: typeof fetch):
   }
   let listed;
   try {
-    listed = await client.list<RawCourse>('/api/v1/courses?enrollment_state=active&per_page=50', 2);
+    listed = await client.list<RawCourse>('/api/v1/courses?enrollment_state=active&per_page=50', 1);
   } catch (cause) {
     if (!(cause instanceof CanvasError)) throw cause;
     return { configured: true, courses: [], partial: false, errors: [], error: cause.message };
@@ -140,7 +128,7 @@ export async function fetchCanvasGrades(env: CanvasEnv, fetcher?: typeof fetch):
       try {
         const groups = await client.list<RawGroup>(
           `/api/v1/courses/${c.id}/assignment_groups?include[]=assignments&include[]=submission&per_page=50`,
-          2,
+          1,
         );
         return {
           ok: true as const,
@@ -210,7 +198,7 @@ export async function canvasGradesRequest(request: Request, env: CanvasGradesEnv
 
 export type GradesSyncResult = {
   ran: boolean;
-  reason?: 'disabled' | 'not_configured' | 'not_due' | 'error';
+  reason?: 'not_configured' | 'not_due' | 'error';
   newGrades: number;
   pushed: number;
   error?: string;
@@ -219,9 +207,12 @@ export type GradesSyncResult = {
 const vapidReady = (env: CanvasGradesEnv) =>
   Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY.length > 40 && env.VAPID_PRIVATE_KEY.length > 20);
 
+const isDroppedCourse = (course: CanvasGradeCourse) =>
+  /^EE101\b/i.test(course.code.trim()) || course.name.toUpperCase().includes('INTRODUCTION TO PROGRAMMING');
+
 /**
  * Periodic Canvas grades sync (piggybacks on the Canvas scan cron):
- * caches the latest snapshot in D1 for instant cross-device loads and sends a Web Push when a new grade drops.
+ * caches the latest snapshot and tracks each assignment's graded_at independently of the Grades page cache.
  */
 export async function runCanvasGradesSync(
   env: CanvasGradesEnv,
@@ -229,52 +220,71 @@ export async function runCanvasGradesSync(
 ): Promise<GradesSyncResult> {
   if (!env.CANVAS_TOKEN?.trim()) return { ran: false, reason: 'not_configured', newGrades: 0, pushed: 0 };
   const prefs = await readPrefs(env);
-  if (!force && !prefs.canvasEnabled) return { ran: false, reason: 'disabled', newGrades: 0, pushed: 0 };
-  if (!force && !isScanHour(istanbulHour(now), prefs.digestHour)) {
+  if (!force && now.getUTCMinutes() % 15 !== 0) {
     return { ran: false, reason: 'not_due', newGrades: 0, pushed: 0 };
   }
 
   const nowMs = now.valueOf();
-  const previous = await readServerCanvasGrades(env.DB);
   const fresh = await fetchCanvasGrades(env, fetchImpl);
   if (!fresh.configured || fresh.error) {
     return { ran: true, reason: 'error', newGrades: 0, pushed: 0, error: fresh.error };
   }
   await writeServerCanvasGrades(env.DB, fresh, nowMs);
 
-  if (!previous) return { ran: true, newGrades: 0, pushed: 0 };
-  const diff = diffNewCanvasGrades(previous.payload.courses, fresh.courses);
-  if (diff.length === 0) return { ran: true, newGrades: 0, pushed: 0 };
+  const { results: storedRows } = await env.DB.prepare(
+    'SELECT state_key, graded_at FROM canvas_grade_notification_state',
+  ).all<{ state_key: string; graded_at: string }>();
+  const stored = new Map(storedRows.map((row) => [row.state_key, row.graded_at]));
+  const firstRun = !stored.has(GRADE_NOTIFICATION_INITIALIZED);
+  const current: { key: string; gradedAt: string }[] = [];
+  const changed: NewCanvasGrade[] = [];
 
-  const keys = diff.slice(0, 90).map((g) => `${GRADE_PUSH_PREFIX}${g.courseId}:${g.itemId}`);
-  const { results } = await env.DB.prepare(
-    `SELECT dedupe_key FROM notification_sent_log WHERE dedupe_key IN (${keys.map(() => '?').join(',')})`,
-  )
-    .bind(...keys)
-    .all<{ dedupe_key: string }>();
-  const seen = new Set(results.map((r) => r.dedupe_key));
-  const unseen = diff.slice(0, 90).filter((g) => !seen.has(`${GRADE_PUSH_PREFIX}${g.courseId}:${g.itemId}`));
-  if (unseen.length === 0) return { ran: true, newGrades: 0, pushed: 0 };
-
-  let pushed = 0;
-  if (vapidReady(env)) {
-    const msg = formatNewGradesPush(unseen);
-    const res = await sendPushToAll(
-      env,
-      { ...msg, url: '/?bolum=not-durumu', tag: `canvas-grades-${nowMs}` },
-      fetchImpl,
-    );
-    pushed = res.sent;
+  for (const course of fresh.courses) {
+    if (isDroppedCourse(course)) continue;
+    for (const item of course.items) {
+      if (!item.gradedAt) continue;
+      const key = `${course.id}:${item.id}`;
+      current.push({ key, gradedAt: item.gradedAt });
+      if (!firstRun && stored.get(key) !== item.gradedAt && typeof item.score === 'number') {
+        changed.push({
+          courseId: course.id,
+          courseCode: course.code,
+          courseName: course.name,
+          itemId: item.id,
+          itemName: item.name,
+          score: item.score,
+          max: item.max,
+        });
+      }
+    }
   }
-  await env.DB.batch(
-    unseen.map((g) =>
-      env.DB.prepare('INSERT OR IGNORE INTO notification_sent_log(dedupe_key,sent_at) VALUES(?,?)').bind(
-        `${GRADE_PUSH_PREFIX}${g.courseId}:${g.itemId}`,
-        nowMs,
-      ),
-    ),
+
+  const stateWrites = current
+    .filter(({ key, gradedAt }) => stored.get(key) !== gradedAt)
+    .map(({ key, gradedAt }) =>
+      env.DB.prepare(
+        'INSERT INTO canvas_grade_notification_state(state_key, graded_at) VALUES(?,?) ON CONFLICT(state_key) DO UPDATE SET graded_at=excluded.graded_at',
+      ).bind(key, gradedAt),
+    );
+  if (firstRun) {
+    stateWrites.push(
+      env.DB.prepare(
+        'INSERT OR IGNORE INTO canvas_grade_notification_state(state_key, graded_at) VALUES(?,?)',
+      ).bind(GRADE_NOTIFICATION_INITIALIZED, ''),
+    );
+  }
+  if (stateWrites.length) await env.DB.batch(stateWrites);
+  if (firstRun || changed.length === 0 || !prefs.gradeNotificationsEnabled || !vapidReady(env)) {
+    return { ran: true, newGrades: changed.length, pushed: 0 };
+  }
+
+  const msg = formatNewGradesPush(changed);
+  const res = await sendPushToAll(
+    env,
+    { ...msg, url: '/?bolum=not-durumu', tag: `canvas-grades-${nowMs}` },
+    fetchImpl,
   );
-  return { ran: true, newGrades: unseen.length, pushed };
+  return { ran: true, newGrades: changed.length, pushed: res.sent };
 }
 
 registerMcpTool({

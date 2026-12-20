@@ -52,6 +52,7 @@ export type NotificationPrefs = {
   digestDays: number;
   /** Canvas announcement scan into the suggestion queue (0013). */
   canvasEnabled: boolean;
+  gradeNotificationsEnabled: boolean;
 };
 
 type SubscriptionRow = {
@@ -73,6 +74,7 @@ type PrefsRow = {
   digest_hour: number;
   digest_days: number;
   canvas_enabled: number;
+  grade_notifications_enabled: number;
 };
 
 const MAX_SUBSCRIPTIONS = 10;
@@ -87,6 +89,7 @@ const DEFAULT_PREFS: NotificationPrefs = {
   digestHour: DEFAULT_DIGEST_HOUR,
   digestDays: DEFAULT_DIGEST_DAYS,
   canvasEnabled: true,
+  gradeNotificationsEnabled: true,
 };
 
 const json = (data: unknown, status = 200) =>
@@ -118,7 +121,7 @@ const validDigestDays = (n: number) => (DIGEST_DAY_OPTIONS as readonly number[])
 
 export async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
   const row = await env.DB.prepare(
-    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,digest_enabled,digest_hour,digest_days,canvas_enabled FROM notification_prefs WHERE id='owner'",
+    "SELECT reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,digest_enabled,digest_hour,digest_days,canvas_enabled,grade_notifications_enabled FROM notification_prefs WHERE id='owner'",
   ).first<PrefsRow>();
   if (!row) return { ...DEFAULT_PREFS };
   return {
@@ -131,6 +134,7 @@ export async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
     digestHour: Math.max(0, Math.min(23, row.digest_hour)),
     digestDays: validDigestDays(row.digest_days) ? row.digest_days : DEFAULT_DIGEST_DAYS,
     canvasEnabled: Boolean(row.canvas_enabled),
+    gradeNotificationsEnabled: Boolean(row.grade_notifications_enabled),
   };
 }
 
@@ -365,6 +369,10 @@ export async function pushRequest(
     const digestDays = data.digestDays === undefined ? current.digestDays : Number(data.digestDays);
     const canvasEnabled =
       data.canvasEnabled === undefined ? current.canvasEnabled : Boolean(data.canvasEnabled);
+    const gradeNotificationsEnabled =
+      data.gradeNotificationsEnabled === undefined
+        ? current.gradeNotificationsEnabled
+        : Boolean(data.gradeNotificationsEnabled);
     if (!Number.isInteger(readingHour) || readingHour < 0 || readingHour > 23) {
       return fail(400, 'invalid_hour', 'Hatırlatma saati 0 ile 23 arasında olmalı.');
     }
@@ -381,8 +389,8 @@ export async function pushRequest(
     const now = Date.now();
     await env.DB.prepare(
       `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,
-         digest_enabled,digest_hour,digest_days,canvas_enabled,updated_at)
-       VALUES('owner',?,?,?,?,?,?,?,?,?,?)
+         digest_enabled,digest_hour,digest_days,canvas_enabled,grade_notifications_enabled,updated_at)
+       VALUES('owner',?,?,?,?,?,?,?,?,?,?,?)
        ON CONFLICT(id) DO UPDATE SET
          reading_enabled=excluded.reading_enabled,
          reading_hour=excluded.reading_hour,
@@ -393,6 +401,7 @@ export async function pushRequest(
          digest_hour=excluded.digest_hour,
          digest_days=excluded.digest_days,
          canvas_enabled=excluded.canvas_enabled,
+         grade_notifications_enabled=excluded.grade_notifications_enabled,
          updated_at=excluded.updated_at`,
     )
       .bind(
@@ -405,6 +414,7 @@ export async function pushRequest(
         digestHour,
         digestDays,
         canvasEnabled ? 1 : 0,
+        gradeNotificationsEnabled ? 1 : 0,
         now,
       )
       .run();
@@ -420,6 +430,7 @@ export async function pushRequest(
         digestHour,
         digestDays,
         canvasEnabled,
+        gradeNotificationsEnabled,
       },
     });
   }

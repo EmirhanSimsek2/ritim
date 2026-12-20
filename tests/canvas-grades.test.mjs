@@ -4,6 +4,7 @@ import worker from '../worker/index.ts';
 import { digest } from '../worker/crypto.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 import { syllabusGradebook } from '../src/lib/grades-seed.ts';
+import { toBase64Url } from '../worker/web-push-crypto.ts';
 
 const ORIGIN = 'https://ritim.test';
 const CANVAS = 'https://canvas.example.edu';
@@ -17,9 +18,15 @@ function fakeCanvas(routes) {
   globalThis.fetch = async (input, init = {}) => {
     const url = new URL(typeof input === 'string' ? input : input.url);
     calls.push({ url, init });
-    return (await routes(url)) ?? new Response('nope', { status: 404 });
+    return (await routes(url, init)) ?? new Response('nope', { status: 404 });
   };
   return { calls, restore: () => (globalThis.fetch = original) };
+}
+
+async function p256Pair() {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+  return { publicKey: toBase64Url(raw), privateKey: (await crypto.subtle.exportKey('jwk', pair.privateKey)).d };
 }
 
 const canvasRoutes = (url) => {
@@ -207,36 +214,82 @@ test('PUT /api/state: gradebook alanını bilmeyen eski istemci kayıtlı not de
   }
 });
 
-test('/api/canvas/grades D1 önbelleğine yazar, ?cached=1 Canvas çağırmadan döner ve cron yeni notu tespit eder', async () => {
+test('/api/canvas/grades D1 önbelleği kullanır; cron graded_at değişikliğini bildirir ve ilk durumu sessizce kaydeder', async () => {
   const { runCanvasGradesSync, formatNewGradesPush } = await import('../worker/canvas-grades.ts');
-  const { diffNewCanvasGrades } = await import('../src/lib/grades.ts');
   let quiz3Score = null;
-  const fake = fakeCanvas((url) => {
+  let quiz3GradedAt = null;
+  let quiz4Score = null;
+  let quiz4GradedAt = null;
+  let ee101GradedAt = '2026-12-01T10:00:00Z';
+  const pushes = [];
+  const fake = fakeCanvas((url, init) => {
+    if (url.hostname === 'fcm.googleapis.com') {
+      pushes.push(init);
+      return new Response(null, { status: 201 });
+    }
     if (url.pathname === '/api/v1/courses') {
-      return json([{ id: 11, name: 'Linear Algebra', course_code: 'MATH165-1' }]);
+      return json([
+        { id: 11, name: 'Linear Algebra', course_code: 'MATH165-1' },
+        { id: 12, name: 'INTRODUCTION TO PROGRAMMING-S1', course_code: 'EE101-S1' },
+      ]);
     }
     if (url.pathname === '/api/v1/courses/11/assignment_groups') {
       return json([
         {
           name: 'Quizzes',
           assignments: [
-            { id: 1, name: 'Quiz 1', points_possible: 10, submission: { score: 9, workflow_state: 'graded' } },
+            { id: 1, name: 'Quiz 1', points_possible: 10, submission: { score: 9, graded_at: '2026-12-01T10:00:00Z', workflow_state: 'graded' } },
             {
               id: 3,
               name: 'Quiz 3',
               points_possible: 10,
               submission: quiz3Score === null
                 ? { score: null, workflow_state: 'unsubmitted' }
-                : { score: quiz3Score, workflow_state: 'graded' },
+                : { score: quiz3Score, graded_at: quiz3GradedAt, workflow_state: 'graded' },
+            },
+            {
+                id: 4,
+                name: 'Quiz 4',
+                points_possible: 10,
+                submission: quiz4Score === null
+                  ? { score: null, workflow_state: 'unsubmitted' }
+                  : { score: quiz4Score, graded_at: quiz4GradedAt, workflow_state: 'graded' },
             },
           ],
         },
       ]);
     }
+    if (url.pathname === '/api/v1/courses/12/assignment_groups') {
+      return json([{
+        name: 'Assignments',
+        assignments: [
+          { id: 5, name: 'Intro quiz', points_possible: 10, submission: { score: 8, graded_at: ee101GradedAt, workflow_state: 'graded' } },
+        ],
+      }]);
+    }
     return undefined;
   });
   const ctx = await setup();
   try {
+    const vapid = await p256Pair();
+    const subscriber = await p256Pair();
+    ctx.env.VAPID_PUBLIC_KEY = vapid.publicKey;
+    ctx.env.VAPID_PRIVATE_KEY = vapid.privateKey;
+    ctx.env.VAPID_SUBJECT = 'mailto:test@ritim.local';
+    await ctx.env.DB.prepare(
+      'INSERT INTO push_subscriptions(id,endpoint,p256dh,auth,user_agent,created_at,updated_at) VALUES(?,?,?,?,?,?,?)',
+    )
+      .bind(
+        'test-device',
+        'https://fcm.googleapis.com/fcm/send/test',
+        subscriber.publicKey,
+        toBase64Url(crypto.getRandomValues(new Uint8Array(16))),
+        'test',
+        0,
+        0,
+      )
+      .run();
+
     // 1. Live fetch populates D1 cache and returns fetchedAt
     const liveRes = await ctx.get('/api/canvas/grades');
     assert.equal(liveRes.status, 200);
@@ -249,25 +302,84 @@ test('/api/canvas/grades D1 önbelleğine yazar, ?cached=1 Canvas çağırmadan 
     assert.equal(cachedRes.status, 200);
     const cachedData = await cachedRes.json();
     assert.equal(cachedData.cached, true);
-    assert.equal(cachedData.courses.length, 1);
+    assert.equal(cachedData.courses.length, 2);
     assert.equal(fake.calls.length, callsAfterLive, '?cached=1 must not call Canvas');
 
-    // 3. Cron sync detects newly graded Quiz 3, records dedupe key, and does not duplicate on re-run
-    assert.deepEqual(diffNewCanvasGrades([], liveData.courses), [], 'first baseline never diffs');
+    // 3. First grade-notification run stores the current graded_at values without notifying.
+    const baseline = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
+    assert.deepEqual([baseline.ran, baseline.newGrades, baseline.pushed], [true, 0, 0]);
+    const baselineRows = await ctx.env.DB.prepare(
+      'SELECT state_key, graded_at FROM canvas_grade_notification_state ORDER BY state_key',
+    ).all();
+    assert.deepEqual(
+      baselineRows.results,
+      [
+        { state_key: '11:1', graded_at: '2026-12-01T10:00:00Z' },
+        { state_key: '__initialized__', graded_at: '' },
+      ],
+    );
+    const notDue = await runCanvasGradesSync(ctx.env, {
+      now: new Date('2026-12-15T10:08:00Z'),
+      fetchImpl: async () => {
+        throw Error('off-schedule check must not contact Canvas');
+      },
+    });
+    assert.deepEqual([notDue.ran, notDue.reason], [false, 'not_due']);
+
+    // 4. A new graded_at triggers one notification; a new grade in dropped EE101 is ignored.
     quiz3Score = 8.5;
+    quiz3GradedAt = '2026-12-15T10:00:00Z';
+    quiz4Score = 7;
+    quiz4GradedAt = '2026-12-15T10:05:00Z';
+    ee101GradedAt = '2026-12-15T10:00:00Z';
+    const beforeSync = fake.calls.length;
     const sync1 = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
     assert.equal(sync1.ran, true);
-    assert.equal(sync1.newGrades, 1);
+    const syncRows = await ctx.env.DB.prepare(
+      'SELECT state_key, graded_at FROM canvas_grade_notification_state ORDER BY state_key',
+    ).all();
+    assert.equal(sync1.newGrades, 2, JSON.stringify(syncRows.results));
+    assert.equal(sync1.pushed, 1);
+    assert.equal(pushes.length, 1, 'both grades should use one aggregated Web Push');
+    assert.deepEqual(
+      fake.calls
+        .slice(beforeSync)
+        .filter(({ url }) => /\/courses\/\d+\/assignment_groups$/.test(url.pathname))
+        .map(({ url }) => url.pathname)
+        .sort(),
+      ['/api/v1/courses/11/assignment_groups', '/api/v1/courses/12/assignment_groups'],
+    );
 
     const sync2 = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
     assert.equal(sync2.ran, true);
     assert.equal(sync2.newGrades, 0, 'already-notified grade must not trigger again');
+    assert.equal(pushes.length, 1);
 
     const formatted = formatNewGradesPush([
       { courseId: 11, courseCode: 'MATH165-1', courseName: 'Linear Algebra', itemId: '3', itemName: 'Quiz 3', score: 8.5, max: 10 },
     ]);
-    assert.match(formatted.title, /MATH165-1/);
-    assert.match(formatted.body, /Quiz 3: 8\.5 \/ 10/);
+    assert.equal(formatted.body, 'MATH165-1: Quiz 3 - 8.5/10');
+    const grouped = formatNewGradesPush([
+      { courseId: 11, courseCode: 'MATH165-1', courseName: 'Linear Algebra', itemId: '3', itemName: 'Quiz 3', score: 8.5, max: 10 },
+      { courseId: 11, courseCode: 'MATH165-1', courseName: 'Linear Algebra', itemId: '4', itemName: 'Quiz 4', score: 7, max: 10 },
+    ]);
+    assert.equal(grouped.body, 'MATH165-1: Quiz 3 - 8.5/10\nMATH165-1: Quiz 4 - 7/10');
+
+    // A changed graded_at on the same assignment is a new grade event, even when the score is unchanged.
+    quiz3GradedAt = '2026-12-16T10:00:00Z';
+    const regraded = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
+    assert.equal(regraded.newGrades, 1);
+    assert.equal(regraded.pushed, 1);
+    assert.equal(pushes.length, 2);
+
+    await ctx.env.DB.prepare(
+      "INSERT INTO notification_prefs(id,grade_notifications_enabled,updated_at) VALUES('owner',0,?) ON CONFLICT(id) DO UPDATE SET grade_notifications_enabled=0",
+    )
+      .bind(Date.now())
+      .run();
+    quiz4GradedAt = '2026-12-17T10:00:00Z';
+    const disabled = await runCanvasGradesSync(ctx.env, { force: true, fetchImpl: globalThis.fetch });
+    assert.deepEqual([disabled.newGrades, disabled.pushed, pushes.length], [1, 0, 2]);
   } finally {
     fake.restore();
     ctx.close();

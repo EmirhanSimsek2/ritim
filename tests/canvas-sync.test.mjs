@@ -141,8 +141,40 @@ test('scan hours: 07:30 … 22:30 every 3 h plus the half hour before the digest
 
 test('the scan cron in wrangler config matches the dispatch constant', () => {
   const config = readFileSync(new URL('../wrangler.example.jsonc', import.meta.url), 'utf8');
-  assert.match(config, /"crons": \["0 \* \* \* \*", "30 \* \* \* \*"\]/);
-  assert.equal(CANVAS_SCAN_CRON, '30 * * * *');
+  assert.match(config, /"crons": \["0 \* \* \* \*", "\*\/15 \* \* \* \*"\]/);
+  assert.equal(CANVAS_SCAN_CRON, '*/15 * * * *');
+});
+
+test('wildcard cron routes to Canvas work; grade sync is gated to quarter-hours and :30 event is not duplicated', async () => {
+  const ctx = await setup();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ctx.fetchImpl;
+  const tick = async (cron, scheduledAt) => {
+    const pending = [];
+    await worker.scheduled(
+      { cron, scheduledTime: scheduledAt.valueOf() },
+      ctx.env,
+      { waitUntil: (promise) => pending.push(promise) },
+    );
+    await Promise.all(pending);
+  };
+  try {
+    await tick('* * * * *', new Date('2026-12-12T04:01:00Z'));
+    assert.equal(ctx.canvasCalls.length, 0, 'non-quarter-hour wildcard ticks must not query Canvas');
+
+    await tick('* * * * *', new Date('2026-12-12T04:15:00Z'));
+    assert.ok(
+      ctx.canvasCalls.some((url) => url.pathname === '/api/v1/courses'),
+      'quarter-hour wildcard tick must run the Canvas grade check',
+    );
+    const callsAfterCanvasTick = ctx.canvasCalls.length;
+
+    await tick('30 * * * *', new Date('2026-12-12T04:30:00Z'));
+    assert.equal(ctx.canvasCalls.length, callsAfterCanvasTick, 'legacy :30 trigger must not duplicate wildcard work');
+  } finally {
+    globalThis.fetch = originalFetch;
+    ctx.close();
+  }
 });
 
 test('worker entry exports only the default handler (workerd rejects other named exports in wrangler dev)', () => {
@@ -152,6 +184,11 @@ test('worker entry exports only the default handler (workerd rejects other named
 test('scan: new announcement → one pending Canvas card with the known course, one push; nothing is paid for twice', async () => {
   const ctx = await setup({ maxQueries: 50 });
   try {
+    const quarterHour = await runCanvasAnnouncementScan(ctx.env, {
+      now: new Date('2026-12-12T04:00:00Z'),
+      fetchImpl: ctx.fetchImpl,
+    });
+    assert.deepEqual([quarterHour.ran, quarterHour.reason, ctx.canvasCalls.length], [false, 'not_due', 0]);
     const notDue = await runCanvasAnnouncementScan(ctx.env, { now: new Date('2026-12-12T05:30:00Z'), fetchImpl: ctx.fetchImpl });
     assert.deepEqual([notDue.ran, notDue.reason, ctx.canvasCalls.length], [false, 'not_due', 0]);
 
@@ -353,7 +390,7 @@ test('digest: disabled → nothing; POST /api/push/digest-test sends now regardl
   }
 });
 
-test('prefs: digest hour / days and Canvas toggle are validated and saved', async () => {
+test('prefs: digest and Canvas notification toggles are validated and saved', async () => {
   const ctx = await setup();
   try {
     const login = await worker.fetch(
@@ -365,6 +402,11 @@ test('prefs: digest hour / days and Canvas toggle are validated and saved', asyn
       ctx.env,
     );
     const cookie = login.headers.get('set-cookie').split(';')[0];
+    const config = await worker.fetch(
+      new Request(`${ORIGIN}/api/push/config`, { headers: { origin: ORIGIN, cookie } }),
+      ctx.env,
+    );
+    assert.equal((await config.json()).prefs.gradeNotificationsEnabled, true);
     const put = (body) =>
       worker.fetch(
         new Request(`${ORIGIN}/api/push/prefs`, {
@@ -376,13 +418,20 @@ test('prefs: digest hour / days and Canvas toggle are validated and saved', asyn
       );
     assert.equal((await put({ digestHour: 24 })).status, 400);
     assert.equal((await put({ digestDays: 5 })).status, 400);
-    const ok = await put({ digestHour: 6, digestDays: 14, canvasEnabled: false });
+    const ok = await put({
+      digestHour: 6,
+      digestDays: 14,
+      canvasEnabled: false,
+      gradeNotificationsEnabled: false,
+    });
     assert.equal(ok.status, 200);
     assert.deepEqual(
-      (({ digestEnabled, digestHour, digestDays, canvasEnabled }) => ({ digestEnabled, digestHour, digestDays, canvasEnabled }))(
+      (({ digestEnabled, digestHour, digestDays, canvasEnabled, gradeNotificationsEnabled }) => ({
+        digestEnabled, digestHour, digestDays, canvasEnabled, gradeNotificationsEnabled,
+      }))(
         (await ok.json()).prefs,
       ),
-      { digestEnabled: true, digestHour: 6, digestDays: 14, canvasEnabled: false },
+      { digestEnabled: true, digestHour: 6, digestDays: 14, canvasEnabled: false, gradeNotificationsEnabled: false },
     );
   } finally {
     ctx.close();

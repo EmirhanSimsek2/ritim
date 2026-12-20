@@ -13,6 +13,7 @@ export type CanvasGradeItem = {
   group: string;
   score: number | null;
   max: number | null;
+  gradedAt?: string | null;
   excused: boolean;
   missing: boolean;
   submitted: boolean;

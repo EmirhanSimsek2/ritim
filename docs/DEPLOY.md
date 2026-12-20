@@ -42,8 +42,9 @@ npx wrangler d1 migrations apply ritim-db --remote
 Check `git diff <last-deployed-commit> -- migrations/` first; skip this step when no new migration exists.
 
 **Cron triggers** live in the gitignored root `wrangler.jsonc` (`triggers.crons`); keep them equal to
-`wrangler.example.jsonc`. Since `0013` there are two: `0 * * * *` (pushes + morning digest) and `30 * * * *`
-(Canvas announcement scan, must match `CANVAS_SCAN_CRON` in `worker/canvas-sync.ts`). `wrangler deploy` applies them.
+`wrangler.example.jsonc`. There are two: `0 * * * *` (pushes + morning digest) and `*/15 * * * *`
+(Canvas grade checks every 15 minutes; announcements still scan at :30, per `CANVAS_SCAN_CRON` in `worker/canvas-sync.ts`).
+This reuses an existing trigger and stays within the Workers Free account limit of five Cron Triggers. `wrangler deploy` applies it.
 
 ## 4. Deploy
 ```powershell

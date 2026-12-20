@@ -11,6 +11,7 @@ type PushPrefs = {
   examEnabled: boolean;
   examDaysBefore: number[];
   mailEnabled?: boolean;
+  gradeNotificationsEnabled?: boolean;
 } & Partial<DigestPrefs>;
 
 type PushConfig = {
@@ -50,6 +51,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
   const [examEnabled, setExamEnabled] = useState(true);
   // Acil AGÜ maili push tercihi (MailSyncSettings'teki anahtarla aynı sunucu alanı: notification_prefs.mail_enabled).
   const [mailEnabled, setMailEnabled] = useState(true);
+  const [gradeNotificationsEnabled, setGradeNotificationsEnabled] = useState(true);
   const [examDaysText, setExamDaysText] = useState('3, 1');
   const [digest, setDigest] = useState<DigestPrefs>(DEFAULT_DIGEST);
 
@@ -78,6 +80,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
         setReadingHour(cfg.prefs.readingHour);
         setExamEnabled(cfg.prefs.examEnabled);
         setMailEnabled(cfg.prefs.mailEnabled ?? true);
+        setGradeNotificationsEnabled(cfg.prefs.gradeNotificationsEnabled ?? true);
         setExamDaysText(cfg.prefs.examDaysBefore.join(', '));
         setDigest({
           digestEnabled: cfg.prefs.digestEnabled ?? DEFAULT_DIGEST.digestEnabled,
@@ -203,6 +206,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
             examEnabled,
             examDaysBefore: examDaysBefore.length ? examDaysBefore : [3, 1],
             mailEnabled,
+            gradeNotificationsEnabled,
             ...digest,
           }),
         },
@@ -362,6 +366,16 @@ export default function PushSettings({ demo, readOnly }: Props) {
               onChange={(e) => setMailEnabled(e.target.checked)}
             />
             <span>{t('push.mailToggle')}</span>
+          </label>
+          <label className="settings-toggle">
+            <input
+              type="checkbox"
+              checked={gradeNotificationsEnabled}
+              disabled={readOnly || busy}
+              data-testid="push-grade-notifications-toggle"
+              onChange={(e) => setGradeNotificationsEnabled(e.target.checked)}
+            />
+            <span>{t('push.gradeNotificationsToggle')}</span>
           </label>
           <MorningDigestSection
             prefs={digest}
