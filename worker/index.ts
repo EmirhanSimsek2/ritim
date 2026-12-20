@@ -44,16 +44,19 @@ export interface Env {
   CANVAS_BASE_URL?: string;
 }
 const COOKIE = 'ritim_session';
+const CANVAS_TICK_CRON = '* * * * *';
+const HOURLY_CRON = '0 * * * *';
+const LEGACY_CANVAS_CRON = '30 * * * *';
 
-/** Canvas scan cron (`30 * * * *`): announcement scan + grades snapshot cache/push; isolated so neither skips the other. */
-async function runCanvasCronJobs(env: Env): Promise<void> {
+/** Canvas cron (every 15 minutes): grade checks every tick; announcements stay on :30; failures are isolated. */
+async function runCanvasCronJobs(env: Env, scheduledAt: Date): Promise<void> {
   try {
-    await runCanvasAnnouncementScan(env);
+    await runCanvasAnnouncementScan(env, { now: scheduledAt });
   } catch (error) {
     console.warn('cron: canvas scan failed', error instanceof Error ? error.message : error);
   }
   try {
-    await runCanvasGradesSync(env);
+    await runCanvasGradesSync(env, { now: scheduledAt });
   } catch (error) {
     console.warn('cron: canvas grades sync failed', error instanceof Error ? error.message : error);
   }
@@ -646,8 +649,13 @@ export default {
     }
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    // Two crons so the Canvas scan (Canvas + AI + push) and the hourly pushes each get their own
-    // per-invocation subrequest / D1 query budget (Workers Free: 50 each).
-    ctx.waitUntil(controller.cron === CANVAS_SCAN_CRON ? runCanvasCronJobs(env) : runHourlyJobs(env));
+    const scheduledAt = new Date(controller.scheduledTime);
+    if (controller.cron === CANVAS_TICK_CRON || controller.cron === CANVAS_SCAN_CRON) {
+      ctx.waitUntil(runCanvasCronJobs(env, scheduledAt));
+    } else if (controller.cron === HOURLY_CRON) {
+      ctx.waitUntil(runHourlyJobs(env));
+    } else if (controller.cron !== LEGACY_CANVAS_CRON) {
+      console.warn('cron: unrecognized schedule', controller.cron);
+    }
   },
 };
