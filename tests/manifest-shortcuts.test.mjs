@@ -105,16 +105,18 @@ test('renderShortcutIconPng: her kısayol için geçerli 96×96 RGBA PNG üretir
     const raw = inflateSync(Buffer.concat(idat.map((c) => c.data)));
     assert.equal(raw.length, 96 * (1 + 96 * 4));
 
-    // Hem koyu zemin (#212121) hem açık ikon (#f1f1f1) pikselleri bulunmalı (boş/tek renk değil).
+    // Hem koyu zemin (#344239) hem açık ikon (#f6f8f5) pikselleri bulunmalı (boş/tek renk değil).
     let darkPixels = 0;
     let lightPixels = 0;
     for (let y = 0; y < 96; y++) {
       const rowStart = y * (1 + 96 * 4) + 1;
       for (let x = 0; x < 96; x++) {
         const r = raw[rowStart + x * 4];
+        const g = raw[rowStart + x * 4 + 1];
+        const b = raw[rowStart + x * 4 + 2];
         const a = raw[rowStart + x * 4 + 3];
         assert.equal(a, 255);
-        if (r === 0x21) darkPixels++;
+        if (r === 0x34 && g === 0x42 && b === 0x39) darkPixels++;
         if (r >= 0xd0) lightPixels++;
       }
     }

@@ -25,16 +25,16 @@ test('favicon.svg uses Ritim gray-green palette and icons match required sizes',
   assert.deepEqual(pngDimensions(publicFile('icon-maskable.png')), { width: 512, height: 512 });
 });
 
-test('index.html and manifest.webmanifest reference v=ritim-3 icons', () => {
+test('index.html and manifest.webmanifest reference v=ritim-4 icons', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.match(html, /href="\/favicon\.svg\?v=ritim-3"/);
-  assert.match(html, /href="\/apple-touch-icon\.png\?v=ritim-3"/);
+  assert.match(html, /href="\/favicon\.svg\?v=ritim-4"/);
+  assert.match(html, /href="\/apple-touch-icon\.png\?v=ritim-4"/);
 
   const manifest = JSON.parse(readFileSync(publicFile('manifest.webmanifest'), 'utf8'));
   const iconSrcs = manifest.icons.map((i) => `${i.src}:${i.sizes}:${i.purpose}`);
   assert.deepEqual(iconSrcs, [
-    '/icon-192.png?v=ritim-3:192x192:any',
-    '/icon-512.png?v=ritim-3:512x512:any',
-    '/icon-maskable.png?v=ritim-3:512x512:maskable',
+    '/icon-192.png?v=ritim-4:192x192:any',
+    '/icon-512.png?v=ritim-4:512x512:any',
+    '/icon-maskable.png?v=ritim-4:512x512:maskable',
   ]);
 });

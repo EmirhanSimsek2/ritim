@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `471a9c91-cd2b-4a02-a4c0-18b0a34db425`** (2026-12-20, `feat/ui-fixes-2026-12-20`: reading book pre-fill & history picker, sage gray-green geometric `r.` logo & PWA/Apple icons `?v=ritim-3`, iPhone modal stacking & safe-area layout fix; no migration).
-- Rollback target: `ced91db1-c8b1-4af0-95b4-de54345d2fe0`. Backup: `ritim-yedek-UI-FIXES-ONCESI-2026-12-20.sql`.
+- Current: **Version `a8db1932-0bf8-4b2b-a1ea-bc1255a754d4`** (2026-12-20, cadence-bars `favicon.svg` + PNG icons `?v=ritim-4`, sage-ink shortcut icons `shortcut-note.svg`/`shortcut-voice.svg`, theme-aware `<BrandMark />` component; no migration).
+- Rollback target: `471a9c91-cd2b-4a02-a4c0-18b0a34db425`. Backup: `ritim-yedek-LOGO-2026-12-20.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
