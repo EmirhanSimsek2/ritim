@@ -492,7 +492,7 @@ export default function Tracker({
     <QuickCapture
       mode={quickOverlay?.type === 'capture' ? quickOverlay.mode : null}
       onOpenMode={(mode) => {
-        setModal(null);
+        if (modal) return;
         setQuickOverlay({ type: 'capture', mode });
       }}
       onClose={() => setQuickOverlay(closeCaptureOverlay)}

@@ -20,6 +20,9 @@ const messages = {
 
   'readingForm.book': 'Kitap / kitaplar',
   'readingForm.bookPlaceholder': 'İstersen kitabın adını yaz',
+  'readingForm.clearBook': 'Kitap adını temizle',
+  'readingForm.recentBooks': 'Önceki kitaplar',
+  'readingForm.allBooks': 'Diğer önceki kitaplar…',
   'readingForm.pages': 'Bugün okuduğun toplam sayfa',
   'readingForm.pagesPlaceholder': 'Örn. 18',
   'readingForm.delete': 'Bu günün okuma kaydını sil',

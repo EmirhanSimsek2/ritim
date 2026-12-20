@@ -18,6 +18,62 @@
     overflow-x: hidden;
     overflow-y: auto;
     overscroll-behavior-y: contain;
-    -webkit-overflow-scrolling: touch;
   }
+  /* Inline long forms inside .page-content stay clear of the fixed bottom nav and + Spark button. */
+  .app-shell > .main > .page-content {
+    padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+  .modal-backdrop {
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 12px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .modal {
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+    scroll-padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  }
+  .quick-dialog {
+    max-height: calc(100dvh - 32px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px));
+    overscroll-behavior: contain;
+  }
+  .sched-modal-sheet {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* Modals rendered inside .main (Day plan BlockDialog, Habits, Inventory, Notes, Projects) must stack
+   above the fixed navigation bar and never be covered or closed by the + Spark button. */
+.app-shell:has(
+  .main .modal-backdrop,
+  .main .sched-modal-backdrop,
+  .main .course-photo-lightbox,
+  .main .note-lightbox-backdrop,
+  .main .note-action-backdrop
+) > .main {
+  position: relative;
+  z-index: 100;
+}
+
+.app-shell:has(
+  .modal-backdrop,
+  .sched-modal-backdrop,
+  .course-photo-lightbox,
+  .note-lightbox-backdrop,
+  .note-action-backdrop,
+  .quick-backdrop
+) > .sidebar {
+  z-index: 1;
+  pointer-events: none;
+}
+
+.app-shell:has(
+  .modal-backdrop,
+  .sched-modal-backdrop,
+  .course-photo-lightbox,
+  .note-lightbox-backdrop,
+  .note-action-backdrop,
+  .quick-backdrop
+) .quick-fab-wrap {
+  display: none;
 }
