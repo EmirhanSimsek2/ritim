@@ -206,8 +206,8 @@ self.addEventListener('push', (event) => {
     self.registration.showNotification(data.title, {
       body: data.body,
       tag: data.tag,
-      icon: '/icon-192.png?v=ritim-3',
-      badge: '/icon-192.png?v=ritim-3',
+      icon: '/icon-192.png?v=ritim-4',
+      badge: '/icon-192.png?v=ritim-4',
       data: { url: data.url },
     }),
   );

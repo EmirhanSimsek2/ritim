@@ -23,9 +23,9 @@ export const SHORTCUT_ICONS = [
   },
 ];
 
-// Mevcut `icon-192.png` / `favicon.svg` obsidian paletiyle uyumlu zemin ve ikon rengi.
-const BG_RGB = [0x21, 0x21, 0x21];
-const FG_RGB = [0xf1, 0xf1, 0xf1];
+// Sage gray-green palette (--ink #344239 background, --paper #f6f8f5 foreground) matching the brand mark.
+const BG_RGB = [0x34, 0x42, 0x39];
+const FG_RGB = [0xf6, 0xf8, 0xf5];
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const SUPERSAMPLE = 4;
 

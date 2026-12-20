@@ -4,6 +4,7 @@ import FocusView from './components/FocusView';
 import OfflineBanner from './components/OfflineBanner';
 import { shouldRemindBackup, snoozeBackup } from './lib/backup-reminder';
 import ErrorBoundary from './components/ErrorBoundary';
+import BrandMark from './components/BrandMark';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import CommandPalette from './components/CommandPalette';
@@ -323,7 +324,7 @@ export default function Tracker({
   if (loading && !data)
     return (
       <main className="load-screen">
-        <span className="brand-mark">r.</span>
+        <BrandMark />
         <h1>Ritim</h1>
         <p>{t('shell.loadingRecords')}</p>
         {error && (
