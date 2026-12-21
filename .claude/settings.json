@@ -39,6 +39,7 @@
     "ask": [
       "Bash(npm install *)",
       "Bash(npm run dev *)",
+      "Bash(npm run deploy*)",
       "Bash(wrangler *)",
       "Bash(npx wrangler *)",
       "Bash(git push *)",
@@ -50,13 +51,8 @@
       "Write(./package.json)"
     ],
     "deny": [
-      "Bash(npm run deploy*)",
-      "Bash(wrangler deploy*)",
-      "Bash(npx wrangler deploy*)",
       "Bash(wrangler secret*)",
       "Bash(npx wrangler secret*)",
-      "Bash(wrangler * --remote*)",
-      "Bash(npx wrangler * --remote*)",
       "Bash(git push --force*)",
       "Bash(git push -f*)",
       "Bash(git push * --force*)",
