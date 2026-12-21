@@ -13,7 +13,7 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 | :--- | :--- | :--- |
 | Yeni iş planlatmak | `/gorev <kısa istek>` veya `görev yaz: …` | `docs/handoff/TASK.md`'yi yazar, kod yazmaz |
 | Planı uygulatmak | `/uygula` veya `görevi uygula` | Kodu yazar, testleri çalıştırır, `docs/handoff/REPORT.md`'yi yazar |
-| Sonucu kontrol ettirmek | `/incele` veya `raporu incele` | Raporu ve kod farkını okur, kararını sohbette söyler |
+| Sonucu kontrol ettirmek | `/incele` veya `raporu incele` | Raporu ve kod farkını okur, kararını söyler; eksik varsa düzeltmeleri `TASK.md`'ye yazar |
 | Küçük, tek seferlik iş | İsteği doğrudan yaz | Görev dosyası olmadan yapar |
 | Commit | `commit et` | Sormadan commit eder (yerelde kalır) |
 | GitHub'a göndermek | `pushla` | Onay ister, sonra push eder |
@@ -33,12 +33,14 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 2. **Antigravity:** `/uygula`
    → Kod yazılır, `npm test` + `npm run build` çalışır, `REPORT.md` yazılır. Bu sırada başında durman gerekmez.
 3. **Claude Code (veya başka bir ajan):** `/incele`
-   → "Tamam" ya da "şunlar eksik" der. Eksik varsa: `şunları düzelt` veya Antigravity'ye yine `/uygula`.
+   → "Tamam" der ya da eksikleri `TASK.md`'ye yazar. Eksik varsa herhangi bir ajana (aynısı da olur)
+   `/uygula`, sonra yine `/incele`.
 4. **Herhangi bir ajan:** `commit et`, sonra `pushla`.
 5. **Canlıya almak istersen:** `deploy et`.
 6. **Telefondan / tarayıcıdan son kontrol:** giriş yap, değişen özelliği dene.
 
-Mümkünse inceleme işini uygulayan ajandan farklı bir ajana yaptır.
+Üç adımı tek bir ajana da yaptırabilirsin (ör. diğerinin kullanım sınırı bittiyse). Farklı bir ajanın
+incelemesi iyi olur ama şart değil.
 
 ## Ajanların izinleri (Claude Code)
 
