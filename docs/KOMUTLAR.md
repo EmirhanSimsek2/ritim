@@ -13,7 +13,7 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 | :--- | :--- | :--- |
 | Yeni iş planlatmak | `/gorev <kısa istek>` veya `görev yaz: …` | `docs/handoff/TASK.md`'yi yazar, kod yazmaz |
 | Planı uygulatmak | `/uygula` veya `görevi uygula` | Kodu yazar, testleri çalıştırır, `docs/handoff/REPORT.md`'yi yazar |
-| Sonucu kontrol ettirmek | `/incele` veya `raporu incele` | Raporu ve kod farkını okur, kararını söyler; eksik varsa düzeltmeleri `TASK.md`'ye yazar |
+| Sonucu kontrol ettirmek | `/incele` veya `raporu incele` | Raporu ve kod farkını okur, kararını söyler; eksik varsa önerilerini `TASK.md`'ye yazar |
 | Küçük, tek seferlik iş | İsteği doğrudan yaz | Görev dosyası olmadan yapar |
 | Commit | `commit et` | Sormadan commit eder (yerelde kalır) |
 | GitHub'a göndermek | `pushla` | Onay ister, sonra push eder |
@@ -33,7 +33,7 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 2. **Antigravity:** `/uygula`
    → Kod yazılır, `npm test` + `npm run build` çalışır, `REPORT.md` yazılır. Bu sırada başında durman gerekmez.
 3. **Claude Code (veya başka bir ajan):** `/incele`
-   → "Tamam" der ya da eksikleri `TASK.md`'ye yazar. Eksik varsa herhangi bir ajana (aynısı da olur)
+   → "Tamam" der ya da önerilerini `TASK.md`'ye yazar. Eksik varsa herhangi bir ajana (aynısı da olur)
    `/uygula`, sonra yine `/incele`.
 4. **Herhangi bir ajan:** `commit et`, sonra `pushla`.
 5. **Canlıya almak istersen:** `deploy et`.
@@ -41,6 +41,12 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 
 Üç adımı tek bir ajana da yaptırabilirsin (ör. diğerinin kullanım sınırı bittiyse). Farklı bir ajanın
 incelemesi iyi olur ama şart değil.
+
+**İnceleme önerileri:** `/incele` bulduklarını emir olarak değil öneri olarak yazar: `[must]` (hata, kırık test,
+kural ihlali) veya `[should]` (iyileştirme). `/uygula` her birini değerlendirir: katıldığını yapar, katılmadığını
+gerekçesiyle reddeder ve raporda hangisini yapıp hangisini reddettiğini yazar. Bir `must` maddesini reddetmeden önce
+sana sorar. İnceleyen reddedilen bir maddeye en fazla bir kez itiraz eder; yine anlaşamazlarsa iki görüş raporun
+Özet'ine yazılır ve kararı sen verirsin. Bir maddeyi istemiyorsan `/uygula 2'yi yapma` yazman yeterli.
 
 ## Ajanların izinleri (Claude Code)
 

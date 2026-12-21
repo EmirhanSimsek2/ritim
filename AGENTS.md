@@ -58,12 +58,14 @@ role. Agents do not share chat history; these two files are the only channel (ol
 | :--- | :--- | :--- | :--- |
 | `/gorev …` · "görev yaz: …" | Planner | `docs/STATUS.md` if needed | `docs/handoff/TASK.md` (no code) |
 | `/uygula` · "görevi uygula" | Implementer | `docs/handoff/TASK.md` | code + `docs/handoff/REPORT.md` |
-| `/incele` · "raporu incele" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; if fixes are needed, `## Review fixes` at the end of `TASK.md` (no code) |
+| `/incele` · "raporu incele" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; if not approved, `## Review findings` at the end of `TASK.md` (no code) |
 
 - Slash commands `/gorev`, `/uygula`, `/incele` are identical copies in `.claude/skills/`, `.agents/skills/` and
   `.github/skills/` (Claude Code, Antigravity, VS Code Copilot); keep the three in sync.
-- `## Review fixes`: the reviewer writes it at the end of `TASK.md` (replacing an old one); the implementer then
-  does only those fixes, lists them in `REPORT.md` and deletes the section. A new task overwrites it anyway.
+- `## Review findings` (end of `TASK.md`) are suggestions, not orders: `[must]` = bug, failing check, rule or
+  `Done when`; `[should]` = the rest. The implementer applies what it agrees with, rejects the rest with evidence
+  (rejecting a `must` needs the user's OK), lists each as applied/rejected in `REPORT.md` and deletes the section.
+  The reviewer may re-raise a rejected item once; after that the user decides. The user's own note always wins.
 - Overwrite `TASK.md` / `REPORT.md` for each task; never create other report files in `docs/` (old ones live in
   `docs/archive/`). One agent may do all three roles in turn.
 - Do not paste file contents into either file; refer to paths and line numbers.
