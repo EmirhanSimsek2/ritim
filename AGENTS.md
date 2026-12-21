@@ -44,3 +44,25 @@ The app runs in production with real personal data.
 - **Smoke tests:** One `tests/smoke/<case>.smoke.mjs` file per mounted state, using `tests/smoke/harness.mjs`. Never mount
   two states in one file or import `entry.js` with query params (with lazy chunks, `main.tsx` would run twice).
 - **Components:** Keep them small, readable and reusable.
+
+## Status
+- `docs/STATUS.md` holds current state, "Next target" and "Open questions" (short). History: `git log`; archived logs
+  in `docs/archive/` (read only when needed). Update STATUS only if "Next target" or "Open questions" actually changed.
+
+## Handoff protocol (plan → implement → review)
+Roles belong to the task, not to a tool: any agent may plan, implement or review. The user's command decides the
+role. Agents do not share chat history; these two files are the only channel (old versions: `git log`).
+
+| User says | Role | Read | Write |
+| :--- | :--- | :--- | :--- |
+| "görev yaz: …" / "plan the task: …" | Planner | `docs/STATUS.md` if needed | `docs/handoff/TASK.md` (no code) |
+| "görevi uygula" / "run the task" | Implementer | `docs/handoff/TASK.md` | code + `docs/handoff/REPORT.md` |
+| "raporu incele" / "review the report" | Reviewer | `REPORT.md` + `git diff` | verdict in chat; fixes only if asked |
+
+- Overwrite `TASK.md` / `REPORT.md` for each task. Prefer a different agent for review than the implementer.
+- Do not paste file contents into either file; refer to paths and line numbers.
+- `TASK.md` (≤ 40 lines): `# Task: <title>  Branch: <branch>  Planner: <agent>`, then sections
+  `Goal` (1–3 lines), `Scope` (files to touch / not to touch), `Steps` (numbered), `Done when` (commands + visible result).
+- `REPORT.md` (≤ 50 lines, English): `# Report: <title>  Branch: <branch>  Commit: <sha|uncommitted>  Implementer: <agent>`,
+  then `Özet` (2–3 lines in Turkish), `Changed` (file — why), `Verification` (exact commands + pass/fail counts),
+  `Risks / open questions`, `Next step` (exactly one).
