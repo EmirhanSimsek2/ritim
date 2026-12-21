@@ -121,27 +121,29 @@ async function body(request: Request, max = 250000) {
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
-    const path = new URL(request.url).pathname;
-    if (path === '/mcp') {
-      return mcpRequest(request, env, authenticateOAuthToken);
-    }
-    if (path.startsWith('/.well-known/oauth-') || path.startsWith('/oauth/')) {
-      const oauthRes = await mcpOAuthRequest(request, path, env, () => signedIn(request, env));
-      if (oauthRes) return oauthRes;
-    }
-    if (path === '/api/sleep-sync') {
-      return sleepSyncRequest(request, env);
-    }
-    if (path === '/api/mail-ingest') {
-      return mailIngestRequest(request, env);
-    }
-    if (!path.startsWith('/api/')) return env.ASSETS.fetch(request);
-    if (
-      request.method !== 'GET' &&
-      request.headers.get('origin') !== new URL(request.url).origin
-    )
-      return reply({ error: 'İsteğin kaynağı doğrulanamadı.', code: 'origin_mismatch' }, 403);
+    let path = '';
     try {
+      const url = new URL(request.url);
+      path = url.pathname;
+      if (path === '/mcp') {
+        return await mcpRequest(request, env, authenticateOAuthToken);
+      }
+      if (path.startsWith('/.well-known/oauth-') || path.startsWith('/oauth/')) {
+        const oauthRes = await mcpOAuthRequest(request, path, env, () => signedIn(request, env));
+        if (oauthRes) return oauthRes;
+      }
+      if (path === '/api/sleep-sync') {
+        return await sleepSyncRequest(request, env);
+      }
+      if (path === '/api/mail-ingest') {
+        return await mailIngestRequest(request, env);
+      }
+      if (!path.startsWith('/api/')) return await env.ASSETS.fetch(request);
+      if (
+        request.method !== 'GET' &&
+        request.headers.get('origin') !== url.origin
+      )
+        return reply({ error: 'İsteğin kaynağı doğrulanamadı.', code: 'origin_mismatch' }, 403);
       if (path === '/api/login' && request.method === 'POST') {
         if (!/^[a-f0-9]{64}$/.test(env.LOGIN_KEY_HASH ?? ''))
           return reply({ error: 'Giriş henüz yapılandırılmadı.', code: 'login_not_configured' }, 503);
@@ -639,10 +641,19 @@ export default {
         return reply({ error: 'İstek biçimini kontrol et.', code: 'invalid_request' }, 400);
       if (error instanceof Error && error.message === 'İstek çok büyük.')
         return reply({ error: error.message, code: 'too_large' }, 413);
+      const requestId = crypto.randomUUID();
+      const errorName = error instanceof Error && error.name ? error.name : 'UnknownError';
+      console.error('worker: unhandled error', {
+        requestId,
+        method: request.method,
+        path,
+        error: errorName,
+      });
       return reply(
         {
           error: 'İşlem tamamlanamadı. Bağlantını kontrol edip yeniden dene.',
           code: 'server_unavailable',
+          requestId,
         },
         503,
       );

@@ -61,7 +61,16 @@ test('OAuth 2.1 + PKCE + DCR: claude.ai Custom Connector tam akışı, yanlış 
     const authUrl = `${ORIGIN}/oauth/authorize?client_id=${encodeURIComponent(client.client_id)}&redirect_uri=${encodeURIComponent('https://claude.ai/api/mcp/auth_callback')}&response_type=code&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&scope=mcp-read+mcp-append&state=xyz`;
     const getAuth = await worker.fetch(new Request(authUrl), env);
     assert.equal(getAuth.status, 200);
-    assert.match(await getAuth.text(), /Claude iOS/);
+    const consentHtml = await getAuth.text();
+    assert.match(consentHtml, /Claude iOS/);
+    assert.match(consentHtml, /hafta kayıtlarını, ders notunu ve planlanan konuları değiştirebilir/);
+    assert.match(consentHtml, /Silme kapalıdır/);
+    assert.doesNotMatch(consentHtml, /allow_delete/);
+    const readOnlyHtml = await (
+      await worker.fetch(new Request(authUrl.replace('mcp-read+mcp-append', 'mcp-read')), env)
+    ).text();
+    assert.match(readOnlyHtml, /kayıt ekleyemez ve değiştiremez/);
+    assert.doesNotMatch(readOnlyHtml, /planlanan konuları değiştirebilir/);
 
     // 4) Authorize POST (kişisel anahtarla onay -> 302 redirect + tek kullanımlık code)
     const form = new FormData();
@@ -170,6 +179,107 @@ test('OAuth 2.1 + PKCE + DCR: claude.ai Custom Connector tam akışı, yanlış 
     assert.equal(mcpRes.status, 200);
     const mcpJson = await mcpRes.json();
     assert.equal(mcpJson.result.isError, false);
+  } finally {
+    close();
+  }
+});
+
+test('OAuth mcp-delete: keşif belgeleri listeler, onay kutusu varsayılan işaretli değildir, işaretlenmezse verilmez', async () => {
+  const { DB, close } = sqliteD1();
+  try {
+    const loginKey = 'g'.repeat(40);
+    const env = { DB, LOGIN_KEY_HASH: await digest(loginKey), ASSETS: { fetch: async () => new Response('ok') } };
+    const prm = await (await worker.fetch(new Request(`${ORIGIN}/.well-known/oauth-protected-resource`), env)).json();
+    assert.deepEqual(prm.scopes_supported, ['mcp-read', 'mcp-append', 'mcp-delete']);
+    const asm = await (await worker.fetch(new Request(`${ORIGIN}/.well-known/oauth-authorization-server`), env)).json();
+    assert.deepEqual(asm.scopes_supported, ['mcp-read', 'mcp-append', 'mcp-delete']);
+
+    const client = await (
+      await worker.fetch(
+        new Request(`${ORIGIN}/oauth/register`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ client_name: 'Claude', redirect_uris: ['https://claude.ai/api/mcp/auth_callback'] }),
+        }),
+        env,
+      )
+    ).json();
+    const verifier = 'w'.repeat(48);
+    const challenge = await sha256B64Url(verifier);
+
+    // GET ekranı mcp-delete istendiğinde işaretlenmemiş kutu gösterir ve eski yanlış cümleyi içermez
+    const getAuth = await worker.fetch(
+      new Request(
+        `${ORIGIN}/oauth/authorize?client_id=${encodeURIComponent(client.client_id)}&redirect_uri=${encodeURIComponent('https://claude.ai/api/mcp/auth_callback')}&response_type=code&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256&scope=mcp-read+mcp-append+mcp-delete&state=s1`,
+      ),
+      env,
+    );
+    const html = await getAuth.text();
+    assert.match(html, /type="checkbox" name="allow_delete" value="1">/);
+    assert.doesNotMatch(html, /name="allow_delete"[^>]*checked/);
+    assert.doesNotMatch(html, /Silme ve geçmiş tarih değiştirme hiçbir zaman açık değildir/);
+    assert.match(html, /planlanan konuları değiştirebilir/);
+
+    async function exchange(extraFields) {
+      const form = new FormData();
+      form.set('client_id', client.client_id);
+      form.set('redirect_uri', 'https://claude.ai/api/mcp/auth_callback');
+      form.set('code_challenge', challenge);
+      form.set('state', 's1');
+      form.set('scope', 'mcp-read mcp-append mcp-delete');
+      form.set('decision', 'approve');
+      form.set('login_key', loginKey);
+      for (const [k, v] of Object.entries(extraFields)) form.set(k, v);
+      const res = await worker.fetch(new Request(`${ORIGIN}/oauth/authorize`, { method: 'POST', body: form }), env);
+      const code = new URL(res.headers.get('location')).searchParams.get('code');
+      const tok = await (
+        await worker.fetch(
+          new Request(`${ORIGIN}/oauth/token`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+              grant_type: 'authorization_code',
+              code,
+              code_verifier: verifier,
+              redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
+              client_id: client.client_id,
+            }),
+          }),
+          env,
+        )
+      ).json();
+      return tok;
+    }
+
+    // Kutu işaretli değilse client scope içinde mcp-delete gönderse bile tokena verilmez
+    const withoutDelete = await exchange({});
+    assert.equal(withoutDelete.scope, 'mcp-read mcp-append');
+    const listWithout = await (
+      await worker.fetch(
+        new Request(`${ORIGIN}/mcp`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${withoutDelete.access_token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+        }),
+        env,
+      )
+    ).json();
+    assert.ok(!listWithout.result.tools.some((t) => t.name === 'delete_syllabus_item'));
+
+    // Kutu işaretlenirse mcp-delete verilir
+    const withDelete = await exchange({ allow_delete: '1' });
+    assert.equal(withDelete.scope, 'mcp-read mcp-append mcp-delete');
+    const listWith = await (
+      await worker.fetch(
+        new Request(`${ORIGIN}/mcp`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${withDelete.access_token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/list' }),
+        }),
+        env,
+      )
+    ).json();
+    assert.ok(listWith.result.tools.some((t) => t.name === 'delete_syllabus_item'));
   } finally {
     close();
   }

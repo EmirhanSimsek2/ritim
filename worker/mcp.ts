@@ -33,9 +33,9 @@ import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
 
 // v3 Faz 3: Remote MCP (Model Context Protocol — Streamable HTTP, JSON-RPC 2.0) sunucusu.
-// Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append).
-// Prompt injection ve veri kaybına karşı silme, toplu güncelleme ve geçmiş değiştirme araçları yoktur.
-// Single exception: syllabus edits (worker/mcp-syllabus-write.ts), whose delete tool requires explicit user consent.
+// Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append) + İzlence Silme (mcp-delete, ayrı izin).
+// Prompt injection ve veri kaybına karşı toplu güncelleme ve geçmiş değiştirme araçları yoktur.
+// Single exception: syllabus edits (worker/mcp-syllabus-write.ts), whose delete tool requires mcp-delete and explicit user consent.
 
 export interface McpEnv {
   DB: D1Database;
@@ -71,7 +71,7 @@ export type McpContent =
 type ToolDef = {
   name: string;
   description: string;
-  scope: 'mcp-read' | 'mcp-append';
+  scope: 'mcp-read' | 'mcp-append' | 'mcp-delete';
   inputSchema: Record<string, unknown>;
   /** Optional MCP tool annotations (e.g. destructiveHint) passed through in tools/list. */
   annotations?: Record<string, unknown>;
@@ -642,7 +642,10 @@ function allTools(): ToolDef[] {
 function visibleTools(scopes: readonly DeviceScope[]): ToolDef[] {
   const canRead = scopes.includes('mcp-read');
   const canAppend = scopes.includes('mcp-append');
-  return allTools().filter((t) => (t.scope === 'mcp-read' ? canRead : canAppend));
+  const canDelete = scopes.includes('mcp-delete');
+  return allTools().filter((t) =>
+    t.scope === 'mcp-read' ? canRead : t.scope === 'mcp-append' ? canAppend : canDelete,
+  );
 }
 
 export async function mcpRequest(
@@ -676,7 +679,7 @@ export async function mcpRequest(
     authInfo = await extraAuth(request, env);
   }
   if (!authInfo) {
-    const dev = await authenticateDeviceToken(request, env, ['mcp-read', 'mcp-append'], 'mcp');
+    const dev = await authenticateDeviceToken(request, env, ['mcp-read', 'mcp-append', 'mcp-delete'], 'mcp');
     if (!dev.ok) {
       return jsonReply(
         { error: dev.error, code: dev.code },

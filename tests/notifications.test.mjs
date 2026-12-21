@@ -208,3 +208,37 @@ test('NotificationCenter: liste, seviye, eylemler, gizle düğmesi; boşken boş
   assert.match(empty, /data-testid="notif-mark-all"[^>]*disabled|disabled[^>]*data-testid="notif-mark-all"/);
 });
 
+test('not çakışmaları kendi acil bildirimiyle Ayarlar\'a gider; envanter çakışması sayılmaz', async () => {
+  const list = buildNotifications({ ...EMPTY, sync: { failed: 0, noteConflicts: 2, error: false } });
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, 'sync:note-conflicts:2');
+  assert.equal(list[0].level, 'urgent');
+  assert.equal(list[0].category, 'sync');
+  assert.deepEqual(list[0].title, { key: 'notif.noteConflicts', params: { count: 2 } });
+  assert.deepEqual(list[0].actions[0].action, { kind: 'navigate', tab: 'settings' });
+
+  // Gerçek outbox'ta yalnızca envanter çakışması varken status.conflicts > 0 olsa da not çakışması 0 sayılır.
+  await import('fake-indexeddb/auto');
+  const { IDBFactory } = await import('fake-indexeddb');
+  const localDb = await import('../src/lib/local-db.ts');
+  const outbox = await import('../src/lib/outbox.ts');
+  const { createSyncEngine } = await import('../src/lib/sync.ts');
+  localDb.resetLocalDbForTests();
+  globalThis.indexedDB = new IDBFactory();
+
+  const seq = await outbox.enqueueInventoryPut(
+    { id: 'inv-nc-1', name: 'LED', category: 'LED', spec: '', quantity: 1, createdAt: 1, updatedAt: 1, version: 1 },
+    1,
+  );
+  const entry = (await outbox.listOutbox()).find((e) => e.seq === seq);
+  await outbox.saveOutboxEntry({ ...entry, status: 'conflict', error: 'conflict' });
+  const engine = createSyncEngine();
+  assert.equal((await engine.status()).conflicts, 1);
+  assert.equal((await engine.noteConflicts()).length, 0);
+  const none = buildNotifications({
+    ...EMPTY,
+    sync: { failed: 0, noteConflicts: (await engine.noteConflicts()).length, error: false },
+  });
+  assert.deepEqual(none, []);
+});
+

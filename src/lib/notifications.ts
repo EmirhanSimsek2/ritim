@@ -37,7 +37,7 @@ export interface NotificationInput {
   upcomingExams: readonly { id: string; label: string; courseName: string; daysLeft: number }[];
   readingStatus: ReadingGoalStatus | null;
   backup: { due: boolean; days: number | null };
-  sync: { failed: number; error: boolean };
+  sync: { failed: number; noteConflicts?: number; error: boolean };
   staleProjects: readonly { id: string; name: string; days: number }[];
   lowStockCount: number;
   /** v3.1 Paket 4: etkin mail-ingest anahtarı 48 saattir istek almadı. */
@@ -129,7 +129,7 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
     });
   }
 
-  // 5. Senkron: kalıcı hatalı kuyruk işleri ve son kaydın sunucuya ulaşmaması.
+  // 5. Senkron: kalıcı hatalı kuyruk işleri, not çakışmaları ve son kaydın sunucuya ulaşmaması.
   const goSync = { label: 'notif.goSettings' as const, action: { kind: 'navigate', tab: 'settings' } as const };
   if (input.sync.failed > 0) {
     list.push({
@@ -137,6 +137,16 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
       category: 'sync',
       level: 'urgent',
       title: { key: 'notif.syncFailed', params: { count: input.sync.failed } },
+      actions: [goSync],
+    });
+  }
+  const noteConflicts = input.sync.noteConflicts ?? 0;
+  if (noteConflicts > 0) {
+    list.push({
+      id: `sync:note-conflicts:${noteConflicts}`,
+      category: 'sync',
+      level: 'urgent',
+      title: { key: 'notif.noteConflicts', params: { count: noteConflicts } },
       actions: [goSync],
     });
   }
