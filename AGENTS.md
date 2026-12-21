@@ -48,6 +48,7 @@ The app runs in production with real personal data.
 ## Status
 - `docs/STATUS.md` holds current state, "Next target" and "Open questions" (short). History: `git log`; archived logs
   in `docs/archive/` (read only when needed). Update STATUS only if "Next target" or "Open questions" actually changed.
+- `docs/KOMUTLAR.md` is a user-only guide (Turkish): never read, search or load it; it adds nothing for agents.
 
 ## Handoff protocol (plan → implement → review)
 Roles belong to the task, not to a tool: any agent may plan, implement or review. The user's command decides the
