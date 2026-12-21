@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-21
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-22
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `0b7b9864-0505-487f-a6c1-536a78d22dfe`** (2026-12-21, `main` at `cdc7696`: UI fixes + cadence-bars logo merged with instant Canvas grade notifications `1ede99f`; migration `0015` was already applied remote).
-- Rollback target: `a8db1932-0bf8-4b2b-a1ea-bc1255a754d4`. Backup: `ritim-yedek-MAIN-MERGE-ONCESI-2026-12-21.sql`.
+- Current: **Version `5aebc71a-3b87-4026-89b7-f75e9d8f67d2`** (2026-12-22, `main` at `6971d01`: first audit batch — note conflicts, worker error logging, MCP delete scope; no migration).
+- Rollback target: `0b7b9864-0505-487f-a6c1-536a78d22dfe`. Backup: `ritim-yedek-DENETIM-ONCESI-2026-12-22.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 

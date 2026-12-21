@@ -5,7 +5,10 @@ Run these commands in order from `C:\Projects\ritim`. AI agents run remote Cloud
 Full historical deployment log (2026-11-19 to 2026-12-09, Turkish): `docs/archive/CANLIYA_CIKIS_ARSIV.md`.
 
 ## 0. Prerequisites (one-time)
-- `npx wrangler whoami` must point to the Cloudflare account hosting `ritim-habit-tracker` and `ritim-db` (`1531` email). Otherwise run `npx wrangler logout` then `npx wrangler login`.
+- `npx wrangler whoami` must point to the Cloudflare account hosting `ritim-habit-tracker` and `ritim-db` (`1531` email).
+  This PC uses two accounts, so Ritim has its own Wrangler profile `ritim`; the default login belongs to Power Studio, so
+  do not `logout`. Bind it once with `npx wrangler auth activate ritim C:\Projects\ritim`; until then add
+  `--profile ritim` to every remote command. If the login expired: `npx wrangler auth create ritim`.
 - Root `wrangler.jsonc` must exist (gitignored; copied from `wrangler.example.jsonc` with real `account_id` and `database_id`).
 - Dry-run check (uploads nothing): `npm run build` then `npx wrangler deploy --dry-run`. Verify bindings: `env.DB`, `env.MEDIA`, `env.AI`, `env.ASSETS`.
 
@@ -80,6 +83,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-22 | First audit batch (PR 2, merge `54c4edd`; deployed from `main` at `6971d01`): note conflicts surfaced in sync failures, worker error logging, separate MCP delete scope, consent page fixes; no migration, crons unchanged. Backup: `ritim-yedek-DENETIM-ONCESI-2026-12-22.sql`. | `5aebc71a-3b87-4026-89b7-f75e9d8f67d2` | `0b7b9864-0505-487f-a6c1-536a78d22dfe` |
 | 2026-12-21 | `main` merge (`cdc7696`): `feat/ui-fixes-2026-12-20` (reading book picker, iPhone modal fix, cadence-bars logo) + instant Canvas grade notifications (`1ede99f`, 15-min grade checks via the per-minute tick); migration `0015_canvas_grade_notifications.sql` was already applied remote (`migrations list` clean). Live crons unchanged: `0 * * * *`, `30 * * * *` (legacy, ignored), `* * * * *`. Backup: `ritim-yedek-MAIN-MERGE-ONCESI-2026-12-21.sql`. | `0b7b9864-0505-487f-a6c1-536a78d22dfe` | `a8db1932-0bf8-4b2b-a1ea-bc1255a754d4` |
 | 2026-12-20 | New Ritim cadence-bars logo & unified brand suite: Concept 3 `favicon.svg` + regenerated PNG icons (`?v=ritim-4`), sage-ink shortcut icons (`#344239` / `#f6f8f5` in `shortcut-note.svg`, `shortcut-voice.svg`, `shortcut-icons.mjs`), and theme-aware `<BrandMark />` SVG (`src/components/BrandMark.tsx`, `globals.css`, `glass.css`); no migration. Backup: `ritim-yedek-LOGO-2026-12-20.sql`. | `a8db1932-0bf8-4b2b-a1ea-bc1255a754d4` | `471a9c91-cd2b-4a02-a4c0-18b0a34db425` |
 | 2026-12-20 | UI fixes & new logo (`feat/ui-fixes-2026-12-20`): reading book pre-fill & history picker (`extractRecentBooks`, `ReadingForm`), sage gray-green geometric `r.` SVG logo & regenerated PWA/Apple icons (`?v=ritim-3`), iPhone modal stacking & safe-area padding fix (`mobile-shell.css`, `quick-capture.css`, `Tracker.tsx`); no migration. Backup: `ritim-yedek-UI-FIXES-ONCESI-2026-12-20.sql`. | `471a9c91-cd2b-4a02-a4c0-18b0a34db425` | `ced91db1-c8b1-4af0-95b4-de54345d2fe0` |
