@@ -156,6 +156,15 @@ export interface SyncFailure {
   discardable: boolean;
 }
 
+/** Çakışma (`conflict`) nedeniyle bekleyen not işi; Ayarlar'da çözülür. */
+export interface NoteConflict {
+  seq: number;
+  kind: 'note-put' | 'note-delete';
+  localTitle: string;
+  serverTitle: string | null;
+  error: string;
+}
+
 export interface FlushResult {
   sent: number;
   remaining: number;
@@ -565,6 +574,21 @@ export function createSyncEngine(options: SyncOptions = {}) {
           label = (await localGet<MediaBlobRecord>('media-blobs', e.mediaId))?.name ?? '';
         }
         out.push({ seq: e.seq, kind: e.kind, label, error: e.error ?? '', discardable: isMediaEntry(e) });
+      }
+      return out;
+    },
+    /** Çakışma (`conflict`) nedeniyle bekleyen not işleri (en eski önce). */
+    async noteConflicts(): Promise<NoteConflict[]> {
+      const out: NoteConflict[] = [];
+      for (const e of await listOutbox()) {
+        if (e.status !== 'conflict' || e.seq === undefined) continue;
+        if (e.kind !== 'note-put' && e.kind !== 'note-delete') continue;
+        const localTitle =
+          e.kind === 'note-put'
+            ? String((e.payload.note as Note | undefined)?.title ?? '')
+            : ((e.noteId ? (await localGet<NoteRecord>('notes', e.noteId))?.note.title : undefined) ?? '');
+        const serverTitle = e.serverNote ? String(e.serverNote.title ?? '') : null;
+        out.push({ seq: e.seq, kind: e.kind, localTitle, serverTitle, error: e.error ?? '' });
       }
       return out;
     },

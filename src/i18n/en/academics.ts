@@ -137,6 +137,7 @@ const messages = {
   'notif.examInDays': 'Exam in {count} days',
   'notif.readingMissed': 'No reading logged today yet',
   'notif.syncFailed': '{count} changes could not be sent to the server',
+  'notif.noteConflicts': '{count} note conflict(s) need attention',
   'notif.syncError': 'The last save did not reach the server',
   'notif.staleProject': '"{name}" untouched for {count} days',
   'notif.lowStock': '{count} parts are running low',

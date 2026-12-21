@@ -1,8 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import worker from '../worker/index.ts';
 import { digest } from '../worker/crypto.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
+import { loadComponent } from './helpers/load-tsx.mjs';
 import { shiftDate, today } from '../src/lib/model.ts';
 
 const ORIGIN = 'https://ritim.test';
@@ -310,4 +313,12 @@ test('MCP uçtan uca: initialize, salt okunur araçlar ve dar kapsamlı ekleme a
   } finally {
     close();
   }
+});
+
+test('McpSettings: silme seçeneği varsayılan işaretli değildir', () => {
+  const { default: McpSettings } = loadComponent('../src/components/McpSettings.tsx', import.meta.url);
+  const html = renderToStaticMarkup(createElement(McpSettings, { demo: false, readOnly: false }));
+  const m = html.match(/<input[^>]*data-testid="mcp-allow-delete"[^>]*>/);
+  assert.ok(m, 'mcp-allow-delete onay kutusu görünmeli');
+  assert.doesNotMatch(m[0], /checked/);
 });
