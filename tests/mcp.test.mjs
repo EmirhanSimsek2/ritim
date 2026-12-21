@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import worker from '../worker/index.ts';
 import { digest } from '../worker/crypto.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
-import { today } from '../src/lib/model.ts';
+import { shiftDate, today } from '../src/lib/model.ts';
 
 const ORIGIN = 'https://ritim.test';
 
@@ -152,7 +152,7 @@ test('MCP uçtan uca: initialize, salt okunur araçlar ve dar kapsamlı ekleme a
           arguments: {
             courseId: 'de',
             label: 'Quiz 3',
-            start: '2026-12-20',
+            start: shiftDate(today(), 7),
             note: 'AGÜ mailinden eklendi',
             source: 'Gmail / Claude MCP',
           },
