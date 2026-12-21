@@ -56,9 +56,12 @@ role. Agents do not share chat history; these two files are the only channel (ol
 
 | User says | Role | Read | Write |
 | :--- | :--- | :--- | :--- |
-| "görev yaz: …" / "plan the task: …" | Planner | `docs/STATUS.md` if needed | `docs/handoff/TASK.md` (no code) |
-| "görevi uygula" / "run the task" | Implementer | `docs/handoff/TASK.md` | code + `docs/handoff/REPORT.md` |
-| "raporu incele" / "review the report" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; fixes only if asked |
+| `/gorev …` · "görev yaz: …" | Planner | `docs/STATUS.md` if needed | `docs/handoff/TASK.md` (no code) |
+| `/uygula` · "görevi uygula" | Implementer | `docs/handoff/TASK.md` | code + `docs/handoff/REPORT.md` |
+| `/incele` · "raporu incele" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; fixes only if asked |
+
+- Slash commands `/gorev`, `/uygula`, `/incele` are identical copies in `.claude/skills/`, `.agents/skills/` and
+  `.github/skills/` (Claude Code, Antigravity, VS Code Copilot); keep the three in sync.
 
 - Overwrite `TASK.md` / `REPORT.md` for each task; never create other report files in `docs/` (old ones live in
   `docs/archive/`). Prefer a different agent for review than the implementer.
