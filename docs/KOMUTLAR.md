@@ -11,9 +11,9 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 
 | Ne istiyorsun | Yazacağın | Ajan ne yapar |
 | :--- | :--- | :--- |
-| Yeni iş planlatmak | `görev yaz: <kısa istek>` | `docs/handoff/TASK.md`'yi yazar, kod yazmaz |
-| Planı uygulatmak | `görevi uygula` | Kodu yazar, testleri çalıştırır, `docs/handoff/REPORT.md`'yi yazar |
-| Sonucu kontrol ettirmek | `raporu incele` | Raporu ve kod farkını okur, kararını sohbette söyler |
+| Yeni iş planlatmak | `/gorev <kısa istek>` veya `görev yaz: …` | `docs/handoff/TASK.md`'yi yazar, kod yazmaz |
+| Planı uygulatmak | `/uygula` veya `görevi uygula` | Kodu yazar, testleri çalıştırır, `docs/handoff/REPORT.md`'yi yazar |
+| Sonucu kontrol ettirmek | `/incele` veya `raporu incele` | Raporu ve kod farkını okur, kararını sohbette söyler |
 | Küçük, tek seferlik iş | İsteği doğrudan yaz | Görev dosyası olmadan yapar |
 | Commit | `commit et` | Sormadan commit eder (yerelde kalır) |
 | GitHub'a göndermek | `pushla` | Onay ister, sonra push eder |
@@ -21,14 +21,19 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 
 Bir araç kuralları kendiliğinden okumuyorsa ilk mesajın başına `AGENTS.md'yi oku, sonra` ekle.
 
+**Slash komutları:** `/gorev`, `/uygula`, `/incele` Claude Code, Antigravity ve VS Code Copilot sohbetinde
+aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın metin isteğin olur (`/gorev …`); `/uygula` ve
+`/incele`'nin arkasına not ekleyebilirsin. Dosyalar `.claude/skills/`, `.agents/skills/`, `.github/skills/` altında,
+üçü birebir aynı: birini değiştirirsen üçünü de değiştir. Adlarda `ö` yok, çünkü VS Code Türkçe harf kabul etmiyor.
+
 ## Örnek akış
 
-1. **Claude Code:** `görev yaz: okuma formuna günlük sayfa hedefi ekle`
+1. **Claude Code:** `/gorev okuma formuna günlük sayfa hedefi ekle`
    → `TASK.md` oluşur. İstersen açıp bak; yanlış bir şey varsa Claude'a söyle, düzeltsin.
-2. **Antigravity:** `görevi uygula`
+2. **Antigravity:** `/uygula`
    → Kod yazılır, `npm test` + `npm run build` çalışır, `REPORT.md` yazılır. Bu sırada başında durman gerekmez.
-3. **Claude Code (veya başka bir ajan):** `raporu incele`
-   → "Tamam" ya da "şunlar eksik" der. Eksik varsa: `şunları düzelt` veya Antigravity'ye yine `görevi uygula`.
+3. **Claude Code (veya başka bir ajan):** `/incele`
+   → "Tamam" ya da "şunlar eksik" der. Eksik varsa: `şunları düzelt` veya Antigravity'ye yine `/uygula`.
 4. **Herhangi bir ajan:** `commit et`, sonra `pushla`.
 5. **Canlıya almak istersen:** `deploy et`.
 6. **Telefondan / tarayıcıdan son kontrol:** giriş yap, değişen özelliği dene.
