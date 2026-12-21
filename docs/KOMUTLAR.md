@@ -1,8 +1,12 @@
 # Ritim — Komutlar ve örnek akış
 
-> Bu dosya sadece senin için. Ajanlar bu dosyayı okumuyor: Claude Code'da okuması yasak, `AGENTS.md` de diğer
-> ajanlara okumamalarını söylüyor. Bu yüzden token harcatmıyor. Bir kuralı değiştirmek istersen bu dosyayı değil,
-> `AGENTS.md`'yi değiştir.
+> Bu dosya sadece senin için. `AGENTS.md`, ajanlara sen açıkça istemedikçe bu dosyayı okumamalarını söylüyor; bu
+> yüzden normalde token harcatmıyor. Güncellemek için "KOMUTLAR.md'yi güncelle" yaz. Bir kuralı değiştirmek istersen
+> bu dosyayı değil, `AGENTS.md`'yi değiştir.
+>
+> **Senin sözün önce gelir:** Sohbette açıkça istediğin şey `AGENTS.md`'deki kuralların ve komutların üstündedir. Canlı
+> veri, gizli anahtar veya geri alınamayan bir iş söz konusuysa ajan riski söyleyip bir kez onay ister. Claude Code'un
+> izin ayarlarındaki yasaklar ise yine geçerlidir.
 
 ## Oturum açınca ne yazacaksın?
 
@@ -11,6 +15,7 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 
 | Ne istiyorsun | Yazacağın | Ajan ne yapar |
 | :--- | :--- | :--- |
+| Repoyu baştan sona denetletmek | `/denetle` veya `/denetle <konu>` | Hiçbir dosyayı değiştirmez; sohbete puanlı bir rapor yazar |
 | Yeni iş planlatmak | `/gorev <kısa istek>` veya `görev yaz: …` | `docs/handoff/TASK.md`'yi yazar, kod yazmaz |
 | Planı uygulatmak | `/uygula` veya `görevi uygula` | Kodu yazar, testleri çalıştırır, `docs/handoff/REPORT.md`'yi yazar |
 | Sonucu kontrol ettirmek | `/incele` veya `raporu incele` | Raporu ve kod farkını okur, kararını söyler; eksik varsa önerilerini `TASK.md`'ye yazar |
@@ -21,7 +26,7 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 
 Bir araç kuralları kendiliğinden okumuyorsa ilk mesajın başına `AGENTS.md'yi oku, sonra` ekle.
 
-**Slash komutları:** `/gorev`, `/uygula`, `/incele` Claude Code, Antigravity ve VS Code Copilot sohbetinde
+**Slash komutları:** `/denetle`, `/gorev`, `/uygula`, `/incele` Claude Code, Antigravity ve VS Code Copilot sohbetinde
 aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın metin isteğin olur (`/gorev …`); `/uygula` ve
 `/incele`'nin arkasına not ekleyebilirsin. Dosyalar `.claude/skills/`, `.agents/skills/`, `.github/skills/` altında,
 üçü birebir aynı: birini değiştirirsen üçünü de değiştir. Adlarda `ö` yok, çünkü VS Code Türkçe harf kabul etmiyor.
@@ -41,6 +46,10 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 
 Üç adımı tek bir ajana da yaptırabilirsin (ör. diğerinin kullanım sınırı bittiyse). Farklı bir ajanın
 incelemesi iyi olur ama şart değil.
+
+**Denetim:** `/denetle` her şeye bakar ve uzun sürer; `/denetle güvenlik` gibi konu yazarsan yalnızca ona bakar.
+Bulgular K1 (kritik), O2 (orta), D3 (düşük) gibi numaralanır. Düzeltmek istediklerini **aynı sohbette**
+`/gorev K1, O2` diye yaz, çünkü rapor dosyaya kaydedilmez. Sonra akış aynı: `/uygula`, `/incele`.
 
 **İnceleme önerileri:** `/incele` bulduklarını emir olarak değil öneri olarak yazar: `[must]` (hata, kırık test,
 kural ihlali) veya `[should]` (iyileştirme). `/uygula` her birini değerlendirir: katıldığını yapar, katılmadığını
