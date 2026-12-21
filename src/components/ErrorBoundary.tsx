@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { readLocale, t, type MessageKey } from '../i18n/index.ts';
+import BrandMark from './BrandMark';
 
 // Kök sınır LocaleProvider'ın dışında olabilir; bu yüzden hook yerine kayıtlı dil okunur.
 const TEXT_KEYS = {
@@ -36,7 +37,7 @@ export default class ErrorBoundary extends Component<Props, BoundaryState> {
     ) as Record<keyof typeof TEXT_KEYS, string>;
     const content = (
       <>
-        {!scoped && <span className="brand-mark">r.</span>}
+        {!scoped && <BrandMark />}
         {scoped ? <h2>{TEXT.title}</h2> : <h1>{TEXT.title}</h1>}
         <p>{scoped ? TEXT.scopedBody : TEXT.body}</p>
         <p className="error-boundary-note">{TEXT.reassure}</p>

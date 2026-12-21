@@ -129,7 +129,7 @@
   }
   :root[data-palette][data-style=glass] .brand small,
   :root[data-palette][data-style=glass] .nav-label { display: none; }
-  :root[data-palette][data-style=glass] .brand-mark { width: 34px; height: 34px; border-radius: 11px 11px 11px 3px; font-size: 27px; }
+  :root[data-palette][data-style=glass] .brand-mark { width: 34px; height: 34px; border-radius: 9px; }
   :root[data-palette][data-style=glass] .sidebar nav {
     display: flex; align-items: center; gap: 2px; width: auto; padding: 5px; border-radius: 999px;
     background: var(--glass-fill);

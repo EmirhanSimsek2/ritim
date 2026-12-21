@@ -21,6 +21,9 @@ const messages = {
 
   'readingForm.book': 'Book(s)',
   'readingForm.bookPlaceholder': 'Add the book title if you like',
+  'readingForm.clearBook': 'Clear book title',
+  'readingForm.recentBooks': 'Earlier books',
+  'readingForm.allBooks': 'More earlier books…',
   'readingForm.pages': 'Total pages read today',
   'readingForm.pagesPlaceholder': 'E.g. 18',
   'readingForm.delete': "Delete this day's reading record",

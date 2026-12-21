@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-19
+- **Version:** 3.1.0 · **Branch:** `feat/ui-fixes-2026-12-20` · **Last updated:** 2026-12-20
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,15 +27,15 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `ced91db1-c8b1-4af0-95b4-de54345d2fe0`** (2026-12-19, English sample data in `/onizleme` when the UI is English; README + screenshots refreshed; no migration).
-- Rollback target: `9483afdd-6e62-4d91-9fdd-8037d2b0a1f9`. Backup: `ritim-yedek-DEMO-EN-ONCESI-2026-12-19.sql`.
+- Current: **Version `a8db1932-0bf8-4b2b-a1ea-bc1255a754d4`** (2026-12-20, cadence-bars `favicon.svg` + PNG icons `?v=ritim-4`, sage-ink shortcut icons `shortcut-note.svg`/`shortcut-voice.svg`, theme-aware `<BrandMark />` component; no migration).
+- Rollback target: `471a9c91-cd2b-4a02-a4c0-18b0a34db425`. Backup: `ritim-yedek-LOGO-2026-12-20.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
 **Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
 `list_canvas_files` / `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`,
-`worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/CANVAS_DOSYALAR_RAPOR.md`, `docs/CANVAS_OCR_RAPOR.md`).
+`worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/archive/CANVAS_DOSYALAR_RAPOR.md`, `docs/archive/CANVAS_OCR_RAPOR.md`).
 Verified live 2026-12-16 on MATH165: typed PDFs return text; `Week_10.pdf` (`72787`, DCT JPEG scans) returns page images
 at 0 neurons with default `ocr:'auto'`; `Week_11_part_a.pdf` (`77082`, CCITTFaxDecode) reports `unsupported_filter`.
 Open follow-ups are under "Open questions / risks".

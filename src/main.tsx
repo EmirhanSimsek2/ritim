@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { KeyRound, LogIn } from 'lucide-react';
 import Tracker from './Tracker';
 import ErrorBoundary from './components/ErrorBoundary';
+import BrandMark from './components/BrandMark';
 import SwUpdateBanner from './components/SwUpdateBanner';
 import ThemeControl from './theme';
 import { LocaleProvider, useT, LocalText } from './i18n/index.ts';
@@ -113,13 +114,13 @@ export default function App() {
     );
   }
   if (status === 'loading') return (
-    <main className="load-screen"><span className="brand-mark">r.</span><p>{t('login.loading')}</p></main>
+    <main className="load-screen"><BrandMark /><p>{t('login.loading')}</p></main>
   );
   return (
     <main className="login-page">
       <div className="login-theme"><ThemeControl /></div>
       <section className="login-card">
-        <span className="brand-mark">r.</span>
+        <BrandMark />
         <span className="eyebrow">{t('login.eyebrow')}</span>
         <h1>{t('login.title')}</h1>
         <p>{t('login.lead')}</p>
