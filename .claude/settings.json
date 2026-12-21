@@ -60,6 +60,7 @@
       "Bash(git reset --hard*)",
       "Bash(rm -rf*)",
       "Read(./.dev.vars)",
+      "Read(./docs/KOMUTLAR.md)",
       "Edit(./.dev.vars)",
       "Write(./.dev.vars)",
       "Read(./.env*)",
