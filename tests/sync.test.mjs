@@ -475,3 +475,44 @@ test('yükleme sürerken silinen medya sunucuda yetim kalmaz ve yerel kaydı ger
   assert.equal(await localDb.localGet('media-blobs', 'media-race'), undefined, 'silinen yerel kayıt geri yazılmamalı');
   assert.equal((await outbox.listOutbox()).length, 0);
 });
+
+test('noteConflicts yalnızca çakışan not işlerini döner (envanter/failed hariç); iki çözüm de çalışır', async () => {
+  const server = fakeServer();
+  const { engine } = setup(server);
+  server.notes.set('note-c1', mkNote('note-c1', { title: 'Sunucu 1', version: 2 }));
+  server.notes.set('note-c2', mkNote('note-c2', { title: 'Sunucu 2', version: 2 }));
+  await outbox.enqueueNotePut(mkNote('note-c1', { title: 'Yerel 1' }), 1);
+  await outbox.enqueueNotePut(mkNote('note-c2', { title: 'Yerel 2' }), 1);
+  await outbox.enqueueNoteDelete('note-c3', 1);
+  await outbox.enqueueInventoryPut(
+    { id: 'inv-c1', name: 'Direnç', category: 'Direnç', spec: '', quantity: 1, createdAt: 1, updatedAt: 1, version: 1 },
+    1,
+  );
+  await engine.flush({ force: true });
+
+  // note-c3 404 olduğu için done olur; inv-c1'i elle conflict olarak işaretleyelim (envanter çakışması hariç tutulmalı).
+  const entries = await outbox.listOutbox();
+  const invEntry = entries.find((e) => e.kind === 'inventory-put');
+  assert.ok(invEntry);
+  await outbox.saveOutboxEntry({ ...invEntry, status: 'conflict', error: 'Envanter çakışması' });
+
+  const conflicts = await engine.noteConflicts();
+  assert.equal(conflicts.length, 2);
+  assert.deepEqual(
+    conflicts.map((c) => [c.kind, c.localTitle, c.serverTitle]),
+    [
+      ['note-put', 'Yerel 1', 'Sunucu 1'],
+      ['note-put', 'Yerel 2', 'Sunucu 2'],
+    ],
+  );
+
+  // 'server': sunucu sürümünü alır
+  assert.equal(await engine.resolveConflict(conflicts[0].seq, 'server'), true);
+  assert.equal((await localDb.localGet('notes', 'note-c1')).note.title, 'Sunucu 1');
+
+  // 'copy' + flush: yerel sürümü yeni kopya olarak gönderir
+  assert.equal(await engine.resolveConflict(conflicts[1].seq, 'copy'), true);
+  await engine.flush({ force: true });
+  assert.equal(server.notes.get('kopya-0001').title, 'Yerel 2 (kopya)');
+  assert.deepEqual(await engine.noteConflicts(), []);
+});

@@ -26,5 +26,5 @@
   "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu" },
   // Hourly pushes + morning digest; Canvas grades every 15 min and announcements at :30 (see CANVAS_SCAN_CRON).
   "triggers": { "crons": ["0 * * * *", "*/15 * * * *"] },
-  "observability": { "enabled": false }
+  "observability": { "enabled": true }
 }
