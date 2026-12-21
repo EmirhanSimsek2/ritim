@@ -31,17 +31,29 @@ export function useNotificationCenter({ demo, inventoryClient }: { demo: boolean
   const [notifCategories, setNotifCategories] = useState<CategoryPrefs>(() => readCategoryPrefs());
   const [notifDismissed, setNotifDismissed] = useState(() => readDismissed(today()));
   const [syncFailedCount, setSyncFailedCount] = useState(0);
+  const [noteConflictCount, setNoteConflictCount] = useState(0);
   const [lowStockCount, setLowStockCount] = useState(0);
-  // Kalıcı hatalı kuyruk işi sayısı (Ayarlar › Senkron ile aynı kaynak).
+  // Kalıcı hatalı kuyruk işi ve not çakışması sayıları (envanter çakışmaları kendi ekranında çözülür).
   useEffect(() => {
     if (demo) return;
     const engine = getSyncEngine();
     let alive = true;
+    const refreshNoteConflicts = () => {
+      void engine.noteConflicts().then(
+        (list) => alive && setNoteConflictCount(list.length),
+        () => undefined,
+      );
+    };
     void engine.failures().then(
       (list) => alive && setSyncFailedCount(list.length),
       () => undefined,
     );
-    const unsubscribe = engine.subscribe((status) => alive && setSyncFailedCount(status.failed));
+    refreshNoteConflicts();
+    const unsubscribe = engine.subscribe((status) => {
+      if (!alive) return;
+      setSyncFailedCount(status.failed);
+      refreshNoteConflicts();
+    });
     return () => {
       alive = false;
       unsubscribe();
@@ -87,6 +99,7 @@ export function useNotificationCenter({ demo, inventoryClient }: { demo: boolean
     notifDismissed,
     dismissNotifs,
     syncFailedCount,
+    noteConflictCount,
     lowStockCount,
   };
 }
@@ -130,7 +143,7 @@ export function trackerNotifications({
       date: currentDay,
     }),
     backup: { due: backupDue, days: backupInfo ? backupAgeDays(backupInfo.lastAt, now) : null },
-    sync: { failed: center.syncFailedCount, error: !isOffline && !!syncError },
+    sync: { failed: center.syncFailedCount, noteConflicts: center.noteConflictCount, error: !isOffline && !!syncError },
     staleProjects: (state.projects ?? []).flatMap((project) => {
       const days = staleActiveDays(project, now);
       return days === null ? [] : [{ id: project.id, name: project.name, days }];

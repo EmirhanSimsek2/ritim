@@ -11,6 +11,16 @@ import { loadComponent } from './helpers/load-tsx.mjs';
 
 const { default: ProjectsView } = loadComponent('../src/projects/ProjectsView.tsx', import.meta.url);
 
+async function waitFor(check, message, timeoutMs = 3000) {
+  for (let polls = Math.ceil(timeoutMs / 10); polls > 0; polls--) {
+    if (await check()) return;
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 10));
+    });
+  }
+  if (!(await check())) assert.fail(message);
+}
+
 function makeEnv() {
   const win = new Window({ url: 'http://localhost/', width: 1280, height: 900 });
   const saved = new Map();
@@ -73,6 +83,7 @@ test('ProjectsView: hızlı çift tıklamada aktarım iki kez çalışmaz ve sil
     };
 
     let allowProjectSave = true;
+    let projectSaveCalls = 0;
     await act(async () => {
       root.render(
         createElement(ProjectsView, {
@@ -81,7 +92,10 @@ test('ProjectsView: hızlı çift tıklamada aktarım iki kez çalışmaz ve sil
           inventoryClient: client,
           initialInventory: [invItem],
           initialSelectedId: 'proj-1',
-          onSaveProjects: async () => allowProjectSave,
+          onSaveProjects: async () => {
+            projectSaveCalls += 1;
+            return allowProjectSave;
+          },
         }),
       );
     });
@@ -90,12 +104,16 @@ test('ProjectsView: hızlı çift tıklamada aktarım iki kez çalışmaz ve sil
     assert.ok(transferBtn, 'Aktar düğmesi bulunmalı');
 
     // Aynı tick içinde iki kez tıkla (React re-render öncesi): ikinci tıklama çalışma kilidine takılmalı.
-    transferBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-    transferBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-    await act(async () => new Promise((r) => setTimeout(r, 10)));
+    await act(async () => {
+      transferBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      transferBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+    });
+    await waitFor(() => invSaveCalls >= 1 && typeof releaseSave === 'function', 'envanter aktarımı başlamadı');
     assert.equal(invSaveCalls, 1, 'çift tıklamada envanter yalnızca 1 kez düşülmeli');
-    releaseSave();
-    await act(async () => new Promise((r) => setTimeout(r, 20)));
+    await act(async () => {
+      releaseSave();
+    });
+    await waitFor(() => projectSaveCalls === 1, 'proje aktarımı tamamlanmadı');
 
     // Proje silme başarısız olursa (onSaveProjects -> false) seçili proje kapanmamalı.
     allowProjectSave = false;
@@ -103,8 +121,8 @@ test('ProjectsView: hızlı çift tıklamada aktarım iki kez çalışmaz ve sil
     assert.ok(delBtn, 'Projeyi sil düğmesi bulunmalı');
     await act(async () => {
       delBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 20));
     });
+    await waitFor(() => projectSaveCalls === 2, 'proje silme denemesi tamamlanmadı');
     assert.ok(host.textContent.includes('Deney'), 'silme başarısızsa seçili proje ayrıntısı açık kalmalı');
     await act(async () => root.unmount());
   } finally {
@@ -170,8 +188,8 @@ test('ProjectsView: aynı envanter parçasına bağlı iki parça için "Hepsini
     assert.ok(buyAllBtn, 'Hepsini aldım düğmesi bulunmalı');
     await act(async () => {
       buyAllBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 40));
     });
+    await waitFor(() => finalProjects !== null, 'proje kaydedilmiş olmalı');
 
     assert.ok(finalProjects, 'proje kaydedilmiş olmalı');
     const savedParts = finalProjects[0].parts;
@@ -238,22 +256,19 @@ test('NotesView: geçici hatada başarısız medya silmesi outbox kuyruğuna ekl
           client: notesClient,
         }),
       );
-      await new Promise((r) => setTimeout(r, 30));
     });
 
     // Ekler bölümünü aç ve sil düğmesine bas
-    const removeBtn = [...host.querySelectorAll('button')].find((b) =>
-      /datasheet\.pdf.*sil|Delete attachment datasheet\.pdf/i.test(b.getAttribute('aria-label') ?? ''),
-    );
-    assert.ok(removeBtn, 'Ek silme düğmesi bulunmalı');
+    const findRemoveBtn = () =>
+      [...host.querySelectorAll('button')].find((b) =>
+        /datasheet\.pdf.*sil|Delete attachment datasheet\.pdf/i.test(b.getAttribute('aria-label') ?? ''),
+      );
+    await waitFor(() => Boolean(findRemoveBtn()), 'Ek silme düğmesi bulunmalı');
     await act(async () => {
-      removeBtn.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 40));
+      findRemoveBtn().dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
     });
-
-    const outbox = await listOutbox();
-    assert.ok(
-      outbox.some((e) => e.kind === 'media-delete' && e.mediaId === 'media-del-01'),
+    await waitFor(
+      async () => (await listOutbox()).some((e) => e.kind === 'media-delete' && e.mediaId === 'media-del-01'),
       'ağ hatasında başarısız medya silme outbox kuyruğuna yazılmalı',
     );
     await act(async () => root.unmount());

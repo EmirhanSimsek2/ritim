@@ -263,3 +263,61 @@ test('POST /api/quick-notes: ardışık başarısız Bearer denemeleri 429 hız 
     t.db.close();
   }
 });
+
+test('/mcp ve /api/mail-ingest beklenmeyen DB hatasında 503 + requestId döner ve hassas veri loglamaz', async () => {
+  const originalError = console.error;
+  const logged = [];
+  console.error = (...args) => logged.push(args);
+  const secretMsg = 'user=secret@agu.edu.tr token=supersecret123';
+  const throwingEnv = {
+    DB: {
+      prepare() {
+        throw new TypeError(secretMsg);
+      },
+      async batch() {
+        throw new TypeError(secretMsg);
+      },
+    },
+    LOGIN_KEY_HASH: KEY_HASH,
+    ASSETS: { fetch: async () => new Response('ok') },
+  };
+  try {
+    const mcpRes = await worker.fetch(
+      new Request(`${ORIGIN}/mcp?leak=querytoken999`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + 'a'.repeat(64), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', secretBody: 'gizli-icerik' }),
+      }),
+      throwingEnv,
+    );
+    assert.equal(mcpRes.status, 503);
+    const mcpBody = await mcpRes.json();
+    assert.equal(mcpBody.code, 'server_unavailable');
+    assert.ok(typeof mcpBody.requestId === 'string' && mcpBody.requestId.length > 0);
+
+    const mailRes = await worker.fetch(
+      new Request(`${ORIGIN}/api/mail-ingest?token=leakquery888`, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + 'b'.repeat(64), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ emails: [{ subject: 'gizli-mail-konusu' }] }),
+      }),
+      throwingEnv,
+    );
+    assert.equal(mailRes.status, 503);
+    const mailBody = await mailRes.json();
+    assert.equal(mailBody.code, 'server_unavailable');
+    assert.ok(typeof mailBody.requestId === 'string' && mailBody.requestId.length > 0);
+    assert.notEqual(mcpBody.requestId, mailBody.requestId);
+
+    assert.equal(logged.length, 2);
+    const serialized = JSON.stringify(logged);
+    assert.match(serialized, /\/mcp/);
+    assert.match(serialized, /\/api\/mail-ingest/);
+    assert.match(serialized, /TypeError/);
+    assert.ok(serialized.includes(mcpBody.requestId));
+    assert.ok(serialized.includes(mailBody.requestId));
+    assert.doesNotMatch(serialized, /querytoken999|leakquery888|supersecret123|secret@agu|gizli-icerik|gizli-mail-konusu|aaaa|bbbb/);
+  } finally {
+    console.error = originalError;
+  }
+});

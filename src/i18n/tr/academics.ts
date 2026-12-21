@@ -136,6 +136,7 @@ const messages = {
   'notif.examInDays': 'Sınava {count} gün kaldı',
   'notif.readingMissed': 'Bugün henüz okuma kaydı yok',
   'notif.syncFailed': '{count} değişiklik sunucuya gönderilemedi',
+  'notif.noteConflicts': '{count} not çakışması çözüm bekliyor',
   'notif.syncError': 'Son kayıt sunucuya ulaşmadı',
   'notif.staleProject': '"{name}" {count} gündür hareketsiz',
   'notif.lowStock': '{count} parça azaldı',

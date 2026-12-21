@@ -94,7 +94,7 @@ const sampleSyllabi = {
 
 const savedCourse = async (ctx, id) => (await ctx.getState()).data.syllabi?.courses.find((c) => c.courseId === id);
 
-test('MCP syllabus write tools: listed only with mcp-append; delete is marked destructive and asks for consent', async () => {
+test('MCP syllabus write tools: listed only with mcp-append; delete requires mcp-delete and asks for consent', async () => {
   const ctx = await setup();
   try {
     const readOnly = await ctx.token(['mcp-read']);
@@ -108,12 +108,18 @@ test('MCP syllabus write tools: listed only with mcp-append; delete is marked de
     const tools = (await ctx.rpc(append, 'tools/list')).body.result.tools;
     assert.ok(tools.some((t) => t.name === 'update_syllabus_week'));
     assert.ok(tools.some((t) => t.name === 'update_syllabus_course'));
-    const del = tools.find((t) => t.name === 'delete_syllabus_item');
+    assert.ok(!tools.some((t) => t.name === 'delete_syllabus_item'), 'mcp-append must not list delete_syllabus_item');
+    const delDenied = await ctx.call(append, 'delete_syllabus_item', { course: 'de', target: 'course', userConfirmed: true });
+    assert.equal(delDenied.rpcError.code, -32003);
+    // Other tools keep their old shape (no annotations key).
+    assert.equal(tools.find((t) => t.name === 'add_exam').annotations, undefined);
+
+    const delToken = await ctx.token(['mcp-delete']);
+    const delTools = (await ctx.rpc(delToken, 'tools/list')).body.result.tools;
+    const del = delTools.find((t) => t.name === 'delete_syllabus_item');
     assert.equal(del.annotations.destructiveHint, true);
     assert.match(del.description, /MUST ask the user/);
     assert.deepEqual(del.inputSchema.required, ['course', 'target', 'userConfirmed']);
-    // Other tools keep their old shape (no annotations key).
-    assert.equal(tools.find((t) => t.name === 'add_exam').annotations, undefined);
   } finally {
     ctx.close();
   }
@@ -237,7 +243,7 @@ test('MCP delete_syllabus_item: requires userConfirmed, deletes week / resource 
   const ctx = await setup();
   try {
     await seed(ctx, { syllabi: sampleSyllabi });
-    const token = await ctx.token(['mcp-append']);
+    const token = await ctx.token(['mcp-delete']);
 
     const noConsent = await ctx.call(token, 'delete_syllabus_item', { course: 'de', target: 'course' });
     assert.equal(noConsent.isError, true);

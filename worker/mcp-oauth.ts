@@ -10,7 +10,7 @@ export interface OAuthEnv extends McpEnv {
   LOGIN_KEY_HASH: string;
 }
 
-const ALLOWED_OAUTH_SCOPES = new Set<DeviceScope>(['mcp-read', 'mcp-append']);
+const ALLOWED_OAUTH_SCOPES = new Set<DeviceScope>(['mcp-read', 'mcp-append', 'mcp-delete']);
 const MAX_CLIENTS = 30;
 // Kayıt olup bir saat içinde token almamış istemci terk edilmiş sayılır ve yeni kayıtta temizlenir;
 // kimliksiz DCR böylece 30'luk sınırı kalıcı olarak dolduramaz.
@@ -124,7 +124,7 @@ export async function mcpOAuthRequest(
     return json({
       resource: `${origin}/mcp`,
       authorization_servers: [origin],
-      scopes_supported: ['mcp-read', 'mcp-append'],
+      scopes_supported: ['mcp-read', 'mcp-append', 'mcp-delete'],
       bearer_methods_supported: ['header'],
     });
   }
@@ -140,7 +140,7 @@ export async function mcpOAuthRequest(
       grant_types_supported: ['authorization_code'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
-      scopes_supported: ['mcp-read', 'mcp-append'],
+      scopes_supported: ['mcp-read', 'mcp-append', 'mcp-delete'],
     });
   }
 
@@ -212,7 +212,19 @@ export async function mcpOAuthRequest(
       const codeChallenge = url.searchParams.get('code_challenge') ?? '';
       const method = url.searchParams.get('code_challenge_method') ?? '';
       const state = url.searchParams.get('state') ?? '';
-      const scopes = parseRequestedOAuthScopes(url.searchParams.get('scope'));
+      const requestedScopes = parseRequestedOAuthScopes(url.searchParams.get('scope'));
+      const deleteRequested = requestedScopes.includes('mcp-delete');
+      const filteredBase = requestedScopes.filter((s) => s !== 'mcp-delete');
+      const baseScopes: DeviceScope[] = filteredBase.length ? filteredBase : ['mcp-read'];
+      const hasAppend = baseScopes.includes('mcp-append');
+      const scopeNotice = [
+        hasAppend
+          ? 'Bu bağlantı yeni kayıt ekleyebilir ve ders izlencesindeki hafta kayıtlarını, ders notunu ve planlanan konuları değiştirebilir. Diğer mevcut kayıtların üzerine yazamaz.'
+          : 'Bu bağlantı kayıt ekleyemez ve değiştiremez.',
+        deleteRequested
+          ? 'İstemci ek olarak ders izlencesi silme izni (<code>mcp-delete</code>) de istiyor. Kutuyu işaretlemezsen silme kapalı kalır.'
+          : 'Silme kapalıdır.',
+      ].join(' ');
 
       if (responseType !== 'code' || method !== 'S256' || !PKCE_CHALLENGE_RE.test(codeChallenge)) {
         return json({ error: 'invalid_request', error_description: 'PKCE S256 ve response_type=code zorunludur.' }, 400);
@@ -229,21 +241,24 @@ export async function mcpOAuthRequest(
       const signed = await isSignedIn();
       const html = `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ritim · MCP İzni</title>
 <style>body{font-family:system-ui,sans-serif;background:#121212;color:#f1f1f1;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px}
-.card{max-width:420px;width:100%;background:#1e1e1e;border:1px solid #333;border-radius:14px;padding:22px}
+.card{box-sizing:border-box;max-width:420px;width:100%;background:#1e1e1e;border:1px solid #333;border-radius:14px;padding:22px}
 h1{font-size:18px;margin:0 0 8px}p{font-size:13px;color:#b5b5b5;line-height:1.5}
 label{display:block;font-size:13px;margin:12px 0 6px}input[type=password]{width:100%;padding:10px;border-radius:8px;border:1px solid #444;background:#121212;color:#fff;box-sizing:border-box}
+label.check{display:flex;align-items:flex-start;gap:8px;cursor:pointer;margin:12px 0;color:#f1f1f1}
+label.check input{margin-top:3px;flex:none}
 .btns{display:flex;gap:8px;margin-top:16px}button{flex:1;padding:10px;border-radius:8px;border:0;font-weight:600;cursor:pointer}
 .ok{background:#f1f1f1;color:#111}.no{background:#2d2d2d;color:#eee}</style></head><body>
 <form class="card" method="POST" action="/oauth/authorize">
 <h1>Ritim MCP Bağlantı Onayı</h1>
-<p><strong>${escapeHtml(client.client_name)}</strong> hesabına şu yetkilerle bağlanmak istiyor: <code>${escapeHtml(scopes.join(', '))}</code>.</p>
+<p><strong>${escapeHtml(client.client_name)}</strong> hesabına şu yetkilerle bağlanmak istiyor: <code>${escapeHtml(baseScopes.join(', '))}</code>.</p>
 <p>Onaylarsan erişim kodu <strong>${escapeHtml(new URL(redirectUri).host)}</strong> adresine gönderilecek. Bu adresi tanımıyorsan reddet.</p>
-<p>Silme ve geçmiş tarih değiştirme hiçbir zaman açık değildir.</p>
+<p>${scopeNotice}</p>
 <input type="hidden" name="client_id" value="${escapeHtml(clientId)}">
 <input type="hidden" name="redirect_uri" value="${escapeHtml(redirectUri)}">
 <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}">
 <input type="hidden" name="state" value="${escapeHtml(state)}">
-<input type="hidden" name="scope" value="${escapeHtml(scopes.join(' '))}">
+<input type="hidden" name="scope" value="${escapeHtml(baseScopes.join(' '))}">
+${deleteRequested ? '<label class="check"><input type="checkbox" name="allow_delete" value="1"> <span>Ders izlencesi öğelerini silmeye (<code>mcp-delete</code>) izin ver</span></label>' : ''}
 ${signed ? '' : '<label>Ritim Giriş Anahtarın<input type="password" name="login_key" required minlength="32" maxlength="200" autocomplete="current-password"></label>'}
 <div class="btns">
 <button type="submit" name="decision" value="deny" class="no">Reddet</button>
@@ -278,7 +293,12 @@ ${signed ? '' : '<label>Ritim Giriş Anahtarın<input type="password" name="logi
       }
       const state = String(form.get('state') ?? '');
       const decision = String(form.get('decision') ?? '');
-      const scopes = parseRequestedOAuthScopes(String(form.get('scope') ?? ''));
+      const requestedBase = parseRequestedOAuthScopes(String(form.get('scope') ?? '')).filter(
+        (s) => s !== 'mcp-delete',
+      );
+      const allowDelete = form.get('allow_delete') === '1' || form.get('allow_delete') === 'on';
+      const baseScopes: DeviceScope[] = requestedBase.length ? requestedBase : ['mcp-read'];
+      const scopes: DeviceScope[] = allowDelete ? [...baseScopes, 'mcp-delete'] : baseScopes;
 
       const client = await env.DB.prepare('SELECT redirect_uris FROM oauth_clients WHERE client_id=?')
         .bind(clientId)

@@ -24,6 +24,7 @@ export default function McpSettings({ demo, readOnly }: Props) {
   const [devices, setDevices] = useState<ScopedDevice[]>([]);
   const [name, setName] = useState('PC MCP');
   const [allowAppend, setAllowAppend] = useState(true);
+  const [allowDelete, setAllowDelete] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createdToken, setCreatedToken] = useState<string | null>(null);
@@ -39,7 +40,7 @@ export default function McpSettings({ demo, readOnly }: Props) {
         if (!cancelled && response.ok && Array.isArray(data.devices)) {
           setDevices(
             data.devices.filter((d) =>
-              d.scopes?.some((s) => s === 'mcp-read' || s === 'mcp-append'),
+              d.scopes?.some((s) => s === 'mcp-read' || s === 'mcp-append' || s === 'mcp-delete'),
             ),
           );
         }
@@ -86,7 +87,11 @@ export default function McpSettings({ demo, readOnly }: Props) {
     setCreatedToken(null);
     setCopied(false);
     try {
-      const scopes = allowAppend ? ['mcp-read', 'mcp-append'] : ['mcp-read'];
+      const scopes = allowAppend
+        ? allowDelete
+          ? ['mcp-read', 'mcp-append', 'mcp-delete']
+          : ['mcp-read', 'mcp-append']
+        : ['mcp-read'];
       const { response, data } = await fetchJson<{ device?: ScopedDevice; token?: string }>(
         '/api/devices',
         {
@@ -205,10 +210,25 @@ export default function McpSettings({ demo, readOnly }: Props) {
               type="checkbox"
               checked={allowAppend}
               disabled={readOnly || busy}
-              onChange={(e) => setAllowAppend(e.target.checked)}
+              onChange={(e) => {
+                setAllowAppend(e.target.checked);
+                if (!e.target.checked) setAllowDelete(false);
+              }}
             />
             <span>{t('mcp.allowAppendLabel')}</span>
           </label>
+          {allowAppend && (
+            <label className="settings-toggle">
+              <input
+                type="checkbox"
+                checked={allowDelete}
+                disabled={readOnly || busy}
+                data-testid="mcp-allow-delete"
+                onChange={(e) => setAllowDelete(e.target.checked)}
+              />
+              <span>{t('mcp.allowDeleteLabel')}</span>
+            </label>
+          )}
           <p className="helper">{t('mcp.scopeHint')}</p>
 
           {error && (

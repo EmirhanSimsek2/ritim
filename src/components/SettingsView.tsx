@@ -52,7 +52,10 @@ type Props = {
   onRestoreAppearance?: () => void;
   reload: (silent?: boolean, force?: boolean, restart?: boolean) => Promise<boolean>;
   /** §11.1: Çevrimdışı kuyruk motoru (önizlemede yok). */
-  sync?: Pick<SyncEngine, 'failures' | 'retryFailed' | 'discardFailed' | 'subscribe'>;
+  sync?: Pick<
+    SyncEngine,
+    'failures' | 'noteConflicts' | 'retryFailed' | 'discardFailed' | 'resolveConflict' | 'flush' | 'subscribe'
+  >;
   /** §11.4: Bu cihazdaki son yedek (önizlemede yok). */
   backup?: { lastAt: number | null; stale: boolean };
 };
