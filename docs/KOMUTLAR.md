@@ -48,6 +48,10 @@ gerekçesiyle reddeder ve raporda hangisini yapıp hangisini reddettiğini yazar
 sana sorar. İnceleyen reddedilen bir maddeye en fazla bir kez itiraz eder; yine anlaşamazlarsa iki görüş raporun
 Özet'ine yazılır ve kararı sen verirsin. Bir maddeyi istemiyorsan `/uygula 2'yi yapma` yazman yeterli.
 
+**Arayüz testi:** Ajanlar arayüzü (tarayıcıda uygulamayı) kendileri denemez; testleri ve kontrolleri çalıştırır,
+denemen gereken adımları raporda `Senin deneyeceklerin` altına yazar ve sohbette "arayüz test edilmedi" der.
+Denemelerini istersen görevde açıkça söyle: `/gorev … tarayıcıda da test et`. Bu çok daha uzun sürer.
+
 ## Ajanların izinleri (Claude Code)
 
 - **Sormadan yapar:** dosya düzenleme (`src/`, `worker/`, `tests/`, `docs/`, `public/`, `scripts/`), testler, build,
