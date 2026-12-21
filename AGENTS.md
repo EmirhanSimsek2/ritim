@@ -58,13 +58,14 @@ role. Agents do not share chat history; these two files are the only channel (ol
 | :--- | :--- | :--- | :--- |
 | `/gorev …` · "görev yaz: …" | Planner | `docs/STATUS.md` if needed | `docs/handoff/TASK.md` (no code) |
 | `/uygula` · "görevi uygula" | Implementer | `docs/handoff/TASK.md` | code + `docs/handoff/REPORT.md` |
-| `/incele` · "raporu incele" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; fixes only if asked |
+| `/incele` · "raporu incele" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; if fixes are needed, `## Review fixes` at the end of `TASK.md` (no code) |
 
 - Slash commands `/gorev`, `/uygula`, `/incele` are identical copies in `.claude/skills/`, `.agents/skills/` and
   `.github/skills/` (Claude Code, Antigravity, VS Code Copilot); keep the three in sync.
-
+- `## Review fixes`: the reviewer writes it at the end of `TASK.md` (replacing an old one); the implementer then
+  does only those fixes, lists them in `REPORT.md` and deletes the section. A new task overwrites it anyway.
 - Overwrite `TASK.md` / `REPORT.md` for each task; never create other report files in `docs/` (old ones live in
-  `docs/archive/`). Prefer a different agent for review than the implementer.
+  `docs/archive/`). One agent may do all three roles in turn.
 - Do not paste file contents into either file; refer to paths and line numbers.
 - `TASK.md` (≤ 40 lines): `# Task: <title>  Branch: <branch>  Planner: <agent>`, then sections
   `Goal` (1–3 lines), `Scope` (files to touch / not to touch), `Steps` (numbered), `Done when` (commands + visible result).
