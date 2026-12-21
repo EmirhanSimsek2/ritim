@@ -35,7 +35,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 ## Next target
 **Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
 `list_canvas_files` / `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`,
-`worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/CANVAS_DOSYALAR_RAPOR.md`, `docs/CANVAS_OCR_RAPOR.md`).
+`worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/archive/CANVAS_DOSYALAR_RAPOR.md`, `docs/archive/CANVAS_OCR_RAPOR.md`).
 Verified live 2026-12-16 on MATH165: typed PDFs return text; `Week_10.pdf` (`72787`, DCT JPEG scans) returns page images
 at 0 neurons with default `ocr:'auto'`; `Week_11_part_a.pdf` (`77082`, CCITTFaxDecode) reports `unsupported_filter`.
 Open follow-ups are under "Open questions / risks".
