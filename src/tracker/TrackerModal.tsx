@@ -1,4 +1,4 @@
-import { Fragment } from 'react';
+import { Fragment, useMemo } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import DayForm from '../components/DayForm';
 import EntryForm from '../components/EntryForm';
@@ -6,6 +6,7 @@ import GoalsForm from '../components/GoalsForm';
 import ReadingForm from '../components/ReadingForm';
 import { useLocalizeText } from '../i18n/index.ts';
 import { formatDate, type Day, type Entry, type Exam, type TrackerState } from '../lib/model';
+import { extractRecentBooks } from '../lib/reading';
 import ActivitiesForm from './ActivitiesForm';
 import ExamForm from './ExamForm';
 import { SECONDARY_TABS, type NavItem } from './nav';
@@ -65,6 +66,10 @@ export default function TrackerModal({
 }) {
   const { t, intl } = useTrackerFormat();
   const lt = useLocalizeText();
+  const recentBooks = useMemo(
+    () => (modal.type === 'reading' ? extractRecentBooks(state.days, date) : null),
+    [modal.type, state.days, date],
+  );
   return (
     <div
       className="modal-backdrop"
@@ -153,6 +158,8 @@ export default function TrackerModal({
         {modal.type === 'reading' && (
           <ReadingForm
             day={day}
+            books={recentBooks?.books}
+            lastBook={recentBooks?.lastBook}
             saving={saving || readOnly}
             submit={handlers.submitReading}
             clearReading={handlers.clearReading}

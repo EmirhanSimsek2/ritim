@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { Bell, CloudAlert, CloudCheck, CloudOff, LoaderCircle, Menu, RefreshCw } from 'lucide-react';
 import { useT } from '../i18n/index.ts';
+import BrandMark from '../components/BrandMark';
 import { SECONDARY_TABS, type NavItem } from './nav';
 
 /** Sol gezinme çubuğu (mobilde alt çubuk + "Diğer"). */
@@ -28,7 +29,7 @@ export function TrackerSidebar({
         href={demo ? '/onizleme' : '/'}
         aria-label={t('shell.homeAria')}
       >
-        <span className="brand-mark">r.</span>
+        <BrandMark />
         <span>
           ritim<small>{t('shell.tagline')}</small>
         </span>
