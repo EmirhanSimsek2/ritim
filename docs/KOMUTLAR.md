@@ -22,6 +22,7 @@ Antigravity ve Copilot `AGENTS.md`'den okuyor. Sadece aşağıdaki komutlardan b
 | Küçük, tek seferlik iş | İsteği doğrudan yaz | Görev dosyası olmadan yapar |
 | Commit | `commit et` | Sormadan commit eder (yerelde kalır) |
 | GitHub'a göndermek | `pushla` | Onay ister, sonra push eder |
+| `main`'e kontrollü almak | `pull request aç`, sonra `CI geçince birleştir` | Dalı push eder, PR açar, testler geçince birleştirir |
 | Canlıya almak | `deploy et` | Yedek → migration (varsa) → deploy; onay ister |
 
 Bir araç kuralları kendiliğinden okumuyorsa ilk mesajın başına `AGENTS.md'yi oku, sonra` ekle.
@@ -40,7 +41,7 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 3. **Claude Code (veya başka bir ajan):** `/incele`
    → "Tamam" der ya da önerilerini `TASK.md`'ye yazar. Eksik varsa herhangi bir ajana (aynısı da olur)
    `/uygula`, sonra yine `/incele`.
-4. **Herhangi bir ajan:** `commit et`, sonra `pushla`.
+4. **Herhangi bir ajan:** `commit et`, sonra `pushla`. Büyük değişiklikte: `pull request aç`, `CI geçince birleştir`.
 5. **Canlıya almak istersen:** `deploy et`.
 6. **Telefondan / tarayıcıdan son kontrol:** giriş yap, değişen özelliği dene.
 
@@ -60,6 +61,27 @@ sana sorar. İnceleyen reddedilen bir maddeye en fazla bir kez itiraz eder; yine
 **Arayüz testi:** Ajanlar arayüzü (tarayıcıda uygulamayı) kendileri denemez; testleri ve kontrolleri çalıştırır,
 denemen gereken adımları raporda `Senin deneyeceklerin` altına yazar ve sohbette "arayüz test edilmedi" der.
 Denemelerini istersen görevde açıkça söyle: `/gorev … tarayıcıda da test et`. Bu çok daha uzun sürer.
+
+## Git ve GitHub: ne ne demek?
+
+Sıra: **commit → push → pull request → merge → deploy**. Her adım ayrıdır; sen istemeden bir sonrakine geçilmez.
+
+| Terim | Ne yapar | Yazacağın |
+| :--- | :--- | :--- |
+| **Commit** | Değişikliği açıklamasıyla bu bilgisayarda kaydeder. GitHub'da henüz görünmez. | `commit et` |
+| **Dal (branch)** | Ana daldan (`main`) ayrı çalışma kopyası. Yarım iş ana dalı bozmaz. | `yeni dalda yap` |
+| **Push** | Commit'leri GitHub'a yükler; yedek de olur. | `pushla` |
+| **Pull** | Push'un tersi: GitHub'daki yeni commit'leri bu bilgisayara indirir. Başka bir cihazda çalıştıysan işe başlamadan önce yap. | `pull yap` |
+| **Pull request (PR)** | "Bu dalı `main`'e al" isteği. Değişiklikleri tek sayfada görürsün. Adı benzese de pull ile aynı şey değildir. | `pull request aç` |
+| **CI** | GitHub'ın testleri kendi bilgisayarında otomatik çalıştırması. Yeşil = geçti. Kırmızı = hata var, düzelmeden birleştirilmemeli. | `CI geçti mi?` |
+| **Merge (birleştirme)** | PR'daki değişiklikleri `main`'e katar. | `CI geçince birleştir` |
+| **Çakışma (conflict)** | Aynı satır iki yerde farklı değişmiş. Hangisinin kalacağı seçilir. | `çakışmayı çöz`; emin değilse ajan sana sorar |
+| **Deploy** | Uygulamayı canlı siteye çıkarır. Merge tek başına siteyi değiştirmez. | `deploy et` |
+
+**Ne zaman PR?** Büyük veya riskli değişikliklerde PR aç; testlerin GitHub'da da geçtiğini birleştirmeden önce görürsün. Küçük
+işte `commit et` ve `pushla` yeterli.
+
+**Hepsini tek seferde istemek:** `yeni dalda commit et, push et, pull request aç, CI geçince birleştir`
 
 ## Ajanların izinleri (Claude Code)
 
