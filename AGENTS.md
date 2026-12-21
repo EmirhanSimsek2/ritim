@@ -57,9 +57,10 @@ role. Agents do not share chat history; these two files are the only channel (ol
 | :--- | :--- | :--- | :--- |
 | "görev yaz: …" / "plan the task: …" | Planner | `docs/STATUS.md` if needed | `docs/handoff/TASK.md` (no code) |
 | "görevi uygula" / "run the task" | Implementer | `docs/handoff/TASK.md` | code + `docs/handoff/REPORT.md` |
-| "raporu incele" / "review the report" | Reviewer | `REPORT.md` + `git diff` | verdict in chat; fixes only if asked |
+| "raporu incele" / "review the report" | Reviewer | `REPORT.md` + its changes (`git diff` if uncommitted, else `git show <Commit>` from REPORT) | verdict in chat; fixes only if asked |
 
-- Overwrite `TASK.md` / `REPORT.md` for each task. Prefer a different agent for review than the implementer.
+- Overwrite `TASK.md` / `REPORT.md` for each task; never create other report files in `docs/` (old ones live in
+  `docs/archive/`). Prefer a different agent for review than the implementer.
 - Do not paste file contents into either file; refer to paths and line numbers.
 - `TASK.md` (≤ 40 lines): `# Task: <title>  Branch: <branch>  Planner: <agent>`, then sections
   `Goal` (1–3 lines), `Scope` (files to touch / not to touch), `Steps` (numbered), `Done when` (commands + visible result).
