@@ -73,4 +73,8 @@ role. Agents do not share chat history; these two files are the only channel (ol
   `Goal` (1–3 lines), `Scope` (files to touch / not to touch), `Steps` (numbered), `Done when` (commands + visible result).
 - `REPORT.md` (≤ 50 lines, English): `# Report: <title>  Branch: <branch>  Commit: <sha|uncommitted>  Implementer: <agent>`,
   then `Özet` (2–3 lines in Turkish), `Changed` (file — why), `Verification` (exact commands + pass/fail counts),
+  `Senin deneyeceklerin` (UI steps for the user, when the UI changed),
   `Risks / open questions`, `Next step` (exactly one).
+- UI testing: do not drive a browser or the running app for end-to-end checks unless the task explicitly says so
+  (UI steps under `Done when` do not count). Run the automated checks, list the UI steps for the user under
+  `Senin deneyeceklerin` in `REPORT.md`, and say in the chat, in Turkish, that the UI was not tested.
