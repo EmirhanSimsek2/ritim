@@ -27,17 +27,16 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `5aebc71a-3b87-4026-89b7-f75e9d8f67d2`** (2026-12-22, `main` at `6971d01`: first audit batch — note conflicts, worker error logging, MCP delete scope; no migration).
-- Rollback target: `0b7b9864-0505-487f-a6c1-536a78d22dfe`. Backup: `ritim-yedek-DENETIM-ONCESI-2026-12-22.sql`.
+- Current: **Version `f983e921-e91f-4fba-943c-ac2e4409bd4d`** (2026-12-22, `main` at `87b102b`: timed event reminders restored; no migration).
+- Rollback target: `5aebc71a-3b87-4026-89b7-f75e9d8f67d2`. Backup: `ritim-yedek-HATIRLATMA-MERGE-ONCESI-2026-12-22.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Timed event reminders** (was live as `ad4d3657`, dropped by later deploys from `main`; re-merged on
-`feat/event-reminders-merge`, not deployed yet): per-minute cron `* * * * *`
+**Timed event reminders** (live as `f983e921`, merged to `main` as `87b102b`): per-minute cron `* * * * *`
 (`worker/event-reminders.ts`, `src/lib/event-reminders.ts`), migration `0015_event_reminders.sql` (prefs JSON column,
 `reminder_cache` queue row, `notification_sent_log(sent_at)` index), Settings › Bildirimler › *Etkinlik hatırlatmaları*,
-optional exam time/kind in the exam form. Both `0015` migrations are already applied remote. User step after deploy:
+optional exam time/kind in the exam form. Both `0015` migrations are already applied remote. User step:
 add a test exam ~70 min ahead with a time and check the 1 h push arrives up to 1 min early.
 
 **Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
