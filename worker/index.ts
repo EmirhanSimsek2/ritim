@@ -24,6 +24,7 @@ import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
 import { CANVAS_SCAN_CRON, runCanvasAnnouncementScan } from './canvas-sync.ts';
 import { digestRequest, runMorningDigest } from './digest-job.ts';
+import { REMINDER_CRON, runEventReminders } from './event-reminders.ts';
 import { sleepSyncRequest } from './sleep-sync.ts';
 import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
 import { linkPageRequest } from './link-page.ts';
@@ -44,7 +45,6 @@ export interface Env {
   CANVAS_BASE_URL?: string;
 }
 const COOKIE = 'ritim_session';
-const CANVAS_TICK_CRON = '* * * * *';
 const HOURLY_CRON = '0 * * * *';
 const LEGACY_CANVAS_CRON = '30 * * * *';
 
@@ -60,6 +60,19 @@ async function runCanvasCronJobs(env: Env, scheduledAt: Date): Promise<void> {
   } catch (error) {
     console.warn('cron: canvas grades sync failed', error instanceof Error ? error.message : error);
   }
+}
+
+/**
+ * Per-minute cron: event reminders, then the Canvas jobs (self-gated to quarter-hours / :30). They share one
+ * invocation budget, so the time-critical reminders finish first and a failure there never skips Canvas.
+ */
+async function runMinuteJobs(env: Env, scheduledAt: Date): Promise<void> {
+  try {
+    await runEventReminders(env, { scheduledTime: scheduledAt.valueOf() });
+  } catch (error) {
+    console.warn('cron: event reminders failed', error instanceof Error ? error.message : error);
+  }
+  await runCanvasCronJobs(env, scheduledAt);
 }
 
 /** Hourly cron (`0 * * * *`): reading / exam pushes, then the morning digest; one failing does not skip the other. */
@@ -661,7 +674,9 @@ export default {
   },
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const scheduledAt = new Date(controller.scheduledTime);
-    if (controller.cron === CANVAS_TICK_CRON || controller.cron === CANVAS_SCAN_CRON) {
+    if (controller.cron === REMINDER_CRON) {
+      ctx.waitUntil(runMinuteJobs(env, scheduledAt));
+    } else if (controller.cron === CANVAS_SCAN_CRON) {
       ctx.waitUntil(runCanvasCronJobs(env, scheduledAt));
     } else if (controller.cron === HOURLY_CRON) {
       ctx.waitUntil(runHourlyJobs(env));

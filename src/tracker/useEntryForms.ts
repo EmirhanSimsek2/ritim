@@ -316,6 +316,9 @@ export function useEntryForms({
       end: f.get('end'),
       note: f.get('note'),
       source: old?.source ?? draft?.source ?? 'Kişisel kayıt',
+      // Empty inputs mean "not set": omit the optional fields instead of storing ''.
+      time: f.get('time') || undefined,
+      kind: f.get('kind') || undefined,
     });
     if (!parsed.success) {
       setError(parsed.error.issues[0].message);
