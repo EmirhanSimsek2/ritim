@@ -3,6 +3,17 @@ import { Check, Copy, Moon, Plus, Trash2 } from 'lucide-react';
 import { fetchJson } from '../lib/api';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import '../desktop-devices.css';
+import '../sleep-sync.css';
+
+const SETUP_STEPS = [
+  'sleepSync.step1',
+  'sleepSync.step2',
+  'sleepSync.step3',
+  'sleepSync.step4',
+  'sleepSync.step5',
+  'sleepSync.step6',
+  'sleepSync.step7',
+] as const;
 
 type ScopedDevice = {
   id: string;
@@ -96,7 +107,7 @@ export default function SleepSyncSettings({ demo, readOnly }: Props) {
   }
 
   const shortcutSnippet = createdToken
-    ? `URL: ${endpointUrl}\nMethod: POST\nHeader: Authorization: Bearer ${createdToken}\nHeader: Content-Type: application/json\nBody: {"wakeDate":"YYYY-MM-DD","bedtime":"23:30","wake":"07:15"}`
+    ? `URL: ${endpointUrl}\nMethod: POST\nHeader: Authorization: Bearer ${createdToken}\nHeader: Content-Type: application/json\nBody (JSON): samples = ${t('sleepSync.combinedText')}`
     : '';
 
   async function copyInfo() {
@@ -144,6 +155,14 @@ export default function SleepSyncSettings({ demo, readOnly }: Props) {
             </button>
           </div>
           <p className="helper">{t('sleepSync.guide')}</p>
+          <details className="sleep-sync-steps">
+            <summary>{t('sleepSync.stepsTitle')}</summary>
+            <ol>
+              {SETUP_STEPS.map((key) => (
+                <li key={key}>{t(key)}</li>
+              ))}
+            </ol>
+          </details>
 
           {error && (
             <div className="error-banner" role="alert">

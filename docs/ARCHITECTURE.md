@@ -144,7 +144,7 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
     (`canvasAiNeuronsPerDay`).
   - `job_status` keeps the last success / error of `canvas` and `digest` for the health line and the settings card.
   - Canvas reads shared with the MCP tools live in `worker/canvas-queries.ts`.
-- **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep segments, rejects future dates, never overwrites manual records; writes go through `guardedDayWrite` (`worker/day-write.ts`).
+- **Sleep sync** (`worker/sleep-sync.ts`): merges Apple Health sleep (`samples`: one `start|end|value` line per sample, awake dropped; or `segments`), rejects future dates, never overwrites manual records. `day.sleepAuto` fingerprints what sync wrote: while it still matches, a sleep that covers it may replace it (half-synced night), a manual edit makes it stale; writes go through `guardedDayWrite` (`worker/day-write.ts`).
 - **AGÜ mail suggestions** (`worker/mail-ingest.ts`, `src/lib/mail-suggestions.ts`, `0012`): deterministic pre-filter → Workers AI JSON (daily neuron cap, rule-based fallback) → `mail_suggestions`; raw bodies are not stored and resolved rows are purged after 30 days. `0012` must be applied before deploying a Worker that reads `notification_prefs.mail_enabled`; `0013` likewise before a Worker that reads the digest / Canvas columns and `job_status`.
 
 ## Verification Strategy

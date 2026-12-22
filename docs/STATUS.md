@@ -27,12 +27,16 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `f983e921-e91f-4fba-943c-ac2e4409bd4d`** (2026-12-22, `main` at `87b102b`: timed event reminders restored; no migration).
-- Rollback target: `5aebc71a-3b87-4026-89b7-f75e9d8f67d2`. Backup: `ritim-yedek-HATIRLATMA-MERGE-ONCESI-2026-12-22.sql`.
+- Current: **Version `2d690d45-a3fb-4656-87bc-73a623f5b3a4`** (2026-12-22, working tree on top of `ffa81a5`: sleep sync for a Huawei band; no migration).
+- Rollback target: `f983e921-e91f-4fba-943c-ac2e4409bd4d`. Backup: `ritim-yedek-UYKU-SENKRON-ONCESI-2026-12-22.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
+**Huawei Band 11 sleep sync** (live as `2d690d45`): band → Huawei Health → Apple Health → iOS Shortcut → `/api/sleep-sync`. User
+steps: set up the Shortcut from Settings › *Otomatik uyku*, run it after the first night. Unverified until then: what
+Huawei Health writes to Apple Health (duration only or stages) and the value names Shortcuts sends. Idea next: steps → habit.
+
 **Timed event reminders** (live as `f983e921`, merged to `main` as `87b102b`): per-minute cron `* * * * *`
 (`worker/event-reminders.ts`, `src/lib/event-reminders.ts`), migration `0015_event_reminders.sql` (prefs JSON column,
 `reminder_cache` queue row, `notification_sent_log(sent_at)` index), Settings › Bildirimler › *Etkinlik hatırlatmaları*,

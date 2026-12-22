@@ -148,6 +148,8 @@ export const daySchema = z
     bedtime: time,
     wake: time,
     sleepDate: dateSchema.or(z.literal('')),
+    /** Fingerprint of the sleep last written by sleep sync; a manual edit makes it stale (see `isAutoSleep`). */
+    sleepAuto: z.string().max(40).optional(),
     pages: z.number().int().min(0).max(10000).nullable(),
     book: z.string().max(300),
     amEnergy: nullableScore,
@@ -382,6 +384,10 @@ export function inferSleepDate(
   if (!bedtime || !wake) return '';
   return bedtime > wake ? shiftDate(wakeDate, -1) : wakeDate;
 }
+export const sleepFingerprint = (day: Pick<Day, 'sleepDate' | 'bedtime' | 'wake'>) =>
+  `${day.sleepDate}T${day.bedtime}/${day.wake}`;
+/** True while the stored sleep is exactly what sleep sync wrote, i.e. the user has not changed it since. */
+export const isAutoSleep = (day: Day) => !!day.sleepAuto && day.sleepAuto === sleepFingerprint(day);
 export function getSleepError(day: Day, wakeDate: string): string | null {
   if (day.sleepDate && day.sleepDate > wakeDate)
     return 'Yatış tarihi kalkış tarihinden sonra olamaz.';

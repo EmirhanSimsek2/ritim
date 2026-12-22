@@ -1,0 +1,22 @@
+/* Settings › Automatic sleep: step-by-step iOS Shortcut setup. Palette variables only. */
+.sleep-sync-steps {
+  margin: 8px 0 12px;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.sleep-sync-steps summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding: 8px 0;
+}
+
+.sleep-sync-steps ol {
+  margin: 4px 0 0;
+  padding-left: 20px;
+  line-height: 1.55;
+}
+
+.sleep-sync-steps li + li {
+  margin-top: 8px;
+}
