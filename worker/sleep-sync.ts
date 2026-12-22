@@ -4,6 +4,8 @@ import {
   daySchema,
   getSleepError,
   inferSleepDate,
+  isAutoSleep,
+  sleepFingerprint,
   today,
   type Day,
 } from '../src/lib/model.ts';
@@ -17,6 +19,7 @@ export interface SleepSyncEnv {
 const MAX_BODY_BYTES = 32_000;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_NIGHT_GAP_MS = 90 * 60_000; // Gece içinde ≤ 90 dk uyanıklık aynı uyku bloğu sayılır.
+const BEDTIME_TOLERANCE_MS = 15 * 60_000;
 const MIN_MAIN_SLEEP_MS = 60 * 60_000; // 1 saatten kısa tekil kestirmeler ana uyku sayılmaz.
 
 const json = (data: unknown, status = 200, extra: HeadersInit = {}) =>
@@ -47,6 +50,33 @@ function toIstanbulDateTime(ms: number): { date: string; time: string } {
 
 export type SleepSegmentInput = { start: string; end: string };
 
+// The date must carry an offset: a bare local time would be read as UTC in the Worker (3 h off).
+const SAMPLE_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/;
+// Shortcuts sends the sample value as localized text or as the HealthKit number (0 = in bed, 2 = awake).
+const AWAKE_RE = /^(2|awake|uyanık)$/i;
+const IN_BED_RE = /^(0|in\s?bed|yatakta)$/i;
+
+/**
+ * Parses the plain-text body an iOS Shortcut can build easily: one `start|end|value` line per sample.
+ * Awake samples are dropped; "in bed" samples count only when there is no real sleep sample.
+ * Returns null when there are lines but none is readable (wrong date format in the Shortcut).
+ */
+export function parseSleepSamples(text: string): SleepSegmentInput[] | null {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const asleep: SleepSegmentInput[] = [];
+  const inBed: SleepSegmentInput[] = [];
+  let readable = 0;
+  for (const line of lines) {
+    const [start = '', end = '', value = ''] = line.split('|').map((part) => part.trim());
+    if (!SAMPLE_DATE_RE.test(start) || !SAMPLE_DATE_RE.test(end)) continue;
+    readable += 1;
+    if (AWAKE_RE.test(value)) continue;
+    (IN_BED_RE.test(value) ? inBed : asleep).push({ start, end });
+  }
+  if (lines.length > 0 && readable === 0) return null;
+  return asleep.length ? asleep : inBed;
+}
+
 export type ResolvedSleep = {
   sleepDate: string;
   bedtime: string;
@@ -76,8 +106,9 @@ export function resolveMainSleepFromSegments(
   for (const seg of parsed) {
     const prev = merged[merged.length - 1];
     if (prev && seg.startMs - prev.endMs <= MAX_NIGHT_GAP_MS) {
+      // Count overlapping samples (two sources) once.
+      prev.asleepMs += Math.max(0, seg.endMs - Math.max(seg.startMs, prev.endMs));
       prev.endMs = Math.max(prev.endMs, seg.endMs);
-      prev.asleepMs += seg.endMs - seg.startMs;
     } else {
       merged.push({ startMs: seg.startMs, endMs: seg.endMs, asleepMs: seg.endMs - seg.startMs });
     }
@@ -98,6 +129,21 @@ export function resolveMainSleepFromSegments(
     wakeDate: endLocal.date,
     wake: endLocal.time,
   };
+}
+
+const localMs = (date: string, time: string) => Date.parse(`${date}T${time}:00+03:00`);
+
+/** Both sleeps share the wake date. The band may refine the bedtime by a few minutes, hence the tolerance. */
+function completesNight(existing: Day, next: ResolvedSleep): boolean {
+  const oldStart = localMs(existing.sleepDate, existing.bedtime);
+  const newStart = localMs(next.sleepDate, next.bedtime);
+  const oldEnd = localMs(next.wakeDate, existing.wake);
+  const newEnd = localMs(next.wakeDate, next.wake);
+  return (
+    newStart <= oldStart + BEDTIME_TOLERANCE_MS &&
+    newEnd >= oldEnd &&
+    newEnd - newStart > oldEnd - oldStart
+  );
 }
 
 export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Promise<Response> {
@@ -136,7 +182,18 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
 
   let resolved: ResolvedSleep | null = null;
 
-  if (Array.isArray(data.segments)) {
+  if (typeof data.samples === 'string') {
+    const samples = parseSleepSamples(data.samples);
+    if (!samples) {
+      return fail(
+        400,
+        'invalid_samples',
+        'Uyku satırları okunamadı. Kestirmede tarih biçimini ISO 8601 yap ve saati dahil et.',
+      );
+    }
+    resolved = resolveMainSleepFromSegments(samples);
+    if (!resolved) return json({ ok: true, skipped: 'empty' });
+  } else if (Array.isArray(data.segments)) {
     const segs = data.segments
       .filter((item): item is { start: string; end: string } => {
         return (
@@ -196,13 +253,18 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
       }
       // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
       if (existingDay.bedtime && existingDay.wake && existingDay.sleepDate && data.overwrite !== true) {
-        return { write: null, result: { kind: 'manual_exists' } };
+        // An earlier sync may have caught half the night: only our own untouched record is replaced, and only by
+        // a sleep that covers it. A nap, a shifted interval or a manual record never replaces it.
+        if (!isAutoSleep(existingDay) || !completesNight(existingDay, sleep)) {
+          return { write: null, result: { kind: 'manual_exists' } };
+        }
       }
       const nextDay: Day = {
         ...existingDay,
         bedtime: sleep.bedtime,
         wake: sleep.wake,
         sleepDate: sleep.sleepDate,
+        sleepAuto: sleepFingerprint(sleep),
       };
       const sleepErr = getSleepError(nextDay, sleep.wakeDate);
       if (sleepErr) return { write: null, result: { kind: 'invalid', error: sleepErr } };
