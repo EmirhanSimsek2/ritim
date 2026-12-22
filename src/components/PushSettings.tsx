@@ -4,6 +4,8 @@ import { fetchJson } from '../lib/api';
 import { LocalText, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 import MorningDigestSection, { type DigestPrefs, type JobStatusView } from './MorningDigestSection';
+import EventRemindersSection from './EventRemindersSection';
+import { DEFAULT_EVENT_REMINDERS, type EventReminderPrefs } from '../lib/event-reminders.ts';
 
 type PushPrefs = {
   readingEnabled: boolean;
@@ -12,6 +14,7 @@ type PushPrefs = {
   examDaysBefore: number[];
   mailEnabled?: boolean;
   gradeNotificationsEnabled?: boolean;
+  eventReminders?: EventReminderPrefs;
 } & Partial<DigestPrefs>;
 
 type PushConfig = {
@@ -54,6 +57,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
   const [gradeNotificationsEnabled, setGradeNotificationsEnabled] = useState(true);
   const [examDaysText, setExamDaysText] = useState('3, 1');
   const [digest, setDigest] = useState<DigestPrefs>(DEFAULT_DIGEST);
+  const [reminders, setReminders] = useState<EventReminderPrefs>(DEFAULT_EVENT_REMINDERS);
 
   const supported =
     typeof window !== 'undefined' &&
@@ -88,6 +92,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
           digestDays: cfg.prefs.digestDays ?? DEFAULT_DIGEST.digestDays,
           canvasEnabled: cfg.prefs.canvasEnabled ?? DEFAULT_DIGEST.canvasEnabled,
         });
+        setReminders(cfg.prefs.eventReminders ?? DEFAULT_EVENT_REMINDERS);
 
         if (supported && cfg.configured && cfg.publicKey) {
           try {
@@ -208,6 +213,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
             mailEnabled,
             gradeNotificationsEnabled,
             ...digest,
+            eventReminders: reminders,
           }),
         },
         t('push.errPrefs'),
@@ -385,6 +391,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
             disabled={readOnly || busy}
             onTest={config?.configured && supported && subscribed ? () => void sendDigestTest() : undefined}
           />
+          <EventRemindersSection prefs={reminders} onChange={setReminders} disabled={readOnly || busy} />
           <div style={{ marginTop: '12px' }}>
             <button
               type="button"

@@ -1,6 +1,7 @@
 import { resolveCourses } from '../src/lib/academics.ts';
 import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
 import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
+import { eventReminderPrefsSchema, parseEventReminderPrefs, type EventReminderPrefs } from '../src/lib/event-reminders.ts';
 import { DEFAULT_DIGEST_DAYS, DEFAULT_DIGEST_HOUR, DIGEST_DAY_OPTIONS } from '../src/lib/morning-digest.ts';
 import { readJobStatuses } from './job-status.ts';
 import { createVapidHeaders, encryptPushPayload, fromBase64Url } from './web-push-crypto.ts';
@@ -136,6 +137,18 @@ export async function readPrefs(env: PushEnv): Promise<NotificationPrefs> {
     canvasEnabled: Boolean(row.canvas_enabled),
     gradeNotificationsEnabled: Boolean(row.grade_notifications_enabled),
   };
+}
+
+/** Timed event reminder prefs (0015); read separately so a missing column never breaks the other pushes. */
+export async function readEventReminderPrefs(db: D1Database): Promise<EventReminderPrefs> {
+  try {
+    const row = await db
+      .prepare("SELECT event_reminders FROM notification_prefs WHERE id='owner'")
+      .first<{ event_reminders: string }>();
+    return parseEventReminderPrefs(row?.event_reminders);
+  } catch {
+    return parseEventReminderPrefs('');
+  }
 }
 
 export async function isMailPushEnabled(env: PushEnv): Promise<boolean> {
@@ -343,7 +356,7 @@ export async function pushRequest(
     return json({
       configured: isVapidConfigured(env),
       publicKey: isVapidConfigured(env) ? env.VAPID_PUBLIC_KEY! : null,
-      prefs,
+      prefs: { ...prefs, eventReminders: await readEventReminderPrefs(env.DB) },
       subscriptionCount: countRow?.c ?? 0,
       today: today(),
       canvasConfigured: Boolean(env.CANVAS_TOKEN?.trim()),
@@ -386,6 +399,11 @@ export async function pushRequest(
       ? data.examDaysBefore.map(Number).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30)
       : current.examDaysBefore;
     const examDaysBefore = rawDays.length ? Array.from(new Set(rawDays)).sort((a, b) => b - a) : [3, 1];
+    const reminderInput =
+      data.eventReminders === undefined ? null : eventReminderPrefsSchema.safeParse(data.eventReminders);
+    if (reminderInput && !reminderInput.success) {
+      return fail(400, 'invalid_reminders', 'Hatırlatma ayarlarını kontrol et.');
+    }
     const now = Date.now();
     await env.DB.prepare(
       `INSERT INTO notification_prefs(id,reading_enabled,reading_hour,exam_enabled,exam_days_before,mail_enabled,
@@ -418,6 +436,20 @@ export async function pushRequest(
         now,
       )
       .run();
+    // Separate statement: before migration 0015 the column is missing and only this part fails.
+    let eventReminders: EventReminderPrefs;
+    if (reminderInput?.success) {
+      try {
+        await env.DB.prepare("UPDATE notification_prefs SET event_reminders=? WHERE id='owner'")
+          .bind(JSON.stringify(reminderInput.data))
+          .run();
+      } catch {
+        return fail(503, 'not_migrated', 'Hatırlatma ayarları için veritabanı güncellemesi (0015) henüz uygulanmadı.');
+      }
+      eventReminders = reminderInput.data;
+    } else {
+      eventReminders = await readEventReminderPrefs(env.DB);
+    }
     return json({
       ok: true,
       prefs: {
@@ -431,6 +463,7 @@ export async function pushRequest(
         digestDays,
         canvasEnabled,
         gradeNotificationsEnabled,
+        eventReminders,
       },
     });
   }

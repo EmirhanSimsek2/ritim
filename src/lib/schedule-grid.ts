@@ -153,6 +153,33 @@ export type TodayScheduleSummary = {
   isMakeup: boolean;
 };
 
+/**
+ * Classes that actually take place on `date`: that weekday's slots minus week skips / holidays, plus the slots of
+ * the weekday a make-up day stands in for. Sorted by start time.
+ */
+export function activeSlotsOn(
+  slots: readonly ScheduleSlot[],
+  skips: ScheduleWeekSkips | undefined,
+  calendar: AcademicCalendar | undefined,
+  date: string,
+): ScheduleSlot[] {
+  const wk = weekStart(date);
+  const wd = weekdayOf(date);
+  const cal = calendarDay(calendar, date);
+  const makeupFor = cal.makeup?.makeupFor ?? null;
+  const makeupSlots = makeupFor
+    ? slots.filter((s) => s.weekday === weekdayOf(makeupFor) && !s.skippedTerm)
+    : [];
+  const regularActive = slots
+    .filter((s) => s.weekday === wd)
+    .filter((s) => !slotCalendarStatus(s, wk, skips, cal).skipped);
+  return [...makeupSlots, ...regularActive].sort(
+    (a, b) =>
+      timeToMinutes(a.start) - timeToMinutes(b.start) ||
+      timeToMinutes(a.end) - timeToMinutes(b.end),
+  );
+}
+
 /** Summarizes today's active/remaining classes for the compact Weekly Schedule launch card. */
 export function summarizeTodaySchedule(
   slots: readonly ScheduleSlot[],
@@ -162,25 +189,15 @@ export function summarizeTodaySchedule(
   todayDate: string,
   nowHhmm: string,
 ): TodayScheduleSummary {
-  const wk = weekStart(todayDate);
-  const wd = weekdayOf(todayDate);
   const dayInfo = academicWeekForDate(term, todayDate);
   const cal = calendarDay(calendar, todayDate);
   const nowMin = timeToMinutes(nowHhmm);
-
   const makeupFor = cal.makeup?.makeupFor ?? null;
-  const makeupSlots = makeupFor
-    ? slots.filter((s) => s.weekday === weekdayOf(makeupFor) && !s.skippedTerm)
-    : [];
-  const regularActive = slots
-    .filter((s) => s.weekday === wd)
-    .filter((s) => !slotCalendarStatus(s, wk, skips, cal).skipped);
+  const makeupCount = makeupFor
+    ? slots.filter((s) => s.weekday === weekdayOf(makeupFor) && !s.skippedTerm).length
+    : 0;
 
-  const active = [...makeupSlots, ...regularActive].sort(
-    (a, b) =>
-      timeToMinutes(a.start) - timeToMinutes(b.start) ||
-      timeToMinutes(a.end) - timeToMinutes(b.end),
-  );
+  const active = activeSlotsOn(slots, skips, calendar, todayDate);
   const remaining = active.filter((s) => timeToMinutes(s.end) > nowMin);
   const nextSlot = remaining[0] ?? null;
   const ongoing = Boolean(
@@ -198,6 +215,6 @@ export function summarizeTodaySchedule(
     nextSlot,
     ongoing,
     holidayLabel,
-    isMakeup: makeupSlots.length > 0,
+    isMakeup: makeupCount > 0,
   };
 }

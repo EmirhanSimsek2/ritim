@@ -9,6 +9,7 @@ import {
   MAX_ANNOUNCEMENTS_PER_RUN,
   runCanvasAnnouncementScan,
 } from '../worker/canvas-sync.ts';
+import { REMINDER_CRON } from '../worker/event-reminders.ts';
 import { runMorningDigest } from '../worker/digest-job.ts';
 import { toBase64Url } from '../worker/web-push-crypto.ts';
 import { digest } from '../worker/crypto.ts';
@@ -141,7 +142,8 @@ test('scan hours: 07:30 … 22:30 every 3 h plus the half hour before the digest
 
 test('the scan cron in wrangler config matches the dispatch constant', () => {
   const config = readFileSync(new URL('../wrangler.example.jsonc', import.meta.url), 'utf8');
-  assert.match(config, /"crons": \["0 \* \* \* \*", "\*\/15 \* \* \* \*"\]/);
+  assert.match(config, /"crons": \["0 \* \* \* \*", "\* \* \* \* \*"\]/);
+  assert.equal(REMINDER_CRON, '* * * * *');
   assert.equal(CANVAS_SCAN_CRON, '*/15 * * * *');
 });
 
@@ -171,6 +173,26 @@ test('wildcard cron routes to Canvas work; grade sync is gated to quarter-hours 
 
     await tick('30 * * * *', new Date('2026-12-12T04:30:00Z'));
     assert.equal(ctx.canvasCalls.length, callsAfterCanvasTick, 'legacy :30 trigger must not duplicate wildcard work');
+  } finally {
+    globalThis.fetch = originalFetch;
+    ctx.close();
+  }
+});
+
+test('one quarter-hour minute tick runs both the event reminders and the Canvas grade check', async () => {
+  const ctx = await setup();
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = ctx.fetchImpl;
+  try {
+    const pending = [];
+    await worker.scheduled(
+      { cron: REMINDER_CRON, scheduledTime: Date.parse('2026-12-12T04:15:00Z') },
+      ctx.env,
+      { waitUntil: (promise) => pending.push(promise) },
+    );
+    await Promise.all(pending);
+    assert.ok(await ctx.env.DB.prepare("SELECT 1 FROM reminder_cache WHERE id='owner'").first(), 'reminder queue built');
+    assert.ok(ctx.canvasCalls.some((url) => url.pathname === '/api/v1/courses'), 'Canvas grade check ran');
   } finally {
     globalThis.fetch = originalFetch;
     ctx.close();

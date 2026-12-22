@@ -24,7 +24,8 @@
   "ai": { "binding": "AI" },
   // Canvas LMS origin for the read-only MCP Canvas tools; the token is the CANVAS_TOKEN secret.
   "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu" },
-  // Hourly pushes + morning digest; Canvas grades every 15 min and announcements at :30 (see CANVAS_SCAN_CRON).
-  "triggers": { "crons": ["0 * * * *", "*/15 * * * *"] },
+  // Hourly pushes + morning digest; every minute: timed event reminders (REMINDER_CRON), then Canvas grades on
+  // quarter-hours and announcements at :30. Do not add "*/15 * * * *" too: Canvas work would run twice.
+  "triggers": { "crons": ["0 * * * *", "* * * * *"] },
   "observability": { "enabled": true }
 }
