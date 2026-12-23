@@ -16,6 +16,8 @@ import {
   daySchema,
   examSchema,
   getSleepHours,
+  getSleepStages,
+  sleepFeel,
   initialState,
   shiftDate,
   today,
@@ -404,6 +406,8 @@ const CORE_TOOLS: ToolDef[] = [
         daily.push({
           date: d,
           sleepHours: day ? getSleepHours(day, d) : null,
+          sleepStages: getSleepStages(day),
+          sleepFeel: sleepFeel(day),
           bedtime: day?.bedtime || null,
           wake: day?.wake || null,
           pages: day?.pages ?? null,

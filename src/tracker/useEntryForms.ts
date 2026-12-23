@@ -257,6 +257,15 @@ export function useEntryForms({
     )
       setModal(null);
   }
+  /** One-tap rating of the shown night; the rest of the day record is kept. */
+  async function saveSleepFeel(feel: Pick<Day, 'sleepQuality' | 'sleepTrouble'>) {
+    if (busy.current || isOffline || date > today()) return;
+    const current = latest.current.data!;
+    await save(
+      { ...current, days: { ...current.days, [date]: { ...blankDay(), ...current.days[date], ...feel } } },
+      t('sleepNight.saved'),
+    );
+  }
   async function submitReading(form: HTMLFormElement) {
     if (isOffline) return;
     if (date > today()) {
@@ -385,6 +394,7 @@ export function useEntryForms({
     dismissDeletedEntry,
     removeEntry,
     undoEntry,
+    saveSleepFeel,
     /** TrackerModal'ın form işleyicileri. */
     handlers: {
       submitEntry,

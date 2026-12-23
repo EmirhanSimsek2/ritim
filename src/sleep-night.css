@@ -1,0 +1,23 @@
+/* My day › last night: stage bar and the "how did you sleep" buttons. Palette variables only. */
+.sleep-night { margin-bottom: 24px; color: var(--ink); }
+.sleep-night-bar { display: flex; gap: 2px; height: 12px; margin: 4px 0 10px; border-radius: 6px; overflow: hidden; }
+.sleep-night-bar i { flex: 0 1 0; }
+.sleep-night .deep { background: var(--green); }
+.sleep-night .light { background: color-mix(in srgb, var(--green) 45%, var(--paper)); }
+.sleep-night .rem { background: var(--purple); }
+.sleep-night-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.sleep-night-legend i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+.sleep-night-legend strong { font-weight: 600; }
+.sleep-night-awake { margin: 8px 0 0; font-size: 13px; }
+.sleep-night-feel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; }
+.sleep-night-feel > span { margin-right: 4px; font-weight: 550; }
+.sleep-night-feel button {
+  min-height: 44px;
+  padding: 9px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+}
+.sleep-night-feel button[aria-pressed='true'] { background: var(--light); border-color: var(--green); font-weight: 600; }

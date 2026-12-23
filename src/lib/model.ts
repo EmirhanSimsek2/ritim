@@ -131,6 +131,18 @@ export const learningSchema = z.object({
 });
 export type Learning = z.infer<typeof learningSchema>;
 
+const sleepMinutes = z.number().int().min(0).max(1440);
+/** Whole minutes measured by the band. `deep + light + rem` is 0 when the source reports no stages. */
+export const sleepStagesSchema = z.object({
+  asleep: sleepMinutes.min(1),
+  deep: sleepMinutes,
+  light: sleepMinutes,
+  rem: sleepMinutes,
+  awake: sleepMinutes,
+  wakeups: z.number().int().min(0).max(200),
+});
+export type SleepStages = z.infer<typeof sleepStagesSchema>;
+
 export const daySchema = z
   .object({
     blocks: blocksSchema.default([]),
@@ -150,6 +162,12 @@ export const daySchema = z
     sleepDate: dateSchema.or(z.literal('')),
     /** Fingerprint of the sleep last written by sleep sync; a manual edit makes it stale (see `isAutoSleep`). */
     sleepAuto: z.string().max(40).optional(),
+    /** Written by sleep sync only; valid only while `isAutoSleep` holds, so read it through `getSleepStages`. */
+    sleepStages: sleepStagesSchema.optional(),
+    /** How the night felt: 1 bad, 2 okay, 3 good. */
+    sleepQuality: z.number().int().min(1).max(3).optional(),
+    /** The user had trouble falling asleep (a band cannot measure this). */
+    sleepTrouble: z.boolean().optional(),
     pages: z.number().int().min(0).max(10000).nullable(),
     book: z.string().max(300),
     amEnergy: nullableScore,
@@ -374,7 +392,10 @@ export function getSleepHours(
   const start = new Date(`${day.sleepDate}T${day.bedtime}:00+03:00`).valueOf();
   const end = new Date(`${wakeDate}T${day.wake}:00+03:00`).valueOf();
   const hours = (end - start) / 3600000;
-  return hours > 0 && hours <= 24 ? hours : null;
+  if (!(hours > 0 && hours <= 24)) return null;
+  // The band knows how long the user was awake during the night; the interval alone does not.
+  const stages = getSleepStages(day);
+  return stages ? Math.min(hours, stages.asleep / 60) : hours;
 }
 export function inferSleepDate(
   bedtime: string,
@@ -388,6 +409,17 @@ export const sleepFingerprint = (day: Pick<Day, 'sleepDate' | 'bedtime' | 'wake'
   `${day.sleepDate}T${day.bedtime}/${day.wake}`;
 /** True while the stored sleep is exactly what sleep sync wrote, i.e. the user has not changed it since. */
 export const isAutoSleep = (day: Day) => !!day.sleepAuto && day.sleepAuto === sleepFingerprint(day);
+/** Band details of the night, or null once the user has changed the times they belong to. */
+export const getSleepStages = (day: Day | undefined): SleepStages | null =>
+  day?.sleepStages && isAutoSleep(day) ? day.sleepStages : null;
+/** The user's own rating in words, for the MCP tools. */
+export const sleepFeel = (day: Day | undefined) =>
+  day?.sleepQuality || day?.sleepTrouble
+    ? {
+        quality: day.sleepQuality ? (['bad', 'okay', 'good'] as const)[day.sleepQuality - 1] : null,
+        troubleFallingAsleep: !!day.sleepTrouble,
+      }
+    : null;
 export function getSleepError(day: Day, wakeDate: string): string | null {
   if (day.sleepDate && day.sleepDate > wakeDate)
     return 'Yatış tarihi kalkış tarihinden sonra olamaz.';

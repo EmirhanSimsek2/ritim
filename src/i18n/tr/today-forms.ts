@@ -1,5 +1,5 @@
 // Türkçe sözlük · Günüm formları: puanlar, günlük/okuma, faaliyet adları, öğrendiklerim, kayıt, uyku, geçmişten kalan işler, plan sonuçları.
-// Önekler: score, dayForm, readingForm, activity, learn, entry, sleepForm, backlog, planRes. Aynı anahtarlar ../en/today-forms.ts içinde de olmalı; birleştirici: ../tr.ts.
+// Önekler: score, dayForm, readingForm, activity, learn, entry, sleepForm, sleepNight, backlog, planRes. Aynı anahtarlar ../en/today-forms.ts içinde de olmalı; birleştirici: ../tr.ts.
 const messages = {
   'score.unset': 'Henüz kaydetmedim',
   'score.1': 'Çok düşük',
@@ -98,6 +98,20 @@ const messages = {
   'entry.footer': 'Kısa bir kayıt yeterli. İstersen ayrıntıları daha sonra düzenleyebilirsin.',
 
   // Uyku alanları
+  'sleepNight.title': 'Gecen nasıl geçti?',
+  'sleepNight.asleep': '{duration} uyudun',
+  'sleepNight.noTimes': 'Uyku saatleri henüz yok',
+  'sleepNight.deep': 'Derin',
+  'sleepNight.light': 'Hafif',
+  'sleepNight.rem': 'REM',
+  'sleepNight.wakeups': '{count} kez uyandın · toplam {duration} uyanık',
+  'sleepNight.noWakeups': 'Gece boyunca uyanma görünmüyor',
+  'sleepNight.question': 'Nasıl uyudun?',
+  'sleepNight.bad': 'Kötü',
+  'sleepNight.okay': 'Orta',
+  'sleepNight.good': 'İyi',
+  'sleepNight.trouble': 'Uykuya dalmakta zorlandım',
+  'sleepNight.saved': 'Uyku değerlendirmen kaydedildi.',
   'sleepForm.aria': 'Uyku kaydı',
   'sleepForm.introBefore': 'Uykunu ',
   'sleepForm.introStrong': 'kalktığın güne',
