@@ -17,8 +17,8 @@ type Props = {
   kindRef: Ref<HTMLButtonElement>;
 };
 
-// Phones: one row that opens the create form and the kind filters.
-export default function ProjectsPhoneBar({
+// One row that opens the create form and the kind filters.
+export default function ProjectsListBar({
   createOpen,
   createDisabled,
   onToggleCreate,
@@ -30,7 +30,7 @@ export default function ProjectsPhoneBar({
 }: Props) {
   const t = useT();
   return (
-    <div className="projects-phone-bar">
+    <div className="projects-list-bar">
       <button
         ref={createRef}
         type="button"

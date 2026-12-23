@@ -165,7 +165,9 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
       [...root.querySelectorAll('button')].find((b) => b.textContent.includes(text));
     assert.equal(findButton('Kayıt ekle')?.disabled, true);
     assert.equal(findButton('Günlüğümü doldur')?.disabled, true);
-    assert.equal(findButton('Okuma kaydı ekle')?.disabled, true);
+    // The reading box opens the reading form; offline it is plain text.
+    assert.ok(root.querySelector('article.stat-card.peach'), 'okuma kutusu düz metin olmalı');
+    assert.equal(root.querySelector('button.stat-card'), null);
     assert.equal(root.querySelector('[data-entry-id="offline-entry-1"] .entry-action')?.disabled, true);
     assert.equal(root.querySelector('button[aria-label="Önceki gün"]')?.disabled, false);
 
@@ -197,7 +199,9 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
 
     // Hesap ve ayarlar: yazma işlemleri devre dışı.
     root.querySelector('.nav-item[aria-label="Hesap ve ayarlar"]').click();
-    await waitFor(() => findButton('Kategorileri düzenle'), 'Hesap ve ayarlar açılmadı');
+    await waitFor(() => root.querySelector('[data-settings-group="data"] .settings-group-toggle'), 'Hesap ve ayarlar açılmadı');
+    root.querySelector('[data-settings-group="data"] .settings-group-toggle').click();
+    await waitFor(() => findButton('Kategorileri düzenle'), 'Veri ve hesap grubu açılmadı');
     assert.ok(root.querySelector('[data-testid="offline-banner"]'));
     assert.equal(findButton('Kategorileri düzenle')?.disabled, true);
     assert.equal(findButton('Yedekten geri yükle')?.disabled, true);

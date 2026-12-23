@@ -10,7 +10,7 @@ import { loadComponent } from './helpers/load-tsx.mjs';
 const loadView = (phone) =>
   loadComponent('../src/notes/NotesView.tsx', import.meta.url, {
     './NoteEditor': { default: () => null },
-    '../lib/device': { usePhoneViewport: () => phone },
+    '../lib/device': { usePhoneViewport: () => phone, useMediaQuery: () => false },
   }).default;
 const PhoneView = loadView(true);
 const props = {
@@ -31,6 +31,7 @@ const choosePriority = (view, value) =>
 test('phone notes: no space strip, search, then the space picker and a closed "Filtrele" button on one row', () => {
   const html = renderToStaticMarkup(createElement(PhoneView, props));
   assert.match(html, /class="notes-shell notes-phone"/);
+  assert.match(html, /<input class="notes-detail-title [^>]*type="text"/, 'phones keep the one-line title input');
   assert.doesNotMatch(html, /data-testid="space-rail"/);
   const row = html.slice(html.indexOf('class="notes-filter-row"'), html.indexOf('class="notes-filter-panel"'));
   assert.ok(html.indexOf('type="search"') < html.indexOf('class="notes-filter-row"'));
@@ -42,11 +43,11 @@ test('phone notes: no space strip, search, then the space picker and a closed "F
   for (const section of ['all', 'inbox', 'archive', 'trash']) assert.match(html, new RegExp(`data-section="${section}"`));
 });
 
-test('wide notes keep the strip and the open priority filter, without the phone button', () => {
+test('wide notes: no space strip either, the space menu and the open priority filter on one row, no phone button', () => {
   const html = renderToStaticMarkup(createElement(loadView(false), props));
   assert.match(html, /class="notes-shell"/);
-  assert.match(html, /data-testid="space-rail"/);
-  assert.match(html, /<div class="notes-filter-row">[\s\S]*?data-testid="priority-filter"/);
+  assert.doesNotMatch(html, /data-testid="space-rail"|notes-rail/);
+  assert.match(html, /<div class="notes-filter-row">[\s\S]*?data-testid="space-filter-trigger"[\s\S]*?data-testid="priority-filter"/);
   assert.doesNotMatch(html, /notes-filter-toggle|notes-filter-panel/);
 });
 

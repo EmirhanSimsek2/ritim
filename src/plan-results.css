@@ -42,7 +42,7 @@
 }
 .plan-result-heading > span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 .plan-result-bar {
   height: 7px;
@@ -91,7 +91,7 @@
   flex-wrap: wrap;
   margin-top: 12px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.8;
 }
 .plan-result-legend > span {
@@ -120,12 +120,12 @@
   outline-offset: 3px;
 }
 .plan-week-day > small {
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1.7;
 }
 .plan-week-day > strong {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 .plan-week-day.is-today > strong {
@@ -185,7 +185,7 @@
 .plan-backlog > summary small,
 .plan-backlog-item > small {
   display: block;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   font-weight: 400;
   line-height: 1.8;
@@ -220,7 +220,7 @@
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   margin-top: 6px;
 }
 .plan-closed {
@@ -249,7 +249,7 @@
 .plan-moved-item small {
   display: block;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.8;
 }
 .time-block.missed,

@@ -1,16 +1,19 @@
 import { Fragment, useMemo } from 'react';
 import { ArrowRight, Check, X } from 'lucide-react';
 import DayForm from '../components/DayForm';
+import DiscardQuestion from '../components/DiscardQuestion';
 import EntryForm from '../components/EntryForm';
 import GoalsForm from '../components/GoalsForm';
 import ReadingForm from '../components/ReadingForm';
 import { useLocalizeText } from '../i18n/index.ts';
+import { TRACKER_MODAL_ID } from '../lib/dialog-focus';
 import { formatDate, type Day, type Entry, type Exam, type TrackerState } from '../lib/model';
 import { extractRecentBooks } from '../lib/reading';
 import ActivitiesForm from './ActivitiesForm';
 import ExamForm from './ExamForm';
 import { SECONDARY_TABS, type NavItem } from './nav';
 import { useTrackerFormat } from './shared';
+import type { DiscardGuard } from './useDiscardGuard';
 
 export type Modal =
   | { type: 'entry'; entry?: Entry; fromTimer?: boolean; timerId?: string }
@@ -19,7 +22,8 @@ export type Modal =
   | { type: 'goals' }
   | { type: 'exam'; exam?: Exam; draft?: Partial<Exam>; fromMailId?: string }
   | { type: 'activities' }
-  | { type: 'navigation' }
+  /** `tabs`: the names that do not fit in the top menu; phones list every secondary tab. */
+  | { type: 'navigation'; tabs?: string[] }
   | null;
 
 type FormSubmit = (form: HTMLFormElement) => void;
@@ -52,6 +56,7 @@ export default function TrackerModal({
   onNavigate,
   onClose,
   onClearError,
+  guard,
 }: {
   modal: NonNullable<Modal>;
   state: TrackerState;
@@ -67,6 +72,8 @@ export default function TrackerModal({
   onNavigate: (tab: string) => void;
   onClose: () => void;
   onClearError: () => void;
+  /** Asks before a changed form is closed; `onClose` then goes through it. */
+  guard?: DiscardGuard;
 }) {
   const editedEntry = modal.type === 'entry' && !modal.fromTimer ? modal.entry : undefined;
   const { t, intl } = useTrackerFormat();
@@ -75,6 +82,13 @@ export default function TrackerModal({
     () => (modal.type === 'reading' ? extractRecentBooks(state.days, date) : null),
     [modal.type, state.days, date],
   );
+  const menuTabs = (modal.type === 'navigation' && modal.tabs) || SECONDARY_TABS;
+  async function clearReading(form: HTMLFormElement) {
+    await handlers.clearReading(form);
+    // Deleted and saved while the dialog stays open: the empty form has nothing left to lose.
+    const value = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | null)?.value;
+    if (!value('pages') && !value('book')) guard?.rebase();
+  }
   return (
     <div
       className="modal-backdrop"
@@ -83,11 +97,15 @@ export default function TrackerModal({
       }}
     >
       <section
+        id={TRACKER_MODAL_ID}
         className="modal"
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"
       >
+        {guard?.asking && (
+          <DiscardQuestion text={t('trk.discardText')} onKeep={guard.keep} onDiscard={guard.discard} />
+        )}
         <header>
           <div>
             {modal.type !== 'navigation' && (
@@ -127,7 +145,7 @@ export default function TrackerModal({
         )}
         {modal.type === 'navigation' && (
           <nav className="section-menu" aria-label={t('nav.moreSections')}>
-            {navItems.filter((n) => SECONDARY_TABS.includes(n.id)).map((n, index, list) => (
+            {navItems.filter((n) => menuTabs.includes(n.id)).map((n, index, list) => (
               <Fragment key={n.id}>
                 {n.group === 'workshop' && list[index - 1]?.group !== 'workshop' && (
                   <span className="section-menu-label" aria-hidden="true">
@@ -172,7 +190,7 @@ export default function TrackerModal({
             lastBook={recentBooks?.lastBook}
             saving={saving || readOnly}
             submit={handlers.submitReading}
-            clearReading={handlers.clearReading}
+            clearReading={(form) => void clearReading(form)}
           />
         )}
         {modal.type === 'day' && (
@@ -189,7 +207,10 @@ export default function TrackerModal({
             date={date}
             saving={saving || readOnly}
             submit={handlers.submitGoals}
-            onRefreshDraft={onClearError}
+            onRefreshDraft={() => {
+              onClearError();
+              guard?.rebase();
+            }}
           />
         )}
         {modal.type === 'exam' && (

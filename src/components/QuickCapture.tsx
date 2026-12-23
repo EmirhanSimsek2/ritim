@@ -17,6 +17,7 @@ import {
 import { useT, LocalText } from '../i18n/index.ts';
 import { watchShellScroll } from '../lib/mobile-viewport';
 import { useDialogTrap } from './useDialogTrap';
+import DiscardQuestion from './DiscardQuestion';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
 import QuickSpacePicker, { cycleQuickSpace } from './QuickSpacePicker';
 
@@ -100,6 +101,7 @@ export default function QuickCapture({
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [asking, setAsking] = useState(false);
 
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const fabRef = useRef<HTMLButtonElement | null>(null);
@@ -109,7 +111,15 @@ export default function QuickCapture({
 
   const detectedTags = useMemo(() => parseInlineTags(draft), [draft]);
 
+  // The text draft survives closing; a voice recording does not, so closing it asks first.
+  function requestClose() {
+    const recorded = dialogRef.current?.querySelector('.voice-capture:is([data-phase="recording"],[data-phase="review"])');
+    if (recorded) setAsking(true);
+    else onClose();
+  }
+
   useEffect(() => {
+    setAsking(false);
     if (mode !== null) {
       setMenuOpen(false);
       setError('');
@@ -133,6 +143,10 @@ export default function QuickCapture({
   }
 
   useEffect(() => watchShellScroll(setScrolledAway), []);
+
+  useEffect(() => {
+    if (menuOpen) menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [menuOpen]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -162,7 +176,7 @@ export default function QuickCapture({
     dialogRef,
     initialFocusRef: mode === 'note' ? textareaRef : undefined,
     focusKey: mode,
-    onClose,
+    onClose: () => (asking ? setAsking(false) : requestClose()),
     disabled: saving,
   });
 
@@ -294,7 +308,7 @@ export default function QuickCapture({
         <div
           className="quick-backdrop"
           onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) onClose();
+            if (event.target === event.currentTarget && !saving) requestClose();
           }}
         >
           <section
@@ -307,6 +321,9 @@ export default function QuickCapture({
             data-mode={mode}
             onKeyDown={handleDialogKeyDown}
           >
+            {asking && (
+              <DiscardQuestion text={t('quick.discardVoice')} onKeep={() => setAsking(false)} onDiscard={onClose} />
+            )}
             <header className="quick-dialog-header">
               <div>
                 <span className="little-label">{TEXT.eyebrow}</span>
@@ -317,7 +334,7 @@ export default function QuickCapture({
                 className="icon-button"
                 aria-label={TEXT.close}
                 disabled={saving}
-                onClick={onClose}
+                onClick={requestClose}
               >
                 <X size={19} aria-hidden="true" />
               </button>
@@ -405,7 +422,7 @@ export default function QuickCapture({
                 onBusyChange={setSaving}
                 space={space}
                 onDone={onClose}
-                onCancel={onClose}
+                onCancel={requestClose}
               />
             )}
           </section>

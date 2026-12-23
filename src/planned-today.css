@@ -1,0 +1,13 @@
+/* Focus › side column: today's day plan. Palette variables only.
+   The .focus-aside prefix outranks the older .focus-aside h2 / p rules in globals.css. */
+.focus-aside .planned-today h2 { font-size: 16px; font-weight: 600; line-height: 1.4; }
+.focus-aside .planned-today > p { margin-top: 8px; font-size: 13px; line-height: 1.6; color: var(--muted); }
+.planned-today ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.planned-today li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--line); }
+.planned-today li:first-child { border-top: 0; }
+.planned-today li > div { flex: 1; min-width: 0; }
+.planned-today strong { display: block; font-size: 14px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.planned-today small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); font-variant-numeric: tabular-nums; }
+.planned-today li > .button { flex-shrink: 0; padding: 8px 14px; }
+.planned-today-state { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; font-size: 12px; font-weight: 600; color: var(--green); }
+.planned-today li[data-state='done'] strong { font-weight: 500; color: var(--muted); }

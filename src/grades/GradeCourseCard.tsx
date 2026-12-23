@@ -10,6 +10,8 @@ import {
   type GradeItem,
   type RuleResult,
 } from '../lib/grades';
+import { restoreGradeItem } from '../lib/undo-restore';
+import type { UndoableNotice } from '../tracker/types';
 import GradeCourseEditor from './GradeCourseEditor';
 
 type Props = {
@@ -17,12 +19,15 @@ type Props = {
   result: CourseResult;
   canvasCourses: readonly CanvasGradeCourse[];
   disabled: boolean;
-  onSave: (course: GradeCourse) => Promise<boolean>;
+  onSave: (course: GradeCourse, message?: string) => Promise<boolean>;
   onDelete: () => Promise<boolean>;
+  onUndoable?: UndoableNotice;
+  /** Inside a row of the summary table: no card frame, name, average or rules, because the row shows them. */
+  embedded?: boolean;
 };
 
-const fmt = (n: number | null) => (n === null ? '—' : String(Math.round(n * 10) / 10));
-const STATUS_KEYS: Record<RuleResult['status'], MessageKey> = {
+export const fmt = (n: number | null) => (n === null ? '—' : String(Math.round(n * 10) / 10));
+const RULE_STATUS_KEYS: Record<RuleResult['status'], MessageKey> = {
   ok: 'grades.ruleOk',
   pending: 'grades.rulePending',
   fail: 'grades.ruleFail',
@@ -30,18 +35,52 @@ const STATUS_KEYS: Record<RuleResult['status'], MessageKey> = {
 
 type ItemDraft = { id: string | null; componentId: string; label: string; score: string; max: string };
 
-export default function GradeCourseCard({ course, result, canvasCourses, disabled, onSave, onDelete }: Props) {
+/** Pass rules as chips: met, waiting or not met. */
+export function GradeRules({ course, result }: { course: GradeCourse; result: CourseResult }) {
+  const t = useT();
+  if (result.rules.length === 0) return null;
+  return (
+    <ul className="grade-rules">
+      {result.rules.map((r, i) => (
+        <li key={i} data-status={r.status}>
+          {r.status === 'ok' ? <Check size={13} aria-hidden="true" /> : r.status === 'fail' ? <X size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
+          {r.rule.kind === 'overallMin'
+            ? t('grades.ruleOverall', { min: r.rule.min })
+            : t('grades.ruleComponent', { label: componentLabel(course, r.rule.componentId, t), min: r.rule.min })}{' '}
+          · {t(RULE_STATUS_KEYS[r.status])}
+          {r.value !== null && ` (${fmt(r.value)})`}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const componentLabel = (course: GradeCourse, id: string | null, t: ReturnType<typeof useT>) =>
+  course.components.find((c) => c.id === id)?.label ?? t('grades.unassigned');
+
+export default function GradeCourseCard({
+  course,
+  result,
+  canvasCourses,
+  disabled,
+  onSave,
+  onDelete,
+  onUndoable,
+  embedded = false,
+}: Props) {
   const t = useT();
   const { locale } = useLocale();
   const fmtPct = (n: number) => (locale === 'tr' ? `%${fmt(n)}` : `${fmt(n)}%`);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState<ItemDraft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const compLabel = (id: string | null) => course.components.find((c) => c.id === id)?.label ?? t('grades.unassigned');
+  const compLabel = (id: string | null) => componentLabel(course, id, t);
+  const Frame = embedded ? 'div' : 'section';
+  const frameClass = embedded ? 'grade-course' : 'card grade-course';
 
   if (editing)
     return (
-      <section className="card grade-course" data-grade-course={course.id}>
+      <Frame className={frameClass} data-grade-course={course.id}>
         <GradeCourseEditor
           course={course}
           canvasCourses={canvasCourses}
@@ -51,13 +90,15 @@ export default function GradeCourseCard({ course, result, canvasCourses, disable
             if (await onSave(next)) setEditing(false);
           }}
         />
-      </section>
+      </Frame>
     );
 
-  function ruleLabel(r: RuleResult) {
-    return r.rule.kind === 'overallMin'
-      ? t('grades.ruleOverall', { min: r.rule.min })
-      : t('grades.ruleComponent', { label: compLabel(r.rule.componentId), min: r.rule.min });
+  async function removeItem(id: string) {
+    const item = course.items.find((i) => i.id === id);
+    if (!item) return;
+    const message = t('grades.toastItemDeleted');
+    if (await onSave({ ...course, items: course.items.filter((i) => i.id !== id) }, message))
+      onUndoable?.(message, (latest) => restoreGradeItem(latest, course, item));
   }
 
   async function submitItem(e: FormEvent) {
@@ -86,22 +127,24 @@ export default function GradeCourseCard({ course, result, canvasCourses, disable
   const ruleFailed = result.rules.some((r) => r.status === 'fail');
 
   return (
-    <section className="card grade-course" data-grade-course={course.id} data-fail={ruleFailed ? '1' : '0'}>
-      <div className="grade-top">
-        <div className="grade-name">
-          <strong>{course.code}</strong>
-          {course.name && <span>{course.name}</span>}
-          {course.unconfirmed && (
-            <span className="grade-badge warn">
-              <AlertTriangle size={12} aria-hidden="true" /> {t('grades.unconfirmed')}
-            </span>
-          )}
+    <Frame className={frameClass} data-grade-course={course.id} data-fail={ruleFailed ? '1' : '0'}>
+      {!embedded && (
+        <div className="grade-top">
+          <div className="grade-name">
+            <strong>{course.code}</strong>
+            {course.name && <span>{course.name}</span>}
+            {course.unconfirmed && (
+              <span className="grade-badge warn">
+                <AlertTriangle size={12} aria-hidden="true" /> {t('grades.unconfirmed')}
+              </span>
+            )}
+          </div>
+          <div className="grade-average" data-testid="grade-average">
+            <small>{t('grades.average')}</small>
+            <b>{result.average === null ? t('grades.noGrades') : fmt(result.average)}</b>
+          </div>
         </div>
-        <div className="grade-average" data-testid="grade-average">
-          <small>{t('grades.average')}</small>
-          <b>{result.average === null ? t('grades.noGrades') : fmt(result.average)}</b>
-        </div>
-      </div>
+      )}
 
       <div className="grade-share">
         <progress max={Math.max(result.totalWeight, 1)} value={result.gradedWeight} aria-hidden="true" />
@@ -111,17 +154,7 @@ export default function GradeCourseCard({ course, result, canvasCourses, disable
         <p className="grade-warn">{t('grades.weightWarn', { total: fmt(result.totalWeight) })}</p>
       )}
 
-      {result.rules.length > 0 && (
-        <ul className="grade-rules">
-          {result.rules.map((r, i) => (
-            <li key={i} data-status={r.status}>
-              {r.status === 'ok' ? <Check size={13} aria-hidden="true" /> : r.status === 'fail' ? <X size={13} aria-hidden="true" /> : <Clock size={13} aria-hidden="true" />}
-              {ruleLabel(r)} · {t(STATUS_KEYS[r.status])}
-              {r.value !== null && ` (${fmt(r.value)})`}
-            </li>
-          ))}
-        </ul>
-      )}
+      {!embedded && <GradeRules course={course} result={result} />}
       {needed !== null && (
         <p className="grade-needed">
           {needed <= 0
@@ -209,7 +242,7 @@ export default function GradeCourseCard({ course, result, canvasCourses, disable
                   disabled={disabled}
                   aria-label={t('grades.removeItem')}
                   title={t('grades.removeItem')}
-                  onClick={() => void onSave({ ...course, items: course.items.filter((i) => i.id !== e.id) })}
+                  onClick={() => void removeItem(e.id)}
                 >
                   <X size={14} />
                 </button>
@@ -304,6 +337,6 @@ export default function GradeCourseCard({ course, result, canvasCourses, disable
         </div>
       )}
       {course.source && <p className="grade-source">{t('grades.source', { source: course.source })}</p>}
-    </section>
+    </Frame>
   );
 }

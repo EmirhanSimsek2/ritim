@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { mountPreview } from './harness.mjs';
 
 function setInputValue(win, input, value) {
-  const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set;
-  assert.ok(setter, 'HTMLInputElement.value setter bulunamadı');
+  // Phones have an input, wider screens a textarea that wraps long titles.
+  const setter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')?.set;
+  assert.ok(setter, 'başlık alanının value setter\'ı bulunamadı');
   setter.call(input, value);
   input.dispatchEvent(new win.Event('input', { bubbles: true }));
 }
@@ -34,6 +35,7 @@ test('/onizleme?bolum=notlar yeni notta başlığa odaklanır, başlığı tek k
     const existingInput = session.root.querySelector('[data-testid="note-title-input"]');
     assert.ok(existingInput, 'düzenlenebilir başlık alanı bulunamadı');
     assert.equal(existingInput.value, 'ESP32 Sera Sulama Prototipi');
+    assert.equal(existingInput.tagName, 'TEXTAREA', 'geniş ekranda uzun başlık satır atlamalı');
 
     // Yeni not oluştur → odak otomatik olarak başlık input'unda olmalı.
     const createBtn = session.root.querySelector('[data-testid="new-note-btn"]');

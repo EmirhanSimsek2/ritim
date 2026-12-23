@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import {
   Pencil,
   Download,
@@ -16,6 +16,7 @@ import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
 import { formatSyncTime } from '../lib/state-cache';
 import { usePhoneViewport } from '../lib/device';
+import { clearSettingsGroup, peekSettingsGroup, type SettingsGroupId } from '../lib/settings-target';
 import TranscribeSettings from './TranscribeSettings';
 import SettingsGroup from './SettingsGroup';
 import SyncFailures from './SyncFailures';
@@ -94,23 +95,20 @@ export default function SettingsView({
   // The layout is fixed while Settings is open: switching it (tablet rotation) would remount the cards and drop typed text.
   const phoneViewport = usePhoneViewport();
   const [phone] = useState(phoneViewport);
-  // On phones a group can hold a single lazy card; without this line it would look empty while loading.
-  const cardLoading = phone ? (
+  // On wider screens Appearance starts open, or only the group a link asked for (settings-target.ts).
+  const [requested] = useState(peekSettingsGroup);
+  useEffect(clearSettingsGroup, []);
+  const startsOpen = (id: SettingsGroupId) => !phone && (requested ?? 'appearance') === id;
+  // A group can hold a single lazy card; without this line it would look empty while loading.
+  const cardLoading = (
     <p className="helper" role="status">
       {t('tabLoading.default')}
     </p>
-  ) : null;
+  );
 
   const appearanceCard = (
     <section className="card">
-      {/* On phones the group button right above has the same title. */}
-      {!phone && (
-        <div className="card-heading">
-          <div>
-            <h2>{t('settings.appearance')}</h2>
-          </div>
-        </div>
-      )}
+      {/* No heading: the group button right above has the same title. */}
       <ThemeControl />
       {onToggleShowHabits && (
         <label className="settings-toggle">
@@ -297,55 +295,52 @@ export default function SettingsView({
     </section>
   );
 
-  if (phone) {
-    return (
-      <div className="settings-grid settings-phone">
-        {/* The top bar status leads here, so sync errors, conflicts and failed records are never inside a closed group. */}
-        {syncCard}
-        <SettingsGroup id="appearance" title={t('settings.appearance')} hint={t('settings.groupAppearanceHint')}>
-          {appearanceCard}
-          {languageCard}
-          <SettingsGroup id="studio" title={t('studio.title')} hint={t('settings.groupStudioHint')}>
-            {themeStudio}
-          </SettingsGroup>
-        </SettingsGroup>
-        <SettingsGroup
-          id="notifications"
-          title={t('settings.groupNotifications')}
-          hint={t('settings.groupNotificationsHint')}
-        >
-          {pushCard}
-        </SettingsGroup>
-        <SettingsGroup id="connections" title={t('settings.groupConnections')} hint={t('settings.groupConnectionsHint')}>
-          {transcribeCard}
-          {mailCard}
-          {sleepCard}
-          {mcpCard}
-          {desktopCard}
-        </SettingsGroup>
-        <SettingsGroup id="data" title={t('settings.groupData')} hint={t('settings.groupDataHint')}>
-          {activitiesCard}
-          {dataCard}
-          {accountCard}
-        </SettingsGroup>
-      </div>
-    );
-  }
   return (
-    <div className="settings-grid">
-      {appearanceCard}
-      {languageCard}
-      {themeStudio}
-      {activitiesCard}
-      {dataCard}
-      {transcribeCard}
-      {desktopCard}
-      {mcpCard}
-      {pushCard}
-      {sleepCard}
-      {mailCard}
+    <div className={`settings-grid ${phone ? 'settings-phone' : 'settings-wide'}`}>
+      {/* The top bar status leads here, so sync errors, conflicts and failed records are never inside a closed group. */}
       {syncCard}
-      {accountCard}
+      <SettingsGroup
+        id="appearance"
+        title={t('settings.appearance')}
+        hint={t('settings.groupAppearanceHint')}
+        defaultOpen={startsOpen('appearance')}
+      >
+        {appearanceCard}
+        {languageCard}
+        <SettingsGroup id="studio" title={t('studio.title')} hint={t('settings.groupStudioHint')}>
+          {themeStudio}
+        </SettingsGroup>
+      </SettingsGroup>
+      <SettingsGroup
+        id="notifications"
+        title={t('settings.groupNotifications')}
+        hint={t('settings.groupNotificationsHint')}
+        defaultOpen={startsOpen('notifications')}
+      >
+        {pushCard}
+      </SettingsGroup>
+      <SettingsGroup
+        id="connections"
+        title={t('settings.groupConnections')}
+        hint={t('settings.groupConnectionsHint')}
+        defaultOpen={startsOpen('connections')}
+      >
+        {transcribeCard}
+        {mailCard}
+        {sleepCard}
+        {mcpCard}
+        {desktopCard}
+      </SettingsGroup>
+      <SettingsGroup
+        id="data"
+        title={t('settings.groupData')}
+        hint={t('settings.groupDataHint')}
+        defaultOpen={startsOpen('data')}
+      >
+        {activitiesCard}
+        {dataCard}
+        {accountCard}
+      </SettingsGroup>
     </div>
   );
 }

@@ -49,6 +49,8 @@ const messages = {
   'acad.semesterSpring': 'Year {year} spring',
   'acad.semesterOther': 'Outside the curriculum / other',
   'acad.semesterTotals': '{credits} credits · {ects} ECTS',
+  'acad.semesterProgress': '{passed}/{total} passed',
+  'acad.semesterTaking': '{count} in progress',
   'acad.colCode': 'Code',
   'acad.colName': 'Course',
   'acad.colType': 'Z/S',

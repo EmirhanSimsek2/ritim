@@ -10,7 +10,7 @@ const COLLAPSED_ROWS = 3;
 
 /**
  * Günüm › seçili günün kayıtları (en yenisi üstte), düzenle / sil eylemleriyle.
- * `collapsed` (phone): only the newest three until "Show all" (the parent resets it with a per-day `key`), and
+ * `collapsed` (phones, narrow tablets): only the newest three until "Show all" (the parent resets it with a per-day `key`), and
  * the whole row opens the edit form, which also has "Delete".
  */
 export default function EntryList({

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Camera, ChevronDown, Download, ImagePlus, Trash2, X } from 'lucide-react';
 import { activeCourses, activeTerm, resolveCourses } from '../lib/academics';
 import {
@@ -80,6 +80,8 @@ export default function CoursePhotosSection({
   const [zipping, setZipping] = useState(false);
   const [error, setError] = useState('');
   const [lightbox, setLightbox] = useState<CoursePhoto | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const lightboxRef = useRef<HTMLDivElement | null>(null);
   // Esc ile kapanır, Tab pencerede kalır, kapanınca odak açan küçük resme döner.
   useDialogTrap({ active: !!lightbox, dialogRef: lightboxRef, focusKey: lightbox?.id ?? null, onClose: () => setLightbox(null) });
@@ -297,8 +299,9 @@ export default function CoursePhotosSection({
   }
 
   async function removePhoto(photo: CoursePhoto) {
-    if (demo || readOnly) return;
+    if (demo || readOnly || deleting) return;
     setError('');
+    setDeleting(true);
     try {
       const res = await fetch(`/api/course-photos/${encodeURIComponent(photo.id)}`, {
         method: 'DELETE',
@@ -313,6 +316,9 @@ export default function CoursePhotosSection({
       onNotice?.(t('photos.msgDeleted'));
     } catch {
       setError(t('photos.errDelete'));
+    } finally {
+      setDeleting(false);
+      setConfirmId(null);
     }
   }
 
@@ -693,12 +699,20 @@ export default function CoursePhotosSection({
                                       type="button"
                                       className="icon-button danger"
                                       aria-label={t('photos.deleteAria')}
-                                      disabled={readOnly}
-                                      onClick={() => void removePhoto(photo)}
+                                      aria-expanded={confirmId === photo.id}
+                                      disabled={readOnly || deleting}
+                                      onClick={() => setConfirmId(confirmId === photo.id ? null : photo.id)}
                                     >
                                       <Trash2 size={13} />
                                     </button>
                                   </div>
+                                  {confirmId === photo.id && (
+                                    <PhotoDeleteConfirm
+                                      busy={deleting}
+                                      onConfirm={() => void removePhoto(photo)}
+                                      onCancel={() => setConfirmId(null)}
+                                    />
+                                  )}
                                 </div>
                               ))}
                             </div>
@@ -747,5 +761,41 @@ export default function CoursePhotosSection({
         </div>
       )}
     </section>
+  );
+}
+
+/** The server deletes the photo for good, so this asks first. Focus starts on Cancel; Escape cancels. */
+function PhotoDeleteConfirm({ busy, onConfirm, onCancel }: { busy: boolean; onConfirm: () => void; onCancel: () => void }) {
+  const t = useT();
+  const boxRef = useRef<HTMLDivElement | null>(null);
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  const textId = useId();
+  useEffect(() => cancelRef.current?.focus(), []);
+  // Back to the delete button of the same photo.
+  function cancel() {
+    boxRef.current?.parentElement?.querySelector<HTMLElement>('.course-photo-tile-meta button')?.focus();
+    onCancel();
+  }
+  return (
+    <div
+      ref={boxRef}
+      className="course-photo-confirm"
+      role="alertdialog"
+      aria-labelledby={textId}
+      data-testid="course-photo-delete-confirm"
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || busy) return;
+        e.stopPropagation();
+        cancel();
+      }}
+    >
+      <p id={textId}>{t('photos.deleteAsk')}</p>
+      <button type="button" className="button secondary danger" data-testid="course-photo-delete-yes" disabled={busy} onClick={onConfirm}>
+        {t('photos.deleteConfirm')}
+      </button>
+      <button ref={cancelRef} type="button" className="button secondary" disabled={busy} onClick={cancel}>
+        {t('quick.cancel')}
+      </button>
+    </div>
   );
 }

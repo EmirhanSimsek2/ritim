@@ -302,8 +302,12 @@ test('CoursePhotosSection: gallery collapses on narrow viewport and resets stale
   ];
 
   const prevFetch = globalThis.fetch;
+  const deletes = [];
   globalThis.fetch = async (url, init) => {
-    if (init?.method === 'DELETE') return new Response('{}', { status: 200 });
+    if (init?.method === 'DELETE') {
+      deletes.push(String(url));
+      return new Response('{}', { status: 200 });
+    }
     assert.match(String(url), /^\/api\/course-photos/);
     return new Response(JSON.stringify({ photos }), { headers: { 'Content-Type': 'application/json' } });
   };
@@ -336,8 +340,25 @@ test('CoursePhotosSection: gallery collapses on narrow viewport and resets stale
     });
     assert.equal(host.querySelectorAll('.course-photo-tile').length, 1);
 
-    await click(host.querySelector('button[aria-label="Fotoğrafı sil"]'));
+    // Deleting is permanent on the server, so it asks first: Cancel and Escape send nothing.
+    const confirmBox = () => host.querySelector('[data-testid="course-photo-delete-confirm"]');
+    const trash = host.querySelector('button[aria-label="Fotoğrafı sil"]');
+    await click(trash);
+    assert.equal(confirmBox().getAttribute('role'), 'alertdialog');
+    assert.equal(win.document.activeElement.textContent, 'İptal', 'focus starts on Cancel');
+    await click(win.document.activeElement);
+    assert.equal(confirmBox(), null);
+    assert.equal(win.document.activeElement, trash);
+    await click(trash);
+    await dom.key(win.document.activeElement, 'Escape');
+    assert.equal(confirmBox(), null);
+    assert.deepEqual(deletes, []);
+    assert.equal(host.querySelectorAll('.course-photo-tile').length, 1);
+
+    await click(trash);
+    await click(host.querySelector('[data-testid="course-photo-delete-yes"]'));
     await waitForTick(act);
+    assert.deepEqual(deletes, ['/api/course-photos/aaaaaaaa-0000-4000-8000-000000000001']);
     assert.equal(host.querySelectorAll('.course-photo-tile').length, 1, 'remaining Week 4 photo should be visible');
     assert.match(host.textContent, /Week 4 board/);
   } finally {

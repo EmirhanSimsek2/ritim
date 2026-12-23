@@ -47,6 +47,8 @@ const messages = {
   'acad.semesterSpring': '{year}. sınıf bahar',
   'acad.semesterOther': 'Müfredat dışı / diğer',
   'acad.semesterTotals': '{credits} kredi · {ects} AKTS',
+  'acad.semesterProgress': '{passed}/{total} geçildi',
+  'acad.semesterTaking': '{count} alınıyor',
   'acad.colCode': 'Kod',
   'acad.colName': 'Ders',
   'acad.colType': 'Z/S',

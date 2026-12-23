@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mountPreview } from './harness.mjs';
+import { mountPreview, waitFor } from './harness.mjs';
 
 // §10: Hesap ve ayarlar sekmesindeki Masaüstü Kıvılcım kartı derlenmiş uygulamada mount olur.
 test('/onizleme Hesap ve ayarlar: Masaüstü Kıvılcım kartı görünür, önizlemede ağ çağrısı yapmaz', async () => {
@@ -8,12 +8,14 @@ test('/onizleme Hesap ve ayarlar: Masaüstü Kıvılcım kartı görünür, öni
   try {
     const { root } = session;
     root.querySelector('.nav-item[aria-label="Hesap ve ayarlar"]').click();
-    const deadline = Date.now() + 3000;
-    let card = null;
-    while (Date.now() < deadline && !(card = root.querySelector('[data-testid="desktop-quick-note-settings"]'))) {
-      await new Promise((r) => setTimeout(r, 25));
-    }
-    assert.ok(card, 'Masaüstü Kıvılcım kartı mount olmadı');
+    await waitFor(() => root.querySelector('.settings-wide'), 'Ayarlar masaüstü düzeninde açılmadı');
+    const toggle = (id) => root.querySelector(`[data-settings-group="${id}"] .settings-group-toggle`);
+    assert.equal(toggle('appearance').getAttribute('aria-expanded'), 'true');
+    assert.equal(toggle('connections').getAttribute('aria-expanded'), 'false');
+    toggle('connections').click();
+    const findCard = () => root.querySelector('[data-testid="desktop-quick-note-settings"]');
+    await waitFor(findCard, 'Masaüstü Kıvılcım kartı mount olmadı');
+    const card = findCard();
     assert.match(card.textContent ?? '', /Masaüstü Kıvılcım/);
     assert.match(card.textContent ?? '', /önizlemede kapalıdır/);
     assert.equal(root.querySelector('[data-testid="error-boundary"]'), null, 'ErrorBoundary yedek ekranı göründü');
