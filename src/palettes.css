@@ -77,5 +77,5 @@
 .sync .appearance-controls .theme-control{margin-right:0}
 .palette-control select{max-width:82px}
 @media(max-width:720px){.appearance-controls{gap:5px}.appearance-controls .theme-control{gap:4px;padding:4px 5px}.appearance-controls .theme-control select{font-size:12px;max-width:74px}.login-page{padding-top:82px}.login-theme{z-index:1}}
-@media(max-width:480px){.topbar{padding-inline:14px}.topbar>span{font-size:12px;flex-shrink:1;min-width:0}.topbar .crumb{display:none}.sync{gap:5px}.sync .appearance-controls{gap:4px}}
+@media(max-width:480px){.topbar{padding-inline:14px}.topbar>span{font-size:12px;flex-shrink:1;min-width:0}.topbar-prefix{display:none}.topbar .crumb{display:block;margin-left:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}:root[data-palette] .topbar .crumb{color:var(--ink)}.sync{gap:5px}.sync .appearance-controls{gap:4px}}
 @media(forced-colors:active){:root[data-palette] .primary,:root[data-palette] .theme-control,:root[data-palette] .secondary{border:1px solid ButtonText}}

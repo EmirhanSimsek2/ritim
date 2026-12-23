@@ -4,6 +4,14 @@ import type source from '../tr/settings.ts';
 const messages = {
   // Settings
   'settings.appearance': 'Appearance',
+  'settings.groupAppearanceHint': 'Theme, language, visible cards and Theme Studio',
+  'settings.groupStudioHint': 'Light, accent colour, surfaces and your own templates',
+  'settings.groupNotifications': 'Notifications',
+  'settings.groupNotificationsHint': 'Reminders, morning digest and instant alerts',
+  'settings.groupConnections': 'Connections',
+  'settings.groupConnectionsHint': 'AI transcription, AGU Mail, sleep, MCP and desktop Spark',
+  'settings.groupData': 'Data and account',
+  'settings.groupDataHint': 'Activity categories, backup, restore and account',
   'settings.showHabits': 'Show Habits tab in navigation',
   'settings.showLowStock': 'Show Running low card on Today',
   'appearance.syncHelp': 'Theme, Theme Studio and your templates, language, card preferences and the Gmail account are synced with your account; the device you changed last wins. A change made on another device reaches this one the next time it opens.',

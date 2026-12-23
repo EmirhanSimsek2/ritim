@@ -1,0 +1,68 @@
+/* Notes on phones. Hooked to .notes-phone (usePhoneViewport), not to a media query: the hook also covers
+   721-760px windows and landscape phones. Palette variables only. */
+.notes-phone { gap: 12px; }
+/* Grid tracks may shrink below a long one-line name, so it ends in an ellipsis instead of widening the page. */
+.notes-phone,
+.notes-phone .notes-list-pane,
+.notes-phone .notes-list-controls,
+.notes-filter-panel { grid-template-columns: minmax(0, 1fr); }
+.notes-phone .notes-header-bar { gap: 8px; }
+
+/* Four sections on one line at 360px; a label that does not fit ends in an ellipsis. */
+.notes-phone .notes-sections { flex: 1 1 100%; flex-wrap: nowrap; gap: 2px; padding: 2px; }
+.notes-phone .notes-section-btn { min-width: 0; min-height: 44px; padding: 6px 5px; }
+.notes-phone .notes-section-btn[data-section='trash'] { min-width: 44px; }
+.notes-phone .notes-section-btn > span:first-of-type { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notes-phone .notes-section-btn > .notes-count { flex-shrink: 0; min-width: 18px; padding: 0 4px; }
+.notes-phone .notes-create-actions { flex: 1 1 100%; flex-wrap: nowrap; }
+.notes-phone .notes-create-actions .button { flex: 1 1 auto; min-width: 0; padding-block: 8px; }
+
+.notes-phone .notes-list-pane { gap: 10px; padding: 12px; }
+.notes-phone .notes-search-box { min-height: 44px; padding-right: 0; }
+.notes-phone .notes-search-box input { min-width: 0; min-height: 42px; font-size: 16px; }
+.notes-phone .notes-search-clear { width: 44px; min-width: 44px; min-height: 42px; }
+
+.notes-phone .notes-filter-row { flex-wrap: nowrap; }
+.notes-phone .notes-filter-trigger,
+.notes-filter-toggle { min-height: 44px; font-size: 14px; }
+.notes-filter-toggle {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--field-bg);
+  color: var(--ink);
+  font-weight: 500;
+}
+.notes-filter-toggle[aria-expanded='true'] { border-color: var(--accent-line); }
+.notes-filter-toggle.is-active { border-color: var(--accent-line); background: var(--light); color: var(--green); font-weight: 600; }
+.notes-filter-toggle .notes-count { background: var(--paper); }
+.notes-filter-panel { display: grid; gap: 4px; }
+.notes-filter-panel[hidden] { display: none; }
+.notes-phone .notes-filter-select { width: 100%; min-height: 44px; font-size: 16px; }
+/* Ends above the bottom bar on a 740px screen; the menu scrolls inside. */
+.notes-phone .notes-space-menu { max-height: min(280px, 45dvh); }
+.notes-phone .notes-space-menu-item { min-height: 44px; font-size: 14px; }
+
+/* A long project or tag name must not push the page sideways. */
+.notes-phone .notes-linked-project-row .text-button {
+  max-width: 100%;
+  min-height: 44px;
+  color: var(--green);
+  font-size: 13px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.notes-phone .notes-active-filters { gap: 0 8px; }
+.notes-phone .notes-active-filters .text-button { min-height: 44px; color: var(--green); font-size: 13px; }
+.notes-phone .notes-active-tag-pill { max-width: 100%; min-height: 44px; padding: 3px 12px; }
+.notes-phone .notes-active-tag-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Wide landscape phones keep list + note side by side, without the space rail column. */
+@media (min-width: 961px) {
+  .notes-phone .notes-workspace { grid-template-columns: minmax(260px, 350px) minmax(0, 1fr); }
+}

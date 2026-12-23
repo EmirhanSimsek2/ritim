@@ -149,4 +149,17 @@
   .active-projects-pill { font-size: 12px; }
   .active-projects-step,
   .active-projects-step.is-empty { font-size: 14px; }
+
+  /* 44px tap areas: name, step and plan button each own a 44px row without gaps, so areas never overlap. */
+  .active-projects-item { gap: 0; padding-block: 4px; }
+  .active-projects-row { row-gap: 0; }
+  .active-projects-name { min-width: 44px; min-height: 44px; }
+  .active-projects-step { min-height: 44px; }
+  .active-projects-check { position: relative; }
+  /* The box stays 22px; 19px is its inside, without the 1.5px borders. */
+  .active-projects-check::after {
+    content: '';
+    position: absolute;
+    inset: calc((19px - 44px) / 2);
+  }
 }

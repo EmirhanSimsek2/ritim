@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import {
   Pencil,
   Download,
@@ -15,10 +15,13 @@ import LanguageControl from './LanguageControl';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import ImportControl from '../ImportControl';
 import { formatSyncTime } from '../lib/state-cache';
+import { usePhoneViewport } from '../lib/device';
 import TranscribeSettings from './TranscribeSettings';
+import SettingsGroup from './SettingsGroup';
 import SyncFailures from './SyncFailures';
 import { BackupStatusLine } from './BackupReminder';
 import type { SyncEngine } from '../lib/sync.ts';
+import '../settings-phone.css';
 
 // §10 + v3 Faz 3: Nadiren açılan bağlantı kartları ilk açılış paketine girmez.
 const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings'));
@@ -88,178 +91,261 @@ export default function SettingsView({
   const t = useT();
   const { locale } = useLocale();
   const syncTime = formatSyncTime(lastSyncedAt, Date.now(), INTL_LOCALES[locale]);
-  return (
-    <div className="settings-grid">
-      <section className="card">
+  // The layout is fixed while Settings is open: switching it (tablet rotation) would remount the cards and drop typed text.
+  const phoneViewport = usePhoneViewport();
+  const [phone] = useState(phoneViewport);
+  // On phones a group can hold a single lazy card; without this line it would look empty while loading.
+  const cardLoading = phone ? (
+    <p className="helper" role="status">
+      {t('tabLoading.default')}
+    </p>
+  ) : null;
+
+  const appearanceCard = (
+    <section className="card">
+      {/* On phones the group button right above has the same title. */}
+      {!phone && (
         <div className="card-heading">
           <div>
             <h2>{t('settings.appearance')}</h2>
           </div>
         </div>
-        <ThemeControl />
-        {onToggleShowHabits && (
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              checked={showHabits}
-              onChange={(event) => onToggleShowHabits(event.target.checked)}
-            />
-            <span>{t('settings.showHabits')}</span>
-          </label>
-        )}
-        {onToggleShowLowStock && (
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              checked={showLowStock}
-              data-testid="settings-toggle-low-stock"
-              onChange={(event) => onToggleShowLowStock(event.target.checked)}
-            />
-            <span>{t('settings.showLowStock')}</span>
-          </label>
-        )}
-        {onToggleShowNotifications && (
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              checked={showNotifications}
-              data-testid="settings-toggle-notifications"
-              onChange={(event) => onToggleShowNotifications(event.target.checked)}
-            />
-            <span>{t('settings.showNotifications')}</span>
-          </label>
-        )}
-        {onPushAppearance && (
-          <div className="appearance-sync" data-testid="appearance-sync">
-            <p className="helper">{t('appearance.syncHelp')}</p>
-            <div className="appearance-sync-actions">
-              <button type="button" className="button secondary" disabled={readOnly || saving} onClick={onPushAppearance}>
-                {t('appearance.pushNow')}
-              </button>
-              {hasAppearanceBackup && onRestoreAppearance && (
-                <button type="button" className="text-button" disabled={readOnly || saving} onClick={onRestoreAppearance}>
-                  {t('appearance.restore')}
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-      </section>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>{t('language.title')}</h2>
-          </div>
-        </div>
-        <LanguageControl />
-      </section>
-      <Suspense fallback={null}>
-        <ThemeStudio />
-      </Suspense>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>{t('settings.activities')}</h2>
-          </div>
-        </div>
-        <button className="button secondary" disabled={readOnly || saving} onClick={onEditActivities}>
-          <Pencil size={16} />
-          {t('settings.editCategories')}
-        </button>
-      </section>
-      <section className="card settings-data">
-        <div className="card-heading">
-          <div>
-            <h2>{t('settings.data')}</h2>
-          </div>
-        </div>
-        <button className="button secondary" disabled={readOnly && !demo} onClick={exportData}>
-          <Download size={16} />
-          {t('settings.download')}
-        </button>
-        {backup && <BackupStatusLine lastAt={backup.lastAt} stale={backup.stale} />}
-        <p className="helper">{t('settings.exportMediaWarning')}</p>
-        {demo ? (
-          <p className="helper">{t('settings.demoImport')}</p>
-        ) : (
-          <ImportControl
-            data={state}
-            revision={revision}
-            disabled={readOnly}
-            onImported={() => reload(false, true)}
-          />
-        )}
-        {!demo && (
-          <a className="text-button" href="/onizleme" target="_blank" rel="noreferrer">
-            {t('settings.preview')} <ArrowUpRight size={16} />
-          </a>
-        )}
-      </section>
-      <TranscribeSettings demo={demo} />
-      <Suspense fallback={null}>
-        <DesktopQuickNoteSettings demo={demo} readOnly={readOnly} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <McpSettings demo={demo} readOnly={readOnly} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <PushSettings demo={demo} readOnly={readOnly} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <SleepSyncSettings demo={demo} readOnly={readOnly} />
-      </Suspense>
-      <Suspense fallback={null}>
-        <MailSyncSettings demo={demo} readOnly={readOnly} />
-      </Suspense>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>{t('settings.sync')}</h2>
-            <p>{demo ? t('settings.syncDemo') : t('settings.syncAccount')}</p>
-          </div>
-        </div>
-        <p
-          className={`settings-sync ${!readOnly && syncError ? 'sync-failed' : ''}`}
-          role="status"
-          aria-live="polite"
-        >
-          {saving ? (
-            <LoaderCircle size={18} className="spin" />
-          ) : readOnly ? (
-            <CloudOff size={18} />
-          ) : syncError ? (
-            <CloudAlert size={18} />
-          ) : (
-            <CloudCheck size={18} />
-          )}{' '}
-          {syncLabel}
-          {!demo && syncTime ? ` · ${t('settings.lastSync', { time: syncTime })}` : ''}
-        </p>
-        {!readOnly && syncError && (
-          <p className="helper">
-            <LocalText text={syncError} /> {t('settings.syncRetry')}
-          </p>
-        )}
-        {!demo && sync && <SyncFailures engine={sync} disabled={readOnly} />}
-        {!demo && (
-          <button
-            className="button secondary"
-            disabled={saving}
-            onClick={() => reload(true, false, true)}
-          >
-            <RefreshCw size={16} />
-            {t('settings.syncCheck')}
-          </button>
-        )}
-      </section>
-      {!demo && (
-        <section className="card">
-          <h2>{t('settings.account')}</h2>
-          <button className="text-button" disabled={readOnly} onClick={logout}>
-            {t('settings.logout')} <ArrowUpRight size={16} />
-          </button>
-        </section>
       )}
+      <ThemeControl />
+      {onToggleShowHabits && (
+        <label className="settings-toggle">
+          <input
+            type="checkbox"
+            checked={showHabits}
+            onChange={(event) => onToggleShowHabits(event.target.checked)}
+          />
+          <span>{t('settings.showHabits')}</span>
+        </label>
+      )}
+      {onToggleShowLowStock && (
+        <label className="settings-toggle">
+          <input
+            type="checkbox"
+            checked={showLowStock}
+            data-testid="settings-toggle-low-stock"
+            onChange={(event) => onToggleShowLowStock(event.target.checked)}
+          />
+          <span>{t('settings.showLowStock')}</span>
+        </label>
+      )}
+      {onToggleShowNotifications && (
+        <label className="settings-toggle">
+          <input
+            type="checkbox"
+            checked={showNotifications}
+            data-testid="settings-toggle-notifications"
+            onChange={(event) => onToggleShowNotifications(event.target.checked)}
+          />
+          <span>{t('settings.showNotifications')}</span>
+        </label>
+      )}
+      {onPushAppearance && (
+        <div className="appearance-sync" data-testid="appearance-sync">
+          <p className="helper">{t('appearance.syncHelp')}</p>
+          <div className="appearance-sync-actions">
+            <button type="button" className="button secondary" disabled={readOnly || saving} onClick={onPushAppearance}>
+              {t('appearance.pushNow')}
+            </button>
+            {hasAppearanceBackup && onRestoreAppearance && (
+              <button type="button" className="text-button" disabled={readOnly || saving} onClick={onRestoreAppearance}>
+                {t('appearance.restore')}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+  const languageCard = (
+    <section className="card">
+      <div className="card-heading">
+        <div>
+          <h2>{t('language.title')}</h2>
+        </div>
+      </div>
+      <LanguageControl />
+    </section>
+  );
+  const themeStudio = (
+    <Suspense fallback={cardLoading}>
+      <ThemeStudio />
+    </Suspense>
+  );
+  const activitiesCard = (
+    <section className="card">
+      <div className="card-heading">
+        <div>
+          <h2>{t('settings.activities')}</h2>
+        </div>
+      </div>
+      <button className="button secondary" disabled={readOnly || saving} onClick={onEditActivities}>
+        <Pencil size={16} />
+        {t('settings.editCategories')}
+      </button>
+    </section>
+  );
+  const dataCard = (
+    <section className="card settings-data">
+      <div className="card-heading">
+        <div>
+          <h2>{t('settings.data')}</h2>
+        </div>
+      </div>
+      <button className="button secondary" disabled={readOnly && !demo} onClick={exportData}>
+        <Download size={16} />
+        {t('settings.download')}
+      </button>
+      {backup && <BackupStatusLine lastAt={backup.lastAt} stale={backup.stale} />}
+      <p className="helper">{t('settings.exportMediaWarning')}</p>
+      {demo ? (
+        <p className="helper">{t('settings.demoImport')}</p>
+      ) : (
+        <ImportControl
+          data={state}
+          revision={revision}
+          disabled={readOnly}
+          onImported={() => reload(false, true)}
+        />
+      )}
+      {!demo && (
+        <a className="text-button" href="/onizleme" target="_blank" rel="noreferrer">
+          {t('settings.preview')} <ArrowUpRight size={16} />
+        </a>
+      )}
+    </section>
+  );
+  const transcribeCard = <TranscribeSettings demo={demo} />;
+  const desktopCard = (
+    <Suspense fallback={null}>
+      <DesktopQuickNoteSettings demo={demo} readOnly={readOnly} />
+    </Suspense>
+  );
+  const mcpCard = (
+    <Suspense fallback={null}>
+      <McpSettings demo={demo} readOnly={readOnly} />
+    </Suspense>
+  );
+  const pushCard = (
+    <Suspense fallback={cardLoading}>
+      <PushSettings demo={demo} readOnly={readOnly} />
+    </Suspense>
+  );
+  const sleepCard = (
+    <Suspense fallback={null}>
+      <SleepSyncSettings demo={demo} readOnly={readOnly} />
+    </Suspense>
+  );
+  const mailCard = (
+    <Suspense fallback={null}>
+      <MailSyncSettings demo={demo} readOnly={readOnly} />
+    </Suspense>
+  );
+  const syncCard = (
+    <section className="card">
+      <div className="card-heading">
+        <div>
+          <h2>{t('settings.sync')}</h2>
+          <p>{demo ? t('settings.syncDemo') : t('settings.syncAccount')}</p>
+        </div>
+      </div>
+      <p
+        className={`settings-sync ${!readOnly && syncError ? 'sync-failed' : ''}`}
+        role="status"
+        aria-live="polite"
+      >
+        {saving ? (
+          <LoaderCircle size={18} className="spin" />
+        ) : readOnly ? (
+          <CloudOff size={18} />
+        ) : syncError ? (
+          <CloudAlert size={18} />
+        ) : (
+          <CloudCheck size={18} />
+        )}{' '}
+        {syncLabel}
+        {!demo && syncTime ? ` · ${t('settings.lastSync', { time: syncTime })}` : ''}
+      </p>
+      {!readOnly && syncError && (
+        <p className="helper">
+          <LocalText text={syncError} /> {t('settings.syncRetry')}
+        </p>
+      )}
+      {!demo && sync && <SyncFailures engine={sync} disabled={readOnly} />}
+      {!demo && (
+        <button
+          className="button secondary"
+          disabled={saving}
+          onClick={() => reload(true, false, true)}
+        >
+          <RefreshCw size={16} />
+          {t('settings.syncCheck')}
+        </button>
+      )}
+    </section>
+  );
+  const accountCard = !demo && (
+    <section className="card">
+      <h2>{t('settings.account')}</h2>
+      <button className="text-button" disabled={readOnly} onClick={logout}>
+        {t('settings.logout')} <ArrowUpRight size={16} />
+      </button>
+    </section>
+  );
+
+  if (phone) {
+    return (
+      <div className="settings-grid settings-phone">
+        {/* The top bar status leads here, so sync errors, conflicts and failed records are never inside a closed group. */}
+        {syncCard}
+        <SettingsGroup id="appearance" title={t('settings.appearance')} hint={t('settings.groupAppearanceHint')}>
+          {appearanceCard}
+          {languageCard}
+          <SettingsGroup id="studio" title={t('studio.title')} hint={t('settings.groupStudioHint')}>
+            {themeStudio}
+          </SettingsGroup>
+        </SettingsGroup>
+        <SettingsGroup
+          id="notifications"
+          title={t('settings.groupNotifications')}
+          hint={t('settings.groupNotificationsHint')}
+        >
+          {pushCard}
+        </SettingsGroup>
+        <SettingsGroup id="connections" title={t('settings.groupConnections')} hint={t('settings.groupConnectionsHint')}>
+          {transcribeCard}
+          {mailCard}
+          {sleepCard}
+          {mcpCard}
+          {desktopCard}
+        </SettingsGroup>
+        <SettingsGroup id="data" title={t('settings.groupData')} hint={t('settings.groupDataHint')}>
+          {activitiesCard}
+          {dataCard}
+          {accountCard}
+        </SettingsGroup>
+      </div>
+    );
+  }
+  return (
+    <div className="settings-grid">
+      {appearanceCard}
+      {languageCard}
+      {themeStudio}
+      {activitiesCard}
+      {dataCard}
+      {transcribeCard}
+      {desktopCard}
+      {mcpCard}
+      {pushCard}
+      {sleepCard}
+      {mailCard}
+      {syncCard}
+      {accountCard}
     </div>
   );
 }

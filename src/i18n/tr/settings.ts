@@ -3,6 +3,14 @@
 const messages = {
   // Ayarlar
   'settings.appearance': 'Görünüm',
+  'settings.groupAppearanceHint': 'Tema, dil, ekran kartları ve Tema Stüdyosu',
+  'settings.groupStudioHint': 'Işık, vurgu rengi, yüzeyler ve kendi şablonların',
+  'settings.groupNotifications': 'Bildirimler',
+  'settings.groupNotificationsHint': 'Hatırlatmalar, sabah özeti ve anlık uyarılar',
+  'settings.groupConnections': 'Bağlantılar',
+  'settings.groupConnectionsHint': 'AI yazıya dökme, AGÜ Mail, uyku, MCP ve masaüstü Kıvılcım',
+  'settings.groupData': 'Veri ve hesap',
+  'settings.groupDataHint': 'Faaliyet kategorileri, yedek alma, geri yükleme ve hesap',
   'settings.showHabits': 'Alışkanlıklar sekmesini menüde göster',
   'settings.showLowStock': 'Günüm ekranında Azalan parçalar kartını göster',
   'appearance.syncHelp': 'Tema, Tema Stüdyosu ve şablonların, dil, kart tercihleri ve Gmail hesabı hesabınla eşitlenir; son değiştirdiğin cihaz kazanır. Başka cihazda yaptığın değişiklik bu cihaza bir sonraki açılışta gelir.',

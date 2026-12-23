@@ -1,10 +1,13 @@
-import { ArrowRight, Play, Pause, Square, Clock3 } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowRight, ChevronDown, Play, Pause, Square, Clock3 } from 'lucide-react';
 import { activeCourses, resolveCourses } from '../lib/academics';
 import type { TrackerState } from '../lib/model';
 import { METHODS, METHOD_KEYS } from '../lib/study';
+import { usePhoneViewport } from '../lib/device';
 import { activityLabel, localizedSubject } from '../lib/display';
 import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
+import '../focus-phone.css';
 
 type Props = {
   state: TrackerState;
@@ -26,6 +29,50 @@ type Props = {
   onCancel: () => Promise<void>;
 };
 
+/**
+ * Optional topic and method. startTimer reads both from the form, so they stay mounted while the phone
+ * <details> is closed. State keeps typed text when the phone breakpoint is crossed.
+ */
+function SessionDetails({ study, phone }: { study: boolean; phone: boolean }) {
+  const t = useT();
+  const [topic, setTopic] = useState('');
+  const [method, setMethod] = useState<string>(METHODS[0]);
+  const fields = (
+    <>
+      <Field label={t('focus.topicLabel')}>
+        <input
+          name="topic"
+          maxLength={500}
+          placeholder={t('focus.topicPlaceholder')}
+          value={topic}
+          onChange={(e) => setTopic(e.target.value)}
+        />
+      </Field>
+      {study && (
+        <Field label={t('focus.methodLabel')}>
+          <select name="method" value={method} onChange={(e) => setMethod(e.target.value)}>
+            {METHODS.map((m) => (
+              <option key={m} value={m}>
+                {METHOD_KEYS[m] ? t(METHOD_KEYS[m]) : m}
+              </option>
+            ))}
+          </select>
+        </Field>
+      )}
+    </>
+  );
+  if (!phone) return fields;
+  return (
+    <details className="focus-details">
+      <summary>
+        {t('focus.details')}
+        <ChevronDown size={17} aria-hidden="true" />
+      </summary>
+      {fields}
+    </details>
+  );
+}
+
 export default function FocusView({
   state,
   timer,
@@ -46,6 +93,7 @@ export default function FocusView({
   onCancel,
 }: Props) {
   const t = useT();
+  const phone = usePhoneViewport();
   const locked = saving || readOnly;
   const allCourses = resolveCourses(state);
   const selectableCourses = activeCourses(state);
@@ -59,7 +107,7 @@ export default function FocusView({
         ]
       : selectableCourses;
   return (
-    <div className="focus-layout">
+    <div className={phone ? 'focus-layout focus-phone' : 'focus-layout'}>
       <section className="card focus-card">
         <div className="timer-badge">
           <span className="tiny-dot" />
@@ -170,24 +218,7 @@ export default function FocusView({
                 </select>
               </Field>
             </div>
-            <Field label={t('focus.topicLabel')}>
-              <input
-                name="topic"
-                maxLength={500}
-                placeholder={t('focus.topicPlaceholder')}
-              />
-            </Field>
-            {timerKind === 'study' && (
-              <Field label={t('focus.methodLabel')}>
-                <select name="method">
-                  {METHODS.map((m) => (
-                    <option key={m} value={m}>
-                      {METHOD_KEYS[m] ? t(METHOD_KEYS[m]) : m}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-            )}
+            <SessionDetails study={timerKind === 'study'} phone={phone} />
             <button className="button primary start-button" disabled={locked}>
               <Play size={18} fill="currentColor" />
               {t('focus.start')}

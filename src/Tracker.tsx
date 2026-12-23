@@ -483,6 +483,7 @@ export default function Tracker({
       saving={saving}
       readOnly={isOffline}
       navItems={NAV_ITEMS}
+      tab={tab}
       handlers={forms.handlers}
       onNavigate={navigate}
       onClose={closeModal}
@@ -904,7 +905,7 @@ export default function Tracker({
           )}
           <footer>
             Ritim <span className="app-version">v{appVersion}</span>{' '}
-            <span>·</span> {t('shell.footerTagline')}{' '}
+            <span className="footer-tagline">· {t('shell.footerTagline')} </span>
             <span className="footer-zone">{t('shell.timezone')}</span>
           </footer>
         </div>
