@@ -1,58 +1,27 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
-  ChevronLeft,
-  ChevronRight,
   Plus,
   Trash2,
   X,
 } from 'lucide-react';
 import {
   SCHEDULE_WEEKDAYS,
-  academicWeekForDate,
   type AcademicTerm,
   type Course,
   type ScheduleSlot,
 } from '../lib/academics';
-import {
-  calendarDay,
-  slotCalendarStatus,
-  weekdayOf,
-  type CalendarDay,
-} from '../lib/academic-calendar';
-import {
-  computeTimeBounds,
-  layoutDayBlocks,
-  shortCourseLabel,
-} from '../lib/schedule-grid';
-import { formatDate, shiftDate, today, weekStart, type TrackerState } from '../lib/model';
-import { INTL_LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.ts';
+import { slotCalendarStatus, type CalendarDay } from '../lib/academic-calendar';
+import type { TrackerState } from '../lib/model';
+import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
+import { ScheduleGrid, useWeekColumns, useWeekLabel, WeekNav, WeekNotices, WEEKDAY_KEYS } from './WeeklyScheduleGrid';
 import { useDialogTrap } from './useDialogTrap';
-
-const WEEKDAY_KEYS: Record<number, MessageKey> = {
-  1: 'goals.day1',
-  2: 'goals.day2',
-  3: 'goals.day3',
-  4: 'goals.day4',
-  5: 'goals.day5',
-  6: 'goals.day6',
-  0: 'goals.day0',
-};
-
-type GridBlock = {
-  key: string;
-  slot: ScheduleSlot;
-  dayDate: string;
-  weekday: number;
-  cal: CalendarDay;
-  isMakeup: boolean;
-  start: string;
-  end: string;
-};
 
 type Props = {
   open: boolean;
+  /** Class block that was pressed on the page; it starts selected. */
+  initialKey?: string | null;
   onClose: () => void;
   state: TrackerState;
   allCourses: readonly Course[];
@@ -72,6 +41,7 @@ type Props = {
 
 export default function WeeklyScheduleModal({
   open,
+  initialKey = null,
   onClose,
   state,
   allCourses,
@@ -89,12 +59,11 @@ export default function WeeklyScheduleModal({
   onAddSlot,
 }: Props) {
   const t = useT();
-  const intl = INTL_LOCALES[useLocale().locale];
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const cellRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
   const [slotFormOpen, setSlotFormOpen] = useState(false);
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
+  const [selectedKey, setSelectedKey] = useState<string | null>(initialKey);
 
   useDialogTrap({
     active: open,
@@ -109,98 +78,14 @@ export default function WeeklyScheduleModal({
     [allCourses],
   );
 
-  const todayDate = today();
-  const weekInfo = academicWeekForDate(term, scheduleWeek);
+  const weekLabel = useWeekLabel(term, scheduleWeek);
 
-  const visibleWeekdays = useMemo(() => {
-    const base: number[] = [1, 2, 3, 4, 5];
-    const hasSat =
-      slots.some((s) => s.weekday === 6) ||
-      Boolean(calendarDay(state.academicCalendar, shiftDate(scheduleWeek, 5)).makeup);
-    const hasSun =
-      slots.some((s) => s.weekday === 0) ||
-      Boolean(calendarDay(state.academicCalendar, shiftDate(scheduleWeek, 6)).makeup);
-    if (hasSat) base.push(6);
-    if (hasSun) base.push(0);
-    return base;
-  }, [slots, state.academicCalendar, scheduleWeek]);
-
-  const dayColumns = useMemo(() => {
-    return visibleWeekdays.map((weekday) => {
-      const offset = weekday === 0 ? 6 : weekday - 1;
-      const dayDate = shiftDate(scheduleWeek, offset);
-      const daySlots = slots.filter((s) => s.weekday === weekday);
-      const dayInfo = academicWeekForDate(term, dayDate);
-      const cal = calendarDay(state.academicCalendar, dayDate);
-      const makeupFor = cal.makeup?.makeupFor ?? null;
-      const makeupSlots = makeupFor
-        ? slots.filter((s) => s.weekday === weekdayOf(makeupFor) && !s.skippedTerm)
-        : [];
-      const rawBlocks: GridBlock[] = [
-        ...makeupSlots.map((slot) => ({
-          key: `makeup-${dayDate}-${slot.id}`,
-          slot,
-          dayDate,
-          weekday,
-          cal,
-          isMakeup: true,
-          start: slot.start,
-          end: slot.end,
-        })),
-        ...daySlots.map((slot) => ({
-          key: `slot-${dayDate}-${slot.id}`,
-          slot,
-          dayDate,
-          weekday,
-          cal,
-          isMakeup: false,
-          start: slot.start,
-          end: slot.end,
-        })),
-      ];
-      return {
-        weekday,
-        dayDate,
-        dayInfo,
-        cal,
-        makeupFor,
-        blocks: layoutDayBlocks(rawBlocks),
-      };
-    });
-  }, [visibleWeekdays, scheduleWeek, slots, term, state.academicCalendar]);
-
-  // Compute grid bounds from laid-out blocks (after 20-minute visual minimum) so short late slots are never clipped.
-  const allShownBlocks = useMemo(
-    () => dayColumns.flatMap((d) => d.blocks),
-    [dayColumns],
-  );
-  const bounds = useMemo(() => computeTimeBounds(allShownBlocks), [allShownBlocks]);
-  const totalMinutes = Math.max(60, bounds.endMin - bounds.startMin);
-
-  const weekNotices = useMemo(() => {
-    const items: Array<{ key: string; kind: 'holiday' | 'makeup'; text: string }> = [];
-    for (const col of dayColumns) {
-      const dayPrefix = `${t(WEEKDAY_KEYS[col.weekday])} (${formatDate(col.dayDate, false, intl)})`;
-      const holiday = col.cal.offLabel ?? col.dayInfo.holiday;
-      if (holiday) {
-        const detail =
-          col.cal.offLabel && col.cal.offFrom
-            ? t('sched.halfDay', { label: col.cal.offLabel, time: col.cal.offFrom })
-            : holiday;
-        items.push({ key: `h-${col.dayDate}`, kind: 'holiday', text: `${dayPrefix} · ${detail}` });
-      }
-      if (col.cal.makeup) {
-        const detail = col.makeupFor
-          ? t('sched.makeupFollows', {
-              day: t(WEEKDAY_KEYS[weekdayOf(col.makeupFor)]),
-              date: formatDate(col.makeupFor, false, intl),
-            })
-          : t('sched.makeupUnset');
-        items.push({ key: `m-${col.dayDate}`, kind: 'makeup', text: `${dayPrefix} · ${detail}` });
-      }
-    }
-    return items;
-  }, [dayColumns, t, intl]);
+  const { dayColumns, weekNotices } = useWeekColumns({
+    calendar: state.academicCalendar,
+    term,
+    slots,
+    scheduleWeek,
+  });
 
   const selectedBlock = useMemo(() => {
     if (!selectedKey) return null;
@@ -259,11 +144,7 @@ export default function WeeklyScheduleModal({
             <h2 id="sched-modal-title">{t('sched.title')}</h2>
             <span className="schedule-week-badge" data-testid="modal-academic-week-badge">
               <CalendarDays size={13} aria-hidden="true" />
-              {weekInfo.isBreak
-                ? t('term.breakWeek', { term: term.name })
-                : weekInfo.week
-                  ? t('term.weekBadge', { term: term.name, week: weekInfo.week })
-                  : term.name}
+              {weekLabel}
             </span>
           </div>
           <div className="sched-modal-head-actions">
@@ -293,51 +174,10 @@ export default function WeeklyScheduleModal({
         </header>
 
         <div className="sched-modal-weekbar">
-          <div className="date-nav">
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t('habit.prevWeek')}
-              onClick={() => onChangeWeek(shiftDate(scheduleWeek, -7))}
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <strong>
-              {formatDate(scheduleWeek, false, intl)} –{' '}
-              {formatDate(shiftDate(scheduleWeek, 6), false, intl)}
-            </strong>
-            <button
-              type="button"
-              className="icon-button"
-              aria-label={t('habit.nextWeek')}
-              onClick={() => onChangeWeek(shiftDate(scheduleWeek, 7))}
-            >
-              <ChevronRight size={18} />
-            </button>
-            {scheduleWeek !== weekStart(todayDate) && (
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => onChangeWeek(weekStart(todayDate))}
-              >
-                {t('habit.todayBtn')}
-              </button>
-            )}
-          </div>
+          <WeekNav scheduleWeek={scheduleWeek} onChangeWeek={onChangeWeek} />
         </div>
 
-        {weekNotices.length > 0 && (
-          <div className="sched-week-notices" data-testid="schedule-week-notices">
-            {weekNotices.map((notice) => (
-              <span
-                key={notice.key}
-                className={`sched-week-notice is-${notice.kind}`}
-              >
-                {notice.text}
-              </span>
-            ))}
-          </div>
-        )}
+        <WeekNotices notices={weekNotices} />
 
         {formError && (
           <div className="error-banner sched-modal-error" role="alert">
@@ -411,156 +251,15 @@ export default function WeeklyScheduleModal({
             <p className="helper">{t('sched.empty')}</p>
           </div>
         ) : (
-          <div className="sched-grid-scroll">
-            <div
-              className="sched-grid"
-              style={{
-                gridTemplateColumns: `36px repeat(${dayColumns.length}, minmax(0, 1fr))`,
-              }}
-              data-cols={dayColumns.length}
-            >
-              <div className="sched-grid-corner" aria-hidden="true" />
-              {dayColumns.map((col) => {
-                const isToday = col.dayDate === todayDate;
-                const dayNum = Number(col.dayDate.slice(8, 10));
-                const holiday = col.cal.offLabel ?? col.dayInfo.holiday;
-                return (
-                  <div
-                    key={col.dayDate}
-                    className={`sched-col-head ${isToday ? 'is-today' : ''}`}
-                  >
-                    <strong>{t(WEEKDAY_KEYS[col.weekday])}</strong>
-                    <small>{dayNum}</small>
-                    {holiday && (
-                      <span
-                        className="sched-col-tag is-holiday"
-                        data-testid="schedule-day-holiday"
-                      >
-                        {col.cal.offFrom ? `½ ${col.cal.offFrom}` : t('sched.freeHoliday')}
-                      </span>
-                    )}
-                    {col.cal.makeup && (
-                      <span
-                        className="sched-col-tag is-makeup"
-                        data-testid="schedule-day-makeup"
-                      >
-                        {t('cal.kind.makeup')}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-
-              <div className="sched-time-axis" aria-hidden="true">
-                {bounds.hours.slice(0, -1).map((hour) => {
-                  const topPct = (((hour * 60) - bounds.startMin) / totalMinutes) * 100;
-                  return (
-                    <span
-                      key={hour}
-                      className="sched-time-tick"
-                      style={{ top: `${topPct}%` }}
-                    >
-                      {String(hour).padStart(2, '0')}
-                    </span>
-                  );
-                })}
-              </div>
-
-              {dayColumns.map((col) => {
-                const isToday = col.dayDate === todayDate;
-                return (
-                  <div
-                    key={`lane-${col.dayDate}`}
-                    className={`sched-day-lane ${isToday ? 'is-today' : ''}`}
-                  >
-                    {bounds.hours.slice(1, -1).map((hour) => {
-                      const topPct = (((hour * 60) - bounds.startMin) / totalMinutes) * 100;
-                      return (
-                        <span
-                          key={hour}
-                          className="sched-hour-line"
-                          style={{ top: `${topPct}%` }}
-                          aria-hidden="true"
-                        />
-                      );
-                    })}
-                    {col.blocks.map((block) => {
-                      const c = courseById.get(block.slot.courseId);
-                      const status = block.isMakeup
-                        ? { skipped: false, reason: 'none' as const }
-                        : slotCalendarStatus(
-                            block.slot,
-                            scheduleWeek,
-                            state.scheduleWeekSkips,
-                            col.cal,
-                          );
-                      const topPct =
-                        ((block.startMin - bounds.startMin) / totalMinutes) * 100;
-                      const heightPct =
-                        ((block.endMin - block.startMin) / totalMinutes) * 100;
-                      const widthPct = 100 / block.cols;
-                      const leftPct = block.col * widthPct;
-                      const selected = selectedKey === block.key;
-                      const color = c?.color ?? 'var(--green)';
-                      const codeLabel = shortCourseLabel(c, block.slot.courseId);
-                      const statusLabel = block.isMakeup
-                        ? t('cal.kind.makeup')
-                        : status.skipped
-                          ? status.reason === 'term'
-                            ? t('sched.freeTerm')
-                            : status.reason === 'holiday'
-                              ? t('sched.freeHoliday')
-                              : t('sched.freeWeek')
-                          : null;
-                      const cellAria = [
-                        `${t(WEEKDAY_KEYS[block.weekday])} ${formatDate(block.dayDate, false, intl)}`,
-                        c?.name ?? block.slot.courseId,
-                        `${block.slot.start}–${block.slot.end}`,
-                        block.slot.room,
-                        statusLabel,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ');
-                      return (
-                        <button
-                          key={block.key}
-                          ref={(el) => {
-                            if (el) cellRefs.current.set(block.key, el);
-                            else cellRefs.current.delete(block.key);
-                          }}
-                          type="button"
-                          className={`sched-cell ${status.skipped ? 'is-skipped' : ''} ${block.isMakeup ? 'is-makeup' : ''} ${selected ? 'is-selected' : ''}`}
-                          style={{
-                            top: `${topPct}%`,
-                            height: `${heightPct}%`,
-                            left: `${leftPct}%`,
-                            width: `${widthPct}%`,
-                            ['--slot-color' as string]: color,
-                          }}
-                          data-slot-id={block.isMakeup ? undefined : block.slot.id}
-                          data-makeup-slot={block.isMakeup ? block.slot.id : undefined}
-                          data-skipped={status.skipped ? status.reason : 'no'}
-                          aria-label={cellAria}
-                          aria-pressed={selected}
-                          onClick={() =>
-                            setSelectedKey((prev) => (prev === block.key ? null : block.key))
-                          }
-                        >
-                          <span className="sched-cell-code">{codeLabel}</span>
-                          {c?.name && c.code && (
-                            <span className="sched-cell-name">{c.name}</span>
-                          )}
-                          {block.slot.room && (
-                            <span className="sched-cell-room">{block.slot.room}</span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <ScheduleGrid
+            columns={dayColumns}
+            skips={state.scheduleWeekSkips}
+            courseById={courseById}
+            scheduleWeek={scheduleWeek}
+            selectedKey={selectedKey}
+            onSelect={(key) => setSelectedKey((prev) => (prev === key ? null : key))}
+            cellRefs={cellRefs}
+          />
         )}
 
         <footer

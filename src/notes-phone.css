@@ -61,8 +61,3 @@
 .notes-phone .notes-active-filters .text-button { min-height: 44px; color: var(--green); font-size: 13px; }
 .notes-phone .notes-active-tag-pill { max-width: 100%; min-height: 44px; padding: 3px 12px; }
 .notes-phone .notes-active-tag-pill > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* Wide landscape phones keep list + note side by side, without the space rail column. */
-@media (min-width: 961px) {
-  .notes-phone .notes-workspace { grid-template-columns: minmax(260px, 350px) minmax(0, 1fr); }
-}

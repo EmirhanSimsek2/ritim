@@ -25,8 +25,12 @@ import {
 import { activeCourses, resolveCourses, type Course } from '../lib/academics';
 import type { TrackerState } from '../lib/model';
 import type { Syllabi } from '../lib/syllabus-schema';
+import { usePhoneViewport } from '../lib/device';
+import { restoreGradeCourse } from '../lib/undo-restore';
+import type { GradesSection, UndoableNotice } from '../tracker/types';
 import GradeCourseCard from './GradeCourseCard';
 import GradeCourseEditor from './GradeCourseEditor';
+import GradesSummary from './GradesSummary';
 import { getSyllabusDrafts, subscribeSyllabusDrafts } from './syllabus-drafts';
 import '../grades.css';
 
@@ -39,6 +43,11 @@ type Props = {
   demo?: boolean;
   onSave: (book: Gradebook, message: string, syncedCourses?: Course[]) => Promise<boolean>;
   onSaveSyllabi?: (syllabi: Syllabi, message: string) => Promise<boolean>;
+  /** Which half is open; owned by Tracker so the school hub row can open the syllabus. */
+  section?: GradesSection;
+  onSectionChange?: (section: GradesSection) => void;
+  /** Shows "deleted" with an Undo button after a delete was saved. */
+  onUndoable?: UndoableNotice;
 };
 
 type CanvasViewState = {
@@ -49,11 +58,26 @@ type CanvasViewState = {
 };
 
 /** Grades tab: per-course weighted average over the graded part, Canvas items (read-only) + manual items. */
-export default function GradesView({ state, readOnly = false, demo = false, onSave, onSaveSyllabi }: Props) {
+export default function GradesView({
+  state,
+  readOnly = false,
+  demo = false,
+  onSave,
+  onSaveSyllabi,
+  section,
+  onSectionChange,
+  onUndoable,
+}: Props) {
   const t = useT();
+  const phone = usePhoneViewport();
   const { locale } = useLocale();
   const intl = INTL_LOCALES[locale];
-  const [view, setView] = useState<'grades' | 'syllabus'>('grades');
+  const [ownView, setOwnView] = useState<GradesSection>('grades');
+  const view = section ?? ownView;
+  const setView = (next: GradesSection) => {
+    setOwnView(next);
+    onSectionChange?.(next);
+  };
   const hasSyllabusDrafts = useSyncExternalStore(subscribeSyllabusDrafts, syllabusDraftsExist, syllabusDraftsExist);
   const book: Gradebook = state.gradebook ?? { courses: [] };
   const [canvas, setCanvas] = useState<CanvasViewState>(() => {
@@ -255,8 +279,31 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
     );
   }
 
+  async function deleteCourse(course: GradeCourse) {
+    const index = book.courses.findIndex((c) => c.id === course.id);
+    const message = t('grades.toastDeleted');
+    const ok = await commit({ courses: book.courses.filter((c) => c.id !== course.id) }, message);
+    if (ok) onUndoable?.(message, (latest) => restoreGradeCourse(latest, course, index));
+    return ok;
+  }
+
+  const courseCard = ({ course, result }: (typeof results)[number], embedded: boolean) => (
+    <GradeCourseCard
+      key={course.id}
+      course={course}
+      result={result}
+      canvasCourses={canvasCourses}
+      disabled={disabled}
+      onSave={saveCourse}
+      onDelete={() => deleteCourse(course)}
+      onUndoable={onUndoable}
+      embedded={embedded}
+    />
+  );
+
   return (
     <div className="grades" data-testid="grades-view">
+      {/* From 721px up the school hub row switches between the two halves; CSS hides this switch there. */}
       <div className="grades-switch" role="group" aria-label={t('syl.switchAria')} data-testid="grades-switch">
         <button type="button" aria-pressed={view === 'grades'} onClick={() => setView('grades')}>
           {t('syl.tabGrades')}
@@ -312,6 +359,14 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
         <p className="grades-canvas-status" role="status" data-canvas={canvasStatusCode}>
           {canvasStatusText}
         </p>
+        {hasSyllabusDrafts && (
+          <p className="grades-draft-note">
+            {t('grades.syllabusDraft')}{' '}
+            <button type="button" className="text-button" onClick={() => setView('syllabus')}>
+              {t('grades.openSyllabus')}
+            </button>
+          </p>
+        )}
         {error && (
           <div className="error-banner" role="alert">
             <LocalText text={error} />
@@ -342,17 +397,9 @@ export default function GradesView({ state, readOnly = false, demo = false, onSa
         </section>
       )}
 
-      {results.map(({ course, result }) => (
-        <GradeCourseCard
-          key={course.id}
-          course={course}
-          result={result}
-          canvasCourses={canvasCourses}
-          disabled={disabled}
-          onSave={saveCourse}
-          onDelete={() => commit({ courses: book.courses.filter((c) => c.id !== course.id) }, t('grades.toastDeleted'))}
-        />
-      ))}
+      {phone
+        ? results.map((row) => courseCard(row, false))
+        : results.length > 0 && <GradesSummary rows={results} details={(row) => courseCard(row, true)} />}
         </>
       )}
     </div>

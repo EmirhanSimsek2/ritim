@@ -1,7 +1,7 @@
-/* Settings on phones: the sync card, then four collapsible groups. Hooked to .settings-phone (usePhoneViewport),
-   not to a media query. The doubled class wins over card styles that load later with their lazy chunks. */
+/* Settings: the sync card, then four collapsible groups. Phone sizes hang on .settings-phone (usePhoneViewport), not
+   on a media query. The doubled class wins over card styles that load later with their lazy chunks. */
 .settings-grid.settings-phone { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-.settings-phone .card { margin-bottom: 0; }
+:is(.settings-phone, .settings-wide) .card { margin-bottom: 0; }
 
 .settings-group { min-width: 0; }
 .settings-group-heading { font-size: inherit; letter-spacing: normal; }
@@ -26,7 +26,7 @@
 .settings-group-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-top: 12px; }
 .settings-group-body[hidden] { display: none; }
 /* The group button right above already says "Theme Studio". */
-.settings-phone .theme-studio-card > .card-heading > div:first-child { display: none; }
+.settings-group .theme-studio-card > .card-heading > div:first-child { display: none; }
 
 /* 16px keeps iOS from zooming in on focus; every control is at least 44px high. */
 .settings-grid.settings-phone :is(input:not([type='checkbox'], [type='range'], [type='color']), select, textarea) {
@@ -65,3 +65,15 @@
 .settings-grid.settings-phone .theme-studio-pad-actions .icon-button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
 .settings-grid.settings-phone .theme-studio-swatch { width: 44px; height: 44px; }
 .settings-grid.settings-phone input[type='range'] { min-height: 44px; }
+
+/* Tablets and desktop: groups below each other, two columns of cards inside a group where they fit. */
+.settings-grid.settings-wide { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.settings-wide .settings-group-body { gap: 14px; padding-top: 14px; align-items: start; }
+.settings-wide .settings-group .settings-group-toggle { padding-inline: 20px; }
+.settings-wide > .card .helper { margin-block: 8px; }
+.settings-wide .settings-group-toggle:hover { background: var(--light); }
+.settings-wide .settings-group-toggle:hover small { color: var(--ink); }
+@media (min-width: 941px) {
+  .settings-wide .settings-group-body { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .settings-wide .settings-group-body > :is(.settings-group, .theme-studio-card, .helper, :only-child) { grid-column: 1 / -1; }
+}

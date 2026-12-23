@@ -10,7 +10,7 @@ import { loadComponent } from './helpers/load-tsx.mjs';
 const NOW = 1_700_000_000_000;
 const load = (phone) =>
   loadComponent('../src/projects/ProjectsView.tsx', import.meta.url, {
-    '../lib/device': { usePhoneViewport: () => phone },
+    '../lib/device': { usePhoneViewport: () => phone, useMediaQuery: () => false },
   }).default;
 const ProjectsView = load(true);
 const baseProps = () => ({
@@ -73,12 +73,13 @@ test('Projects on phones: the create form and kind filters start closed, the vie
   assert.doesNotMatch(phone, /class="projects-new"|data-kind-filter=|projects-wip-idea-hint/);
   assert.equal(phone.match(/data-view-tab=/g).length, 3);
 
+  // Wide screens share the bar and the closed start; only the phone hook is missing.
   const desktop = html(load(false));
   assert.match(desktop, /class="projects-shell"/);
-  assert.match(desktop, /class="projects-new"/);
-  assert.match(desktop, /data-testid="projects-wip-idea-hint"/);
-  assert.equal(desktop.match(/data-kind-filter=/g).length, 5);
-  assert.doesNotMatch(desktop, /project-new-toggle|project-kind-toggle|project-create-cancel/);
+  assert.match(desktop, /aria-expanded="false" aria-controls="projects-create-form"[^>]*data-testid="project-new-toggle"/);
+  assert.match(desktop, /aria-expanded="false" aria-controls="projects-kind-filters"[^>]*data-testid="project-kind-toggle"/);
+  assert.doesNotMatch(desktop, /class="projects-new"|data-kind-filter=|projects-wip-idea-hint|project-create-cancel/);
+  assert.equal(desktop.match(/data-view-tab=/g).length, 3);
 });
 
 test('Projects on phones: with no projects the form is open and there is nothing to cancel', async () => {

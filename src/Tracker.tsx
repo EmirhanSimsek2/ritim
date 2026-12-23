@@ -18,6 +18,7 @@ import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { getSyncEngine } from './lib/sync';
 import { isReadOnlyOfflineTab } from './lib/state-cache';
 import { scrollPageToTop } from './lib/mobile-viewport';
+import { useMediaQuery } from './lib/device';
 import {
   closeCaptureOverlay,
   parseQuickCaptureParam,
@@ -25,6 +26,7 @@ import {
   type QuickCaptureMode,
 } from './lib/quick-capture';
 import type { Note } from './lib/notes';
+import { requestSettingsGroup } from './lib/settings-target';
 import { isExamPast, sortExams } from './lib/exams';
 import { version as appVersion } from '../package.json';
 import { useLocalizeText, useT } from './i18n/index.ts';
@@ -45,7 +47,11 @@ import {
 } from './lib/model';
 import LazyTab from './tracker/LazyTab';
 import { HEAD_KEYS, NAV_DEFS } from './tracker/nav';
-import { TrackerSidebar, TrackerTopbar } from './tracker/TrackerNav';
+import { SchoolHub, SyncPill, TrackerSidebar, TrackerTopbar } from './tracker/TrackerNav';
+import { isSchoolPlace, readSchoolPlace, writeSchoolPlace } from './tracker/school-place';
+import { placeFromSearch, placeOf, targetOf, type Place } from './tracker/tab-url';
+import { useTabHistory } from './tracker/useTabHistory';
+import { TOP_MENU_QUERY } from './tracker/useNavFit';
 import TodayView from './tracker/TodayView';
 import ExamCard from './tracker/ExamCard';
 import RecordNotices from './tracker/RecordNotices';
@@ -58,6 +64,8 @@ import { useMailSuggestions } from './tracker/useMailSuggestions';
 import { useProjectActions } from './tracker/useProjectActions';
 import { useTimerActions } from './tracker/useTimerActions';
 import { useEntryForms } from './tracker/useEntryForms';
+import type { GradesSection, UndoableItem, UndoableNotice } from './tracker/types';
+import { useDiscardGuard } from './tracker/useDiscardGuard';
 import { useModalFocusTrap } from './tracker/useModalFocusTrap';
 
 // §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
@@ -84,21 +92,6 @@ const AcademicView = lazy(() => import('./academic/AcademicView'));
 const AcademicCalendarCard = lazy(() => import('./academic/AcademicCalendarCard'));
 const SettingsView = lazy(() => import('./components/SettingsView'));
 const NotificationCenter = lazy(() => import('./components/NotificationCenter'));
-
-function initialTab() {
-  const section = new URLSearchParams(location.search).get('bolum');
-  if (section === 'gun-plani') return 'planner';
-  if (section === 'aliskanliklar') return 'habits';
-  if (section === 'dersler') return 'courses';
-  if (section === 'not-durumu') return 'grades';
-  if (section === 'akademik') return 'academic';
-  if (section === 'hedefler') return 'goals';
-  if (section === 'notlar') return 'notes';
-  if (section === 'envanter') return 'inventory';
-  if (section === 'projeler') return 'projects';
-  if (section === 'odak') return 'focus';
-  return 'today';
-}
 
 /**
  * Uygulama kabuğu: sekme / tarih / modal / hızlı yakalama arayüz durumunu tutar ve iş mantığını
@@ -134,7 +127,11 @@ export default function Tracker({
     if (mini) void loadMiniFocus();
     return mini;
   });
-  const [tab, setTab] = useState(initialTab),
+  // From 721px the bell / search / sync buttons share the menu row; phones keep them in the top bar.
+  const topMenu = useMediaQuery(TOP_MENU_QUERY, true);
+  // The address changes with the open tab; "reset demo" needs the one the page was opened with.
+  const [openedSearch] = useState(() => location.search);
+  const [tab, setTab] = useState(() => targetOf(placeFromSearch(openedSearch)).tab),
     [demoResetKey, setDemoResetKey] = useState(0),
     [date, setDate] = useState(today),
     [week, setWeek] = useState(() => weekStart(today())),
@@ -195,9 +192,22 @@ export default function Tracker({
     setModal(null);
     setError('');
   }, [setError]);
+  // The school hub row opens the syllabus directly, so this lives above GradesView.
+  const [gradesSection, setGradesSection] = useState<GradesSection>(
+    () => targetOf(placeFromSearch(openedSearch)).gradesSection,
+  );
+  const place = placeOf(tab, gradesSection);
+  useEffect(() => {
+    if (isSchoolPlace(place)) writeSchoolPlace(place);
+  }, [place]);
   function navigate(next: string) {
-    if (next !== 'projects') setFocusProjectId(null);
-    setTab(next);
+    openPlace(next);
+  }
+  function openPlace(next: Place) {
+    const target = targetOf(next);
+    if (target.tab !== 'projects') setFocusProjectId(null);
+    setTab(target.tab);
+    setGradesSection(target.gradesSection);
     closeModal();
     scrollPageToTop();
   }
@@ -238,6 +248,22 @@ export default function Tracker({
     setError,
     setToast,
   });
+  // Undo for deletes made inside lazy tabs (grades, calendar, schedule). `restore` runs on the latest state,
+  // so later edits are kept.
+  const [undoable, setUndoable] = useState<UndoableItem[]>([]);
+  const undoSeq = useRef(0);
+  const showUndoable: UndoableNotice = (message, restore) => {
+    setToast('');
+    setUndoable((list) => [...list, { id: ++undoSeq.current, message, restore }].slice(-3));
+  };
+  const dismissUndoable = (id: number) => setUndoable((list) => list.filter((item) => item.id !== id));
+  async function undoItem(item: UndoableItem) {
+    const current = latest.current.data;
+    if (isOffline || busy.current || !current) return;
+    const restored = item.restore(current);
+    // Nothing to put back: the item is already there again.
+    if (!Object.keys(restored).length || (await save({ ...current, ...restored }, t('notice.restored')))) dismissUndoable(item.id);
+  }
   const timerActions = useTimerActions({ isOffline, date, latest, save, setError, navigate, openEntry });
   const forms = useEntryForms({
     isOffline,
@@ -254,7 +280,23 @@ export default function Tracker({
     setTimerSubject: timerActions.setTimerSubject,
     resolveMailSuggestion: mail.resolveMailSuggestion,
   });
-  useModalFocusTrap(modal, closeModal, busy);
+  const guard = useDiscardGuard(modal, closeModal, busy);
+  useModalFocusTrap(modal, guard.escape, busy);
+  /** Back closes what is open on top of the page, but never drops what was typed into it. */
+  function mayLeave() {
+    if (modal) return guard.requestClose();
+    if (quickOverlay?.type === 'capture' && quickOverlay.mode === 'voice') return false;
+    if (document.querySelector('.main [role="dialog"] :is(input,select,textarea,[contenteditable="true"])')) return false;
+    setQuickOverlay(null);
+    notif.setNotifOpen(false);
+    return true;
+  }
+  useTabHistory({ place, enabled: !miniFocus, mayLeave, onOpen: openPlace });
+  // Palette › "Start focus": the Focus tab opens with its start button focused, so Enter starts the timer.
+  const [focusStart, setFocusStart] = useState(0);
+  useEffect(() => {
+    if (focusStart) document.querySelector<HTMLElement>('.focus-card form .button.primary')?.focus();
+  }, [focusStart]);
   const hasRunningTimer = Boolean(data?.timer && data.timer.runningSince !== null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -303,13 +345,6 @@ export default function Tracker({
       window.resizeTo(width, height);
     }
   }, [miniFocus, modal]);
-  useEffect(() => {
-    history.replaceState(
-      null,
-      '',
-      location.pathname + location.search,
-    );
-  }, [tab]);
   // A small window must not flash the full-size load screen: show the empty clock until the state arrives.
   if (miniFocus && loading && !data && !error)
     return (
@@ -378,8 +413,10 @@ export default function Tracker({
   const urgentNotifs = visibleNotifs.some((n) => n.level === 'urgent');
   function handleNotificationAction(action: NotificationAction) {
     notif.setNotifOpen(false);
-    if (action.kind === 'navigate') navigate(action.tab);
-    else if (action.kind === 'reading') {
+    if (action.kind === 'navigate') {
+      if (action.settingsGroup) requestSettingsGroup(action.settingsGroup);
+      navigate(action.tab);
+    } else if (action.kind === 'reading') {
       changeDate(currentDay);
       navigate('today');
       if (!isOffline) setModal({ type: 'reading' });
@@ -403,8 +440,9 @@ export default function Tracker({
     navigate('notes');
   }
   function resetDemo() {
-    sync.replaceState(demoStateForLocation(), 0);
+    sync.replaceState(demoStateForLocation(openedSearch), 0);
     forms.resetDeletedEntries();
+    setUndoable([]);
     notesClient.reset?.();
     inventoryClient.reset?.();
     quick.resetPaletteNotes();
@@ -460,6 +498,11 @@ export default function Tracker({
       startTimer={timerActions.startTimer}
       onManualEntry={() => openEntry()}
       onCancel={timerActions.cancelTimer}
+      onStartPlanned={(block) => {
+        timerActions.startPlannedBlock(block, currentDay).catch((e: unknown) => {
+          setError(e instanceof Error ? e.message : t('trk.saveFailed'));
+        });
+      }}
     />
   );
   const recordNotices = !modal && !habitEditing && (
@@ -471,6 +514,9 @@ export default function Tracker({
       readOnly={isOffline}
       onUndo={forms.undoEntry}
       onDismiss={forms.dismissDeletedEntry}
+      undoable={undoable}
+      onUndoItem={(item) => void undoItem(item)}
+      onDismissItem={dismissUndoable}
     />
   );
   const trackerModal = modal && (
@@ -486,8 +532,9 @@ export default function Tracker({
       tab={tab}
       handlers={forms.handlers}
       onNavigate={navigate}
-      onClose={closeModal}
+      onClose={guard.requestClose}
       onClearError={() => setError('')}
+      guard={guard}
     />
   );
   const quickCapture = (
@@ -534,6 +581,18 @@ export default function Tracker({
         {trackerModal}
       </div>
     );
+  const pill = {
+    showNotifications: notif.showNotifications,
+    notifOpen: notif.notifOpen,
+    notifCount: visibleNotifs.length,
+    notifUrgent: urgentNotifs,
+    saving,
+    isOffline,
+    syncError,
+    syncLabel,
+    onToggleNotifications: () => notif.setNotifOpen((open) => !open),
+    onOpenSettings: () => navigate('settings'),
+  };
   return (
     <div className="app-shell">
       <TrackerSidebar
@@ -542,24 +601,20 @@ export default function Tracker({
         tab={tab}
         timerActive={!!timer}
         onNavigate={navigate}
-        onOpenMore={() => setModal({ type: 'navigation' })}
-      />
+        onOpenSchool={() => openPlace(readSchoolPlace())}
+        onOpenMore={(tabs) => setModal(tabs ? { type: 'navigation', tabs } : { type: 'navigation' })}
+      >
+        {topMenu && <SyncPill {...pill} onOpenSearch={() => setQuickOverlay({ type: 'palette' })} />}
+      </TrackerSidebar>
       <main className="main">
-        <TrackerTopbar
-          demo={demo}
-          tabLabel={ALL_NAV_ITEMS.find((n) => n.id === tab)?.label}
-          showNotifications={notif.showNotifications}
-          notifOpen={notif.notifOpen}
-          notifCount={visibleNotifs.length}
-          notifUrgent={urgentNotifs}
-          saving={saving}
-          isOffline={isOffline}
-          syncError={syncError}
-          syncLabel={syncLabel}
-          onToggleNotifications={() => notif.setNotifOpen((open) => !open)}
-          onOpenSettings={() => navigate('settings')}
-          onRefresh={() => load(true, false, true)}
-        />
+        {!topMenu && (
+          <TrackerTopbar
+            demo={demo}
+            tabLabel={ALL_NAV_ITEMS.find((n) => n.id === tab)?.label}
+            {...pill}
+            onRefresh={() => load(true, false, true)}
+          />
+        )}
         <div className="page-content">
           {demo && (
             <section className="demo-banner" role="status">
@@ -587,26 +642,7 @@ export default function Tracker({
               </h1>
             </div>
           </div>
-          {(tab === 'courses' || tab === 'grades' || tab === 'academic') && (
-            <nav className="school-hub-nav" aria-label={t('nav.schoolHubAria')} data-testid="school-hub-nav">
-              {(['courses', 'grades', 'academic'] as const).map((id) => {
-                const item = ALL_NAV_ITEMS.find((n) => n.id === id);
-                if (!item) return null;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-current={tab === id ? 'page' : undefined}
-                    className={tab === id ? 'active' : undefined}
-                    onClick={() => navigate(id)}
-                  >
-                    <item.icon size={15} aria-hidden="true" />
-                    <span>{item.label}</span>
-                  </button>
-                );
-              })}
-            </nav>
-          )}
+          {isSchoolPlace(place) && <SchoolHub place={place} navItems={ALL_NAV_ITEMS} phone={!topMenu} onOpen={openPlace} />}
           {tab === 'planner' && (
             <LazyTab scope="planner">
               <Timeline
@@ -716,15 +752,18 @@ export default function Tracker({
                     </Suspense>
                   ) : null
                 }
-                calendarSection={
+                onUndoable={showUndoable}
+                calendarSection={(termEditor) => (
                   <Suspense fallback={null}>
                     <AcademicCalendarCard
                       state={state}
                       readOnly={isOffline}
                       onSave={(patch, message) => save({ ...latest.current.data!, ...patch }, message)}
+                      termEditor={termEditor}
+                      onUndoable={showUndoable}
                     />
                   </Suspense>
-                }
+                )}
                 photosSection={
                   <Suspense fallback={null}>
                     <CoursePhotosSection
@@ -755,6 +794,9 @@ export default function Tracker({
                   )
                 }
                 onSaveSyllabi={(next, message) => save({ ...latest.current.data!, syllabi: next }, message)}
+                section={gradesSection}
+                onSectionChange={setGradesSection}
+                onUndoable={showUndoable}
               />
             </LazyTab>
           )}
@@ -801,7 +843,10 @@ export default function Tracker({
                   onAddTaskToPlan={isOffline ? undefined : projects.addTaskToTodayPlan}
                   onEditingChange={setHabitEditing}
                   onNotice={setToast}
-                  onOpenSettings={() => navigate('settings')}
+                  onOpenSettings={() => {
+                    requestSettingsGroup('connections');
+                    navigate('settings');
+                  }}
                 />
               </Suspense>
             </ErrorBoundary>
@@ -904,9 +949,7 @@ export default function Tracker({
             </LazyTab>
           )}
           <footer>
-            Ritim <span className="app-version">v{appVersion}</span>{' '}
-            <span className="footer-tagline">· {t('shell.footerTagline')} </span>
-            <span className="footer-zone">{t('shell.timezone')}</span>
+            Ritim <span className="app-version">v{appVersion}</span>
           </footer>
         </div>
       </main>
@@ -944,6 +987,13 @@ export default function Tracker({
         onSelectNote={openNoteFromPalette}
         onOpenInventory={() => openInventoryFromPalette(false)}
         onAddInventoryItem={() => openInventoryFromPalette(true)}
+        onAddEntry={() => openEntry()}
+        addEntryDisabled={isOffline}
+        onStartFocus={() => {
+          setQuickOverlay(null);
+          navigate('focus');
+          setFocusStart((n) => n + 1);
+        }}
       />
       {trackerModal}
     </div>

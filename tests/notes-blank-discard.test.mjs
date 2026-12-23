@@ -123,7 +123,7 @@ test('NotesView: Yeni nota başlık yazılınca not başka nota geçince korunur
     const before = await listIds(client);
     await click(host.querySelector('[data-testid="new-note-btn"]'));
     const input = host.querySelector('[data-testid="note-title-input"]');
-    const valueSetter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value').set;
+    const valueSetter = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value').set; // input or textarea
     await act(async () => {
       valueSetter.call(input, 'Alışveriş');
       input.dispatchEvent(new win.Event('input', { bubbles: true }));

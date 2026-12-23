@@ -26,6 +26,7 @@ import './sw-update.css';
 import './glass.css';
 import './custom-theme.css';
 import './mobile-shell.css';
+import './touch.css';
 import './print.css';
 
 export default function App() {

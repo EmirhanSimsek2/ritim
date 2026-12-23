@@ -6,55 +6,15 @@
 .projects-phone .projects-wip-control select { min-height: 44px; font-size: 16px; }
 .projects-phone .projects-list-pane { padding: 12px; }
 
-/* "New project" and the kind filter share one row; a long kind name wraps instead of overflowing. */
-.projects-phone-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
-.projects-phone-bar > button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 8px 12px;
-  font-size: 13px;
-}
-.projects-phone-bar > .button { flex: 1 1 auto; }
-.projects-kind-toggle {
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--ink);
-  font-weight: 500;
-}
-.projects-kind-toggle.is-active {
-  border-color: var(--accent-line);
-  background: var(--light);
-  color: var(--green);
-  font-weight: 600;
-}
-.projects-phone-bar svg { flex-shrink: 0; }
-.projects-kind-toggle > svg:last-child { transition: transform .15s; }
-.projects-kind-toggle[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.projects-phone .projects-list-bar > button { min-height: 44px; }
 
 .projects-phone .projects-filters { margin-bottom: 10px; }
 .projects-phone .projects-filter-pill,
 .projects-phone .projects-kind-filter { justify-content: center; min-width: 44px; min-height: 44px; }
 .projects-phone .projects-filter-pill span { font-size: 12px; }
-.projects-phone .projects-list-pane > .projects-kind-tabs { margin-bottom: 8px; }
 
-/* Create form: name, then kind + submit, then the note space option + cancel. */
-.projects-phone .projects-new { display: grid; grid-template-columns: minmax(0, 1fr) auto; margin-bottom: 10px; }
-.projects-phone .projects-new > input { grid-column: 1 / -1; min-width: 0; min-height: 44px; font-size: 16px; }
-.projects-phone .projects-new-kind { min-width: 0; min-height: 44px; font-size: 16px; }
-.projects-phone .projects-new .projects-new-space { min-width: 0; min-height: 44px; }
-.projects-phone .projects-new-cancel { grid-column: 2; justify-content: center; padding-inline: 12px; font-size: 13px; }
+.projects-phone .projects-new { margin-bottom: 10px; }
+.projects-phone .projects-new > input { min-height: 44px; font-size: 16px; }
+.projects-phone .projects-new-kind { min-height: 44px; font-size: 16px; }
+.projects-phone .projects-new .projects-new-space { min-height: 44px; }
 .projects-phone .projects-wip-hint { margin: -2px 0 10px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .projects-kind-toggle > svg:last-child { transition: none; }
-}
-
-@media print {
-  .projects-phone-bar,
-  .projects-phone .projects-list-pane > .projects-kind-tabs { display: none !important; }
-}

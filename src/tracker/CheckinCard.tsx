@@ -2,18 +2,18 @@ import { Check, Moon, Plus, Smile, Sun } from 'lucide-react';
 import type { Day } from '../lib/model';
 import { useTrackerFormat } from './shared';
 
-/** One check-in line. It opens the diary form; when that is not possible it is plain text without the "+". */
+/** One check-in line. With `opensDiary` it is a button; otherwise it is plain text without the "+". */
 function CheckinRow({
   period,
   energy,
   mood,
-  disabled,
+  opensDiary,
   onOpenDiary,
 }: {
   period: 'morning' | 'evening';
   energy: number | null;
   mood: number | null;
-  disabled: boolean;
+  opensDiary: boolean;
   onOpenDiary: () => void;
 }) {
   const { t } = useTrackerFormat();
@@ -32,30 +32,35 @@ function CheckinRow({
           })}
         </small>
       </div>
-      {(done || !disabled) && (
+      {(done || opensDiary) && (
         <span className={done ? 'check-circle done' : 'check-circle'}>
           {done ? <Check size={13} /> : <Plus size={13} />}
         </span>
       )}
     </>
   );
-  return disabled ? (
-    <div className={className}>{content}</div>
-  ) : (
+  return opensDiary ? (
     <button type="button" className={className} onClick={onOpenDiary}>
       {content}
     </button>
+  ) : (
+    <div className={className}>{content}</div>
   );
 }
 
-/** My day: morning / evening energy and mood, and the button that opens the diary form. */
+/**
+ * My day: morning / evening energy and mood, and the button that opens the diary form. On phones the two rows
+ * open it too (`rowsOpenDiary`); wider screens keep that one button.
+ */
 export default function CheckinCard({
   day,
   disabled,
+  rowsOpenDiary = false,
   onOpenDiary,
 }: {
   day: Day;
   disabled: boolean;
+  rowsOpenDiary?: boolean;
   onOpenDiary: () => void;
 }) {
   const { t } = useTrackerFormat();
@@ -72,14 +77,14 @@ export default function CheckinCard({
         period="morning"
         energy={day.amEnergy}
         mood={day.amMood}
-        disabled={disabled}
+        opensDiary={rowsOpenDiary && !disabled}
         onOpenDiary={onOpenDiary}
       />
       <CheckinRow
         period="evening"
         energy={day.pmEnergy}
         mood={day.pmMood}
-        disabled={disabled}
+        opensDiary={rowsOpenDiary && !disabled}
         onOpenDiary={onOpenDiary}
       />
       <button

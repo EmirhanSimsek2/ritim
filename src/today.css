@@ -1,4 +1,4 @@
-/* My day, every width. Phone-only rules live in today-phone.css. */
+/* My day, every width. Phone-only rules live in today-phone.css, the tablet / desktop layout at the end here. */
 button.checkin-row { width: 100%; min-height: 44px; text-align: left; }
 
 /* "Sil" is a short word: keep it wide enough to tap. */
@@ -7,8 +7,8 @@ button.checkin-row { width: 100%; min-height: 44px; text-align: left; }
 /* One calendar icon in the date field. The input reaches over our icon, and the browser's own icon (Chrome, Edge)
    lies there invisibly, so a tap on ours still opens the picker and the date stays typeable. It has to stay inside
    the input box: Chrome paints it outside but gives it no clicks there. iOS Safari draws no icon of its own. */
-.daily-records .date-nav input { --icon-space: 25px; position: relative; margin-left: calc(-1 * var(--icon-space)); padding-left: var(--icon-space); }
-.daily-records .date-nav input::-webkit-calendar-picker-indicator {
+:is(.today-phone, .today-wide) .date-nav input { --icon-space: 25px; position: relative; margin-left: calc(-1 * var(--icon-space)); padding-left: var(--icon-space); }
+:is(.today-phone, .today-wide) .date-nav input::-webkit-calendar-picker-indicator {
   position: absolute;
   top: 0;
   left: 0;
@@ -21,5 +21,78 @@ button.checkin-row { width: 100%; min-height: 44px; text-align: left; }
 }
 /* --icon-space is the icon plus the gap: 16 + 9px, on phones 14 + 4px (globals.css). */
 @media (max-width: 720px) {
-  .daily-records .date-nav input { --icon-space: 18px; }
+  :is(.today-phone, .today-wide) .date-nav input { --icon-space: 18px; }
+}
+
+/* Tablets and desktops. The .today-wide class comes from usePhoneViewport(); its two-class selectors also outrank
+   the single-class breakpoints in globals.css and workspace.css, which load later. */
+.today-wide .date-toolbar { margin-bottom: 14px; }
+.today-wide .date-nav input { min-height: 44px; font-size: 14px; }
+.today-wide > .helper { margin: 0 0 14px; font-size: 12px; }
+.today-wide .focus-strip { margin-bottom: 14px; padding: 12px 18px; }
+
+/* The four boxes share one row from 761px up. */
+.today-wide .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.today-wide .stat-card { padding: 14px 16px; }
+.today-wide .stat-card > strong { margin-top: 4px; font-size: 24px; white-space: normal; overflow-wrap: anywhere; }
+.today-wide .stat-card > p { margin-top: 4px; font-size: 12px; line-height: 1.5; }
+.today-wide .stat-label { font-size: 12px; }
+
+/* Two stacks, not rows: a short card never leaves a hole next to a tall one. */
+.today-wide .today-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 16px; }
+.today-wide .today-column { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.today-wide .today-column > * { margin-bottom: 0; }
+.today-wide .card { padding: 18px 20px; }
+.today-wide .sleep-night { margin-bottom: 16px; }
+.today-wide .today-column > .sleep-night { margin-bottom: 0; }
+.today-wide .card-heading { margin-bottom: 12px; }
+@media (min-width: 900px) {
+  .today-wide .today-columns { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+}
+@media (min-width: 1101px) {
+  .today-wide .today-columns { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px; }
+  .today-wide .today-column { gap: 20px; }
+  .today-wide .stats-grid { gap: 16px; margin-bottom: 20px; }
+}
+
+/* Records. Edit / Delete move under the text when the row is narrow. */
+.today-wide .daily-records .empty { padding: 12px; }
+.today-wide .entry-row { padding: 10px 0; }
+@media (min-width: 900px) {
+  .today-wide .entry-description { flex-basis: 170px; }
+}
+.today-wide button.entry-row { width: 100%; text-align: left; }
+.today-wide .entry-chevron { flex-shrink: 0; color: var(--muted); }
+.today-wide .entry-list-toggle { justify-content: center; width: 100%; min-height: 44px; font-size: 12px; }
+
+/* Week chart in a narrow column: long durations wrap, the bars still share one base line. */
+.today-wide .week-chart { gap: 3px; padding: 4px 0 0; }
+.today-wide .chart-day { display: flex; flex-direction: column; align-items: center; }
+.today-wide .chart-day > small { margin-top: auto; line-height: 1.25; white-space: normal; }
+.today-wide .chart-legend { flex-wrap: wrap; gap: 6px 16px; margin-top: 12px; padding-top: 12px; }
+
+/* Mood: morning and evening side by side, one button for both. */
+.today-wide .checkin-card { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+.today-wide .checkin-card > .card-heading,
+.today-wide .checkin-card > .button { grid-column: 1 / -1; }
+.today-wide .checkin-row { align-items: flex-start; gap: 8px; min-width: 0; padding: 4px 0; border-bottom: 0; }
+.today-wide .checkin-row > div { flex: 1; min-width: 0; }
+.today-wide .checkin-row strong { font-size: 13px; }
+.today-wide .checkin-row small { margin-top: 3px; font-size: 12px; line-height: 1.5; }
+.today-wide .check-circle { flex-shrink: 0; }
+.today-wide .checkin-card > .button { margin-top: 12px; }
+
+.today-wide .exam { padding: 8px 0; }
+.today-wide .card-link { margin-top: 6px; }
+.today-wide .sleep-night-feel { margin-top: 10px; }
+
+/* The learnings text field gets a full row until its column is wide enough. */
+@media (max-width: 1279px) {
+  .today-wide .learning-form { grid-template-columns: minmax(0, 1fr) auto; }
+  .today-wide .learning-text { grid-column: 1 / -1; }
+}
+
+/* print.css hides buttons; the reading box is one, but its number belongs on paper. */
+@media print {
+  .today-wide button.stat-card.stat-action { display: flex !important; }
 }

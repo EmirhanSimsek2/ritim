@@ -18,11 +18,46 @@
   min-width: 0;
 }
 
+/* "New project" and the kind filter share one row; a long kind name wraps instead of overflowing. */
+.projects-list-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.projects-list-bar > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.projects-list-bar > .button { flex: 1 1 auto; }
+.projects-kind-toggle {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}
+.projects-kind-toggle.is-active {
+  border-color: var(--accent-line);
+  background: var(--light);
+  color: var(--green);
+  font-weight: 600;
+}
+.projects-list-bar svg { flex-shrink: 0; }
+.projects-kind-toggle > svg:last-child { transition: transform .15s; }
+.projects-kind-toggle[aria-expanded='true'] > svg:last-child { transform: rotate(180deg); }
+.projects-list-pane > .projects-kind-tabs { margin-bottom: 8px; }
+
+/* Create form: name, then kind + submit, then the note space option + cancel. */
 .projects-new {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   margin-bottom: 14px;
 }
+.projects-new > input { grid-column: 1 / -1; }
+.projects-new-cancel { grid-column: 2; justify-content: center; padding-inline: 12px; font-size: 13px; }
 
 .projects-new input,
 .projects-part-input,
@@ -38,7 +73,7 @@
 }
 
 .projects-new input {
-  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .projects-new .button,
@@ -113,7 +148,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -165,9 +200,26 @@
   border-bottom: 1px solid transparent;
   background: transparent;
   color: var(--ink);
+}
+
+.projects-title-input,
+.projects-detail-head .title-grow {
   font-size: 22px;
   font-weight: 600;
   letter-spacing: -.4px;
+}
+
+.projects-detail-head .title-grow {
+  line-height: 1.3;
+}
+
+.projects-detail-head .title-grow > textarea {
+  line-height: inherit;
+}
+
+.projects-detail-head .title-grow::after {
+  padding: 4px 0;
+  border-bottom: 1px solid transparent;
 }
 
 .projects-title-input:focus {
@@ -443,6 +495,8 @@
 
 @media print {
   .projects-focus-bar,
+  .projects-list-bar,
+  .projects-list-pane > .projects-kind-tabs,
   .projects-filters,
   .projects-new,
   .projects-step-form,
@@ -454,6 +508,10 @@
   .projects-detail-foot,
   .projects-swap-dialog {
     display: none !important;
+  }
+  /* The fields are printed even while the row is closed. */
+  .projects-more::details-content {
+    content-visibility: visible;
   }
 }
 
@@ -511,7 +569,7 @@
   border: 1px solid var(--line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .projects-exam-banner {
@@ -533,12 +591,8 @@
   color: var(--danger-text);
 }
 
-.projects-new {
-  flex-wrap: wrap;
-}
-
 .projects-new-kind {
-  flex: 0 1 auto;
+  min-width: 0;
   min-height: 40px;
   padding: 8px 10px;
   border-radius: 10px;
@@ -590,7 +644,7 @@
 }
 
 .projects-filter-pill span {
-  font-size: 11px;
+  font-size: 12px;
   opacity: .85;
   font-variant-numeric: tabular-nums;
 }
@@ -633,7 +687,7 @@
   padding: 1px 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   white-space: nowrap;
 }
@@ -671,7 +725,7 @@
   padding: 4px 10px;
   border-radius: 8px;
   background: var(--field-bg);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -679,7 +733,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .projects-meta-grid {
@@ -692,7 +746,7 @@
 .projects-meta-field {
   display: grid;
   gap: 4px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -713,7 +767,7 @@
   border: 1px solid var(--line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .projects-meta-wide {
@@ -724,7 +778,7 @@
   display: grid;
   gap: 4px;
   margin-bottom: 10px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -753,9 +807,9 @@
   color: var(--muted);
 }
 
-/* "Not alanı da oluştur" onay kutusu: satırın altına tam genişlikte iner. */
+/* "Not alanı da oluştur" onay kutusu: Vazgeç ile aynı satırda. */
 .projects-new .projects-new-space {
-  flex: 1 1 100%;
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -904,17 +958,19 @@
   border-radius: 999px;
   background: var(--green);
   color: var(--accent-ink);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
 }
 
-.projects-bom-details {
+.projects-bom-details,
+.projects-more {
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--line);
 }
 
-.projects-bom-summary {
+.projects-bom-summary,
+.projects-more-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -926,8 +982,47 @@
   list-style: none;
 }
 
-.projects-bom-summary::-webkit-details-marker {
+.projects-bom-summary::-webkit-details-marker,
+.projects-more-summary::-webkit-details-marker {
   display: none;
+}
+
+/* Tablet and desktop: an arrow shows that both rows open, and the filled details are previewed on one line. */
+.projects-more-summary > svg,
+.projects-bom-summary > svg {
+  flex: none;
+  color: var(--muted);
+  transition: transform .15s;
+}
+
+.projects-more[open] > .projects-more-summary > svg,
+.projects-bom-details[open] > .projects-bom-summary > svg {
+  transform: rotate(90deg);
+}
+
+.projects-more-summary,
+.projects-bom-summary:has(> svg) {
+  justify-content: flex-start;
+  min-height: 32px;
+}
+
+.projects-more-preview {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.projects-more[open] .projects-more-preview {
+  display: none;
+}
+
+.projects-more-body {
+  padding-top: 8px;
 }
 
 .projects-bom-details[open] > .projects-bom-summary {
@@ -1053,4 +1148,64 @@
   .project-card-park-note,
   .projects-steps-empty,
   .projects-step-text { font-size: 14px; }
+}
+
+/* Tablet and desktop: steps come right under the title. */
+@media (min-width: 761px) {
+  .projects-shell:not(.projects-phone) .projects-steps-block {
+    margin-top: 4px;
+    padding-top: 0;
+    border-top: 0;
+  }
+  .projects-shell:not(.projects-phone) .projects-detail-head {
+    align-items: flex-start;
+  }
+}
+
+/* From 961px the list and the project are two panes that stay in view and scroll on their own (as in notes.css). */
+@media screen and (min-width: 961px) {
+  .projects-shell:not(.projects-phone) {
+    --pane-top: 86px; /* below the fixed menu */
+    --pane-height: max(420px, calc(100dvh - var(--pane-top) - 16px));
+  }
+  .projects-shell:not(.projects-phone) .projects-list-pane {
+    position: sticky;
+    top: var(--pane-top);
+    display: flex;
+    flex-direction: column;
+    max-height: var(--pane-height);
+  }
+  .projects-shell:not(.projects-phone) .projects-list-scroll {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-right: -12px;
+    padding-right: 12px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  /* The scroll area would cut an outer ring. */
+  .projects-shell:not(.projects-phone) .projects-list-scroll button:focus-visible {
+    outline-offset: -3px;
+  }
+  .projects-shell:not(.projects-phone) .projects-detail {
+    position: sticky;
+    top: var(--pane-top);
+    max-height: var(--pane-height);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 521px) {
+  .projects-list-bar > button,
+  .projects-more-summary,
+  .projects-bom-summary {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .projects-kind-toggle > svg:last-child,
+  .projects-more-summary > svg,
+  .projects-bom-summary > svg { transition: none; }
 }

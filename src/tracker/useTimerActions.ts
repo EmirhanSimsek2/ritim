@@ -46,15 +46,16 @@ export function useTimerActions({ isOffline, date, latest, save, setError, navig
       t('trk.timerStarted'),
     );
   }
-  async function startPlannedBlock(block: TimeBlock) {
+  /** `planDate` defaults to the day shown in the app; Focus passes today. */
+  async function startPlannedBlock(block: TimeBlock, planDate = date) {
     const current = latest.current.data!;
-    if (current.timer?.planId === block.id && current.timer.planDate === date) {
+    if (current.timer?.planId === block.id && current.timer.planDate === planDate) {
       navigate('focus');
       return;
     }
     if (isOffline) return;
     // Timeline.run awaits this callback and displays plan validation errors.
-    const next = startPlanTimer(current, date, block.id);
+    const next = startPlanTimer(current, planDate, block.id);
     if (await save(next, t('trk.plannedStarted'))) navigate('focus');
   }
   async function toggleTimer() {

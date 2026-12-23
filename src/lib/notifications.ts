@@ -1,6 +1,7 @@
 import type { MessageKey } from '../i18n/index.ts';
 import type { ReadingGoalStatus } from './goals.ts';
 import { defaultStorage, type PrefStorage } from './nav-prefs.ts';
+import type { SettingsGroupId } from './settings-target.ts';
 
 /**
  * v3.1 Paket 2 — Uygulama içi Bildirim Merkezi (saf toplayıcı).
@@ -14,7 +15,7 @@ export type NotificationLevel = 'urgent' | 'warning' | 'info';
 export type NotificationTab = 'courses' | 'projects' | 'inventory' | 'settings';
 
 export type NotificationAction =
-  | { kind: 'navigate'; tab: NotificationTab }
+  | { kind: 'navigate'; tab: NotificationTab; settingsGroup?: SettingsGroupId }
   | { kind: 'reading' }
   | { kind: 'backup' }
   | { kind: 'snoozeBackup' };
@@ -78,7 +79,7 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
       category: 'mail',
       level: 'warning',
       title: { key: 'notif.mailSilent' },
-      actions: [{ label: 'notif.goMailSettings', action: { kind: 'navigate', tab: 'settings' } }],
+      actions: [{ label: 'notif.goMailSettings', action: { kind: 'navigate', tab: 'settings', settingsGroup: 'connections' } }],
     });
   }
 
