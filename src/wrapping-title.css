@@ -1,0 +1,26 @@
+/* Title that grows with its text (src/notes/WrappingTitle.tsx). The font comes from the section CSS, which sets
+   it on .title-grow and on the field together, so the hidden copy wraps exactly like the text. */
+.title-grow {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.title-grow::after {
+  content: attr(data-value) ' ';
+  visibility: hidden;
+  white-space: pre-wrap;
+}
+
+.title-grow::after,
+.title-grow > textarea {
+  grid-area: 1 / 1 / 2 / 2;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.title-grow > textarea {
+  width: 100%;
+  resize: none;
+  overflow: hidden;
+}

@@ -141,8 +141,10 @@ test('NoteAttachments görsel önizleme diyalogu odağı içeri alır, Tab ile h
     const thumb = host.querySelector('.note-attachment-thumb-btn');
     thumb.focus();
     await dom.click(thumb);
-    const dialog = host.querySelector('[role="dialog"][aria-modal="true"]');
+    // The preview is rendered in the body, outside the scrolling note panel.
+    const dialog = win.document.querySelector('[role="dialog"][aria-modal="true"]');
     assert.ok(dialog, 'önizleme diyaloğu açılmalı');
+    assert.equal(dialog.parentElement, win.document.body, 'önizleme not panelinin dışında açılmalı');
     const close = dialog.querySelector('button.icon-button');
     assert.equal(win.document.activeElement, close, 'açılışta odak kapat düğmesine gelmeli');
 
@@ -152,7 +154,7 @@ test('NoteAttachments görsel önizleme diyalogu odağı içeri alır, Tab ile h
     assert.notEqual(win.document.activeElement, close);
 
     await dom.key(win.document.activeElement, 'Escape');
-    assert.equal(host.querySelector('[role="dialog"]'), null, 'Esc diyaloğu kapatmalı');
+    assert.equal(win.document.querySelector('[role="dialog"]'), null, 'Esc diyaloğu kapatmalı');
     assert.equal(win.document.activeElement, host.querySelector('.note-attachment-thumb-btn'), 'odak açan düğmeye dönmeli');
   } finally {
     await dom.cleanup();

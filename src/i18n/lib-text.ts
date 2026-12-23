@@ -93,6 +93,7 @@ export const LIB_TEXT_EN: Record<string, string> = {
   'Planladığın işin tamamlanıp tamamlanmadığını seç.': 'Choose whether the planned task was completed.',
   'İş bulunamadı. Planı yenile.': 'Task not found. Refresh the plan.',
   'Gelecek güne yalnızca plan ekleyebilirsin.': 'You can only add plans to a future day.',
+  'Bu işi silmeden önce devam eden oturumu bitir.': 'Finish the ongoing session before deleting this task.',
   'Sonucu değiştirmeden önce devam eden oturumu bitir.': 'Finish the ongoing session before changing the result.',
   'Bu saatte başka bir iş var. Önce işin saatini düzenle.': "There is another task at this time. Edit the task's time first.",
   'Geçerli bir gün seç.': 'Choose a valid day.',

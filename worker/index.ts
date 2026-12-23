@@ -12,7 +12,9 @@ import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
+import { ensureBlockIds } from '../src/lib/timeline.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
+import './mcp-plan.ts'; // registers plan block list/update/delete MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-canvas-files.ts'; // registers read-only Canvas LMS file listing & reading MCP tools
 import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
@@ -337,7 +339,12 @@ export default {
             ...JSON.parse(meta.config),
             entries: entryRows.map((r) => JSON.parse(r.payload)),
             days: Object.fromEntries(
-              dayRows.map((r) => [r.day, JSON.parse(r.payload)]),
+              dayRows.map((r) => {
+                const day = JSON.parse(r.payload);
+                // Same derived ids as the MCP tools, for blocks saved without one.
+                if (day.blocks) day.blocks = ensureBlockIds(r.day, day.blocks);
+                return [r.day, day];
+              }),
             ),
             habitDays: Object.fromEntries(
               habitRows.map((r) => [r.day, JSON.parse(r.payload)]),

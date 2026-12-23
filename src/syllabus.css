@@ -7,11 +7,11 @@
 .syl-course-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--field-bg); color: var(--ink); font: inherit; font-size: 13px; cursor: pointer; min-height: 36px; text-align: left; }
 .syl-course-btn:hover { background: var(--light); border-color: var(--accent-line); }
 .syl-course-btn[aria-pressed='true'] { background: var(--green); border-color: var(--green); color: var(--accent-ink); font-weight: 600; }
-.syl-course-code { font-size: 11px; opacity: 0.85; }
+.syl-course-code { font-size: 12px; opacity: 0.85; }
 .syl-course-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--green); flex-shrink: 0; }
 .syl-course-btn[aria-pressed='true'] .syl-course-dot { background: var(--accent-ink); }
 /* Unsaved draft marker: inherits the button text colour so contrast matches the label. */
-.syl-course-draft { font-size: 11px; font-style: italic; }
+.syl-course-draft { font-size: 12px; font-style: italic; }
 
 .syl-context { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .syl-context-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--field-bg); min-width: 0; }
@@ -25,7 +25,7 @@
 .syl-exams li span:last-child { color: var(--muted); white-space: nowrap; }
 
 .syl-progress { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
-.syl-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; padding: 2px 9px; border-radius: 999px; background: var(--light); color: var(--green); font-weight: 600; }
+.syl-pill { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--light); color: var(--green); font-weight: 600; }
 .syl-pill-warn { background: var(--paper); border: 1px solid var(--danger-text); color: var(--danger-text); }
 
 .syl-weeks { display: flex; flex-direction: column; gap: 10px; }
@@ -51,7 +51,7 @@
 
 .syl-resources { display: flex; flex-direction: column; gap: 8px; }
 .syl-resource-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.syl-resource-row input { flex: 1 1 auto; min-width: 0; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--field-bg); color: var(--ink); padding: 7px 10px; font: inherit; font-size: 13px; }
+.syl-resource-row input { flex: 1 1 auto; min-width: 0; border: 1px solid var(--accent-line); border-radius: 8px; background: var(--field-bg); color: var(--ink); padding: 7px 10px; font: inherit; font-size: 14px; }
 .syl-resource-row input::placeholder { color: var(--muted); }
 
 .syl-meta-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
@@ -86,4 +86,50 @@
   .syl-course-code,
   .syl-course-draft,
   .syl-pill { font-size: 12px; }
+}
+
+/* Tablets and desktop (SyllabusPanel, not phones): the save bar stays above the bottom edge while there are unsaved
+   changes. It starts at the left and leaves the right corner to the quick capture button. */
+.syl-save-bar { align-self: flex-start; max-width: calc(100% - 190px); }
+.syl-save-bar.is-sticky {
+  position: sticky;
+  bottom: 20px;
+  z-index: 20;
+  padding: 8px 10px 8px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+/* From 900px: one row per week under shared column names. */
+.syl-weeks.is-rows { gap: 0; }
+.is-rows :is(.syl-week, .syl-week-columns) {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1.5fr) 140px minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 6px 10px;
+}
+.is-rows .syl-week-columns { font-size: 12px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+.is-rows .syl-week { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; }
+.is-rows .syl-week[data-current='1'] { background: var(--light); border-radius: 12px; }
+.is-rows .syl-week-meta { gap: 2px 8px; }
+.is-rows .syl-pill { font-size: 12px; }
+.is-rows .syl-week .field { margin: 0; }
+.is-rows .syl-week .field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.is-rows .syl-week .field { position: relative; }
+.is-rows .syl-week .field input,
+.is-rows .syl-status-select {
+  width: 100%;
+  min-height: 38px;
+  padding: 7px 10px;
+  font-size: 14px;
+}
+.is-rows .syl-status-select { border: 1px solid var(--accent-line); border-radius: 14px; background: var(--field-bg); color: var(--ink); }
+.is-rows .syl-week .syl-week-actual { grid-column: 2 / 5; }
+.is-rows .syl-week .syl-week-actual > span { position: static; width: auto; height: auto; clip-path: none; margin-bottom: 4px; font-size: 12px; color: var(--ink); }
+@media (pointer: coarse) {
+  .is-rows .syl-week .field input,
+  .is-rows .syl-status-select { min-height: 44px; }
 }

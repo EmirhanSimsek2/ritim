@@ -1,0 +1,19 @@
+/* "Unsaved changes" question at the top of a dialog. Sticky: visible at any scroll position of a long form. */
+.discard-question {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  flex: none;
+  display: grid;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid var(--accent-line);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 12px 28px -14px color-mix(in srgb, var(--ink) 45%, transparent);
+}
+.discard-question p { font-size: 14px; font-weight: 600; line-height: 1.5; }
+.discard-question > div { display: flex; flex-wrap: wrap; gap: 8px; }
+.discard-question .secondary { color: var(--ink); }

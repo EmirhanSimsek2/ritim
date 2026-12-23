@@ -23,7 +23,10 @@ const { default: CoursesView } = loadComponent('../src/components/CoursesView.ts
 const { default: GoalsView } = loadComponent('../src/components/GoalsView.tsx', import.meta.url);
 const { default: FocusView } = loadComponent('../src/components/FocusView.tsx', import.meta.url);
 const { default: LearningsCard } = loadComponent('../src/components/LearningsCard.tsx', import.meta.url);
-const { default: SettingsView } = loadComponent('../src/components/SettingsView.tsx', import.meta.url);
+const { default: SettingsView } = loadComponent('../src/components/SettingsView.tsx', import.meta.url, {
+  // Groups start closed; draw their cards anyway, so every control is checked.
+  './SettingsGroup': { default: ({ children }) => children },
+});
 const { default: Timeline } = loadComponent('../src/Timeline.tsx', import.meta.url);
 const { default: Habits } = loadComponent('../src/Habits.tsx', import.meta.url);
 

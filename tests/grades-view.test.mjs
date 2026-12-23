@@ -118,6 +118,12 @@ test('Not durumu: önbellekteki Canvas notları anında görünür, arka planda 
 
   try {
     const { host, act } = dom;
+    // The page starts with the summary table; the grades of a course open on demand.
+    const toggle = [...host.querySelectorAll('.grades-summary-toggle')].find((b) => b.textContent.includes('EE 204'));
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.doesNotMatch(host.textContent, /Quiz 1/);
+    await dom.click(toggle);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'true');
     // Immediately shows cached Canvas grade while background refresh is still pending
     assert.match(host.textContent, /Quiz 1/);
     assert.match(host.textContent, /8 \/ 10/);

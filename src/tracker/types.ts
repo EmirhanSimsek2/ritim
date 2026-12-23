@@ -10,3 +10,12 @@ export type SaveState = (next: TrackerState, message?: string) => Promise<boolea
 
 /** Toast ya da hata bandı metnini ayarlar (boş metin kapatır). */
 export type Notify = (message: string) => void;
+
+export type GradesSection = 'grades' | 'syllabus';
+
+/**
+ * Called after a delete was saved. `restore` gets the latest state when the user presses Undo and returns only
+ * the top-level fields to put back.
+ */
+export type UndoableNotice = (message: string, restore: (latest: TrackerState) => Partial<TrackerState>) => void;
+export type UndoableItem = { id: number; message: string; restore: (latest: TrackerState) => Partial<TrackerState> };

@@ -1,0 +1,20 @@
+/* Focus on tablets and desktops: "Start" is on the first screen. The .focus-wide class comes from
+   usePhoneViewport(); phones use focus-phone.css. */
+.focus-wide .focus-card { align-self: start; padding: 22px 32px 24px; }
+.focus-wide .timer-badge { padding: 6px 13px; font-size: 12px; }
+.focus-wide .timer-display { margin: 10px 0 2px; font-size: 76px; line-height: 1.15; }
+.focus-wide .timer-controls { margin-top: 20px; }
+.focus-wide .segmented { margin: 14px 0 16px; }
+.focus-wide .segmented button { min-height: 44px; font-size: 13px; }
+
+/* A label may wrap to two lines; the selects still line up. */
+.focus-wide .form-grid { align-items: end; }
+.focus-wide .field { margin-bottom: 10px; }
+.focus-wide .field > span { margin-bottom: 5px; font-size: 12px; }
+.focus-wide .field input,
+.focus-wide .field select { min-height: 44px; font-size: 14px; }
+.focus-wide .start-button { min-height: 48px; margin-top: 6px; font-size: 14px; }
+.focus-wide .focus-card .helper { margin: 12px 0 0; font-size: 12px; }
+
+.focus-wide .focus-aside .card { margin-bottom: 16px; padding: 18px 20px; }
+.focus-wide .manual-card > svg { margin-bottom: 8px; }

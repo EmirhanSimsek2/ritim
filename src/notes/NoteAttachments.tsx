@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocalizeText, useT, LocalText } from '../i18n/index.ts';
 import { ExternalLink, FileText, Image as ImageIcon, Trash2, X } from 'lucide-react';
 import type { Note } from '../lib/notes';
@@ -361,7 +362,8 @@ export default function NoteAttachments({
         </p>
       )}
 
-      {previewItem && previewUrl && (
+      {/* In the body: the note panel scrolls and blurs its backdrop, so a fixed layer inside it would be cut off. */}
+      {previewItem && previewUrl && createPortal(
         <div
           ref={lightboxRef}
           className="note-lightbox-backdrop"
@@ -403,7 +405,8 @@ export default function NoteAttachments({
               <img src={previewUrl} alt={previewItem.name} className="note-lightbox-img" />
             </div>
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

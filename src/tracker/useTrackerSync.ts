@@ -21,9 +21,12 @@ import type { LatestState } from './types';
 
 type StateResponse = { data: TrackerState; revision: number; error?: string };
 
-/** `?bolum=` parametresine göre önizleme (demo) örnek durumu. */
-export function demoStateForLocation() {
-  const section = new URLSearchParams(location.search).get('bolum');
+/**
+ * `?bolum=` parametresine göre önizleme (demo) örnek durumu. The menu changes the address later, so "reset" passes
+ * the address the page was opened with.
+ */
+export function demoStateForLocation(search = location.search) {
+  const section = new URLSearchParams(search).get('bolum');
   return demoState(section === 'gun-plani', section === 'hedefler', readLocale());
 }
 
