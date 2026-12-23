@@ -1,42 +1,39 @@
-# Report: Simplify My day on phones, readable phone text, running timer on top  Branch: feat/phone-today  Commit: a68cbdf  Implementer: Claude Code
+# Report: My day on phones: no duplicate cards, honest buttons, lighter rows  Branch: feat/phone-today-2  Commit: 72c63c8  Implementer: Claude Code
 
 ## Özet
-Telefonda Günüm 5,2 ekrandan 2,4 ekrana indi (375x812, önizleme bandı dahil); az kullanılan kartlar kapalı "Daha fazla" satırında, hiçbir özellik silinmedi.
-Telefonda yazılar en az 12 px, başlık ve kart metinleri 14 px. Çalışan sayaç her genişlikte Günüm'ün en üstünde. Masaüstünde başka görünür değişiklik yok.
+Telefonda okuma kartı kalktı, okuma kutusu formu açıyor; uyku kutusu uyku kartını açıp kapatıyor. Kayıt satırının tamamı düzenleme düğmesi, silme formun içinde. Öğrenme formu "+ Ekle" ile açılıyor.
+Her genişlikte: Sabah / Akşam satırları günlüğü açıyor, kayıt formunda "Sil" var, etiket listesi senin derslerini gösteriyor, tarih alanında tek takvim ikonu var.
+4 kayıt ve sayaçla 360x740 artık 2,94 ekran (önce 3,27). İkona dokununca tarih seçicinin açıldığı test panelinde görülemedi; bunu sen dene.
 
 ## Changed
-- `src/tracker/TodayView.tsx` — phone / desktop branch on `usePhoneViewport()`; timer strip first at every width.
-- `src/tracker/{FocusStrip,WeekChartCard,CheckinCard,HorizonCard,ReadingCard}.tsx` — extracted sections, desktop markup unchanged.
-- `src/tracker/TodayMore.tsx` — closed `<details>`; the summary lists only the cards that can appear.
-- `src/tracker/HorizonCard.tsx` — phone: 3 rows in total, exams and project deadlines merged by date, undated exams last.
-- `src/tracker/EntryList.tsx` — phone: newest 3 entries plus "Tümünü gör (n)"; reset by a per-day `key`.
-- `src/today-phone.css` — phone layout under `.today-phone`.
-- `src/*.css` (32 files) — phone rules raised in place; one phone block at the end of each file for base rules that were too small.
-- `src/courses-schedule.css` — phone timetable: course codes wrap; at 12 px "MATH 207" was cut to "MAT…".
-- `src/learnings.css`, `src/workspace.css` — removed the dead strip rule and the full-width "Kayıt ekle" rule that no longer matches.
-- `src/i18n/{tr,en}/today.ts` — `showAll`, `showFewer`, `more`.
-- `tests/phone-font-size.test.mjs`, `tests/smoke/today-phone.smoke.mjs`, `tests/smoke/harness.mjs` (`width` option).
+- `src/tracker/TodayView.tsx` — local `TodayStats` (boxes + night card, per-day `key` on phones only); `ReadingCard` is desktop only.
+- `src/tracker/Stat.tsx` — optional `action`; without it the same `<article>` as before.
+- `src/tracker/CheckinCard.tsx`, `src/globals.css` — rows are buttons; evening icon colour by class.
+- `src/tracker/EntryList.tsx` — phone row is one button, plain while offline / saving. Because the row is replaced while saving, it takes focus back itself when the form closes.
+- `src/components/EntryForm.tsx`, `src/tracker/{TrackerModal.tsx,useEntryForms.ts}` — "Sil"; `removeEntry` now returns whether it deleted.
+- `src/components/{LearningsCard,LearningReviewCard}.tsx`, `src/lib/learnings.ts` — `collapsible` form, user's courses in list and names. `ReviewView.tsx` needed no change (it already passes `state`).
+- `src/today.css` (new) — date icon, check-in button, 44 px wide "Sil". The input box reaches over our icon: Chrome paints an indicator outside the input but gives it no clicks there.
+- `src/today-phone.css` — new button styles; slightly tighter strip, rows, exams and day note (English was 3.04 screens before).
+- `tests/today-phone.test.mjs` (new, 11 tests), `tests/smoke/today-phone.smoke.mjs` (only the reading-card lines replaced, new steps added). No new i18n keys.
 
 ## Verification
-- `npm test`: 924 pass, 0 fail. `npm run test:smoke`: 24 pass, 0 fail (existing smoke files unchanged). `npm run build`: pass.
-- First bundle: 247.98 kB gzip (before: 247.05 kB). First CSS: 20.76 kB gzip (before: 20.07 kB).
-- My day height, "More" closed: 375x812 TR 2.37 screens; 360x740 TR 2.63, EN 2.70. Before: 5.21 at 375x812.
-- 360x740, all 12 tabs in TR and EN: no sideways overflow; under 12 px only the notification badge and compact time blocks (10 px).
-- Bottom nav labels: 12 px, one line at 360 px in TR and EN; the 11 px fallback was not needed.
-- Desktop 1280, no timer running: text, font size, width and height of every text element match `main` on all 12 tabs. With a timer the strip is first, with an 18 px gap below it.
+- `npm test`: 935 pass, 0 fail. After the last CSS trim, run in two halves: 533 + 402 pass; the second half first had 1 failure and passed on rerun (see Risks).
+- `npm run test:smoke`: 24 pass, 0 fail. `npm run build`: pass; after the last CSS trim `vite build` and `tsc --noEmit` pass.
+- First bundle: 248.78 kB gzip (before: 247.98 kB). First CSS: 20.96 kB gzip (before: 20.76 kB).
+- `/onizleme`, 4 entries + timer, night card open, preview banner included: 360x740 TR 2.94, EN 2.99 screens; 375x812 TR 2.63.
+- My day at 360 and 375: no sideways overflow, no visible text under 12 px, targets >= 44 px except the Projects card (see Risks).
+- 1280: reading card, open learnings form and Edit / Delete are still there, no box is a button; typing a day in the date field works. Not compared with `main` pixel by pixel.
 
 ## Senin deneyeceklerin
-1. Telefonda Günüm'ü aç: sıra kayıtlar, özet, uyku, enerji, ufuk, "Daha fazla" olmalı; "Daha fazla"yı açıp kartları kullan.
-2. Dörtten fazla kaydı olan bir günde "Tümünü gör" düğmesini dene.
-3. Bir oturum başlat, Günüm'e dön: sayaç şeridi en üstte olmalı (masaüstünde de).
-4. Gerçek ders programını telefonda aç: ders kodları okunuyor mu?
+1. Telefonda ve bilgisayarda tarih alanındaki takvim ikonuna dokun: tarih seçici açılmalı.
+2. Uyku kutusuna dokun, geceyi değerlendir: kart açık kalmalı, kutuya yeniden dokununca kapanmalı.
+3. Bir kayıt satırına dokun, "Sil" de, sonra "Geri al".
+4. "Daha fazla" › "+ Ekle": listede kendi derslerin olmalı.
 
 ## Risks / open questions
-- The 2.7 limit holds for the preview day, which has no entries. With 4 entries and a timer, 360x740 measured 3.27 screens before the last spacing trim; Edit / Delete take a separate 44 px line per entry.
-- Exams known only by week ("14. hafta") are sorted by that week, as elsewhere in the app; only exams with no week go last.
-- A 50 min timetable block still clips a long code ("MATH 103/165").
-- Font rules use 720 px, the My day layout uses the 760 px / landscape hook: a landscape phone gets the short layout with desktop font sizes.
-- Checked in an emulated viewport, not on a real phone; most dialogs were not checked one by one.
+- The browser pane opened no date picker, not even for an untouched date field, so only the click target was confirmed (the input receives it). Firefox keeps its own icon.
+- Focus projects card, inside "Daha fazla": project names are 19 px tall and step boxes 22 px. They were like this before and `active-projects.css` is out of scope.
+- `tests/worker-hardening.test.mjs:319` failed once in 4 full passes, then passed 25 single runs. Likely cause (not proven): it forbids `aaaa|bbbb` in a log that also holds random request ids. Not touched.
 
 ## Next step
-Review with `/incele`, then merge to `main` (already live as `405b0e4f`).
+Review with `/incele`.
