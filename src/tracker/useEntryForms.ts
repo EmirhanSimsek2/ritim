@@ -65,12 +65,13 @@ export function useEntryForms({
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
   const [deletedEntries, setDeletedEntries] = useState<DeletedEntry[]>([]);
-  async function removeEntry(entry: Entry) {
-    if (busy.current || isOffline) return;
+  /** Returns true only when the record was deleted (not on cancel or a failed save). */
+  async function removeEntry(entry: Entry): Promise<boolean> {
+    if (busy.current || isOffline) return false;
     const current = latest.current.data!;
     const index = current.entries.findIndex((e) => e.id === entry.id),
       stored = current.entries[index];
-    if (!stored) return;
+    if (!stored) return false;
     if (
       !confirm(
         t('trk.entryConfirmDelete', {
@@ -78,19 +79,22 @@ export function useEntryForms({
         }),
       )
     )
-      return;
-    if (
-      await save(
-        {
-          ...current,
-          entries: current.entries.filter((e) => e.id !== stored.id),
-        },
-        t('trk.entryDeleted'),
-      )
-    ) {
+      return false;
+    const deleted = await save(
+      {
+        ...current,
+        entries: current.entries.filter((e) => e.id !== stored.id),
+      },
+      t('trk.entryDeleted'),
+    );
+    if (deleted) {
       setToast('');
       setDeletedEntries((items) => [...items, { entry: stored, index }]);
     }
+    return deleted;
+  }
+  async function deleteEntry(entry: Entry) {
+    if (await removeEntry(entry)) setModal(null);
   }
   async function undoEntry(item: DeletedEntry) {
     if (busy.current || isOffline) return;
@@ -398,6 +402,7 @@ export function useEntryForms({
     /** TrackerModal'ın form işleyicileri. */
     handlers: {
       submitEntry,
+      deleteEntry,
       submitReading,
       clearReading,
       submitDay,

@@ -1,0 +1,25 @@
+/* My day, every width. Phone-only rules live in today-phone.css. */
+button.checkin-row { width: 100%; min-height: 44px; text-align: left; }
+
+/* "Sil" is a short word: keep it wide enough to tap. */
+.entry-delete { min-width: 44px; }
+
+/* One calendar icon in the date field. The input reaches over our icon, and the browser's own icon (Chrome, Edge)
+   lies there invisibly, so a tap on ours still opens the picker and the date stays typeable. It has to stay inside
+   the input box: Chrome paints it outside but gives it no clicks there. iOS Safari draws no icon of its own. */
+.daily-records .date-nav input { --icon-space: 25px; position: relative; margin-left: calc(-1 * var(--icon-space)); padding-left: var(--icon-space); }
+.daily-records .date-nav input::-webkit-calendar-picker-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--icon-space);
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+/* --icon-space is the icon plus the gap: 16 + 9px, on phones 14 + 4px (globals.css). */
+@media (max-width: 720px) {
+  .daily-records .date-nav input { --icon-space: 18px; }
+}

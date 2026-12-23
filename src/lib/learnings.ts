@@ -4,6 +4,7 @@ import {
   daySchema,
   shiftDate,
   today,
+  type Course,
   type Learning,
   type TrackerState,
 } from './model.ts';
@@ -38,8 +39,9 @@ export function updateLearnings(
   return { ...state, days: { ...state.days, [date]: nextDay } };
 }
 
-export function learningTagName(tag: string) {
-  return COURSES.find((course) => course.id === tag)?.name ?? tag;
+/** The user's own course name first, then the built-in list (old tags), then the tag itself. */
+export function learningTagName(tag: string, courses: readonly Course[] = []) {
+  return [...courses, ...COURSES].find((course) => course.id === tag)?.name ?? tag;
 }
 
 export function weekLearnings(state: TrackerState, week: string) {

@@ -12,6 +12,7 @@ export default function EntryForm({
   date,
   saving,
   submit,
+  onDelete,
   planTitle,
 }: {
   state: TrackerState;
@@ -19,6 +20,8 @@ export default function EntryForm({
   date: string;
   saving: boolean;
   submit: (form: HTMLFormElement) => void;
+  /** Only when a stored record is being edited; shows "Delete". */
+  onDelete?: () => void;
   planTitle?: string;
 }) {
   const t = useT();
@@ -243,6 +246,11 @@ export default function EntryForm({
             ? t('entry.saveActivity')
             : t('entry.saveSession')}
       </button>
+      {onDelete && (
+        <button type="button" className="text-button danger entry-delete" disabled={saving} onClick={onDelete}>
+          {t('today.delete')}
+        </button>
+      )}
       <p className="helper">{t('entry.footer')}</p>
     </form>
   );

@@ -2,6 +2,52 @@ import { Check, Moon, Plus, Smile, Sun } from 'lucide-react';
 import type { Day } from '../lib/model';
 import { useTrackerFormat } from './shared';
 
+/** One check-in line. It opens the diary form; when that is not possible it is plain text without the "+". */
+function CheckinRow({
+  period,
+  energy,
+  mood,
+  disabled,
+  onOpenDiary,
+}: {
+  period: 'morning' | 'evening';
+  energy: number | null;
+  mood: number | null;
+  disabled: boolean;
+  onOpenDiary: () => void;
+}) {
+  const { t } = useTrackerFormat();
+  const Icon = period === 'morning' ? Sun : Moon;
+  const done = energy !== null || mood !== null;
+  const className = `checkin-row ${period}`;
+  const content = (
+    <>
+      <Icon size={20} />
+      <div>
+        <strong>{t(period === 'morning' ? 'today.morning' : 'today.evening')}</strong>
+        <small>
+          {t('today.energyMood', {
+            energy: energy === null ? '—' : energy + '/5',
+            mood: mood === null ? '—' : mood + '/5',
+          })}
+        </small>
+      </div>
+      {(done || !disabled) && (
+        <span className={done ? 'check-circle done' : 'check-circle'}>
+          {done ? <Check size={13} /> : <Plus size={13} />}
+        </span>
+      )}
+    </>
+  );
+  return disabled ? (
+    <div className={className}>{content}</div>
+  ) : (
+    <button type="button" className={className} onClick={onOpenDiary}>
+      {content}
+    </button>
+  );
+}
+
 /** My day: morning / evening energy and mood, and the button that opens the diary form. */
 export default function CheckinCard({
   day,
@@ -22,56 +68,20 @@ export default function CheckinCard({
         </div>
         <Smile size={21} />
       </div>
-      <div className="checkin-row">
-        <Sun size={20} />
-        <div>
-          <strong>{t('today.morning')}</strong>
-          <small>
-            {t('today.energyMood', {
-              energy: day.amEnergy === null ? '—' : day.amEnergy + '/5',
-              mood: day.amMood === null ? '—' : day.amMood + '/5',
-            })}
-          </small>
-        </div>
-        <span
-          className={
-            day.amEnergy !== null || day.amMood !== null
-              ? 'check-circle done'
-              : 'check-circle'
-          }
-        >
-          {day.amEnergy !== null || day.amMood !== null ? (
-            <Check size={13} />
-          ) : (
-            <Plus size={13} />
-          )}
-        </span>
-      </div>
-      <div className="checkin-row">
-        <Moon size={20} />
-        <div>
-          <strong>{t('today.evening')}</strong>
-          <small>
-            {t('today.energyMood', {
-              energy: day.pmEnergy === null ? '—' : day.pmEnergy + '/5',
-              mood: day.pmMood === null ? '—' : day.pmMood + '/5',
-            })}
-          </small>
-        </div>
-        <span
-          className={
-            day.pmEnergy !== null || day.pmMood !== null
-              ? 'check-circle done'
-              : 'check-circle'
-          }
-        >
-          {day.pmEnergy !== null || day.pmMood !== null ? (
-            <Check size={13} />
-          ) : (
-            <Plus size={13} />
-          )}
-        </span>
-      </div>
+      <CheckinRow
+        period="morning"
+        energy={day.amEnergy}
+        mood={day.amMood}
+        disabled={disabled}
+        onOpenDiary={onOpenDiary}
+      />
+      <CheckinRow
+        period="evening"
+        energy={day.pmEnergy}
+        mood={day.pmMood}
+        disabled={disabled}
+        onOpenDiary={onOpenDiary}
+      />
       <button
         className="button secondary full"
         disabled={disabled}

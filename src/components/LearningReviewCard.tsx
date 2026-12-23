@@ -1,4 +1,5 @@
 import { Repeat2 } from 'lucide-react';
+import { resolveCourses } from '../lib/academics';
 import type { TrackerState } from '../lib/model';
 import { dueLearnings } from '../lib/learnings';
 import { useT } from '../i18n/index.ts';
@@ -9,6 +10,7 @@ export default function LearningReviewCard({ state, date }: { state: TrackerStat
   const t = useT();
   const due = dueLearnings(state, date);
   if (due.length === 0) return null;
+  const courses = resolveCourses(state);
   return (
     <section className="card learnings-card learning-review-card" data-testid="learning-review-card">
       <div className="card-heading">
@@ -24,7 +26,7 @@ export default function LearningReviewCard({ state, date }: { state: TrackerStat
           <ul className="learning-list">
             {items.map((item) => (
               <li key={item.id}>
-                <LearningText item={item} />
+                <LearningText item={item} courses={courses} />
               </li>
             ))}
           </ul>
