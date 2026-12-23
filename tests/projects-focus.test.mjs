@@ -190,7 +190,7 @@ test('ProjectsView SSR: odak çubuğu, sınav uyarısı, gruplar, sessiz proje, 
   assert.match(html, /data-group="active"/);
   assert.match(html, /data-group="parked"/);
   assert.match(html, /data-group="idea"/);
-  assert.match(html, /data-kind-filter="other"/);
+  assert.match(html, /data-testid="project-kind-toggle"/); // the kinds themselves: projects-desktop.test.mjs
   assert.match(html, /data-testid="project-stale-demo-project-term"/);
   assert.match(html, /10 gündür sessiz/);
   assert.match(html, /<details class="projects-bom-details" data-testid="project-bom-details">/);
@@ -544,14 +544,22 @@ test('ProjectsView SSR: hiç alan yokken bile "+ Not alanı oluştur" ve yeni pr
   assert.match(html, /data-testid="project-space-row"/);
   assert.match(html, /data-testid="project-create-space"[^>]*>.*Not alanı oluştur/);
   assert.doesNotMatch(html, /data-testid="project-space-select"/);
-  assert.match(html, /<input type="checkbox"[^>]*data-testid="project-create-with-space"/);
-  assert.doesNotMatch(html, /data-testid="project-create-with-space"[^>]*checked/);
-  assert.match(html, /Not alanı da oluştur/);
+  assert.doesNotMatch(html, /project-create-with-space/, 'oluşturma formu kapalı başlar');
+  // Proje yokken form açıktır: onay kutusu görünür ve kapalıdır.
+  const first = renderToStaticMarkup(
+    createElement(ProjectsView, { ...base, projects: [], projectSpaces: [], onSaveProjectsAndSpaces: async () => true }),
+  );
+  assert.match(first, /<input type="checkbox"[^>]*data-testid="project-create-with-space"/);
+  assert.doesNotMatch(first, /data-testid="project-create-with-space"[^>]*checked/);
+  assert.match(first, /Not alanı da oluştur/);
 
   // Geri çağrı yoksa oluşturma kontrolleri gizli; satır yine görünür.
   const plain = renderToStaticMarkup(createElement(ProjectsView, { ...base, projectSpaces: [] }));
   assert.match(plain, /data-testid="project-space-row"/);
-  assert.doesNotMatch(plain, /project-create-space|project-create-with-space/);
+  assert.doesNotMatch(plain, /project-create-space/);
+  const plainFirst = renderToStaticMarkup(createElement(ProjectsView, { ...base, projects: [], projectSpaces: [] }));
+  assert.match(plainFirst, /class="projects-new"/);
+  assert.doesNotMatch(plainFirst, /project-create-with-space/);
 
   // Bağlı alan varsa "+ Not alanı oluştur" yerine "notlarını aç"; başka projeye bağlı alan etikette belirtilir.
   const linked = renderToStaticMarkup(
@@ -646,6 +654,11 @@ test('ProjectsView etkileşim: tek tıkla not alanı, proje+alan birlikte oluşt
     await render();
 
     // 3. Yeni proje + "Not alanı da oluştur" → tek atomik kayıt; onay kutusu sonra kapanır.
+    const openForm = () =>
+      act(async () => {
+        host.querySelector('[data-testid="project-new-toggle"]').dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
+      });
+    await openForm();
     const nameInput = host.querySelector('.projects-new input:not([type="checkbox"])');
     const checkbox = host.querySelector('[data-testid="project-create-with-space"]');
     await act(async () => {
@@ -667,6 +680,8 @@ test('ProjectsView etkileşim: tek tıkla not alanı, proje+alan birlikte oluşt
     const newSpace = spaces.find((s) => s.id === newProject.spaceId);
     assert.equal(newSpace.code, 'IS');
     await render();
+    assert.equal(host.querySelector('.projects-new'), null, 'kayıttan sonra form kapanır');
+    await openForm();
     assert.equal(host.querySelector('[data-testid="project-create-with-space"]').checked, false);
 
     await act(async () => root.unmount());

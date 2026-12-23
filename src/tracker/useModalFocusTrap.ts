@@ -1,7 +1,8 @@
 import { useEffect, type RefObject } from 'react';
+import { TRACKER_MODAL_ID, focusDialogStart } from '../lib/dialog-focus';
 
 /**
- * Modal açıkken: sayfa kaydırmasını kilitler, ilk odaklanabilir öğeye odaklanır, Tab'ı diyalog içinde tutar,
+ * Modal açıkken: sayfa kaydırmasını kilitler, ilk alana (dokunmatikte ilk düğmeye) odaklanır, Tab'ı diyalog içinde tutar,
  * Escape ile kapatır (kayıt sürerken değil) ve kapanınca odağı önceki öğeye geri verir.
  */
 export function useModalFocusTrap(open: object | null, onClose: () => void, busy: RefObject<boolean>) {
@@ -10,14 +11,14 @@ export function useModalFocusTrap(open: object | null, onClose: () => void, busy
     const previousFocus = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const dialog = document.querySelector<HTMLElement>('[role="dialog"]');
+    const dialog = document.getElementById(TRACKER_MODAL_ID);
     const items = () =>
       Array.from(
         dialog?.querySelectorAll<HTMLElement>(
           'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary',
         ) ?? [],
       ).filter((el) => el.getClientRects().length > 0);
-    items()[0]?.focus();
+    focusDialogStart(dialog);
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !busy.current) {
         onClose();

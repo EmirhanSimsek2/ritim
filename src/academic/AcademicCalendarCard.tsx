@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { CalendarDays, CalendarSync, ChevronDown, Pencil, Plus, Trash2 } from 'lucide-react';
 import { LocalText, useT } from '../i18n/index.ts';
 import { KIND_KEYS, useDateRange } from './calendar-ui';
@@ -14,17 +14,23 @@ import {
   type TermProposal,
 } from '../lib/academic-calendar';
 import { activeTerm, type AcademicTerm } from '../lib/academics';
+import { restoreCalendarEvent } from '../lib/undo-restore';
 import { today, type TrackerState } from '../lib/model';
+import type { UndoableNotice } from '../tracker/types';
 import '../academic-calendar.css';
 
 type Props = {
   state: TrackerState;
   readOnly?: boolean;
   onSave: (patch: { academicCalendar?: AcademicCalendar; terms?: AcademicTerm[] }, message: string) => Promise<boolean>;
+  /** Term editor supplied by CoursesView. */
+  termEditor?: ReactNode;
+  /** Shows "deleted" with an Undo button after a delete was saved. */
+  onUndoable?: UndoableNotice;
 };
 
 /** Courses tab card: academic calendar events, AGÜ seed, make-up days and term weeks derived from the calendar. */
-export default function AcademicCalendarCard({ state, readOnly = false, onSave }: Props) {
+export default function AcademicCalendarCard({ state, readOnly = false, onSave, termEditor, onUndoable }: Props) {
   const t = useT();
   const range = useDateRange();
   const calendar: AcademicCalendar = state.academicCalendar ?? { events: [], source: '' };
@@ -88,6 +94,13 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
       setOpen(true);
       setEditing(null);
     }
+  }
+
+  async function deleteEvent(event: CalendarEvent) {
+    const index = calendar.events.findIndex((e) => e.id === event.id);
+    const message = t('cal.toastDeleted');
+    if (await commit({ academicCalendar: { ...calendar, events: calendar.events.filter((e) => e.id !== event.id) } }, message))
+      onUndoable?.(message, (latest) => restoreCalendarEvent(latest, event, index, calendar.source));
   }
 
   const existingTerms = state.terms ?? [];
@@ -182,6 +195,8 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
             </div>
           )}
 
+          {termEditor}
+
           {proposals && (
             <div className="calendar-proposals" data-testid="calendar-term-proposals">
               <h3>{t('cal.syncTitle')}</h3>
@@ -266,7 +281,7 @@ export default function AcademicCalendarCard({ state, readOnly = false, onSave }
                       className="icon-button"
                       aria-label={t('cal.delete', { label: e.label })}
                       disabled={disabled}
-                      onClick={() => void commit({ academicCalendar: { ...calendar, events: calendar.events.filter((x) => x.id !== e.id) } }, t('cal.toastDeleted'))}
+                      onClick={() => void deleteEvent(e)}
                     >
                       <Trash2 size={14} />
                     </button>

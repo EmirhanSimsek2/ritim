@@ -36,7 +36,7 @@
 
 .inbox-triage-note > small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .inbox-triage-note > p {
@@ -50,7 +50,7 @@
 }
 
 .inbox-triage-section {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   margin-bottom: 8px;
 }
@@ -94,7 +94,7 @@
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  font: 600 10px/1 ui-monospace, Consolas, monospace;
+  font: 600 12px/1 ui-monospace, Consolas, monospace;
   color: var(--muted);
   background: var(--paper);
 }

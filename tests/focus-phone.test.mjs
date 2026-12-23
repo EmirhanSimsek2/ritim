@@ -35,13 +35,16 @@ test('phone: topic and method are mounted inside a closed details before Start',
   assert.doesNotMatch(activity, /name="method"/);
 });
 
-test('desktop: the fields stay open in the form, without details', () => {
+test('desktop: topic and method are mounted inside the same closed details before Start', () => {
   phone = false;
   const markup = html();
-  assert.match(markup, /class="focus-layout"/);
-  assert.doesNotMatch(markup, /<details|focus-phone/);
-  assert.match(markup, /name="topic"/);
-  assert.match(markup, /name="method"/);
+  assert.match(markup, /class="focus-layout focus-wide"/);
+  assert.doesNotMatch(markup, /focus-phone/);
+  const details = markup.match(/<details class="focus-details">.*?<\/details>/)?.[0];
+  assert.ok(details, 'details must exist and have no open attribute');
+  assert.match(details, /name="topic"/);
+  assert.match(details, /name="method"/);
+  assert.ok(markup.indexOf('</details>') < markup.indexOf('start-button'));
 });
 
 test('typed details survive crossing the phone breakpoint', async () => {
@@ -64,7 +67,7 @@ test('typed details survive crossing the phone breakpoint', async () => {
     await type(field('method'), view.win.HTMLSelectElement.prototype, METHODS[2], 'change');
     phone = false;
     await view.act(async () => rerender());
-    assert.equal(view.host.querySelector('details'), null);
+    assert.ok(view.host.querySelector('.focus-wide'), 'the layout must have switched');
     assert.equal(field('topic').value, 'İntegral');
     assert.equal(field('method').value, METHODS[2]);
   } finally {

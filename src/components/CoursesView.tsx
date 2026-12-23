@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   Archive,
   ArchiveRestore,
@@ -34,12 +34,16 @@ import {
 import { timestampToIstanbul } from '../lib/course-photos';
 import { summarizeTodaySchedule } from '../lib/schedule-grid';
 import { localizedDuration } from '../lib/display';
+import { useMediaQuery, usePhoneViewport } from '../lib/device';
+import { restoreScheduleSlot } from '../lib/undo-restore';
 import type { TrackerState, Exam } from '../lib/model';
+import type { UndoableNotice } from '../tracker/types';
 import { INTL_LOCALES, useLocale, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 import '../courses-schedule.css';
 
 const WeeklyScheduleModal = lazy(() => import('./WeeklyScheduleModal'));
+const WeeklyScheduleInline = lazy(() => import('./WeeklyScheduleInline'));
 
 type Props = {
   state: TrackerState;
@@ -56,8 +60,10 @@ type Props = {
   photosSection?: ReactNode;
   /** Pending AGU mail / Canvas suggestions card. */
   mailSection?: ReactNode;
-  /** Collapsible academic calendar card (lazy). */
-  calendarSection?: ReactNode;
+  /** Collapsible academic calendar card (lazy). It receives the term editor to show inside the card. */
+  calendarSection?: ReactNode | ((termEditor: ReactNode) => ReactNode);
+  /** Shows "deleted" with an Undo button after a delete was saved. */
+  onUndoable?: UndoableNotice;
 };
 
 function currentIstanbulNow(): { date: string; time: string } {
@@ -82,6 +88,7 @@ export default function CoursesView({
   photosSection,
   mailSection,
   calendarSection,
+  onUndoable,
 }: Props) {
   const t = useT();
   const intl = INTL_LOCALES[useLocale().locale];
@@ -98,6 +105,10 @@ export default function CoursesView({
   const [cachedCanvasCourses, setCachedCanvasCourses] = useState<CanvasGradeCourse[]>([]);
   const [scheduleWeek, setScheduleWeek] = useState(() => weekStart(nowStamp.date));
   const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleKey, setScheduleKey] = useState<string | null>(null);
+  const phone = usePhoneViewport();
+  // Wide screens show the week on the page; an empty timetable keeps the short card.
+  const scheduleInline = useMediaQuery('(min-width: 1100px)') && !phone && slots.length > 0;
   const [coursesOpen, setCoursesOpen] = useState(false);
   const [courseFormOpen, setCourseFormOpen] = useState(false);
   const [termFormOpen, setTermFormOpen] = useState(false);
@@ -117,6 +128,16 @@ export default function CoursesView({
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, []);
+
+  // The week on the page follows the calendar past Sunday midnight, unless another week is being looked at.
+  const todayWeek = weekStart(nowStamp.date);
+  const lastTodayWeek = useRef(todayWeek);
+  useEffect(() => {
+    const previous = lastTodayWeek.current;
+    if (previous === todayWeek) return;
+    lastTodayWeek.current = todayWeek;
+    setScheduleWeek((week) => (week === previous ? todayWeek : week));
+  }, [todayWeek]);
 
   const courseById = useMemo(
     () => new Map(allCourses.map((c) => [c.id, c])),
@@ -231,11 +252,13 @@ export default function CoursesView({
 
   async function handleDeleteSlot(slotId: string) {
     if (locked) return;
-    const nextSlots = (state.scheduleSlots ?? []).filter((s) => s.id !== slotId);
-    await onSaveState(
-      { ...state, scheduleSlots: nextSlots },
-      t('sched.msgSlotDeleted'),
-    );
+    const current = state.scheduleSlots ?? [];
+    const index = current.findIndex((s) => s.id === slotId);
+    if (index < 0) return;
+    const slot = current[index];
+    const message = t('sched.msgSlotDeleted');
+    if (await onSaveState({ ...state, scheduleSlots: current.filter((s) => s.id !== slotId) }, message))
+      onUndoable?.(message, (latest) => restoreScheduleSlot(latest, slot, index));
   }
 
   async function handleAddSlot(form: HTMLFormElement): Promise<boolean> {
@@ -352,40 +375,161 @@ export default function CoursesView({
     }
   }
 
+  // From 761px up the term editor sits in the calendar card; phones keep it with the exam dates.
+  const termInCalendar = !phone && typeof calendarSection === 'function';
+  const termButton = (
+    <button
+      type="button"
+      className="button secondary"
+      disabled={locked}
+      onClick={() => {
+        setTermError('');
+        setTermFormOpen((open) => !open);
+      }}
+    >
+      <CalendarDays size={15} />
+      {t('term.editBtn')}
+    </button>
+  );
+  const termBody = (
+    <>
+      <div className="term-summary-bar">
+        <span>
+          <strong>{term.name}</strong> ·{' '}
+          {t('term.summary', {
+            start: formatDate(term.weekOneStart, false, intl),
+            weeks: term.totalWeeks,
+          })}
+        </span>
+        {term.breakWeeks.length > 0 && (
+          <small>{t('term.breaksList', { weeks: term.breakWeeks.join(', ') })}</small>
+        )}
+      </div>
+
+      {termError && (
+        <div className="error-banner" role="alert">
+          <span>{termError}</span>
+        </div>
+      )}
+
+      {termFormOpen && (
+        <form
+          className="schedule-inline-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void handleSaveTerm(e.currentTarget);
+          }}
+        >
+          <div className="form-grid">
+            <Field label={t('term.nameLabel')}>
+              <input name="name" required maxLength={80} defaultValue={term.name} />
+            </Field>
+            <Field label={t('term.weekOneLabel')}>
+              <input
+                type="date"
+                name="weekOneStart"
+                required
+                defaultValue={term.weekOneStart}
+              />
+            </Field>
+          </div>
+          <div className="form-grid">
+            <Field label={t('term.totalWeeksLabel')}>
+              <input
+                type="number"
+                name="totalWeeks"
+                min={1}
+                max={30}
+                required
+                defaultValue={term.totalWeeks}
+              />
+            </Field>
+            <Field label={t('term.breakWeeksLabel')}>
+              <input
+                type="text"
+                name="breakWeeks"
+                defaultValue={term.breakWeeks.join(', ')}
+                placeholder="8"
+              />
+            </Field>
+          </div>
+          <div className="schedule-inline-actions">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => setTermFormOpen(false)}
+            >
+              {t('quick.cancel')}
+            </button>
+            <button type="submit" className="button primary" disabled={locked}>
+              {t('quick.save')}
+            </button>
+          </div>
+        </form>
+      )}
+    </>
+  );
+  const termEditor = termInCalendar ? (
+    <div className="term-editor" data-testid="term-editor">
+      <div className="term-editor-actions">{termButton}</div>
+      {termBody}
+    </div>
+  ) : null;
+
+  function openSchedule(key: string | null) {
+    setSlotError('');
+    setScheduleKey(key);
+    setScheduleOpen(true);
+  }
+
   return (
     <>
       {mailSection}
 
-      <section className="card schedule-launch-section" data-testid="weekly-schedule-card">
-        <button
-          type="button"
-          className="schedule-launch-btn"
-          data-testid="open-weekly-schedule-btn"
-          onClick={() => {
-            setSlotError('');
-            setScheduleWeek(weekStart(nowStamp.date));
-            setScheduleOpen(true);
-          }}
-        >
-          <div className="schedule-launch-main">
-            <div className="schedule-launch-top">
-              <h2>{t('sched.title')}</h2>
-              <span className="schedule-week-badge" data-testid="academic-week-badge">
-                <CalendarDays size={13} aria-hidden="true" />
-                {currentWeekInfo.isBreak
-                  ? t('term.breakWeek', { term: term.name })
-                  : currentWeekInfo.week
-                    ? t('term.weekBadge', { term: term.name, week: currentWeekInfo.week })
-                    : term.name}
-              </span>
+      {scheduleInline ? (
+        <Suspense fallback={<section className="card schedule-inline-card" aria-busy="true" />}>
+          <WeeklyScheduleInline
+            state={state}
+            term={term}
+            slots={slots}
+            courseById={courseById}
+            scheduleWeek={scheduleWeek}
+            onChangeWeek={setScheduleWeek}
+            summary={scheduleSummaryText}
+            onEdit={openSchedule}
+          />
+        </Suspense>
+      ) : (
+        <section className="card schedule-launch-section" data-testid="weekly-schedule-card">
+          <button
+            type="button"
+            className="schedule-launch-btn"
+            data-testid="open-weekly-schedule-btn"
+            onClick={() => {
+              setScheduleWeek(weekStart(nowStamp.date));
+              openSchedule(null);
+            }}
+          >
+            <div className="schedule-launch-main">
+              <div className="schedule-launch-top">
+                <h2>{t('sched.title')}</h2>
+                <span className="schedule-week-badge" data-testid="academic-week-badge">
+                  <CalendarDays size={13} aria-hidden="true" />
+                  {currentWeekInfo.isBreak
+                    ? t('term.breakWeek', { term: term.name })
+                    : currentWeekInfo.week
+                      ? t('term.weekBadge', { term: term.name, week: currentWeekInfo.week })
+                      : term.name}
+                </span>
+              </div>
+              <p className="schedule-launch-summary">{scheduleSummaryText}</p>
             </div>
-            <p className="schedule-launch-summary">{scheduleSummaryText}</p>
-          </div>
-          <span className="schedule-launch-action" aria-hidden="true">
-            <Maximize2 size={16} />
-          </span>
-        </button>
-      </section>
+            <span className="schedule-launch-action" aria-hidden="true">
+              <Maximize2 size={16} />
+            </span>
+          </button>
+        </section>
+      )}
 
       {photosSection}
 
@@ -395,18 +539,7 @@ export default function CoursesView({
             <h2>{t('courses.calTitle')}</h2>
           </div>
           <div className="schedule-header-actions">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={locked}
-              onClick={() => {
-                setTermError('');
-                setTermFormOpen((open) => !open);
-              }}
-            >
-              <CalendarDays size={15} />
-              {t('term.editBtn')}
-            </button>
+            {!termInCalendar && termButton}
             <button className="button secondary" disabled={readOnly} onClick={onAddExam}>
               <Plus size={15} />
               {t('courses.addDate')}
@@ -414,80 +547,7 @@ export default function CoursesView({
           </div>
         </div>
 
-        <div className="term-summary-bar">
-          <span>
-            <strong>{term.name}</strong> ·{' '}
-            {t('term.summary', {
-              start: formatDate(term.weekOneStart, false, intl),
-              weeks: term.totalWeeks,
-            })}
-          </span>
-          {term.breakWeeks.length > 0 && (
-            <small>{t('term.breaksList', { weeks: term.breakWeeks.join(', ') })}</small>
-          )}
-        </div>
-
-        {termError && (
-          <div className="error-banner" role="alert">
-            <span>{termError}</span>
-          </div>
-        )}
-
-        {termFormOpen && (
-          <form
-            className="schedule-inline-form"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void handleSaveTerm(e.currentTarget);
-            }}
-          >
-            <div className="form-grid">
-              <Field label={t('term.nameLabel')}>
-                <input name="name" required maxLength={80} defaultValue={term.name} />
-              </Field>
-              <Field label={t('term.weekOneLabel')}>
-                <input
-                  type="date"
-                  name="weekOneStart"
-                  required
-                  defaultValue={term.weekOneStart}
-                />
-              </Field>
-            </div>
-            <div className="form-grid">
-              <Field label={t('term.totalWeeksLabel')}>
-                <input
-                  type="number"
-                  name="totalWeeks"
-                  min={1}
-                  max={30}
-                  required
-                  defaultValue={term.totalWeeks}
-                />
-              </Field>
-              <Field label={t('term.breakWeeksLabel')}>
-                <input
-                  type="text"
-                  name="breakWeeks"
-                  defaultValue={term.breakWeeks.join(', ')}
-                  placeholder="8"
-                />
-              </Field>
-            </div>
-            <div className="schedule-inline-actions">
-              <button
-                type="button"
-                className="button secondary"
-                onClick={() => setTermFormOpen(false)}
-              >
-                {t('quick.cancel')}
-              </button>
-              <button type="submit" className="button primary" disabled={locked}>
-                {t('quick.save')}
-              </button>
-            </div>
-          </form>
-        )}
+        {!termInCalendar && termBody}
 
         {upcomingExams.length > 0 ? (
           <div className="calendar-list" data-testid="upcoming-exams-list">
@@ -540,7 +600,7 @@ export default function CoursesView({
             </div>
           </details>
         )}
-        <p className="helper">{t('courses.helper')}</p>
+        {phone && <p className="helper">{t('courses.helper')}</p>}
       </section>
 
       <details
@@ -721,12 +781,13 @@ export default function CoursesView({
         </div>
       </details>
 
-      {calendarSection}
+      {typeof calendarSection === 'function' ? calendarSection(termEditor) : calendarSection}
 
       {scheduleOpen && (
         <Suspense fallback={null}>
           <WeeklyScheduleModal
             open={scheduleOpen}
+            initialKey={scheduleKey}
             onClose={() => {
               setSlotError('');
               setScheduleOpen(false);

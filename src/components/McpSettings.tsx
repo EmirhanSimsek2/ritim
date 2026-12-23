@@ -240,7 +240,7 @@ export default function McpSettings({ demo, readOnly }: Props) {
           {createdToken && (
             <div className="desktop-code-box" data-testid="mcp-token-box">
               <p className="helper">{t('mcp.onceHint')}</p>
-              <pre style={{ overflowX: 'auto', fontSize: '11px', margin: '8px 0' }}>{configSnippet}</pre>
+              <pre style={{ overflowX: 'auto', fontSize: '12px', margin: '8px 0' }}>{configSnippet}</pre>
               <button type="button" className="button secondary" onClick={() => void copySnippet()}>
                 {copied ? <Check size={15} /> : <Copy size={15} />}
                 {copied ? t('mcp.copied') : t('mcp.copyConfig')}

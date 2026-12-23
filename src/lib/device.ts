@@ -28,3 +28,18 @@ function subscribe(onChange: () => void): () => void {
 export function usePhoneViewport(): boolean {
   return useSyncExternalStore(subscribe, isPhoneViewport, () => false);
 }
+
+/** Follows one media query. Without `window` (server render, tests) it returns `fallback`. */
+export function useMediaQuery(media: string, fallback = false): boolean {
+  const list = () =>
+    typeof window === 'undefined' || typeof window.matchMedia !== 'function' ? null : window.matchMedia(media);
+  return useSyncExternalStore(
+    (onChange) => {
+      const current = list();
+      current?.addEventListener('change', onChange);
+      return () => current?.removeEventListener('change', onChange);
+    },
+    () => list()?.matches ?? fallback,
+    () => fallback,
+  );
+}

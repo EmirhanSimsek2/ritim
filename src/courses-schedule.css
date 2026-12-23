@@ -16,7 +16,7 @@
   background: var(--light);
   border: 1px solid var(--accent-line);
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -41,6 +41,20 @@
 
 .schedule-launch-btn:hover {
   background: var(--light);
+}
+
+/* These sit in cards that clip their overflow, so the focus ring goes inside the edge. */
+.schedule-launch-btn:focus-visible,
+.collapsible-trigger:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: -4px;
+  border-radius: inherit;
+}
+
+.sched-cell:focus-visible {
+  z-index: 4;
+  outline: 3px solid var(--green);
+  outline-offset: -3px;
 }
 
 .schedule-launch-main {
@@ -170,7 +184,7 @@
 }
 
 .sched-week-notice {
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.35;
   padding: 3px 9px;
   border-radius: 999px;
@@ -268,13 +282,13 @@
 }
 
 .sched-col-head small {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .sched-col-tag {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 999px;
@@ -311,7 +325,7 @@
   right: 4px;
   transform: translateY(-50%);
   text-align: right;
-  font-size: 10px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -388,7 +402,7 @@
 }
 
 .sched-cell-code {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.15;
   color: var(--ink);
@@ -399,7 +413,7 @@
 }
 
 .sched-cell-name {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
   line-height: 1.15;
   display: -webkit-box;
@@ -409,7 +423,7 @@
 }
 
 .sched-cell-room {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--ink);
   line-height: 1.15;
   max-width: 100%;
@@ -463,7 +477,7 @@
 }
 
 .sched-inspector-text small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -485,7 +499,7 @@
 }
 
 .schedule-free-tag {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--green);
   background: var(--light);
@@ -585,13 +599,13 @@
   background: var(--light);
   border: 1px solid var(--accent-line);
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
 .collapsible-preview {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -657,7 +671,7 @@
 }
 
 .course-row-code {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
   white-space: nowrap;
@@ -695,7 +709,7 @@
   border-radius: 8px;
   background: var(--light);
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
   gap: 4px;
 }
 
@@ -759,10 +773,21 @@
   align-items: center;
 }
 
+/* Past dates: muted text and a dashed frame, no opacity, so the contrast stays AA. */
 .past-exams-list {
   margin-top: 10px;
   padding-bottom: 6px;
-  opacity: 0.85;
+}
+
+.past-exams-list .calendar-item {
+  border-style: dashed;
+  background: var(--field-bg);
+}
+
+:root[data-palette] .past-exams-list .exam > div > strong,
+:root[data-palette] .past-exams-list .exam-date {
+  background: transparent;
+  color: var(--muted);
 }
 
 .extra-deadlines {
@@ -812,13 +837,13 @@
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
 .extra-deadline-body .pill {
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: 12px;
 }
 
 @media (max-width: 720px) {
@@ -937,3 +962,21 @@
   .course-row-name,
   .extra-deadline-body strong { font-size: 14px; }
 }
+
+/* Term editor inside the calendar card (not on phones). */
+.term-editor { margin-bottom: 14px; }
+.term-editor-actions { display: flex; justify-content: flex-end; margin-bottom: 10px; }
+.term-editor .term-summary-bar { margin-bottom: 0; }
+
+/* The week on the page (from 1100px); the dialog keeps its own sizes. */
+.schedule-inline-card { min-height: 640px; }
+.schedule-inline-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 12px; }
+.schedule-inline-head > div:first-child { flex: 1 1 320px; display: grid; gap: 6px; min-width: 0; }
+.schedule-inline-head .date-nav strong { font-size: 13px; color: var(--ink); }
+.schedule-inline-card .sched-week-notices { padding: 0 0 10px; border: 0; background: transparent; }
+.schedule-inline-card .sched-grid-scroll { padding: 0; background: transparent; }
+.schedule-inline-card .sched-grid { height: 540px; }
+.schedule-inline-card :is(.sched-grid-corner, .sched-time-axis) { background: transparent; }
+.schedule-inline-card .sched-cell { padding: 4px 8px; }
+.schedule-inline-card .sched-cell-code { font-size: 13px; }
+.schedule-inline-card :is(.schedule-week-badge, .sched-week-notice, .sched-col-head small, .sched-col-tag, .sched-time-tick, .sched-cell-name, .sched-cell-room) { font-size: 12px; }
