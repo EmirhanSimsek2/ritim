@@ -657,6 +657,7 @@ export default function Tracker({
               onOpenEntry={(entry) => openEntry(entry)}
               onDeleteEntry={forms.removeEntry}
               onOpenModal={(type) => setModal({ type })}
+              onSleepFeel={(feel) => void forms.saveSleepFeel(feel)}
               onChangeLearning={projects.changeLearning}
               onCompleteProjectStep={(project, stepId) => void projects.completeProjectStep(project, stepId)}
               onAddProjectToPlan={(project) => void projects.addProjectToTodayPlan(project)}

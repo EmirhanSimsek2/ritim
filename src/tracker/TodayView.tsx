@@ -40,6 +40,7 @@ import {
   type TrackerState,
 } from '../lib/model';
 import type { Project } from '../lib/projects';
+import type { SleepFeelPatch } from '../components/SleepNightCard';
 import { collectExtraDeadlines } from '../lib/upcoming-deadlines';
 import EntryList from './EntryList';
 import Stat from './Stat';
@@ -48,6 +49,7 @@ import { useTrackerFormat, type Summary } from './shared';
 
 // Academic calendar strip: its own small lazy chunk, loaded only when a calendar exists.
 const AcademicDatesStrip = lazy(() => import('../academic/AcademicDatesStrip'));
+const SleepNightCard = lazy(() => import('../components/SleepNightCard'));
 
 export type TodayViewProps = {
   state: TrackerState;
@@ -73,6 +75,7 @@ export type TodayViewProps = {
   onOpenEntry: (entry?: Entry) => void;
   onDeleteEntry: (entry: Entry) => void;
   onOpenModal: (type: 'day' | 'reading') => void;
+  onSleepFeel: (feel: SleepFeelPatch) => void;
   onChangeLearning: (action: LearningAction) => Promise<boolean>;
   onCompleteProjectStep: (project: Project, stepId: string) => void;
   onAddProjectToPlan: (project: Project) => void;
@@ -102,6 +105,7 @@ export default function TodayView({
   onOpenEntry,
   onDeleteEntry,
   onOpenModal,
+  onSleepFeel,
   onChangeLearning,
   onCompleteProjectStep,
   onAddProjectToPlan,
@@ -265,6 +269,11 @@ export default function TodayView({
           color="peach"
         />
       </section>
+      {!isFutureDay && (date === today() || getSleepHours(day, date) !== null || !!day.sleepQuality || !!day.sleepTrouble) && (
+        <Suspense fallback={null}>
+          <SleepNightCard day={day} date={date} disabled={saving || readOnly} onChange={onSleepFeel} />
+        </Suspense>
+      )}
       <div className="dashboard-grid">
         <section className="card chart-card">
           <div className="card-heading">

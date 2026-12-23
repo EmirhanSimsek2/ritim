@@ -45,7 +45,10 @@ function futureDayError(day: z.infer<typeof daySchema>, date: string, currentDay
     day.amMood !== null ||
     day.pmEnergy !== null ||
     day.pmMood !== null ||
-    !!day.notes;
+    !!day.notes ||
+    !!day.sleepStages ||
+    !!day.sleepQuality ||
+    !!day.sleepTrouble;
   if (hasLog) {
     return { code: 'future_log', error: 'Gelecek bir güne günlük veya okuma kaydı ekleyemezsin.' };
   }

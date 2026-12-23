@@ -8,6 +8,7 @@ import {
   sleepFingerprint,
   today,
   type Day,
+  type SleepStages,
 } from '../src/lib/model.ts';
 import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken } from './devices.ts';
@@ -55,6 +56,39 @@ const SAMPLE_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d
 // Shortcuts sends the sample value as localized text or as the HealthKit number (0 = in bed, 2 = awake).
 const AWAKE_RE = /^(2|awake|uyanık)$/i;
 const IN_BED_RE = /^(0|in\s?bed|yatakta)$/i;
+const STAGE_RES = [
+  ['light', /^3$|core|light|temel|çekirdek|hafif/i],
+  ['deep', /^4$|deep|derin/i],
+  ['rem', /^5$|\brem\b/i],
+] as const;
+
+type SampleKind = 'deep' | 'light' | 'rem' | 'asleep' | 'awake' | 'inBed';
+type SleepSample = SleepSegmentInput & { kind: SampleKind };
+
+function sampleKind(value: string): SampleKind {
+  if (AWAKE_RE.test(value)) return 'awake';
+  if (IN_BED_RE.test(value)) return 'inBed';
+  return STAGE_RES.find(([, re]) => re.test(value))?.[0] ?? 'asleep';
+}
+
+/** Every readable `start|end|value` line; null when there are lines but none is readable. */
+function readSamples(text: string): SleepSample[] | null {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const samples: SleepSample[] = [];
+  for (const line of lines) {
+    const [start = '', end = '', value = ''] = line.split('|').map((part) => part.trim());
+    if (!SAMPLE_DATE_RE.test(start) || !SAMPLE_DATE_RE.test(end)) continue;
+    samples.push({ start, end, kind: sampleKind(value) });
+  }
+  return lines.length > 0 && samples.length === 0 ? null : samples;
+}
+
+function sleepSegments(samples: readonly SleepSample[]): SleepSegmentInput[] {
+  const pick = (match: (kind: SampleKind) => boolean) =>
+    samples.filter((s) => match(s.kind)).map(({ start, end }) => ({ start, end }));
+  const asleep = pick((kind) => kind !== 'awake' && kind !== 'inBed');
+  return asleep.length ? asleep : pick((kind) => kind === 'inBed');
+}
 
 /**
  * Parses the plain-text body an iOS Shortcut can build easily: one `start|end|value` line per sample.
@@ -62,19 +96,8 @@ const IN_BED_RE = /^(0|in\s?bed|yatakta)$/i;
  * Returns null when there are lines but none is readable (wrong date format in the Shortcut).
  */
 export function parseSleepSamples(text: string): SleepSegmentInput[] | null {
-  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const asleep: SleepSegmentInput[] = [];
-  const inBed: SleepSegmentInput[] = [];
-  let readable = 0;
-  for (const line of lines) {
-    const [start = '', end = '', value = ''] = line.split('|').map((part) => part.trim());
-    if (!SAMPLE_DATE_RE.test(start) || !SAMPLE_DATE_RE.test(end)) continue;
-    readable += 1;
-    if (AWAKE_RE.test(value)) continue;
-    (IN_BED_RE.test(value) ? inBed : asleep).push({ start, end });
-  }
-  if (lines.length > 0 && readable === 0) return null;
-  return asleep.length ? asleep : inBed;
+  const samples = readSamples(text);
+  return samples && sleepSegments(samples);
 }
 
 export type ResolvedSleep = {
@@ -84,6 +107,8 @@ export type ResolvedSleep = {
   wake: string;
 };
 
+type SleepSpan = { startMs: number; endMs: number };
+
 /**
  * Apple Sağlık uyku segmentlerini (gece içi kısa uyanıklıkları birleştirip kısa gündüz
  * kestirmelerini eleyerek) tek bir ana uyku kaydına indirger.
@@ -91,6 +116,11 @@ export type ResolvedSleep = {
 export function resolveMainSleepFromSegments(
   segments: readonly SleepSegmentInput[],
 ): ResolvedSleep | null {
+  const main = findMainSleep(segments);
+  return main && toResolvedSleep(main);
+}
+
+function findMainSleep(segments: readonly SleepSegmentInput[]): SleepSpan | null {
   const parsed = segments
     .map((s) => ({
       startMs: Date.parse(s.start),
@@ -119,8 +149,10 @@ export function resolveMainSleepFromSegments(
     .filter((m) => m.asleepMs >= MIN_MAIN_SLEEP_MS && m.endMs - m.startMs <= 24 * 3600_000)
     .sort((a, b) => b.asleepMs - a.asleepMs || b.endMs - a.endMs)[0];
 
-  if (!main) return null;
+  return main ?? null;
+}
 
+function toResolvedSleep(main: SleepSpan): ResolvedSleep {
   const startLocal = toIstanbulDateTime(main.startMs);
   const endLocal = toIstanbulDateTime(main.endMs);
   return {
@@ -129,6 +161,42 @@ export function resolveMainSleepFromSegments(
     wakeDate: endLocal.date,
     wake: endLocal.time,
   };
+}
+
+/**
+ * Minutes per stage inside the main sleep. Overlapping samples are counted once. When the night has staged samples,
+ * unstaged ones (a second source) are ignored. Returns undefined for in-bed-only nights: nothing was measured.
+ */
+export function measureSleep(text: string): SleepStages | undefined {
+  const samples = readSamples(text) ?? [];
+  const main = findMainSleep(sleepSegments(samples));
+  if (!main) return undefined;
+  const clipped = samples
+    .map((s) => ({
+      kind: s.kind,
+      startMs: Math.max(Date.parse(s.start), main.startMs),
+      endMs: Math.min(Date.parse(s.end), main.endMs),
+    }))
+    .filter((s) => s.endMs > s.startMs)
+    .sort((a, b) => a.startMs - b.startMs);
+  const ms: Record<SampleKind, number> = { deep: 0, light: 0, rem: 0, asleep: 0, awake: 0, inBed: 0 };
+  const add = (spans: typeof clipped) => {
+    let covered = -Infinity;
+    let blocks = 0;
+    for (const span of spans) {
+      if (span.startMs > covered) blocks += 1;
+      ms[span.kind] += Math.max(0, span.endMs - Math.max(span.startMs, covered));
+      covered = Math.max(covered, span.endMs);
+    }
+    return blocks;
+  };
+  const staged = clipped.filter((s) => s.kind === 'deep' || s.kind === 'light' || s.kind === 'rem');
+  add(staged.length ? staged : clipped.filter((s) => s.kind === 'asleep'));
+  const wakeups = add(clipped.filter((s) => s.kind === 'awake'));
+  const minutes = (value: number) => Math.round(value / 60_000);
+  const [deep, light, rem] = [minutes(ms.deep), minutes(ms.light), minutes(ms.rem)];
+  const asleep = staged.length ? deep + light + rem : minutes(ms.asleep);
+  return asleep > 0 ? { asleep, deep, light, rem, awake: minutes(ms.awake), wakeups } : undefined;
 }
 
 const localMs = (date: string, time: string) => Date.parse(`${date}T${time}:00+03:00`);
@@ -145,6 +213,10 @@ function completesNight(existing: Day, next: ResolvedSleep): boolean {
     newEnd - newStart > oldEnd - oldStart
   );
 }
+
+const hasStages = (s: SleepStages | undefined) => !!s && s.deep + s.light + s.rem > 0;
+const STAGE_KEYS = ['asleep', 'deep', 'light', 'rem', 'awake', 'wakeups'] as const;
+const sameStages = (a: SleepStages, b: SleepStages | undefined) => !!b && STAGE_KEYS.every((key) => a[key] === b[key]);
 
 export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Promise<Response> {
   if (request.method !== 'POST') {
@@ -181,6 +253,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
   }
 
   let resolved: ResolvedSleep | null = null;
+  let stages: SleepStages | undefined;
 
   if (typeof data.samples === 'string') {
     const samples = parseSleepSamples(data.samples);
@@ -193,6 +266,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
     }
     resolved = resolveMainSleepFromSegments(samples);
     if (!resolved) return json({ ok: true, skipped: 'empty' });
+    stages = measureSleep(data.samples);
   } else if (Array.isArray(data.segments)) {
     const segs = data.segments
       .filter((item): item is { start: string; end: string } => {
@@ -249,6 +323,15 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
         existingDay.wake === sleep.wake &&
         existingDay.sleepDate === sleep.sleepDate
       ) {
+        // Same night, but the band details are new (first sync after an update, or refined by the band app).
+        if (
+          stages &&
+          isAutoSleep(existingDay) &&
+          (hasStages(stages) || !hasStages(existingDay.sleepStages)) &&
+          !sameStages(stages, existingDay.sleepStages)
+        ) {
+          return { write: { ...existingDay, sleepStages: stages }, result: { kind: 'saved' } };
+        }
         return { write: null, result: { kind: 'unchanged' } };
       }
       // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
@@ -265,6 +348,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
         wake: sleep.wake,
         sleepDate: sleep.sleepDate,
         sleepAuto: sleepFingerprint(sleep),
+        sleepStages: stages,
       };
       const sleepErr = getSleepError(nextDay, sleep.wakeDate);
       if (sleepErr) return { write: null, result: { kind: 'invalid', error: sleepErr } };
@@ -288,7 +372,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
       .bind(Date.now(), auth.deviceId)
       .run();
   }
-  if (outcome.kind === 'unchanged') return json({ ok: true, unchanged: true, sleep });
+  if (outcome.kind === 'unchanged') return json({ ok: true, unchanged: true, sleep, stages });
   if (outcome.kind === 'manual_exists') return json({ ok: true, skipped: 'manual_exists', sleep });
-  return json({ ok: true, saved: true, sleep });
+  return json({ ok: true, saved: true, sleep, stages });
 }

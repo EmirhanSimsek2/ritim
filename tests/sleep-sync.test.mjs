@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSleepSamples, resolveMainSleepFromSegments } from '../worker/sleep-sync.ts';
+import { measureSleep, parseSleepSamples, resolveMainSleepFromSegments } from '../worker/sleep-sync.ts';
 import worker from '../worker/index.ts';
 import { digest } from '../worker/crypto.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
-import { shiftDate, today } from '../src/lib/model.ts';
+import { getSleepHours, getSleepStages, shiftDate, today } from '../src/lib/model.ts';
 
 const ORIGIN = 'https://ritim.test';
 
@@ -209,6 +209,77 @@ test('POST /api/sleep-sync: a longer sync completes a half night, a nap or a man
     const bad = await send({ samples: '7 Dec 2026 00:30|7 Dec 2026 07:00|Core' });
     assert.equal(bad.status, 400);
     assert.equal(bad.code, 'invalid_samples');
+  } finally {
+    close();
+  }
+});
+
+test('measureSleep: stage names and numbers, awakenings inside the night only, overlaps counted once', () => {
+  const line = (start, end, value) => `2026-12-23T${start}:00+03:00|2026-12-23T${end}:00+03:00|${value}`;
+  const night = (core, deep, rem, awake) =>
+    [
+      line('00:36', '01:36', core), line('01:36', '03:34', deep), line('03:34', '05:28', rem),
+      line('05:28', '06:30', core), line('06:30', '06:32', awake), line('06:32', '06:40', core), line('06:40', '07:00', awake),
+    ].join('\n');
+  const expected = { asleep: 362, deep: 118, light: 130, rem: 114, awake: 2, wakeups: 1 };
+  assert.deepEqual(measureSleep(night('Core', 'Deep', 'REM', 'Awake')), expected);
+  assert.deepEqual(measureSleep(night('3', '4', '5', '2')), expected);
+  assert.deepEqual(measureSleep(night('Temel', 'Derin', 'REM', 'Uyanık')), expected);
+  assert.deepEqual(measureSleep(`${night('Core', 'Deep', 'REM', 'Awake')}\n${night('Core', 'Deep', 'REM', 'Awake')}`), expected);
+  assert.deepEqual(measureSleep(`${line('00:36', '06:40', 'Asleep')}\n${night('Core', 'Deep', 'REM', 'Awake')}`), expected);
+  assert.deepEqual(measureSleep(line('00:00', '07:00', 'Asleep')), { asleep: 420, deep: 0, light: 0, rem: 0, awake: 0, wakeups: 0 });
+  assert.equal(measureSleep(line('00:00', '07:00', 'In Bed')), undefined);
+  assert.equal(measureSleep(''), undefined);
+});
+
+test('POST /api/sleep-sync: stages are stored, added to an older auto record, and ignored after a manual edit', async () => {
+  const { DB, close } = sqliteD1();
+  try {
+    const token = 'b'.repeat(64);
+    await DB.prepare("INSERT INTO device_tokens(id,token_hash,name,scopes,created_at) VALUES('d1',?,'iPhone','sleep-sync',1)")
+      .bind(await digest(token))
+      .run();
+    const date = today();
+    const send = async (text) => {
+      const response = await worker.fetch(
+        new Request(`${ORIGIN}/api/sleep-sync`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ samples: text }),
+        }),
+        { DB },
+      );
+      return response.json();
+    };
+    const line = (start, end, value) => `${date}T${start}:00+03:00|${date}T${end}:00+03:00|${value}`;
+    const staged = [line('00:00', '03:00', 'Core'), line('03:00', '03:30', 'Awake'), line('03:30', '06:00', 'Deep')].join('\n');
+    const stored = async () =>
+      JSON.parse((await DB.prepare('SELECT payload FROM tracker_days WHERE day=?').bind(date).first()).payload);
+    const put = async (patch) =>
+      DB.prepare('UPDATE tracker_days SET payload=? WHERE day=?').bind(JSON.stringify({ ...(await stored()), ...patch }), date).run();
+
+    // A record written before stages existed gets them from the same night; the user's rating stays.
+    assert.equal((await send(line('00:00', '06:00', 'Asleep'))).saved, true);
+    await put({ sleepStages: undefined, sleepQuality: 1, sleepTrouble: true });
+    assert.equal(getSleepHours(await stored(), date), 6);
+    assert.equal((await send(staged)).saved, true);
+    let day = await stored();
+    assert.deepEqual(day.sleepStages, { asleep: 330, deep: 150, light: 180, rem: 0, awake: 30, wakeups: 1 });
+    assert.equal(getSleepHours(day, date), 5.5, 'awake time is not sleep');
+    assert.equal(day.sleepQuality, 1);
+    assert.equal(day.sleepTrouble, true);
+    assert.equal((await send(staged)).unchanged, true);
+    assert.equal((await send(line('00:00', '06:00', 'Asleep'))).unchanged, true, 'a poorer sync does not drop the stages');
+
+    await put({ wake: '06:30' });
+    day = await stored();
+    assert.equal(getSleepStages(day), null);
+    assert.equal(getSleepHours(day, date), 6.5);
+
+    // Typed by hand with the same times: stays a manual record.
+    await put({ wake: '06:00', sleepAuto: undefined, sleepStages: undefined });
+    assert.equal((await send(staged)).unchanged, true);
+    assert.equal((await stored()).sleepStages, undefined);
   } finally {
     close();
   }

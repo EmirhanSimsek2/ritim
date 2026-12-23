@@ -515,6 +515,9 @@ export default {
             d.pmEnergy ?? null,
             d.pmMood ?? null,
             d.notes ?? '',
+            d.sleepStages ?? null,
+            d.sleepQuality ?? null,
+            d.sleepTrouble ?? false,
           ]);
         for (const [date, day] of Object.entries(patch.days?.upsert ?? {})) {
           if (date <= currentDay) continue;
@@ -536,7 +539,10 @@ export default {
             day.amMood !== null ||
             day.pmEnergy !== null ||
             day.pmMood !== null ||
-            !!day.notes;
+            !!day.notes ||
+            !!day.sleepStages ||
+            !!day.sleepQuality ||
+            !!day.sleepTrouble;
           const row = await env.DB.prepare(
             'SELECT payload FROM tracker_days WHERE day=?',
           )

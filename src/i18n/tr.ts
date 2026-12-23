@@ -3,7 +3,7 @@
 // Alan → anahtar önekleri:
 //   shell         language, login, boundary, nav, shell, sync, demo, head, notice, save, trk, offline, swUpdate, tabLoading, quick, cmd, err, api
 //   today         today, plan, focus, method, learning, review, insight
-//   today-forms   score, dayForm, readingForm, activity, learn, entry, sleepForm, backlog, planRes
+//   today-forms   score, dayForm, readingForm, activity, learn, entry, sleepForm, sleepNight, backlog, planRes
 //   habits-goals  habit, goals, milestone, goalsForm
 //   academics     courses, sched, term, photos, mail, notif, mailSet, grades, syl
 //   academic-status acad, cal

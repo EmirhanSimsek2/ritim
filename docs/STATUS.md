@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-22
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-23
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -27,15 +27,16 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `2d690d45-a3fb-4656-87bc-73a623f5b3a4`** (2026-12-22, working tree on top of `ffa81a5`: sleep sync for a Huawei band; no migration).
-- Rollback target: `f983e921-e91f-4fba-943c-ac2e4409bd4d`. Backup: `ritim-yedek-UYKU-SENKRON-ONCESI-2026-12-22.sql`.
+- Current: **Version `4219c707-cc81-4cad-a482-e4a767c34a8a`** (2026-12-23, working tree on top of `cc9d329`: sleep stages and sleep rating; no migration).
+- Rollback target: `2d690d45-a3fb-4656-87bc-73a623f5b3a4` (it drops sleep stages and ratings from days saved there). Backup: `ritim-yedek-UYKU-EVRE-ONCESI-2026-12-23.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Huawei Band 11 sleep sync** (live as `2d690d45`): band → Huawei Health → Apple Health → iOS Shortcut → `/api/sleep-sync`. User
-steps: set up the Shortcut from Settings › *Otomatik uyku*, run it after the first night. Unverified until then: what
-Huawei Health writes to Apple Health (duration only or stages) and the value names Shortcuts sends. Idea next: steps → habit.
+**Huawei Band 11 sleep sync** (live as `4219c707`): band → Huawei Health → Apple Health → iOS Shortcut → `/api/sleep-sync`. The
+first night synced on 2026-12-23, and its stages match Huawei Health and Apple Health exactly. Unverified: whether Huawei
+Health syncs in the background, without being opened. Ideas next: weekly sleep trend,
+sleep heart rate, steps → habit.
 
 **Timed event reminders** (live as `f983e921`, merged to `main` as `87b102b`): per-minute cron `* * * * *`
 (`worker/event-reminders.ts`, `src/lib/event-reminders.ts`), migration `0015_event_reminders.sql` (prefs JSON column,
