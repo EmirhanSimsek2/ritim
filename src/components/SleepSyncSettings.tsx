@@ -173,7 +173,7 @@ export default function SleepSyncSettings({ demo, readOnly }: Props) {
           {createdToken && (
             <div className="desktop-code-box" data-testid="sleep-sync-token-box">
               <p className="helper">{t('sleepSync.onceHint')}</p>
-              <pre style={{ overflowX: 'auto', fontSize: '11px', margin: '8px 0' }}>{shortcutSnippet}</pre>
+              <pre style={{ overflowX: 'auto', fontSize: '12px', margin: '8px 0' }}>{shortcutSnippet}</pre>
               <button type="button" className="button secondary" onClick={() => void copyInfo()}>
                 {copied ? <Check size={15} /> : <Copy size={15} />}
                 {copied ? t('mcp.copied') : t('sleepSync.copyBtn')}

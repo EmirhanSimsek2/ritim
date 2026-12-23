@@ -68,7 +68,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   min-height: 38px;
   outline: none;
 }
@@ -92,7 +92,7 @@
   border: 1px solid var(--line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.2;
 }
 
@@ -119,7 +119,7 @@
   height: 19px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--light);
   color: var(--green);
@@ -315,7 +315,7 @@
   border: 1px solid var(--accent-line);
   background: var(--light);
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   vertical-align: 1px;
 }
@@ -454,7 +454,7 @@
 
 .inventory-bulk-staged .inventory-bulk-pdf {
   padding: 6px;
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -581,14 +581,14 @@
   border: 1px solid var(--line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .inventory-bulk-badge {
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
   color: var(--muted);
 }
@@ -626,7 +626,7 @@
   border-radius: 999px;
   border: 1px solid var(--danger-text);
   color: var(--danger-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   vertical-align: 1px;
 }
@@ -752,4 +752,28 @@
   .inventory-bulk-staged .inventory-bulk-pdf,
   .inventory-bulk-badge,
   .inventory-low-badge { font-size: 12px; }
+}
+
+/* Wide screens: categories flow over two balanced columns. A short category stays whole, a long one may continue. */
+@media (min-width: 1100px) {
+  .inventory-groups {
+    display: block;
+    columns: 2;
+    column-gap: 32px;
+  }
+  .inventory-group {
+    margin-bottom: 22px;
+  }
+  .inventory-group:last-child {
+    margin-bottom: 0;
+  }
+  .inventory-group-title {
+    break-after: avoid;
+  }
+  .inventory-row {
+    break-inside: avoid;
+  }
+  .inventory-group:not(:has(.inventory-row:nth-child(9))) {
+    break-inside: avoid;
+  }
 }

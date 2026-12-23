@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';import {
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
@@ -75,10 +75,11 @@ import { INTL_LOCALES, useLocale, useT, LocalText } from '../i18n/index.ts';
 import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
-import SpaceRail from './SpaceRail';
 import PhoneNoteFilters from './PhoneNoteFilters';
 import InboxTriage from './InboxTriage';
-import { usePhoneViewport } from '../lib/device';
+import { useMediaQuery, usePhoneViewport } from '../lib/device';
+import { SINGLE_COLUMN_QUERY, revealInList, useListDetailPane } from './useListDetailPane';
+import WrappingTitle, { type TitleField } from './WrappingTitle';
 import SwipeNoteCard from './SwipeNoteCard';
 import NoteActionSheet from './NoteActionSheet';
 import '../notes.css';
@@ -290,7 +291,11 @@ export default function NotesView({
   const [selectedId, setSelectedId] = useState<string | null>(
     () => initialNotes?.[0]?.id ?? null,
   );
-  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>('list');
+  const phone = usePhoneViewport();
+  const singleColumn = useMediaQuery(SINGLE_COLUMN_QUERY) && !phone;
+  const { pane: mobilePane, showDetail, showList } = useListDetailPane('list', singleColumn);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const detailRef = useRef<HTMLElement | null>(null);
   const [spacesDialogOpen, setSpacesDialogOpen] = useState(false);
   // "Projeye bağla": Alan Yöneticisi bu alanın düzenleme formuyla açılır.
   const [spacesDialogEditId, setSpacesDialogEditId] = useState<string | null>(null);
@@ -314,13 +319,12 @@ export default function NotesView({
   const activeSaverRef = useRef<NoteSaver | null>(null);
   const activeSaverNoteIdRef = useRef<string | null>(null);
   const lastTitleVersionRef = useRef<{ key: string; version: number }>({ key: '', version: 0 });
-  const titleInputRef = useRef<HTMLInputElement | null>(null);
+  const titleInputRef = useRef<TitleField | null>(null);
   const pendingTitleFocusIdRef = useRef<string | null>(null);
   const spacesDialogRef = useRef<HTMLDivElement | null>(null);
   const mountedRef = useRef(true);
   const discardingRef = useRef(new Set<string>());
   const busy = creating || savingNote;
-  const phone = usePhoneViewport();
   const filterToggleRef = useRef<HTMLButtonElement | null>(null);
   const [cardMenu, setCardMenu] = useState<{
     noteId: string;
@@ -388,24 +392,24 @@ export default function NotesView({
       client.reset?.();
       setFilter(defaultNotesFilter(defaultSection));
       setSelectedId(null);
-      setMobilePane('list');
+      showList(false);
     }
     loadNotes(controller.signal);
     return () => controller.abort();
-  }, [client, initialNotes, defaultSection, loadNotes, resetKey, refreshKey]);
+  }, [client, initialNotes, defaultSection, loadNotes, resetKey, refreshKey, showList]);
 
   useEffect(() => {
     if (!focusNote) return;
     setSelectedId(focusNote.id);
     setFilter(defaultNotesFilter(focusNote.archived ? 'archive' : 'all'));
-    setMobilePane('detail');
-  }, [focusNote]);
+    showDetail();
+  }, [focusNote, showDetail]);
 
   useEffect(() => {
     if (!focusSpace) return;
     setFilter({ ...defaultNotesFilter('all'), spaceKey: focusSpace.key });
-    setMobilePane('list');
-  }, [focusSpace]);
+    showList(false);
+  }, [focusSpace, showList]);
 
   const sectionCounts = useMemo(() => countBySection(notes), [notes]);
   const spaceCounts = useMemo(() => countBySpace(notes), [notes]);
@@ -422,6 +426,16 @@ export default function NotesView({
     setVoiceOpenFor((open) => (open !== null && open !== selectedNoteId ? null : open));
   }, [selectedNoteId]);
   const activeKey = selectedNoteId ? `${selectedNoteId}:${editorEpoch}` : '';
+
+  // From 961px the list and the note scroll on their own: another filter starts the list at its top, another note
+  // starts at its title, and a note opened from elsewhere is brought into view in the list.
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [filter]);
+  useLayoutEffect(() => {
+    if (detailRef.current) detailRef.current.scrollTop = 0;
+    revealInList(listRef.current, '.note-card.active');
+  }, [selectedNoteId]);
 
   // §9.1: Başlık ve TipTap editörü aynı kaydediciyi (800 ms debounce + sürüm kilidi) paylaşır.
   const activeSaver = useMemo<NoteSaver | null>(() => {
@@ -606,12 +620,6 @@ export default function NotesView({
     activeSaver.editTitle(next);
   }
 
-  function handleTitleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key !== 'Enter') return;
-    event.preventDefault();
-    editorRef.current?.focus?.();
-  }
-
   const selectedProjectSpaceId = filter.spaceKey?.startsWith('project:')
     ? filter.spaceKey.slice('project:'.length)
     : null;
@@ -635,7 +643,7 @@ export default function NotesView({
       kind: 'all',
       tag: null,
     }));
-    setMobilePane('list');
+    showList(false);
   }
 
   function handleSelectSpace(spaceKey: string | null) {
@@ -644,7 +652,7 @@ export default function NotesView({
       section: spaceKey !== null && current.section === 'inbox' ? 'all' : current.section,
       spaceKey,
     }));
-    setMobilePane('list');
+    showList(false);
   }
 
   function toggleTagFilter(tag: string) {
@@ -652,7 +660,7 @@ export default function NotesView({
       ...current,
       tag: current.tag === tag ? null : tag,
     }));
-    setMobilePane('list');
+    showList(false);
   }
 
   function clearFilters() {
@@ -668,7 +676,7 @@ export default function NotesView({
 
   function handleSelectNote(noteId: string) {
     setSelectedId(noteId);
-    setMobilePane('detail');
+    showDetail();
   }
 
   function notify(message: string) {
@@ -707,7 +715,7 @@ export default function NotesView({
       pendingTitleFocusIdRef.current = result.note.id;
       setNotes((current) => [result.note, ...current]);
       setSelectedId(result.note.id);
-      setMobilePane('detail');
+      showDetail();
       setFilter((current) => filterRevealingNoteSimple(result.note, current));
       notify(TEXT.toastCreated);
     } finally {
@@ -1004,7 +1012,7 @@ export default function NotesView({
       return [result.note, ...rest];
     });
     setSelectedId(result.note.id);
-    setMobilePane('detail');
+    showDetail();
     setFilter((current) => filterRevealingNoteSimple(result.note, current));
     setEditorEpoch((value) => value + 1);
     notify(TEXT.toastCopyKept(result.note.title));
@@ -1041,7 +1049,7 @@ export default function NotesView({
       setNotes((current) => current.filter((item) => item.id !== target.id));
       if (selectedId === target.id) {
         setSelectedId(null);
-        setMobilePane('list');
+        showList();
       }
       notify(TEXT.toastDeleted);
       return true;
@@ -1057,7 +1065,7 @@ export default function NotesView({
     // Bildirim yerine "Geri al" çubuğu gösterilir (aynı mesaj iki kez görünmesin).
     const ok = await handleUpdateNote(target, { trashedAt: Date.now() }, '');
     if (!ok) return false;
-    if (selectedId === target.id) setMobilePane('list');
+    if (selectedId === target.id) showList();
     if (undoTimer.current) clearTimeout(undoTimer.current);
     setUndoNoteId(target.id);
     undoTimer.current = setTimeout(() => setUndoNoteId(null), 6000);
@@ -1255,7 +1263,7 @@ export default function NotesView({
   ];
 
   const detailPanel = (
-    <section className="card notes-detail-panel" aria-live="polite">
+    <section ref={detailRef} className="card notes-detail-panel" aria-live="polite">
       {selectedNote ? (
         <>
           <div className="notes-detail-nav">
@@ -1263,7 +1271,7 @@ export default function NotesView({
               type="button"
               className="text-button notes-back-btn"
               data-testid="notes-back-btn"
-              onClick={() => setMobilePane('list')}
+              onClick={() => showList()}
             >
               <ArrowLeft size={16} aria-hidden="true" />
               {TEXT.detailBack}
@@ -1295,18 +1303,18 @@ export default function NotesView({
           )}
           <div className="notes-detail-header">
             <div className="notes-detail-heading">
-              <input
-                ref={titleInputRef}
-                type="text"
+              <WrappingTitle
+                wrap={!phone}
+                fieldRef={titleInputRef}
                 className="notes-detail-title notes-detail-title-input"
-                data-testid="note-title-input"
-                aria-label={TEXT.titleLabel}
+                testId="note-title-input"
+                label={TEXT.titleLabel}
                 placeholder={TEXT.untitled}
                 maxLength={NOTE_TITLE_MAX}
                 value={titleValue}
                 disabled={titleLocked}
-                onChange={(event) => handleTitleChange(event.target.value)}
-                onKeyDown={handleTitleKeyDown}
+                onChange={handleTitleChange}
+                onEnter={() => editorRef.current?.focus?.()}
               />
             </div>
             <PopupMenu
@@ -1488,7 +1496,7 @@ export default function NotesView({
           ...current,
           priority: event.target.value as NotesFilter['priority'],
         }));
-        setMobilePane('list');
+        showList(false);
       }}
     >
       <option value="all">{TEXT.allPriorities}</option>
@@ -1606,17 +1614,6 @@ export default function NotesView({
         </section>
       ) : (
         <div className="notes-workspace" data-mobile-pane={effectiveMobilePane}>
-          {/* Phones: the space picker lists the same spaces, counts and "manage" action. */}
-          {!phone && (
-            <SpaceRail
-              projectSpaces={projectSpaces}
-              courses={courses}
-              spaceCounts={spaceCounts}
-              selectedSpaceKey={filter.spaceKey}
-              onSelectSpace={handleSelectSpace}
-              onManageSpaces={() => setSpacesDialogOpen(true)}
-            />
-          )}
           <section className="card notes-list-pane" aria-label={TEXT.sections[activeSection]}>
             <div className="notes-list-controls">
               <label className="notes-search-box">
@@ -1702,7 +1699,7 @@ export default function NotesView({
             {visibleNotes.length === 0 ? (
               <Empty>{emptyMessage}</Empty>
             ) : (
-              <div className="notes-list">
+              <div ref={listRef} className="notes-list">
                 {visibleNotes.map((note) => {
                   const space = resolveSpace(note.space, projectSpaces, courses);
                   const active = selectedNote?.id === note.id;
@@ -1897,7 +1894,7 @@ export default function NotesView({
             if (!target) return;
             setSelectedId(noteId);
             setFilter((current) => filterRevealingNoteSimple(target, current));
-            setMobilePane('detail');
+            showDetail();
           }}
           onClose={() => setTriageOpen(false)}
         />

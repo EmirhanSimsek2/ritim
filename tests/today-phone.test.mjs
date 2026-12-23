@@ -36,15 +36,17 @@ test('stat box is a button only when it has an action', () => {
   );
 });
 
-test('check-in rows open the diary; when disabled they are plain rows without the "+"', async () => {
+test('phone check-in rows open the diary; disabled or on wide screens they are plain rows without the "+"', async () => {
   const day = { ...model.blankDay(), amEnergy: 4 };
-  const disabled = html(CheckinCard, { day, disabled: true, onOpenDiary: noop });
-  assert.equal(disabled.match(/<button/g).length, 1, 'only "Günlüğümü doldur" is left');
-  assert.match(disabled, /<div class="checkin-row evening">/);
-  assert.equal(disabled.match(/check-circle/g).length, 1, 'the empty evening row has no "+"');
+  for (const props of [{ disabled: true, rowsOpenDiary: true }, { disabled: false }]) {
+    const plain = html(CheckinCard, { day, onOpenDiary: noop, ...props });
+    assert.equal(plain.match(/<button/g).length, 1, 'only "Günlüğümü doldur" is left');
+    assert.match(plain, /<div class="checkin-row evening">/);
+    assert.equal(plain.match(/check-circle/g).length, 1, 'the empty evening row has no "+"');
+  }
 
   let opened = 0;
-  const view = await mountInDom(CheckinCard, { day, disabled: false, onOpenDiary: () => opened++ });
+  const view = await mountInDom(CheckinCard, { day, disabled: false, rowsOpenDiary: true, onOpenDiary: () => opened++ });
   try {
     const rows = [...view.host.querySelectorAll('button.checkin-row')];
     assert.equal(rows.length, 2);
@@ -239,7 +241,7 @@ test('a custom course name shows on all three learning cards', () => {
 
 test('My day on phones: the reading box shows the goal status and turns into plain text when it cannot open', async () => {
   const { default: TodayView } = loadComponent('../src/tracker/TodayView.tsx', import.meta.url, {
-    '../lib/device': { usePhoneViewport: () => true },
+    '../lib/device': { usePhoneViewport: () => true, useMediaQuery: () => true },
   });
   const { scheduleGoals } = loadComponent('../src/lib/goals.ts', import.meta.url);
   const today = model.today();

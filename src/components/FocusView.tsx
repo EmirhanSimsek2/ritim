@@ -1,13 +1,18 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ArrowRight, ChevronDown, Play, Pause, Square, Clock3 } from 'lucide-react';
 import { activeCourses, resolveCourses } from '../lib/academics';
 import type { TrackerState } from '../lib/model';
+import type { TimeBlock } from '../lib/timeline';
 import { METHODS, METHOD_KEYS } from '../lib/study';
 import { usePhoneViewport } from '../lib/device';
 import { activityLabel, localizedSubject } from '../lib/display';
 import { useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 import '../focus-phone.css';
+import '../focus-wide.css';
+
+// The side column is a small extra of this tab, so it stays out of the first bundle.
+const PlannedToday = lazy(() => import('./PlannedToday'));
 
 type Props = {
   state: TrackerState;
@@ -27,18 +32,21 @@ type Props = {
   startTimer: (form: HTMLFormElement) => Promise<void>;
   onManualEntry: () => void;
   onCancel: () => Promise<void>;
+  /** Starts one of today's planned blocks (side column). */
+  onStartPlanned?: (block: TimeBlock) => void;
 };
 
-/**
- * Optional topic and method. startTimer reads both from the form, so they stay mounted while the phone
- * <details> is closed. State keeps typed text when the phone breakpoint is crossed.
- */
-function SessionDetails({ study, phone }: { study: boolean; phone: boolean }) {
+/** Optional topic and method. startTimer reads both from the form, so they stay mounted while <details> is closed. */
+function SessionDetails({ study }: { study: boolean }) {
   const t = useT();
   const [topic, setTopic] = useState('');
   const [method, setMethod] = useState<string>(METHODS[0]);
-  const fields = (
-    <>
+  return (
+    <details className="focus-details">
+      <summary>
+        {t('focus.details')}
+        <ChevronDown size={17} aria-hidden="true" />
+      </summary>
       <Field label={t('focus.topicLabel')}>
         <input
           name="topic"
@@ -59,16 +67,6 @@ function SessionDetails({ study, phone }: { study: boolean; phone: boolean }) {
           </select>
         </Field>
       )}
-    </>
-  );
-  if (!phone) return fields;
-  return (
-    <details className="focus-details">
-      <summary>
-        {t('focus.details')}
-        <ChevronDown size={17} aria-hidden="true" />
-      </summary>
-      {fields}
     </details>
   );
 }
@@ -91,6 +89,7 @@ export default function FocusView({
   startTimer,
   onManualEntry,
   onCancel,
+  onStartPlanned,
 }: Props) {
   const t = useT();
   const phone = usePhoneViewport();
@@ -107,7 +106,7 @@ export default function FocusView({
         ]
       : selectableCourses;
   return (
-    <div className={phone ? 'focus-layout focus-phone' : 'focus-layout'}>
+    <div className={'focus-layout ' + (phone ? 'focus-phone' : 'focus-wide')}>
       <section className="card focus-card">
         <div className="timer-badge">
           <span className="tiny-dot" />
@@ -218,7 +217,7 @@ export default function FocusView({
                 </select>
               </Field>
             </div>
-            <SessionDetails study={timerKind === 'study'} phone={phone} />
+            <SessionDetails study={timerKind === 'study'} />
             <button className="button primary start-button" disabled={locked}>
               <Play size={18} fill="currentColor" />
               {t('focus.start')}
@@ -228,6 +227,11 @@ export default function FocusView({
         )}
       </section>
       <aside className="focus-aside">
+        {!phone && (
+          <Suspense fallback={null}>
+            <PlannedToday state={state} disabled={locked} onStart={onStartPlanned} />
+          </Suspense>
+        )}
         <button className="card manual-card" disabled={locked} onClick={onManualEntry}>
           <Clock3 size={23} />
           <strong>{t('focus.manualTitle')}</strong>

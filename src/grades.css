@@ -3,7 +3,7 @@
 .grades-switch button { border: 0; background: transparent; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; padding: 7px 14px; border-radius: 9px; cursor: pointer; min-height: 34px; }
 .grades-switch button:hover { color: var(--ink); }
 .grades-switch button[aria-pressed='true'] { background: var(--green); color: var(--accent-ink); font-weight: 600; }
-.grades-switch-draft { font-size: 11px; font-style: italic; }
+.grades-switch-draft { font-size: 12px; font-style: italic; }
 .grades-head h2 { display: flex; align-items: center; gap: 8px; }
 .grades-head-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; }
 .grades-canvas-status { font-size: 12px; color: var(--muted); margin: -6px 0 0; line-height: 1.6; }
@@ -16,10 +16,10 @@
 .grade-name { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .grade-name strong { font-size: 17px; font-weight: 600; color: var(--ink); }
 .grade-name > span:not(.grade-badge) { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.grade-badge { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 11px; color: var(--muted); background: var(--light); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.grade-badge { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; font-size: 12px; color: var(--muted); background: var(--light); border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 .grade-badge.warn { color: var(--ink); border: 1px solid var(--accent-line); }
 .grade-average { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
-.grade-average small { font-size: 11px; color: var(--muted); }
+.grade-average small { font-size: 12px; color: var(--muted); }
 .grade-average b { font-size: 26px; font-weight: 600; color: var(--green); letter-spacing: -0.5px; }
 .grade-share { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; font-size: 12px; color: var(--muted); }
 .grade-share progress { width: 160px; max-width: 45%; height: 6px; }
@@ -46,7 +46,7 @@
 .grade-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .grade-actions > span { display: inline-flex; align-items: center; gap: 4px; }
 .grade-danger { color: var(--danger-text); }
-.grade-source { font-size: 11px; color: var(--muted); margin: 10px 0 0; overflow-wrap: anywhere; }
+.grade-source { font-size: 12px; color: var(--muted); margin: 10px 0 0; overflow-wrap: anywhere; }
 
 .grade-components { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0 0 16px; min-width: 0; }
 .grade-components legend { font-size: 12px; font-weight: 600; color: var(--ink); padding: 0 6px; }
@@ -72,3 +72,37 @@
   .grade-source { font-size: 12px; }
   .grades-empty p:first-child { font-size: 14px; }
 }
+
+/* The school hub row has "Notlar" and "İzlence" from 721px up, so the inner switch is only for narrower screens. */
+.grades-draft-note { display: none; margin: 8px 0 0; font-size: 12px; color: var(--ink); }
+.grades-draft-note .text-button { min-height: 32px; font-size: 12px; }
+@media (min-width: 721px) {
+  .grades-switch { display: none; }
+  .grades-draft-note { display: block; }
+}
+
+/* Summary table (tablets and desktop): one row per course, details under the row. */
+.grades-summary .grade-rules { margin: 0; }
+.grades-summary td,
+.grades-summary th { white-space: normal; }
+:root[data-palette] .grades-summary > .table-scroll > table > thead th { padding: 0 10px 8px; border-block: 0; background: transparent; color: var(--muted); font-size: 12px; }
+:root[data-palette] .grades-summary-row > * { padding: 6px 10px; border-block: 0; border-top: 1px solid var(--line); background: transparent; color: var(--ink); font-size: 13px; vertical-align: middle; }
+.grades-summary-row[data-fail='1'] > th { box-shadow: inset 3px 0 0 var(--danger-text); }
+.grades-summary-toggle { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 4px 10px 4px 4px; border-radius: 10px; color: var(--ink); text-align: left; }
+.grades-summary-toggle:hover { background: var(--light); }
+.grades-summary-toggle > svg { flex-shrink: 0; color: var(--muted); transition: transform 0.15s; }
+.grades-summary-toggle[aria-expanded='true'] > svg { transform: rotate(180deg); }
+.grades-summary-toggle strong { display: block; font-size: 14px; font-weight: 600; }
+.grades-summary-toggle small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+.grades-summary-toggle:focus-visible { outline: 3px solid var(--ring); outline-offset: -2px; }
+.grades-summary .grade-badge { font-size: 12px; }
+.grades-summary-average b { font-size: 18px; font-weight: 600; color: var(--green); font-variant-numeric: tabular-nums; }
+.grades-summary-average span { font-size: 12px; color: var(--muted); }
+.grades-summary-share { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.grades-summary-share progress { width: 70px; height: 6px; }
+.grades-summary-details[hidden] { display: none; }
+.grades-summary-details > td { padding: 4px 14px 18px 40px; border-top: 0; font-size: 13px; }
+.grades-summary-details .grade-share { margin-top: 0; }
+.grades-summary-details .grade-table th,
+.grades-summary-details .grade-table td { padding-block: 8px; }
+.grades-summary-details :is(.grade-badge, .grade-source) { font-size: 12px; }

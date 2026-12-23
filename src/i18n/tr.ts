@@ -9,7 +9,7 @@
 //   academic-status acad, cal
 //   settings      settings, appearance, mcp, push, sleepSync, theme, backup, syncFail, import, transcribeSet, desktopSet
 //   inventory     inv, invForm, catMove, bulk, lowStock
-//   projects      proj, homeProj, spaces, spaceFilter, spaceRail, studio
+//   projects      proj, homeProj, spaces, spaceFilter, studio
 //   notes         voice, audio, notes, triage, noteEd, noteMeta, noteAtt, noteAudio, drawing, idea
 import shell from './tr/shell.ts';
 import today from './tr/today.ts';

@@ -11,6 +11,7 @@ import {
   filterRevealingNote,
   filterRevealingNoteSimple,
 } from '../src/notes/filter.ts';
+import { mountInDom } from './helpers/happy-dom-root.mjs';
 import { loadComponent } from './helpers/load-tsx.mjs';
 
 const { default: NotesView } = loadComponent('../src/notes/NotesView.tsx', import.meta.url, {
@@ -167,22 +168,37 @@ test('§9.1 notes.css tek satır önizleme ve dar ekran liste→not geçişi tan
   assert.match(css, /\.notes-workspace\[data-mobile-pane='detail'\]\s+\.notes-list-pane/);
 });
 
-test('SpaceRail sol alan şeridinde projeleri, açılır/kapanır ders düğmesini (varsayılan kapalı) ve + düğmesini render eder', () => {
-  const html = renderToStaticMarkup(
-    createElement(NotesView, {
-      demo: true,
-      projectSpaces: spaces,
-      initialNotes: sampleNotes,
-    }),
-  );
-  assert.match(html, /data-testid="space-rail"/);
-  assert.match(html, /data-rail-space="all"/);
-  assert.match(html, new RegExp(`data-rail-space="project:${DEMO_PROJECT_SPACE_ID}"`));
-  assert.match(html, /data-testid="rail-toggle-courses-btn"/);
-  assert.match(html, /data-testid="rail-toggle-courses-btn"[^>]*aria-expanded="false"/);
-  assert.doesNotMatch(html, /data-rail-space="course:ss"/, 'ders yuvarlakları varsayılan olarak kapalı olmalı');
-  assert.match(html, /notes-rail-orb/);
-  assert.match(html, /data-testid="rail-manage-spaces-btn"/);
+test('D4: alan şeridi yok; adlı alan menüsü projeleri, dersleri, sayıları ve "Alanları düzenle"yi verir', async () => {
+  const view = await mountInDom(NotesView, {
+    demo: true,
+    projectSpaces: spaces,
+    initialNotes: sampleNotes,
+    onProjectSpaceAction: async () => true,
+  });
+  try {
+    const { host } = view;
+    assert.equal(host.querySelector('[data-testid="space-rail"], [data-rail-space], .notes-space-rail'), null);
+    assert.equal(host.querySelector('[data-testid="space-filter-menu"]'), null, 'menü kapalı başlamalı');
+    const trigger = host.querySelector('[data-testid="space-filter-trigger"]');
+    assert.equal(trigger.getAttribute('aria-expanded'), 'false');
+
+    await view.click(trigger);
+    const option = (key) => host.querySelector(`[data-space-option="${key}"]`);
+    const project = `project:${DEMO_PROJECT_SPACE_ID}`;
+    assert.equal(option('all').getAttribute('aria-checked'), 'true');
+    assert.equal(option(project).querySelector('.notes-space-menu-name').textContent, 'Akıllı Sera');
+    assert.equal(option('course:ss').querySelector('.notes-space-menu-name').textContent, 'Signals and Systems');
+    assert.equal(option(project).querySelector('.notes-space-menu-count').textContent, '1');
+
+    await view.click(option(project));
+    assert.equal(host.querySelectorAll('.note-card').length, 1);
+    assert.equal(trigger.getAttribute('aria-label'), 'Alan filtresi: Akıllı Sera');
+    await view.click(trigger);
+    await view.click(host.querySelector('[data-testid="manage-spaces-btn"]'));
+    assert.ok(host.querySelector('[data-testid="project-spaces-dialog"]'));
+  } finally {
+    await view.cleanup();
+  }
 });
 
 // (faz2-review.test.mjs'ten taşındı)

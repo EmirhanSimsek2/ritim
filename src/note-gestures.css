@@ -60,7 +60,8 @@
   color: var(--accent-ink, var(--paper));
 }
 
-/* Kart içi "⋯" düğmesi: farelerde üzerine gelince/odakta görünür, dokunmatikte basılı tutma kullanılır. */
+/* Kart içi "⋯" düğmesi: tablet ve masaüstünde hep görünür; dar pencerede farelerde üzerine gelince/odakta görünür,
+   telefonda basılı tutma kullanılır. */
 .note-swipe .note-card {
   position: relative;
 }
@@ -81,7 +82,7 @@
   z-index: 2;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (max-width: 760px) and (hover: hover) and (pointer: fine) {
   .note-card:hover .note-card-more,
   .note-card:focus-within .note-card-more {
     display: inline-flex;
@@ -94,6 +95,36 @@
 
 .note-card-more:focus-visible {
   display: inline-flex;
+}
+
+@media (min-width: 761px) {
+  .notes-shell:not(.notes-phone) .note-card-more {
+    display: inline-flex;
+    min-height: 30px;
+    border-color: transparent;
+    background: transparent;
+  }
+  .notes-shell:not(.notes-phone) .note-card-more:hover {
+    border-color: var(--line);
+    background: var(--paper);
+  }
+  /* The date and the title end before the button. */
+  .notes-shell:not(.notes-phone) .note-card-top {
+    padding-right: 30px;
+  }
+}
+
+/* Tablets: a full touch target in the corner of the card. */
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 521px) {
+  .notes-shell:not(.notes-phone) .note-card-more {
+    top: 0;
+    right: 0;
+    width: 44px;
+    height: 44px;
+  }
+  .notes-shell:not(.notes-phone) .note-card-top {
+    padding-right: 36px;
+  }
 }
 
 /* Seçenekler menüsü */

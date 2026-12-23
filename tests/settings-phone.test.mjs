@@ -67,12 +67,49 @@ const controls = (host) =>
     .sort();
 const GROUPS = ['appearance', 'studio', 'notifications', 'connections', 'data'];
 
-test('static renders keep the desktop layout', () => {
+test('wide screens: sync card first, then the same four groups with only Appearance open', async () => {
   const html = renderToStaticMarkup(
     createElement(loadComponent('../src/components/SettingsView.tsx', import.meta.url).default, props),
   );
-  assert.match(html, /^<div class="settings-grid"><section class="card"><div class="card-heading"><div><h2>Görünüm<\/h2>/);
-  assert.doesNotMatch(html, /settings-group|settings-phone/);
+  assert.match(html, /^<div class="settings-grid settings-wide"><section class="card">/);
+  assert.doesNotMatch(html, /settings-phone/);
+  const view = await mountSettings(false);
+  try {
+    const { host } = view;
+    const first = host.querySelector('.settings-wide').firstElementChild;
+    assert.ok(first.querySelector('.settings-sync'), 'the sync card is first');
+    assert.equal(first.closest('.settings-group'), null);
+    const open = Object.fromEntries(GROUPS.map((id) => [id, view.toggle(id).getAttribute('aria-expanded')]));
+    assert.deepEqual(open, { appearance: 'true', studio: 'false', notifications: 'false', connections: 'false', data: 'false' });
+    assert.equal(view.body('appearance').hidden, false);
+    assert.equal(host.querySelector('[data-testid="theme-studio"]'), null, 'Theme Studio stays closed');
+    for (const id of ['notifications', 'connections', 'data']) assert.equal(view.body(id).childElementCount, 0);
+    assert.deepEqual(view.calls, [], 'closed groups do not fetch');
+  } finally {
+    await view.cleanup();
+  }
+});
+
+test('a link can ask for one group; the request is used once and phones ignore it', async () => {
+  const target = await import('../src/lib/settings-target.ts');
+  const mountWith = async (phone) => {
+    const View = loadComponent('../src/components/SettingsView.tsx', import.meta.url, {
+      '../lib/device': { usePhoneViewport: () => phone },
+      '../lib/settings-target': target,
+    }).default;
+    const view = await mountInDom(View, { ...props, demo: true, sync: undefined });
+    const open = [...view.host.querySelectorAll('.settings-group-toggle[aria-expanded="true"]')].map(
+      (b) => b.closest('[data-settings-group]').dataset.settingsGroup,
+    );
+    await view.cleanup();
+    return open;
+  };
+  target.requestSettingsGroup('connections');
+  assert.deepEqual(await mountWith(false), ['connections']);
+  assert.equal(target.peekSettingsGroup(), null);
+  assert.deepEqual(await mountWith(false), ['appearance']);
+  target.requestSettingsGroup('connections');
+  assert.deepEqual(await mountWith(true), []);
 });
 
 test('phones start with the sync card and four closed, empty groups', async () => {
@@ -109,6 +146,7 @@ test('every card and control is on the phone exactly once, like on the desktop',
     const desktop = await mountSettings(false, extra);
     let expected;
     try {
+      for (const id of GROUPS.filter((g) => g !== 'appearance')) await desktop.open(id);
       expected = { cards: desktop.host.querySelectorAll('section.card').length, controls: controls(desktop.host) };
       assert.equal(expected.cards, demo ? 12 : 13);
     } finally {

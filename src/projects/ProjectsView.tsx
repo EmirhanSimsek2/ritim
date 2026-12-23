@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -6,6 +6,7 @@ import {
   Boxes,
   CalendarClock,
   Check,
+  ChevronRight,
   ClipboardCopy,
   FolderOpen,
   FolderPlus,
@@ -67,10 +68,13 @@ import {
 } from '../lib/projects';
 import { today, type Course, type ProjectSpace } from '../lib/model';
 import { createSpaceForProject } from '../lib/project-spaces';
-import { usePhoneViewport } from '../lib/device';
-import { useT, LocalText } from '../i18n/index.ts';
+import { useMediaQuery, usePhoneViewport } from '../lib/device';
+import { INTL_LOCALES, useLocale, useT, LocalText } from '../i18n/index.ts';
+import { SINGLE_COLUMN_QUERY, TWO_COLUMN_QUERY, revealInList, useListDetailPane } from '../notes/useListDetailPane';
+import WrappingTitle from '../notes/WrappingTitle';
 import ProjectStepsSection from './ProjectStepsSection';
-import ProjectsPhoneBar, { CREATE_FORM_ID, KIND_FILTER_ID } from './ProjectsPhoneBar';
+import ProjectsListBar, { CREATE_FORM_ID, KIND_FILTER_ID } from './ProjectsListBar';
+import { detailsSummary, firstActiveId } from './detail-view';
 import WipSwapDialog from './WipSwapDialog';
 import '../projects.css';
 import '../projects-phone.css';
@@ -141,7 +145,11 @@ export default function ProjectsView({
   const [loadingItems, setLoadingItems] = useState(initialInventory === undefined);
   const [error, setError] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId);
-  const [mobilePane, setMobilePane] = useState<'list' | 'detail'>(initialSelectedId ? 'detail' : 'list');
+  const phone = usePhoneViewport();
+  const singleColumn = useMediaQuery(SINGLE_COLUMN_QUERY) && !phone;
+  const twoColumns = useMediaQuery(TWO_COLUMN_QUERY) && !phone;
+  const { pane: mobilePane, showDetail, showList } = useListDetailPane(initialSelectedId ? 'detail' : 'list', singleColumn);
+  const listRef = useRef<HTMLDivElement>(null);
   const [working, setWorking] = useState(false);
   const [newName, setNewName] = useState('');
   const [newKind, setNewKind] = useState<ProjectKind | ''>('');
@@ -152,8 +160,7 @@ export default function ProjectsView({
     return status === 'done' ? 'done' : status === 'archived' ? 'archived' : 'open';
   });
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
-  // Phones only: the create form and the kind filters open from buttons. Desktop always shows both.
-  const phone = usePhoneViewport();
+  // The create form and the kind filters open from buttons.
   const [createOpen, setCreateOpen] = useState(false);
   const [kindOpen, setKindOpen] = useState(false);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -248,7 +255,7 @@ export default function ProjectsView({
 
   const noProjects = projects.length === 0;
   // With no projects yet the form stays open, so the first one is easy to create.
-  const showCreateForm = !phone || createOpen || noProjects;
+  const showCreateForm = createOpen || noProjects;
 
   // Only the button opens the form through createFocusRef: an empty list must not pop up the keyboard.
   const createFocusRef = useRef(false);
@@ -277,7 +284,6 @@ export default function ProjectsView({
 
   function chooseKind(kind: KindFilter) {
     setKindFilter(kind);
-    if (!phone) return;
     setKindOpen(false);
     kindToggleRef.current?.focus();
   }
@@ -527,7 +533,7 @@ export default function ProjectsView({
         resetCreateForm();
         setListView('open');
         setSelectedId(project.id);
-        setMobilePane('detail');
+        showDetail();
       }
     } finally {
       endWork();
@@ -740,7 +746,7 @@ export default function ProjectsView({
     }, t('proj.toastDeleted')).then((ok) => {
       if (ok && selectedId === project.id) {
         setSelectedId(null);
-        setMobilePane('list');
+        showList();
       }
     });
   }
@@ -805,6 +811,23 @@ export default function ProjectsView({
     return byView.filter((p) => (p.kind ?? 'other') === kindFilter);
   }, [sorted, listView, kindFilter]);
 
+  // From 961px an empty detail pane wastes half the screen: show the first active project. Only once and only while
+  // nothing was chosen, so a sync, a deletion or a filter never swaps the open project. Focus and scroll stay put.
+  const preselectedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (preselectedRef.current || !twoColumns) return;
+    const id = selectedId ?? firstActiveId(visibleProjects);
+    if (!id) return;
+    preselectedRef.current = true;
+    if (id !== selectedId) setSelectedId(id);
+  }, [twoColumns, selectedId, visibleProjects]);
+
+  // From 961px the list scrolls on its own: another view starts at its top, a project opened from elsewhere is shown.
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [listView, kindFilter]);
+  useLayoutEffect(() => revealInList(listRef.current, '.project-card.active'), [selectedId]);
+
   const openGroups: { status: ProjectStatus; title: string; list: Project[] }[] = useMemo(() => {
     if (listView !== 'open') return [];
     const groups: { status: ProjectStatus; title: string; list: Project[] }[] = [
@@ -844,7 +867,7 @@ export default function ProjectsView({
           aria-current={project.id === selected?.id ? 'true' : undefined}
           onClick={() => {
             setSelectedId(project.id);
-            setMobilePane('detail');
+            showDetail();
             setPartName('');
             setLinkedItemId(null);
           }}
@@ -919,6 +942,7 @@ export default function ProjectsView({
   const detail = selected ? (
     <ProjectDetail
       key={selected.id}
+      phone={phone}
       project={selected}
       items={items}
       courses={courses}
@@ -930,7 +954,7 @@ export default function ProjectsView({
       partQty={partQty}
       linkedItem={linkedItem}
       suggestions={suggestions}
-      onBack={() => setMobilePane('list')}
+      onBack={() => showList()}
       onRename={(name) => {
         if (name.trim() && name.trim() !== selected.name) void updateProject(selected, { name: name.trim() }, t('proj.toastSaved'));
       }}
@@ -991,7 +1015,7 @@ export default function ProjectsView({
 
   const kindTabs = (
     <div
-      id={phone ? KIND_FILTER_ID : undefined}
+      id={KIND_FILTER_ID}
       className="projects-kind-tabs"
       role="group"
       aria-label={t('proj.kindLabel')}
@@ -1074,8 +1098,8 @@ export default function ProjectsView({
         data-mobile-pane={selected ? mobilePane : 'list'}
       >
         <section className="card projects-list-pane" aria-label={t('proj.listLabel')}>
-          {phone && !noProjects && (
-            <ProjectsPhoneBar
+          {!noProjects && (
+            <ProjectsListBar
               createOpen={createOpen}
               createDisabled={busy && !createOpen}
               onToggleCreate={toggleCreate}
@@ -1086,10 +1110,10 @@ export default function ProjectsView({
               kindRef={kindToggleRef}
             />
           )}
-          {phone && !noProjects && kindOpen && kindTabs}
+          {!noProjects && kindOpen && kindTabs}
           {showCreateForm && (
             <>
-              <form id={phone ? CREATE_FORM_ID : undefined} className="projects-new" onSubmit={(event) => void handleCreate(event)}>
+              <form id={CREATE_FORM_ID} className="projects-new" onSubmit={(event) => void handleCreate(event)}>
                 <input
                   ref={nameInputRef}
                   value={newName}
@@ -1133,7 +1157,7 @@ export default function ProjectsView({
                     <span>{t('proj.createWithSpace')}</span>
                   </label>
                 )}
-                {phone && !noProjects && (
+                {!noProjects && (
                   <button
                     type="button"
                     className="text-button projects-new-cancel"
@@ -1170,29 +1194,30 @@ export default function ProjectsView({
                   </button>
                 ))}
               </div>
-              {!phone && kindTabs}
             </div>
           )}
 
-          {sorted.length === 0 ? (
-            <Empty>{t('proj.emptyAll')}</Empty>
-          ) : visibleProjects.length === 0 ? (
-            <Empty>{t('proj.emptyFilter')}</Empty>
-          ) : listView === 'open' ? (
-            <div className="projects-groups">
-              {openGroups.map((group) => (
-                <div key={group.status} className="projects-group" data-group={group.status}>
-                  <h4 className="projects-group-title">
-                    <span>{group.title}</span>
-                    <small>{group.list.length}</small>
-                  </h4>
-                  <ul className="projects-list">{group.list.map(renderProjectItem)}</ul>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <ul className="projects-list">{visibleProjects.map(renderProjectItem)}</ul>
-          )}
+          <div ref={listRef} className="projects-list-scroll">
+            {sorted.length === 0 ? (
+              <Empty>{t('proj.emptyAll')}</Empty>
+            ) : visibleProjects.length === 0 ? (
+              <Empty>{t('proj.emptyFilter')}</Empty>
+            ) : listView === 'open' ? (
+              <div className="projects-groups">
+                {openGroups.map((group) => (
+                  <div key={group.status} className="projects-group" data-group={group.status}>
+                    <h4 className="projects-group-title">
+                      <span>{group.title}</span>
+                      <small>{group.list.length}</small>
+                    </h4>
+                    <ul className="projects-list">{group.list.map(renderProjectItem)}</ul>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <ul className="projects-list">{visibleProjects.map(renderProjectItem)}</ul>
+            )}
+          </div>
         </section>
         {detail}
       </div>
@@ -1213,6 +1238,8 @@ export default function ProjectsView({
 }
 
 type DetailProps = {
+  /** Phones keep every field open above the steps. */
+  phone: boolean;
   project: Project;
   items: InventoryItem[];
   courses: readonly Course[];
@@ -1257,6 +1284,7 @@ type DetailProps = {
 };
 
 function ProjectDetail({
+  phone,
   project,
   items,
   courses,
@@ -1300,6 +1328,7 @@ function ProjectDetail({
   onOpenInventory,
 }: DetailProps) {
   const t = useT();
+  const intl = INTL_LOCALES[useLocale().locale];
   const [name, setName] = useState(project.name);
   const [note, setNote] = useState(project.note);
   const [dueDate, setDueDate] = useState(project.dueDate ?? '');
@@ -1332,41 +1361,30 @@ function ProjectDetail({
   const showCourseField = (project.kind === 'school' || Boolean(project.courseId)) && visibleCourses.length > 0;
   const typed = partName.trim();
 
-  return (
-    <section className="card projects-detail" aria-label={project.name}>
-      <button type="button" className="text-button projects-back" onClick={onBack}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        {t('proj.back')}
-      </button>
-      <div className="projects-detail-head">
-        <input
-          className="projects-title-input"
-          value={name}
-          maxLength={60}
-          aria-label={t('proj.nameLabel')}
-          disabled={busy}
-          onChange={(event) => setName(event.target.value)}
-          onBlur={() => onRename(name)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-          }}
-        />
-        <select
-          className="projects-status-select"
-          value={project.status}
-          aria-label={t('proj.statusLabel')}
-          data-testid="project-status-select"
-          disabled={busy}
-          onChange={(event) => onStatus(event.target.value as ProjectStatus)}
-        >
-          {PROJECT_STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {statusLabel[status]}
-            </option>
-          ))}
-        </select>
-      </div>
-
+  const openNotesButton = linkedSpace && onOpenNotes && (
+    <button
+      type="button"
+      className="text-button"
+      data-testid="project-open-notes"
+      onClick={() => onOpenNotes(linkedSpace.id)}
+    >
+      <NotebookText size={14} aria-hidden="true" />
+      {t('proj.openNotes', { name: linkedSpace.name })}
+    </button>
+  );
+  const steps = (
+    <ProjectStepsSection
+      key="steps"
+      project={project}
+      busy={busy}
+      onAddStep={onAddStep}
+      onToggleStep={onToggleStep}
+      onRemoveStep={onRemoveStep}
+      onAddToPlan={onAddToPlan}
+    />
+  );
+  const fields = (
+    <>
       <div className="projects-meta-grid">
         <label className="projects-meta-field">
           <span>{t('proj.kindLabel')}</span>
@@ -1522,27 +1540,67 @@ function ProjectDetail({
             {t('proj.createSpace')}
           </button>
         )}
-        {linkedSpace && onOpenNotes && (
-          <button
-            type="button"
-            className="text-button"
-            data-testid="project-open-notes"
-            onClick={() => onOpenNotes(linkedSpace.id)}
-          >
-            <NotebookText size={14} aria-hidden="true" />
-            {t('proj.openNotes', { name: linkedSpace.name })}
-          </button>
-        )}
+        {phone && openNotesButton}
+      </div>
+    </>
+  );
+  const summary = detailsSummary([
+    project.kind && kindLabel[project.kind],
+    project.dueDate &&
+      new Date(`${project.dueDate}T12:00:00`).toLocaleDateString(intl, { day: 'numeric', month: 'short', year: 'numeric' }),
+    linkedSpace?.name,
+    project.parkNote,
+    project.note,
+  ]);
+
+  return (
+    <section className="card projects-detail" aria-label={project.name}>
+      <button type="button" className="text-button projects-back" onClick={onBack}>
+        <ArrowLeft size={16} aria-hidden="true" />
+        {t('proj.back')}
+      </button>
+      <div className="projects-detail-head">
+        <WrappingTitle
+          wrap={!phone}
+          className="projects-title-input"
+          value={name}
+          maxLength={60}
+          label={t('proj.nameLabel')}
+          disabled={busy}
+          onChange={setName}
+          onBlur={() => onRename(name)}
+          onEnter={(field) => field.blur()}
+        />
+        <select
+          className="projects-status-select"
+          value={project.status}
+          aria-label={t('proj.statusLabel')}
+          data-testid="project-status-select"
+          disabled={busy}
+          onChange={(event) => onStatus(event.target.value as ProjectStatus)}
+        >
+          {PROJECT_STATUSES.map((status) => (
+            <option key={status} value={status}>
+              {statusLabel[status]}
+            </option>
+          ))}
+        </select>
       </div>
 
-      <ProjectStepsSection
-        project={project}
-        busy={busy}
-        onAddStep={onAddStep}
-        onToggleStep={onToggleStep}
-        onRemoveStep={onRemoveStep}
-        onAddToPlan={onAddToPlan}
-      />
+      {/* Keys keep a half-written step when the window crosses the phone width. The field drafts live in this component. */}
+      {phone
+        ? [<Fragment key="fields">{fields}</Fragment>, steps]
+        : [
+            steps,
+            <details key="fields" className="projects-more" data-testid="project-more-details">
+              <summary className="projects-more-summary">
+                <ChevronRight size={15} aria-hidden="true" />
+                <span>{t('proj.details')}</span>
+                {summary && <span className="projects-more-preview">{summary}</span>}
+              </summary>
+              <div className="projects-more-body">{fields}</div>
+            </details>,
+          ]}
 
       <details
         className="projects-bom-details"
@@ -1551,6 +1609,7 @@ function ProjectDetail({
         onToggle={(event) => setBomOpen(event.currentTarget.open)}
       >
         <summary className="projects-bom-summary">
+          {!phone && <ChevronRight size={15} aria-hidden="true" />}
           <span>{total > 0 ? t('proj.bomToggle') : t('proj.bomToggleEmpty')}</span>
           {total > 0 && <span className="projects-parts-count">{t('proj.progress', { ready, total })}</span>}
         </summary>
@@ -1746,6 +1805,7 @@ function ProjectDetail({
       </details>
 
       <div className="projects-detail-foot">
+        {!phone && openNotesButton}
         {onOpenInventory && (
           <button type="button" className="text-button" onClick={onOpenInventory}>
             <Boxes size={14} aria-hidden="true" />

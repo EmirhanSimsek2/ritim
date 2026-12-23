@@ -1,5 +1,5 @@
 // Türkçe sözlük · Projeler: proje listesi/ayrıntı, odak projeleri, proje alanları, stüdyo.
-// Önekler: proj, homeProj, spaces, spaceFilter, spaceRail, studio. Aynı anahtarlar ../en/projects.ts içinde de olmalı; birleştirici: ../tr.ts.
+// Önekler: proj, homeProj, spaces, spaceFilter, studio. Aynı anahtarlar ../en/projects.ts içinde de olmalı; birleştirici: ../tr.ts.
 const messages = {
   'proj.listLabel': 'Projeler',
   'proj.newPlaceholder': 'Yeni proje adı',
@@ -74,6 +74,7 @@ const messages = {
   'proj.toastStepDone': 'Adım tamamlandı',
   'proj.toastStepUndone': 'Adım yeniden açıldı',
   'proj.toastStepRemoved': 'Adım silindi',
+  'proj.details': 'Ayrıntılar',
   'proj.bomToggle': 'Parçalar (BOM)',
   'proj.bomToggleEmpty': 'Parça listesi (BOM) ekle',
   'proj.addToPlan': 'Bugünkü plana ekle',
@@ -197,9 +198,6 @@ const messages = {
   'spaceFilter.courses': 'Dersler',
   'spaceFilter.projects': 'Projeler',
   'spaceFilter.manage': 'Alanları düzenle',
-  'spaceRail.label': 'Alan değiştirici',
-  'spaceRail.showCourses': 'Ders alanlarını göster',
-  'spaceRail.hideCourses': 'Ders alanlarını gizle',
   'studio.title': 'Tema Stüdyosu',
   'studio.subtitle': 'Mevcut Cam görünümünü koruyarak çok noktalı ortam ışığını, vurgu rengini, yüzeyleri ve cam ayarlarını özelleştir.',
   'studio.enabled': 'Etkin',

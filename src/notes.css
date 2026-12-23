@@ -62,7 +62,7 @@
   height: 19px;
   padding: 0 6px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   background: var(--light);
   color: var(--green);
@@ -110,7 +110,7 @@
   border: 0;
   background: transparent;
   color: var(--ink);
-  font-size: 13.5px;
+  font-size: 14px;
   min-height: 38px;
   outline: none;
 }
@@ -183,7 +183,7 @@
   border: 1px solid var(--line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 .notes-filter-select:hover {
@@ -216,7 +216,7 @@
 
 .notes-space-menu-heading {
   padding: 3px 8px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -268,7 +268,7 @@
 }
 
 .notes-space-menu-count {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -311,7 +311,7 @@
 }
 
 .notes-list-count {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   margin-right: auto;
 }
@@ -350,7 +350,7 @@
 
 .notes-space-chip small {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .notes-space-dot {
@@ -369,169 +369,9 @@
 
 .notes-workspace {
   display: grid;
-  grid-template-columns: 58px minmax(260px, 350px) minmax(0, 1fr);
+  grid-template-columns: minmax(260px, 350px) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
-}
-
-/* Zen tarayıcı esintili sol alan şeridi (renkli yuvarlaklar + kısa kod) */
-.notes-space-rail {
-  margin-bottom: 0;
-  padding: 8px 6px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  position: sticky;
-  top: 86px;
-}
-
-.notes-rail-group {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  width: 100%;
-}
-
-.notes-rail-divider {
-  width: 24px;
-  height: 1px;
-  background: var(--line);
-  margin: 2px 0;
-  flex-shrink: 0;
-}
-
-.notes-rail-btn {
-  position: relative;
-  width: 44px;
-  min-height: 42px;
-  padding: 5px 2px;
-  border-radius: 11px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--muted);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background .15s, border-color .15s, color .15s, transform .12s;
-}
-
-.notes-rail-btn:hover {
-  background: var(--field-bg);
-  color: var(--ink);
-}
-
-.notes-rail-btn:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-.notes-rail-btn.is-active {
-  background: var(--light);
-  border-color: var(--accent-line);
-  color: var(--ink);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--ink) 8%, transparent);
-}
-
-.notes-rail-btn.is-active::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 18px;
-  border-radius: 3px;
-  background: var(--space-color, var(--green));
-}
-
-.notes-rail-courses-toggle {
-  min-height: 36px;
-}
-
-.notes-rail-courses-toggle.is-open {
-  color: var(--ink);
-  background: var(--field-bg);
-}
-
-.notes-rail-mini-dot {
-  position: absolute;
-  bottom: 4px;
-  right: 4px;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--space-color, var(--green));
-}
-
-.notes-rail-orb {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
-  background: var(--space-color, var(--green));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--space-color, var(--green)) 22%, transparent);
-  transition: transform .15s, box-shadow .15s;
-}
-
-.notes-rail-btn:hover .notes-rail-orb {
-  transform: scale(1.12);
-}
-
-.notes-rail-btn.is-active .notes-rail-orb {
-  transform: scale(1.16);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--space-color, var(--green)) 34%, transparent);
-}
-
-.notes-rail-code {
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  line-height: 1;
-  color: var(--muted);
-  max-width: 38px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.notes-rail-btn.is-active .notes-rail-code,
-.notes-rail-btn:hover .notes-rail-code {
-  color: var(--ink);
-}
-
-.notes-rail-badge {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
-  background: var(--paper);
-  border: 1px solid var(--line);
-  color: var(--muted);
-}
-
-.notes-rail-btn.is-active .notes-rail-badge {
-  color: var(--ink);
-  border-color: var(--accent-line);
-}
-
-.notes-rail-manage {
-  color: var(--muted);
-}
-
-.notes-rail-manage:hover {
-  color: var(--green);
 }
 
 .notes-detail-panel {
@@ -601,7 +441,7 @@
   align-items: center;
   gap: 5px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   flex-shrink: 0;
   white-space: nowrap;
 }
@@ -620,7 +460,7 @@
   background: var(--light);
   border: 1px solid var(--accent-line);
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -654,7 +494,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   color: var(--muted);
 }
@@ -664,7 +504,7 @@
   align-items: center;
   padding: 1px 7px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   background: var(--progress-track);
   color: var(--ink);
@@ -697,7 +537,7 @@
   border: 1px solid var(--line);
   background: var(--paper);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
 }
 
@@ -714,7 +554,7 @@
   border-radius: 6px;
   background: var(--field-bg);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.3;
   transition: background .15s, color .15s;
 }
@@ -751,7 +591,8 @@
   min-width: 0;
 }
 
-.notes-detail-title {
+.notes-detail-title,
+.notes-detail-heading .title-grow {
   font-size: 26px;
   font-weight: 650;
   letter-spacing: -0.02em;
@@ -769,6 +610,10 @@
   background: transparent;
   color: var(--ink);
   outline: none;
+}
+
+.notes-detail-heading .title-grow::after {
+  padding: 2px 0;
 }
 
 .notes-detail-title-input::placeholder {
@@ -841,7 +686,7 @@
 }
 
 .notes-audio-item-meta small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -996,7 +841,7 @@
   border-bottom: 1px solid var(--line);
   background: var(--light);
   color: var(--green);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -1103,7 +948,7 @@
   border: 1px solid var(--accent-line);
   background: var(--paper);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .notes-inline-form input::placeholder {
@@ -1182,7 +1027,7 @@
 }
 
 .notes-color-picker > span {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1387,7 +1232,7 @@
   background: var(--paper);
   border: 1px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   flex-shrink: 0;
 }
@@ -1488,7 +1333,7 @@
   border: 1px solid var(--line);
   background: var(--field-bg);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 button.idea-card-tag:hover {
@@ -1528,44 +1373,17 @@ button.idea-card-tag.selected {
   border: 1px solid var(--accent-line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 12px;
+  font-size: 14px;
 }
 
 @media (max-width: 960px) {
   .notes-workspace {
     grid-template-columns: minmax(0, 1fr);
   }
-  .notes-space-rail {
-    position: static;
-    flex-direction: row;
-    overflow-x: auto;
-    padding: 6px 8px;
-    gap: 6px;
-  }
-  .notes-rail-group {
-    flex-direction: row;
-    width: auto;
-    gap: 5px;
-  }
-  .notes-rail-divider {
-    width: 1px;
-    height: 22px;
-    margin: 0 2px;
-  }
-  .notes-rail-btn.is-active::before {
-    left: 50%;
-    top: auto;
-    bottom: 2px;
-    transform: translateX(-50%);
-    width: 18px;
-    height: 3px;
-    border-radius: 3px;
-  }
   .notes-workspace[data-mobile-pane='list'] .notes-detail-panel {
     display: none;
   }
-  .notes-workspace[data-mobile-pane='detail'] .notes-list-pane,
-  .notes-workspace[data-mobile-pane='detail'] .notes-space-rail {
+  .notes-workspace[data-mobile-pane='detail'] .notes-list-pane {
     display: none;
   }
   .notes-detail-nav {
@@ -1638,7 +1456,7 @@ button.idea-card-tag.selected {
   border: 1px solid var(--accent-line, var(--line));
   background: var(--light);
   color: var(--ink);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1729,8 +1547,6 @@ button.idea-card-tag.selected {
   .notes-space-menu-count,
   .notes-list-count,
   .notes-space-chip small,
-  .notes-rail-code,
-  .notes-rail-badge,
   .note-card-flags,
   .note-kind-badge,
   .note-card-space,
@@ -1748,4 +1564,47 @@ button.idea-card-tag.selected {
   .notes-audio-summary,
   .notes-audio-transcript,
   .idea-card-title { font-size: 14px; }
+}
+
+/* From 961px the list and the note are two panes that stay in view and scroll on their own. "screen" only: a printed
+   note must not be cut at the pane height. Landscape phones (.notes-phone) keep the plain page. */
+@media screen and (min-width: 961px) {
+  .notes-shell:not(.notes-phone) {
+    --pane-top: 86px; /* below the fixed menu */
+    --pane-height: max(420px, calc(100dvh - var(--pane-top) - 16px));
+  }
+  .notes-shell:not(.notes-phone) .notes-list-pane {
+    position: sticky;
+    top: var(--pane-top);
+    z-index: 1; /* the space menu may reach over the note */
+    display: flex;
+    flex-direction: column;
+    max-height: var(--pane-height);
+  }
+  /* Only the cards scroll: the search stays in reach and the space menu is not cut off. */
+  .notes-shell:not(.notes-phone) .notes-list {
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-right: -10px;
+    padding-right: 10px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .notes-shell:not(.notes-phone) .notes-trash-footer {
+    margin-top: 0;
+  }
+  .notes-shell:not(.notes-phone) .notes-detail-panel {
+    position: sticky;
+    top: var(--pane-top);
+    /* Room for the "⋯" menu on a short note. */
+    min-height: 340px;
+    max-height: var(--pane-height);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  /* The last control of the pane: opening downwards would end below the visible part. */
+  .notes-shell:not(.notes-phone) .note-add-menu .popup-menu-list {
+    top: auto;
+    bottom: calc(100% + 6px);
+  }
 }

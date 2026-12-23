@@ -37,7 +37,7 @@
 }
 
 .course-photos-archive-summary small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -70,7 +70,7 @@
   border: 1px solid var(--accent-line);
   background: var(--field-bg);
   color: var(--ink);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .course-photo-capture {
@@ -172,7 +172,7 @@
 }
 
 .course-photo-group-head small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -219,7 +219,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -290,3 +290,9 @@
   .course-photo-group-head small,
   .course-photo-tile-meta { font-size: 12px; }
 }
+
+/* Asks before a photo is deleted for good. */
+.course-photo-confirm { display: grid; gap: 6px; padding: 8px; border-top: 1px solid var(--line); background: var(--field-bg); }
+.course-photo-confirm p { font-size: 12px; line-height: 1.4; color: var(--ink); }
+.course-photo-confirm .button { justify-content: center; width: 100%; min-height: 44px; padding: 6px 8px; font-size: 12px; }
+:root[data-palette] .course-photo-confirm .button.danger { border-color: var(--danger-text); color: var(--danger-text); }
