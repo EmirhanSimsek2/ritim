@@ -44,6 +44,23 @@ export const blockSchema = z
     'Konum için bir saat aralığı seç.',
   );
 export type TimeBlock = z.infer<typeof blockSchema>;
+
+/**
+ * Gives blocks saved without an id a stable one, derived from the day and position. It is the same on every read and
+ * is persisted by the next write of that day, so no migration is needed.
+ */
+export function ensureBlockIds(date: string, blocks: TimeBlock[] | undefined): TimeBlock[] {
+  const list = blocks ?? [];
+  if (list.every((block) => block.id)) return list;
+  const used = new Set(list.map((block) => block.id));
+  return list.map((block, index) => {
+    if (block.id) return block;
+    let id = `legacy-${date}-${index}`;
+    while (used.has(id)) id += 'x';
+    used.add(id);
+    return { ...block, id };
+  });
+}
 export type PlanKind = 'study' | 'activity';
 
 /** Maps stored TimeBlock.category values to the two-way form selector. */

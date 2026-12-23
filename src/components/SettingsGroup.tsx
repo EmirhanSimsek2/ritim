@@ -5,17 +5,18 @@ type Props = {
   id: string;
   title: string;
   hint: string;
+  defaultOpen?: boolean;
   children: ReactNode;
 };
 
 /**
- * Collapsible group of settings cards on phones. The cards mount (and fetch) when the group is opened for the
+ * Collapsible group of settings cards. The cards mount (and fetch) when the group is opened for the
  * first time and then stay mounted while it is closed, so typed text and one-time keys are not lost.
  */
-export default function SettingsGroup({ id, title, hint, children }: Props) {
+export default function SettingsGroup({ id, title, hint, defaultOpen = false, children }: Props) {
   const bodyId = useId();
-  const [open, setOpen] = useState(false);
-  const [opened, setOpened] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
+  const [opened, setOpened] = useState(defaultOpen);
   return (
     <div className="settings-group" data-settings-group={id}>
       <h2 className="settings-group-heading">

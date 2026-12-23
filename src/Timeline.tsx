@@ -24,6 +24,8 @@ import {
   Clock3,
 } from 'lucide-react';
 import { activeCourses, resolveCourses } from './lib/academics';
+import { useMediaQuery } from './lib/device';
+import { focusDialogStart } from './lib/dialog-focus';
 import {
   blankDay,
   dateSchema,
@@ -89,6 +91,14 @@ type Drag = {
   current: TimeBlock;
 };
 const PX = 0.8;
+/** From here up the agenda and the timeline are side by side; below it one of them is chosen. */
+const SPLIT_VIEW = '(min-width: 1101px)';
+/** How much text a block has room for: one line, or a one-line title with the time under it. */
+function blockSize(minutes: number) {
+  if (minutes < 45) return 'compact';
+  if (minutes < 60) return 'compact compact-tall';
+  return minutes < 90 ? 'snug' : '';
+}
 const WEEKDAY_KEYS: MessageKey[] = [
   'plan.weekday0',
   'plan.weekday1',
@@ -147,7 +157,7 @@ export function BlockDialog({
           'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary',
         ) ?? [],
       ).filter((item) => item.getClientRects().length > 0);
-    items()[0]?.focus();
+    focusDialogStart(root);
     const key = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !latest.current.saving)
         latest.current.onClose();
@@ -507,6 +517,8 @@ export default function Timeline({
   const [preview, setPreview] = useState<TimeBlock[] | null>(null);
   const [view, setView] = useState<'agenda' | 'timeline'>('agenda'),
     [locations, setLocations] = useState(false);
+  const split = useMediaQuery(SPLIT_VIEW);
+  const showTimeline = split || view === 'timeline';
   const [copyDate, setCopyDate] = useState(() => shiftDate(date, 1)),
     [moving, setMoving] = useState<string | null>(null);
   const [drag, setDrag] = useState<TimeBlock | null>(null),
@@ -578,9 +590,9 @@ export default function Timeline({
     setCopyDate(shiftDate(date, 1));
   }, [date]);
   useEffect(() => {
-    if (view === 'timeline' && scrollRef.current)
+    if (showTimeline && scrollRef.current)
       scrollRef.current.scrollTop = 7 * 60 * PX;
-  }, [view, date]);
+  }, [showTimeline, split, date]);
   async function run(action: () => Promise<unknown>) {
     if (busy.current || latest.current.saving || latest.current.readOnly) return;
     busy.current = true;
@@ -1094,6 +1106,254 @@ export default function Timeline({
     .filter((block) => !block.flexible)
     .map((block) => (drag?.id === block.id ? drag : block));
   const dragClash = drag ? conflictingBlock(blocks, drag) : undefined;
+  const timelineCard = (
+    <section
+      className={
+        'card timeline-card' + (!locations ? ' activity-only' : '')
+      }
+    >
+      <div className="card-heading">
+        <h2>{formatDate(date, true, intl)}</h2>
+        <div className="timeline-jump">
+          {[
+            { key: 'plan.jumpMorning', hour: 7 },
+            { key: 'plan.jumpNoon', hour: 12 },
+            { key: 'plan.jumpEvening', hour: 18 },
+          ].map((jump) => (
+            <button
+              key={jump.key}
+              onClick={() =>
+                scrollRef.current?.scrollTo({
+                  top: jump.hour * 60 * PX,
+                  behavior: 'smooth',
+                })
+              }
+            >
+              {t(jump.key as MessageKey)}
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="plan-location-controls">
+        <label className="timeline-check">
+          <input
+            type="checkbox"
+            checked={locations}
+            onChange={(event) => setLocations(event.target.checked)}
+          />
+          {t('plan.showLocations')}
+          {blocks.some((block) => block.lane === 'location')
+            ? t('plan.locationCount', {
+                count: blocks.filter((block) => block.lane === 'location')
+                  .length,
+              })
+            : ''}
+        </label>
+        {locations && (
+          <button
+            className="text-button"
+            disabled={disabled}
+            onClick={() => add('location')}
+          >
+            <MapPin size={15} />
+            {t('plan.dialogAddLocation')}
+          </button>
+        )}
+      </div>
+      <div className="timeline-column-headings">
+        <span>{t('plan.hourCol')}</span>
+        {locations && (
+          <strong>
+            <MapPin size={15} />
+            {t('plan.whereAmI')}
+          </strong>
+        )}
+        <strong>
+          <Layers size={15} />
+          {t('plan.myTasks')}
+        </strong>
+      </div>
+      <div
+        className={'timeline-scroll' + (dragging ? ' is-dragging' : '')}
+        ref={scrollRef}
+        aria-label={t('plan.timelineAria')}
+      >
+        <div className="timeline-board" style={{ height: 1440 * PX + 24 }}>
+          <div className="timeline-hours">
+            {Array.from({ length: 25 }, (_, hour) => (
+              <span key={hour} style={{ top: hour * 60 * PX }}>
+                {clock(hour * 60)}
+              </span>
+            ))}
+          </div>
+          {(locations
+            ? (['location', 'activity'] as const)
+            : (['activity'] as const)
+          ).map((lane) => (
+            <div
+              className={'timeline-lane ' + lane}
+              key={lane}
+              data-lane={lane}
+              style={{ height: 1440 * PX }}
+              onDoubleClick={(event) => {
+                if (event.target !== event.currentTarget || disabled)
+                  return;
+                const start = Math.max(
+                  0,
+                  Math.min(
+                    1395,
+                    Math.floor(
+                      (event.clientY -
+                        event.currentTarget.getBoundingClientRect().top) /
+                        PX /
+                        15,
+                    ) * 15,
+                  ),
+                );
+                add(lane, start, start + 45);
+              }}
+            >
+              {displayed
+                .filter((block) => block.lane === lane)
+                .map((block) => (
+                  <article
+                    key={block.id}
+                    data-block-id={block.id}
+                    className={`time-block category-${block.category} ${block.status} ${drag?.id === block.id ? 'moving' : ''} ${drag?.id === block.id && dragClash ? 'conflict' : ''} ${blockSize(block.end - block.start)}`}
+                    style={{
+                      top: block.start * PX,
+                      height: (block.end - block.start) * PX,
+                    }}
+                    title={`${block.title} · ${clock(block.start)}–${clock(block.end)}`}
+                  >
+                    <button
+                      className="block-resize top"
+                      disabled={disabled}
+                      aria-label={t('plan.blockResizeStart', {
+                        title: block.title,
+                      })}
+                      onPointerDown={(event) =>
+                        beginDrag(event, block, 'start')
+                      }
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'ArrowUp' ||
+                          event.key === 'ArrowDown'
+                        ) {
+                          event.preventDefault();
+                          void run(() =>
+                            upsert(
+                              adjustBlock(
+                                block,
+                                'start',
+                                event.key === 'ArrowUp' ? -15 : 15,
+                              ),
+                            ),
+                          );
+                        }
+                      }}
+                    />
+                    <div className="block-content">
+                      <button
+                        className="block-edit"
+                        aria-label={t('plan.blockEdit', {
+                          title: block.title,
+                        })}
+                        disabled={disabled}
+                        onClick={() => {
+                          setLocalError('');
+                          setDraft(block);
+                        }}
+                      >
+                        <strong>{block.title}</strong>
+                        <span>
+                          {clock(block.start)}–{clock(block.end)}
+                        </span>
+                        {block.end - block.start >= 75 && (
+                          <small>
+                            {block.status === 'happened'
+                              ? t('plan.statusDone')
+                              : t('plan.statusPlanned')}
+                          </small>
+                        )}
+                      </button>
+                      <button
+                        className="block-move"
+                        disabled={disabled}
+                        aria-label={t('plan.blockMove', {
+                          title: block.title,
+                        })}
+                        onPointerDown={(event) =>
+                          beginDrag(event, block, 'move')
+                        }
+                        onKeyDown={(event) => {
+                          if (
+                            event.key === 'ArrowUp' ||
+                            event.key === 'ArrowDown'
+                          ) {
+                            event.preventDefault();
+                            void run(() =>
+                              upsert(
+                                adjustBlock(
+                                  block,
+                                  'move',
+                                  (event.key === 'ArrowUp' ? -1 : 1) *
+                                    (event.shiftKey ? 60 : 15),
+                                ),
+                              ),
+                            );
+                          }
+                        }}
+                      >
+                        <GripVertical size={16} />
+                      </button>
+                    </div>
+                    <button
+                      className="block-resize bottom"
+                      disabled={disabled}
+                      aria-label={t('plan.blockResizeEnd', {
+                        title: block.title,
+                      })}
+                      onPointerDown={(event) =>
+                        beginDrag(event, block, 'end')
+                      }
+                      onKeyDown={(event) => {
+                        if (
+                          event.key === 'ArrowUp' ||
+                          event.key === 'ArrowDown'
+                        ) {
+                          event.preventDefault();
+                          void run(() =>
+                            upsert(
+                              adjustBlock(
+                                block,
+                                'end',
+                                event.key === 'ArrowUp' ? -15 : 15,
+                              ),
+                            ),
+                          );
+                        }
+                      }}
+                    />
+                  </article>
+                ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <p className="helper timeline-instructions">
+        {t('plan.instructions')}
+      </p>
+      {!split && !!flexible.length && (
+        <button className="text-button" onClick={() => setView('agenda')}>
+          {t('plan.flexibleSeeAgenda', {
+            count: pending.filter((block) => block.flexible).length,
+          })}{' '}
+          <ArrowRight size={15} />
+        </button>
+      )}
+    </section>
+  );
   return (
     <div className="timeline-page">
       <div className="timeline-toolbar">
@@ -1139,616 +1399,376 @@ export default function Timeline({
           {t('plan.addTask')}
         </button>
       </div>
-      <div className="plan-view-controls">
-        <div className="segmented">
-          <button
-            className={view === 'agenda' ? 'selected' : ''}
-            onClick={() => setView('agenda')}
-            aria-pressed={view === 'agenda'}
-          >
-            {t('plan.viewAgenda')}
-          </button>
-          <button
-            className={view === 'timeline' ? 'selected' : ''}
-            onClick={() => setView('timeline')}
-            aria-pressed={view === 'timeline'}
-          >
-            {t('plan.viewTimeline')}
-          </button>
-        </div>
-      </div>
-      <PlanDaySummary state={state} date={date} />
-      <DailyStudyGoal state={state} date={date} />
-      {!draft && (localError || error) && (
-        <p role="alert" className="error-banner">
-          <LocalText text={localError || error} />
-        </p>
-      )}
-      {preview && (
-        <section className="card plan-example">
-          <div className="card-heading">
-            <h2>{t('plan.exampleTitle')}</h2>
-          </div>
-          {preview.map((block) => (
-            <p key={block.id}>
-              {clock(block.start)}–{clock(block.end)} · {block.title}
-            </p>
-          ))}
-          <div className="plan-item-actions">
+      {!split && (
+        <div className="plan-view-controls">
+          <div className="segmented">
             <button
-              className="button primary"
-              disabled={disabled}
-              onClick={() =>
-                void run(async () => {
-                  if (
-                    await store(
-                      [
-                        ...(latest.current.state.days[date]?.blocks ?? []),
-                        ...preview,
-                      ],
-                      t('plan.msgExampleAdded'),
-                    )
-                  )
-                    setPreview(null);
-                })
-              }
+              className={view === 'agenda' ? 'selected' : ''}
+              onClick={() => setView('agenda')}
+              aria-pressed={view === 'agenda'}
             >
-              {t('plan.addThisPlan')}
+              {t('plan.viewAgenda')}
             </button>
             <button
-              className="text-button"
-              disabled={disabled}
-              onClick={() => setPreview(null)}
+              className={view === 'timeline' ? 'selected' : ''}
+              onClick={() => setView('timeline')}
+              aria-pressed={view === 'timeline'}
             >
-              {t('plan.cancel')}
+              {t('plan.viewTimeline')}
             </button>
-          </div>
-        </section>
-      )}
-      {next && (
-        <section className="card plan-next">
-          <div>
-            <span className="little-label">
-              {date === today() ? t('plan.nextLabel') : t('plan.dayTaskLabel')}
-            </span>
-            <h2>{next.title}</h2>
-            <p>
-              {next.flexible
-                ? flexibleLabel(next)
-                : `${clock(next.start)}–${clock(next.end)}`}
-              {next.place ? ` · ${next.place}` : ''}
-            </p>
-          </div>
-          <button
-            className="button primary"
-            disabled={
-              disabled ||
-              date !== today() ||
-              (!!state.timer && state.timer.planId !== next.id)
-            }
-            onClick={() => void run(() => onStart(next))}
-          >
-            <Play size={16} />
-            {state.timer?.planId === next.id && state.timer.planDate === date
-              ? t('plan.resume')
-              : t('plan.start')}
-          </button>
-        </section>
-      )}
-      {view === 'agenda' && (
-        <section className="card plan-agenda">
-          {!!priorities.length && (
-            <div className="plan-group">
-              <h2>
-                <Star size={17} />
-                {t('plan.groupPriorities')}
-              </h2>
-              {priorities.map(item)}
-            </div>
-          )}
-          {!!scheduled.length && (
-            <div className="plan-group">
-              <h2>
-                <Clock3 size={17} />
-                {t('plan.groupTimed')}
-              </h2>
-              {scheduled.map(item)}
-            </div>
-          )}
-          {!!flexible.length && (
-            <div className="plan-group">
-              <h2>
-                <Layers size={17} />
-                {t('plan.modeFlexible')}
-              </h2>
-              {flexible.map(item)}
-            </div>
-          )}
-          {!pending.length && (
-            <div className="plan-empty">
-              <Check size={26} />
-              <h2>
-                {activities.length || moved.length
-                  ? t('plan.emptyDoneTitle')
-                  : t('plan.emptyTitle')}
-              </h2>
-              <p>
-                {activities.length || moved.length
-                  ? t('plan.emptyDoneHelp')
-                  : t('plan.emptyHelp')}
-              </p>
-              {!activities.length && !moved.length && (
-                <button
-                  className="button secondary"
-                  disabled={disabled}
-                  onClick={() => add('activity')}
-                >
-                  <Plus size={16} />
-                  {t('plan.addFirst')}
-                </button>
-              )}
-            </div>
-          )}
-          {!!completed.length && (
-            <details className="plan-completed">
-              <summary>
-                {t('plan.completedSummary', { count: completed.length })}
-              </summary>
-              {completed.map(item)}
-            </details>
-          )}
-          {!!closed.length && (
-            <details className="plan-closed">
-              <summary>
-                {t('plan.closedSummary', { count: closed.length })}
-              </summary>
-              {closed.map(item)}
-            </details>
-          )}
-          {!!moved.length && (
-            <details className="plan-closed">
-              <summary>
-                {t('plan.movedSummary', { count: moved.length })}
-              </summary>
-              {moved.map(({ block, to }) => (
-                <div key={block.id} className="plan-moved-item">
-                  <div>
-                    <strong>{block.title}</strong>
-                    <small>
-                      {t('plan.movedTo', {
-                        date: formatDate(to, false, intl),
-                      })}
-                    </small>
-                  </div>
-                  <button className="text-button" onClick={() => onDate(to)}>
-                    {t('plan.openDay')} <ArrowRight size={14} />
-                  </button>
-                </div>
-              ))}
-            </details>
-          )}
-        </section>
-      )}
-      {date === today() && (
-        <PlanBacklog
-          state={state}
-          save={save}
-          disabled={disabled}
-          onEditing={setBacklogEditing}
-        />
-      )}
-      {view === 'timeline' && (
-        <section
-          className={
-            'card timeline-card' + (!locations ? ' activity-only' : '')
-          }
-        >
-          <div className="card-heading">
-            <h2>{formatDate(date, true, intl)}</h2>
-            <div className="timeline-jump">
-              {[
-                { key: 'plan.jumpMorning', hour: 7 },
-                { key: 'plan.jumpNoon', hour: 12 },
-                { key: 'plan.jumpEvening', hour: 18 },
-              ].map((jump) => (
-                <button
-                  key={jump.key}
-                  onClick={() =>
-                    scrollRef.current?.scrollTo({
-                      top: jump.hour * 60 * PX,
-                      behavior: 'smooth',
-                    })
-                  }
-                >
-                  {t(jump.key as MessageKey)}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="plan-location-controls">
-            <label className="timeline-check">
-              <input
-                type="checkbox"
-                checked={locations}
-                onChange={(event) => setLocations(event.target.checked)}
-              />
-              {t('plan.showLocations')}
-              {blocks.some((block) => block.lane === 'location')
-                ? t('plan.locationCount', {
-                    count: blocks.filter((block) => block.lane === 'location')
-                      .length,
-                  })
-                : ''}
-            </label>
-            {locations && (
-              <button
-                className="text-button"
-                disabled={disabled}
-                onClick={() => add('location')}
-              >
-                <MapPin size={15} />
-                {t('plan.dialogAddLocation')}
-              </button>
-            )}
-          </div>
-          <div className="timeline-column-headings">
-            <span>{t('plan.hourCol')}</span>
-            {locations && (
-              <strong>
-                <MapPin size={15} />
-                {t('plan.whereAmI')}
-              </strong>
-            )}
-            <strong>
-              <Layers size={15} />
-              {t('plan.myTasks')}
-            </strong>
-          </div>
-          <div
-            className={'timeline-scroll' + (dragging ? ' is-dragging' : '')}
-            ref={scrollRef}
-            aria-label={t('plan.timelineAria')}
-          >
-            <div className="timeline-board" style={{ height: 1440 * PX + 24 }}>
-              <div className="timeline-hours">
-                {Array.from({ length: 25 }, (_, hour) => (
-                  <span key={hour} style={{ top: hour * 60 * PX }}>
-                    {clock(hour * 60)}
-                  </span>
-                ))}
-              </div>
-              {(locations
-                ? (['location', 'activity'] as const)
-                : (['activity'] as const)
-              ).map((lane) => (
-                <div
-                  className={'timeline-lane ' + lane}
-                  key={lane}
-                  data-lane={lane}
-                  style={{ height: 1440 * PX }}
-                  onDoubleClick={(event) => {
-                    if (event.target !== event.currentTarget || disabled)
-                      return;
-                    const start = Math.max(
-                      0,
-                      Math.min(
-                        1395,
-                        Math.floor(
-                          (event.clientY -
-                            event.currentTarget.getBoundingClientRect().top) /
-                            PX /
-                            15,
-                        ) * 15,
-                      ),
-                    );
-                    add(lane, start, start + 45);
-                  }}
-                >
-                  {displayed
-                    .filter((block) => block.lane === lane)
-                    .map((block) => (
-                      <article
-                        key={block.id}
-                        data-block-id={block.id}
-                        className={`time-block category-${block.category} ${block.status} ${drag?.id === block.id ? 'moving' : ''} ${drag?.id === block.id && dragClash ? 'conflict' : ''} ${block.end - block.start < 45 ? 'compact' : ''}`}
-                        style={{
-                          top: block.start * PX,
-                          height: (block.end - block.start) * PX,
-                        }}
-                        title={`${block.title} · ${clock(block.start)}–${clock(block.end)}`}
-                      >
-                        <button
-                          className="block-resize top"
-                          disabled={disabled}
-                          aria-label={t('plan.blockResizeStart', {
-                            title: block.title,
-                          })}
-                          onPointerDown={(event) =>
-                            beginDrag(event, block, 'start')
-                          }
-                          onKeyDown={(event) => {
-                            if (
-                              event.key === 'ArrowUp' ||
-                              event.key === 'ArrowDown'
-                            ) {
-                              event.preventDefault();
-                              void run(() =>
-                                upsert(
-                                  adjustBlock(
-                                    block,
-                                    'start',
-                                    event.key === 'ArrowUp' ? -15 : 15,
-                                  ),
-                                ),
-                              );
-                            }
-                          }}
-                        />
-                        <div className="block-content">
-                          <button
-                            className="block-edit"
-                            aria-label={t('plan.blockEdit', {
-                              title: block.title,
-                            })}
-                            disabled={disabled}
-                            onClick={() => {
-                              setLocalError('');
-                              setDraft(block);
-                            }}
-                          >
-                            <strong>{block.title}</strong>
-                            <span>
-                              {clock(block.start)}–{clock(block.end)}
-                            </span>
-                            {block.end - block.start >= 60 && (
-                              <small>
-                                {block.status === 'happened'
-                                  ? t('plan.statusDone')
-                                  : t('plan.statusPlanned')}
-                              </small>
-                            )}
-                          </button>
-                          <button
-                            className="block-move"
-                            disabled={disabled}
-                            aria-label={t('plan.blockMove', {
-                              title: block.title,
-                            })}
-                            onPointerDown={(event) =>
-                              beginDrag(event, block, 'move')
-                            }
-                            onKeyDown={(event) => {
-                              if (
-                                event.key === 'ArrowUp' ||
-                                event.key === 'ArrowDown'
-                              ) {
-                                event.preventDefault();
-                                void run(() =>
-                                  upsert(
-                                    adjustBlock(
-                                      block,
-                                      'move',
-                                      (event.key === 'ArrowUp' ? -1 : 1) *
-                                        (event.shiftKey ? 60 : 15),
-                                    ),
-                                  ),
-                                );
-                              }
-                            }}
-                          >
-                            <GripVertical size={16} />
-                          </button>
-                        </div>
-                        <button
-                          className="block-resize bottom"
-                          disabled={disabled}
-                          aria-label={t('plan.blockResizeEnd', {
-                            title: block.title,
-                          })}
-                          onPointerDown={(event) =>
-                            beginDrag(event, block, 'end')
-                          }
-                          onKeyDown={(event) => {
-                            if (
-                              event.key === 'ArrowUp' ||
-                              event.key === 'ArrowDown'
-                            ) {
-                              event.preventDefault();
-                              void run(() =>
-                                upsert(
-                                  adjustBlock(
-                                    block,
-                                    'end',
-                                    event.key === 'ArrowUp' ? -15 : 15,
-                                  ),
-                                ),
-                              );
-                            }
-                          }}
-                        />
-                      </article>
-                    ))}
-                </div>
-              ))}
-            </div>
-          </div>
-          <p className="helper timeline-instructions">
-            {t('plan.instructions')}
-          </p>
-          {!!flexible.length && (
-            <button className="text-button" onClick={() => setView('agenda')}>
-              {t('plan.flexibleSeeAgenda', {
-                count: pending.filter((block) => block.flexible).length,
-              })}{' '}
-              <ArrowRight size={15} />
-            </button>
-          )}
-        </section>
-      )}
-      <section className="card plan-gaps">
-        <div className="card-heading">
-          <div>
-            <h2>{t('plan.gapsTitle')}</h2>
-            <p>{t('plan.gapsHelp')}</p>
           </div>
         </div>
+      )}
+      <div className="plan-split">
         <div>
-          {gaps.length ? (
-            gaps.map((gap) => (
-              <button
-                className="button secondary"
-                key={gap.start}
-                disabled={disabled}
-                onClick={() =>
-                  add('activity', gap.start, Math.min(gap.end, gap.start + 45))
-                }
-              >
-                {clock(gap.start)}–{clock(gap.end)} <Plus size={14} />
-              </button>
-            ))
-          ) : (
-            <p className="helper">{t('plan.gapsNone')}</p>
+          <PlanDaySummary state={state} date={date} />
+          <DailyStudyGoal state={state} date={date} />
+          {!draft && (localError || error) && (
+            <p role="alert" className="error-banner">
+              <LocalText text={localError || error} />
+            </p>
           )}
-        </div>
-        {!!pending.filter((block) => block.flexible).length && (
-          <p className="helper">{t('plan.gapsFlexible')}</p>
-        )}
-      </section>
-      <details className="card plan-tools">
-        <summary>
-          <CalendarDays size={18} />
-          {t('plan.toolsSummary')}
-        </summary>
-        <div className="plan-template-list">
-          {(state.planTemplates ?? []).map((template) => (
-            <div key={template.id}>
-              <span>
-                <strong>{template.name}</strong>
-                <small>
-                  {t('plan.templateMeta', {
-                    weekday: t(WEEKDAY_KEYS[template.weekday]),
-                    count: template.blocks.length,
-                  })}
-                </small>
-              </span>
-              <div className="plan-template-actions">
+          {preview && (
+            <section className="card plan-example">
+              <div className="card-heading">
+                <h2>{t('plan.exampleTitle')}</h2>
+              </div>
+              {preview.map((block) => (
+                <p key={block.id}>
+                  {clock(block.start)}–{clock(block.end)} · {block.title}
+                </p>
+              ))}
+              <div className="plan-item-actions">
                 <button
-                  className="button secondary"
+                  className="button primary"
                   disabled={disabled}
                   onClick={() =>
                     void run(async () => {
-                      await save(
-                        applyPlanTemplate(
-                          latest.current.state,
-                          date,
-                          template.id,
-                        ),
-                        t('plan.msgTemplateApplied'),
-                      );
+                      if (
+                        await store(
+                          [
+                            ...(latest.current.state.days[date]?.blocks ?? []),
+                            ...preview,
+                          ],
+                          t('plan.msgExampleAdded'),
+                        )
+                      )
+                        setPreview(null);
                     })
                   }
                 >
-                  {t('plan.applyToday')}
+                  {t('plan.addThisPlan')}
                 </button>
                 <button
-                  className="icon-button danger"
-                  aria-label={t('plan.deleteTemplateAria', {
-                    name: template.name,
-                  })}
+                  className="text-button"
                   disabled={disabled}
-                  onClick={() => {
-                    if (confirm(t('plan.confirmDeleteTemplate')))
-                      void run(async () => {
-                        const current = latest.current.state;
-                        await save(
-                          {
-                            ...current,
-                            planTemplates: (current.planTemplates ?? []).filter(
-                              (item) => item.id !== template.id,
-                            ),
-                          },
-                          t('plan.msgTemplateDeleted'),
-                        );
-                      });
-                  }}
+                  onClick={() => setPreview(null)}
                 >
-                  <Trash2 size={16} />
+                  {t('plan.cancel')}
                 </button>
               </div>
-            </div>
-          ))}
-        </div>
-        {!!blocks.length && (
-          <>
-            <form
-              className="plan-template-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = event.currentTarget;
-                void run(() => saveTemplate(form));
-              }}
-            >
-              <h3>{t('plan.saveAsTemplate')}</h3>
-              <Field label={t('plan.templateName')}>
-                <input
-                  name="name"
-                  required
-                  maxLength={100}
-                  placeholder={t('plan.templatePlaceholder')}
-                />
-              </Field>
-              <Field label={t('plan.weekdayLabel')}>
-                <select
-                  name="weekday"
-                  defaultValue={new Date(date + 'T12:00Z').getUTCDay()}
-                >
-                  {WEEKDAY_KEYS.map((key, index) => (
-                    <option value={index} key={key}>
-                      {t(key)}
-                    </option>
-                  ))}
-                </select>
-              </Field>
-              <button className="button secondary" disabled={disabled}>
-                <Check size={16} />
-                {t('plan.saveTemplate')}
-              </button>
-            </form>
-            <div className="timeline-copy">
+            </section>
+          )}
+          {next && (
+            <section className="card plan-next">
               <div>
-                <h3>{t('plan.copyTitle')}</h3>
+                <span className="little-label">
+                  {date === today() ? t('plan.nextLabel') : t('plan.dayTaskLabel')}
+                </span>
+                <h2>{next.title}</h2>
+                <p>
+                  {next.flexible
+                    ? flexibleLabel(next)
+                    : `${clock(next.start)}–${clock(next.end)}`}
+                  {next.place ? ` · ${next.place}` : ''}
+                </p>
               </div>
-              <Field label={t('plan.copyDateLabel')}>
-                <input
-                  type="date"
-                  value={copyDate}
-                  onChange={(event) => setCopyDate(event.target.value)}
-                />
-              </Field>
               <button
-                className="button secondary"
-                disabled={disabled}
-                onClick={() => void run(copy)}
+                className="button primary"
+                disabled={
+                  disabled ||
+                  date !== today() ||
+                  (!!state.timer && state.timer.planId !== next.id)
+                }
+                onClick={() => void run(() => onStart(next))}
               >
-                <Copy size={16} />
-                {t('plan.copyButton')}
+                <Play size={16} />
+                {state.timer?.planId === next.id && state.timer.planDate === date
+                  ? t('plan.resume')
+                  : t('plan.start')}
               </button>
-            </div>
-          </>
-        )}
-        {!blocks.length && !(state.planTemplates ?? []).length && (
-          <div className="plan-empty">
-            <p>{t('plan.templateEmptyHelp')}</p>
-            <button
-              className="text-button"
+            </section>
+          )}
+          {(split || view === 'agenda') && (
+            <section className="card plan-agenda">
+              {!!priorities.length && (
+                <div className="plan-group">
+                  <h2>
+                    <Star size={17} />
+                    {t('plan.groupPriorities')}
+                  </h2>
+                  {priorities.map(item)}
+                </div>
+              )}
+              {!!scheduled.length && (
+                <div className="plan-group">
+                  <h2>
+                    <Clock3 size={17} />
+                    {t('plan.groupTimed')}
+                  </h2>
+                  {scheduled.map(item)}
+                </div>
+              )}
+              {!!flexible.length && (
+                <div className="plan-group">
+                  <h2>
+                    <Layers size={17} />
+                    {t('plan.modeFlexible')}
+                  </h2>
+                  {flexible.map(item)}
+                </div>
+              )}
+              {!pending.length && (
+                <div className="plan-empty">
+                  <Check size={26} />
+                  <h2>
+                    {activities.length || moved.length
+                      ? t('plan.emptyDoneTitle')
+                      : t('plan.emptyTitle')}
+                  </h2>
+                  <p>
+                    {activities.length || moved.length
+                      ? t('plan.emptyDoneHelp')
+                      : t('plan.emptyHelp')}
+                  </p>
+                  {!activities.length && !moved.length && (
+                    <button
+                      className="button secondary"
+                      disabled={disabled}
+                      onClick={() => add('activity')}
+                    >
+                      <Plus size={16} />
+                      {t('plan.addFirst')}
+                    </button>
+                  )}
+                </div>
+              )}
+              {!!completed.length && (
+                <details className="plan-completed">
+                  <summary>
+                    {t('plan.completedSummary', { count: completed.length })}
+                  </summary>
+                  {completed.map(item)}
+                </details>
+              )}
+              {!!closed.length && (
+                <details className="plan-closed">
+                  <summary>
+                    {t('plan.closedSummary', { count: closed.length })}
+                  </summary>
+                  {closed.map(item)}
+                </details>
+              )}
+              {!!moved.length && (
+                <details className="plan-closed">
+                  <summary>
+                    {t('plan.movedSummary', { count: moved.length })}
+                  </summary>
+                  {moved.map(({ block, to }) => (
+                    <div key={block.id} className="plan-moved-item">
+                      <div>
+                        <strong>{block.title}</strong>
+                        <small>
+                          {t('plan.movedTo', {
+                            date: formatDate(to, false, intl),
+                          })}
+                        </small>
+                      </div>
+                      <button className="text-button" onClick={() => onDate(to)}>
+                        {t('plan.openDay')} <ArrowRight size={14} />
+                      </button>
+                    </div>
+                  ))}
+                </details>
+              )}
+            </section>
+          )}
+          {date === today() && (
+            <PlanBacklog
+              state={state}
+              save={save}
               disabled={disabled}
-              onClick={() => setPreview(dayExample())}
-            >
-              {t('plan.reviewExample')}
-            </button>
-          </div>
-        )}
-      </details>
+              onEditing={setBacklogEditing}
+            />
+          )}
+          {!split && showTimeline && timelineCard}
+          <section className="card plan-gaps">
+            <div className="card-heading">
+              <div>
+                <h2>{t('plan.gapsTitle')}</h2>
+                <p>{t('plan.gapsHelp')}</p>
+              </div>
+            </div>
+            <div>
+              {gaps.length ? (
+                gaps.map((gap) => (
+                  <button
+                    className="button secondary"
+                    key={gap.start}
+                    disabled={disabled}
+                    onClick={() =>
+                      add('activity', gap.start, Math.min(gap.end, gap.start + 45))
+                    }
+                  >
+                    {clock(gap.start)}–{clock(gap.end)} <Plus size={14} />
+                  </button>
+                ))
+              ) : (
+                <p className="helper">{t('plan.gapsNone')}</p>
+              )}
+            </div>
+            {!!pending.filter((block) => block.flexible).length && (
+              <p className="helper">{t('plan.gapsFlexible')}</p>
+            )}
+          </section>
+          <details className="card plan-tools">
+            <summary>
+              <CalendarDays size={18} />
+              {t('plan.toolsSummary')}
+            </summary>
+            <div className="plan-template-list">
+              {(state.planTemplates ?? []).map((template) => (
+                <div key={template.id}>
+                  <span>
+                    <strong>{template.name}</strong>
+                    <small>
+                      {t('plan.templateMeta', {
+                        weekday: t(WEEKDAY_KEYS[template.weekday]),
+                        count: template.blocks.length,
+                      })}
+                    </small>
+                  </span>
+                  <div className="plan-template-actions">
+                    <button
+                      className="button secondary"
+                      disabled={disabled}
+                      onClick={() =>
+                        void run(async () => {
+                          await save(
+                            applyPlanTemplate(
+                              latest.current.state,
+                              date,
+                              template.id,
+                            ),
+                            t('plan.msgTemplateApplied'),
+                          );
+                        })
+                      }
+                    >
+                      {t('plan.applyToday')}
+                    </button>
+                    <button
+                      className="icon-button danger"
+                      aria-label={t('plan.deleteTemplateAria', {
+                        name: template.name,
+                      })}
+                      disabled={disabled}
+                      onClick={() => {
+                        if (confirm(t('plan.confirmDeleteTemplate')))
+                          void run(async () => {
+                            const current = latest.current.state;
+                            await save(
+                              {
+                                ...current,
+                                planTemplates: (current.planTemplates ?? []).filter(
+                                  (item) => item.id !== template.id,
+                                ),
+                              },
+                              t('plan.msgTemplateDeleted'),
+                            );
+                          });
+                      }}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+            {!!blocks.length && (
+              <>
+                <form
+                  className="plan-template-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    void run(() => saveTemplate(form));
+                  }}
+                >
+                  <h3>{t('plan.saveAsTemplate')}</h3>
+                  <Field label={t('plan.templateName')}>
+                    <input
+                      name="name"
+                      required
+                      maxLength={100}
+                      placeholder={t('plan.templatePlaceholder')}
+                    />
+                  </Field>
+                  <Field label={t('plan.weekdayLabel')}>
+                    <select
+                      name="weekday"
+                      defaultValue={new Date(date + 'T12:00Z').getUTCDay()}
+                    >
+                      {WEEKDAY_KEYS.map((key, index) => (
+                        <option value={index} key={key}>
+                          {t(key)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <button className="button secondary" disabled={disabled}>
+                    <Check size={16} />
+                    {t('plan.saveTemplate')}
+                  </button>
+                </form>
+                <div className="timeline-copy">
+                  <div>
+                    <h3>{t('plan.copyTitle')}</h3>
+                  </div>
+                  <Field label={t('plan.copyDateLabel')}>
+                    <input
+                      type="date"
+                      value={copyDate}
+                      onChange={(event) => setCopyDate(event.target.value)}
+                    />
+                  </Field>
+                  <button
+                    className="button secondary"
+                    disabled={disabled}
+                    onClick={() => void run(copy)}
+                  >
+                    <Copy size={16} />
+                    {t('plan.copyButton')}
+                  </button>
+                </div>
+              </>
+            )}
+            {!blocks.length && !(state.planTemplates ?? []).length && (
+              <div className="plan-empty">
+                <p>{t('plan.templateEmptyHelp')}</p>
+                <button
+                  className="text-button"
+                  disabled={disabled}
+                  onClick={() => setPreview(dayExample())}
+                >
+                  {t('plan.reviewExample')}
+                </button>
+              </div>
+            )}
+          </details>
+        </div>
+        {split && timelineCard}
+      </div>
       {draft && (
         <BlockDialog
           key={draft.id ?? 'new'}

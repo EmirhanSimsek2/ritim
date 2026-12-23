@@ -1,0 +1,55 @@
+/* Tablets: every control has a 44px tap area. Phones have their own rules in the section files.
+   The html prefix outweighs section CSS that loads later with its lazy tab. */
+@media (pointer: coarse) and (min-width: 761px) and (min-height: 521px) {
+  /* Fixed-height blocks on a time grid and small boxes inside a row are handled one by one below. */
+  :root[data-palette][data-style=glass] :is(button, select, summary, a.button, a.text-button, textarea):not(
+    .time-block *, .sched-block, .sched-block *, .note-card-tag, .notes-tag-pill *, .active-projects-check,
+    .projects-step-check, .theme-studio *
+  ),
+  :root[data-palette][data-style=glass] input:not([type=checkbox], [type=radio], [type=range], [type=color], [type=hidden], [type=file]),
+  :root[data-palette][data-style=glass] label:has(> :is([type=checkbox], [type=radio])) { min-height: 44px; }
+  :root[data-palette][data-style=glass] :is(.icon-button, .text-button, .notes-section-btn, .projects-filter-pill, .note-editor-btn, .segmented button) { min-width: 44px; }
+  :root[data-palette][data-style=glass] summary { align-content: center; }
+
+  /* The select already fills the 44px box around it. */
+  :root[data-palette][data-style=glass] .theme-control { padding-block: 0; }
+
+  /* Small-looking boxes keep their size; an invisible area around them takes the tap. */
+  :root[data-palette][data-style=glass] :is(.active-projects-check, .projects-step-check) { position: relative; }
+  :root[data-palette][data-style=glass] :is(.active-projects-check, .projects-step-check)::after {
+    content: '';
+    position: absolute;
+    inset: calc((19px - 44px) / 2);
+  }
+  :root[data-palette][data-style=glass] .active-projects-item { gap: 0; padding-block: 4px; }
+  :root[data-palette][data-style=glass] .active-projects-row { row-gap: 0; }
+  :root[data-palette][data-style=glass] .active-projects-step { min-height: 44px; }
+
+  /* Seven days share the width: no side padding, so each day button fills its column. */
+  :root[data-palette][data-style=glass] .week-chart { gap: 0; margin-inline: -8px; }
+  :root[data-palette][data-style=glass] .chart-day button { width: 100%; padding-inline: 0; }
+  :root[data-palette][data-style=glass] .sleep-night-feel button { min-width: 44px; }
+
+  /* To-do boxes in a note: the label is the tap area, so the text starts level with the box. */
+  :root[data-palette][data-style=glass] .note-editor-content ul[data-type=taskList] li { align-items: center; gap: 0; }
+  :root[data-palette][data-style=glass] .note-editor-content ul[data-type=taskList] li > label {
+    display: grid;
+    place-items: center;
+    min-width: 44px;
+    margin: 0;
+  }
+
+  /* Tags: the transparent border belongs to the tap area, the colour stays inside it. */
+  :root[data-palette][data-style=glass] .note-card-tag {
+    min-width: 44px;
+    min-height: 44px;
+    justify-content: center;
+    border: 0 solid transparent;
+    border-width: 11px 0;
+    background-clip: padding-box;
+    border-radius: 14px;
+  }
+  :root[data-palette][data-style=glass] .notes-tag-pill { min-height: 46px; }
+  :root[data-palette][data-style=glass] .notes-tag-pill-label { min-height: 44px; min-width: 44px; }
+  :root[data-palette][data-style=glass] .notes-tag-pill-remove { width: 44px; height: 44px; }
+}

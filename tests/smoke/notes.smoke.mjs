@@ -27,6 +27,9 @@ test('/onizleme?bolum=notlar sade Notlar listesini, açılır filtreleri ve dar 
     assert.equal(session.root.querySelector('[data-template-create]'), null);
     assert.equal(session.root.querySelector('.notes-tag-bar'), null);
 
+    // Alan şeridi (kısaltmalı) yok: alanlar yalnızca adlarıyla menüden seçilir.
+    assert.equal(session.root.querySelector('.notes-space-rail, [data-testid="space-rail"]'), null);
+
     // Arama + küçük alan ve öncelik açılır menüleri mevcut; tür filtresi yok.
     assert.ok(session.root.querySelector('input[type="search"]'), 'arama kutusu görünmüyor');
     assert.ok(

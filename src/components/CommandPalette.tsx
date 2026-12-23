@@ -7,11 +7,13 @@ import {
 } from 'react';
 import {
   ArrowRight,
+  Clock3,
   FileText,
   FlaskConical,
   Lightbulb,
   Mic,
   Pin,
+  Play,
   Plus,
   Search,
   X,
@@ -41,7 +43,9 @@ function useText() {
       actionNewVoice: t('cmd.newVoice'),
       actionInventoryGo: t('cmd.inventoryGo'),
       actionInventoryAdd: t('cmd.inventoryAdd'),
-      soonBadge: t('cmd.soon'),
+      actionAddEntry: t('cmd.addEntry'),
+      actionStartFocus: t('cmd.startFocus'),
+      offlineBadge: t('sync.offline'),
       archivedBadge: t('cmd.archived'),
       untitled: t('cmd.untitled'),
       loadingNotes: t('cmd.loadingNotes'),
@@ -51,6 +55,8 @@ function useText() {
       kwNewVoice: t('cmd.kwNewVoice').split('|'),
       kwInventoryGo: t('cmd.kwInventoryGo').split('|'),
       kwInventoryAdd: t('cmd.kwInventoryAdd').split('|'),
+      kwAddEntry: t('cmd.kwAddEntry').split('|'),
+      kwStartFocus: t('cmd.kwStartFocus').split('|'),
       kwTab: t('cmd.kwTab').split('|'),
     }),
     [t],
@@ -72,7 +78,8 @@ type PaletteEntry = {
   badge?: string;
   shortcut?: string;
   pinned?: boolean;
-  icon: 'note' | 'voice' | 'tab' | 'inventory-add' | NoteKind;
+  disabled?: boolean;
+  icon: 'note' | 'voice' | 'tab' | 'inventory-add' | 'entry' | 'focus' | NoteKind;
   run: () => void;
 };
 
@@ -90,12 +97,18 @@ type Props = {
   // §9.2: Envanter komutları; verilmezse paletten gizlenir.
   onOpenInventory?: () => void;
   onAddInventoryItem?: () => void;
+  onAddEntry?: () => void;
+  /** Offline: records are read-only, so the action is listed but cannot run. */
+  addEntryDisabled?: boolean;
+  onStartFocus?: () => void;
 };
 
 function EntryIcon({ icon }: { icon: PaletteEntry['icon'] }) {
   if (icon === 'voice') return <Mic size={16} aria-hidden="true" />;
   if (icon === 'tab') return <ArrowRight size={15} aria-hidden="true" />;
   if (icon === 'inventory-add') return <Plus size={16} aria-hidden="true" />;
+  if (icon === 'entry') return <Clock3 size={16} aria-hidden="true" />;
+  if (icon === 'focus') return <Play size={16} aria-hidden="true" />;
   if (icon === 'idea') return <Lightbulb size={16} aria-hidden="true" />;
   if (icon === 'lab') return <FlaskConical size={16} aria-hidden="true" />;
   return <FileText size={16} aria-hidden="true" />;
@@ -114,6 +127,9 @@ export default function CommandPalette({
   onSelectNote,
   onOpenInventory,
   onAddInventoryItem,
+  onAddEntry,
+  addEntryDisabled = false,
+  onStartFocus,
 }: Props) {
   const TEXT = useText();
   const [query, setQuery] = useState(initialQuery);
@@ -146,7 +162,6 @@ export default function CommandPalette({
       mode: QuickCaptureMode;
       icon: 'note' | 'voice';
       shortcut?: string;
-      badge?: string;
     }> = [
       {
         id: 'action-quick-note',
@@ -162,7 +177,6 @@ export default function CommandPalette({
         keywords: TEXT.kwNewVoice,
         mode: 'voice',
         icon: 'voice',
-        badge: TEXT.soonBadge,
       },
     ];
 
@@ -174,19 +188,35 @@ export default function CommandPalette({
           label: action.label,
           icon: action.icon,
           shortcut: action.shortcut,
-          badge: action.badge,
           run: () => onQuickCapture(action.mode),
         });
       }
     }
 
-    const inventoryActions: Array<{
+    // Shown only when the caller passes a handler.
+    const appActions: Array<{
       id: string;
       label: string;
       keywords: string[];
-      icon: 'tab' | 'inventory-add';
+      icon: PaletteEntry['icon'];
+      disabled?: boolean;
       run?: () => void;
     }> = [
+      {
+        id: 'action-entry-add',
+        label: TEXT.actionAddEntry,
+        keywords: TEXT.kwAddEntry,
+        icon: 'entry',
+        disabled: addEntryDisabled,
+        run: onAddEntry,
+      },
+      {
+        id: 'action-focus-start',
+        label: TEXT.actionStartFocus,
+        keywords: TEXT.kwStartFocus,
+        icon: 'focus',
+        run: onStartFocus,
+      },
       {
         id: 'action-inventory-go',
         label: TEXT.actionInventoryGo,
@@ -202,7 +232,7 @@ export default function CommandPalette({
         run: onAddInventoryItem,
       },
     ];
-    for (const action of inventoryActions) {
+    for (const action of appActions) {
       const run = action.run;
       if (run && matchesCommandText(action.label, action.keywords, query)) {
         list.push({
@@ -210,6 +240,8 @@ export default function CommandPalette({
           group: 'actions',
           label: action.label,
           icon: action.icon,
+          disabled: action.disabled,
+          badge: action.disabled ? TEXT.offlineBadge : undefined,
           run,
         });
       }
@@ -255,6 +287,9 @@ export default function CommandPalette({
     onSelectNote,
     onOpenInventory,
     onAddInventoryItem,
+    onAddEntry,
+    addEntryDisabled,
+    onStartFocus,
     query,
     TEXT,
   ]);
@@ -262,24 +297,34 @@ export default function CommandPalette({
   const safeActiveIndex =
     entries.length === 0 ? -1 : Math.min(activeIndex, entries.length - 1);
 
+  // Arrow keys can select a row below the visible part. Hovering must not scroll the list under the pointer.
+  const byKeyboard = useRef(false);
+  useEffect(() => {
+    if (!byKeyboard.current) return;
+    byKeyboard.current = false;
+    dialogRef.current?.querySelector('.command-item.active')?.scrollIntoView({ block: 'nearest' });
+  }, [safeActiveIndex]);
+
   if (!open) return null;
 
   function handleInputKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (entries.length === 0) return;
     if (event.key === 'ArrowDown') {
       event.preventDefault();
+      byKeyboard.current = true;
       setActiveIndex((current) => (current + 1) % entries.length);
       return;
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault();
+      byKeyboard.current = true;
       setActiveIndex((current) => (current - 1 + entries.length) % entries.length);
       return;
     }
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
       event.preventDefault();
       const target = entries[safeActiveIndex] ?? entries[0];
-      target?.run();
+      if (!target?.disabled) target?.run();
     }
   }
 
@@ -372,6 +417,7 @@ export default function CommandPalette({
                         type="button"
                         className={`command-item ${active ? 'active' : ''}`}
                         data-command-id={entry.id}
+                        disabled={entry.disabled}
                         onMouseEnter={() => setActiveIndex(index)}
                         onClick={entry.run}
                       >

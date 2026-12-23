@@ -1,4 +1,4 @@
-import { useMemo, useState, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { BookOpen, ClipboardPaste, Plus, Trash2 } from 'lucide-react';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
 import { academicWeekForDate, activeCourses, resolveCourses } from '../lib/academics';
@@ -21,6 +21,8 @@ import {
   type SyllabusWeek,
   type SyllabusWeekStatus,
 } from '../lib/syllabus';
+import { useMediaQuery, usePhoneViewport } from '../lib/device';
+import { weekToOpen } from './current-week';
 import SyllabusImport from './SyllabusImport';
 import {
   clearSyllabusDraft,
@@ -97,6 +99,11 @@ export default function SyllabusPanel({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const phone = usePhoneViewport();
+  // From 900px up a week is one table-like row with a status list instead of four buttons.
+  const rows = useMediaQuery('(min-width: 900px)') && !phone;
+  const panelRef = useRef<HTMLDivElement | null>(null);
+
   const disabled = readOnly || busy;
   const selectedCourse = courses.find((c) => c.id === activeId);
   const term = useMemo(() => termForCourse(selectedCourse, state), [selectedCourse, state]);
@@ -111,6 +118,17 @@ export default function SyllabusPanel({
     () => (activeId ? examsFor(activeId, state.exams, allCourses, term.weekOneStart) : []),
     [activeId, state.exams, allCourses, term.weekOneStart],
   );
+
+  // Opens at the current week. One frame later, because changing tabs also scrolls the page to the top.
+  const openAt = useRef(phone ? null : weekToOpen(draft.weeks, currentWeek));
+  useEffect(() => {
+    const week = openAt.current;
+    if (week === null) return;
+    const frame = requestAnimationFrame(() => {
+      panelRef.current?.querySelector(`[data-week="${week}"]`)?.scrollIntoView?.({ block: 'center' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   function selectCourse(courseId: string) {
     setSelectedId(courseId);
@@ -219,9 +237,28 @@ export default function SyllabusPanel({
 
   const recordedCount = progress.counts.asPlanned + progress.counts.different + progress.counts.noClass;
   const openPastSet = new Set(progress.openPastWeeks);
+  const saveActions = (
+    <div className="syl-actions-group">
+      {dirty && <span className="syl-unsaved">{t('syl.unsaved')}</span>}
+      {dirty && (
+        <button
+          type="button"
+          className="text-button"
+          disabled={disabled}
+          data-testid="syllabus-discard"
+          onClick={discardDraft}
+        >
+          {t('syl.discard')}
+        </button>
+      )}
+      <button type="button" className="button primary" disabled={disabled} onClick={() => void handleSave()}>
+        {t('syl.save')}
+      </button>
+    </div>
+  );
 
   return (
-    <div className="syl" data-testid="syllabus-panel">
+    <div className="syl" data-testid="syllabus-panel" ref={panelRef}>
       <section className="card syl-head">
         <div className="card-heading">
           <div>
@@ -390,11 +427,81 @@ export default function SyllabusPanel({
             {draft.weeks.length === 0 ? (
               <p className="helper">{t('syl.weeksEmpty')}</p>
             ) : (
-              <div className="syl-weeks">
+              <div className={rows ? 'syl-weeks is-rows' : 'syl-weeks'}>
+                {rows && (
+                  <div className="syl-week-columns" aria-hidden="true">
+                    <span>{t('syl.colWeek')}</span>
+                    <span>{t('syl.fPlanned')}</span>
+                    <span>{t('syl.colStatus')}</span>
+                    <span>{t('syl.fWeekNote')}</span>
+                  </div>
+                )}
                 {draft.weeks.map((w) => {
                   const dates = weekDates(term, w.week);
                   const isCurrent = currentWeek !== null && w.week === currentWeek;
                   const isOpenPast = openPastSet.has(w.week);
+                  const meta = (
+                    <div className="syl-week-meta">
+                      <strong>{t('syl.weekLabel', { week: w.week })}</strong>
+                      {dates && (
+                        <span className="syl-week-dates">
+                          {formatDate(dates.start, false, intlLocale)} – {formatDate(dates.end, false, intlLocale)}
+                        </span>
+                      )}
+                      {isCurrent && <span className="syl-pill">{t('syl.currentBadge')}</span>}
+                      {isOpenPast && <span className="syl-pill syl-pill-warn">{t('syl.openPastBadge')}</span>}
+                    </div>
+                  );
+                  const remove = (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      disabled={disabled}
+                      aria-label={t('syl.removeWeek', { week: w.week })}
+                      onClick={() => removeWeek(w.week)}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  );
+                  const planned = (
+                    <label className="field">
+                      <span>{t('syl.fPlanned')}</span>
+                      <input
+                        type="text"
+                        value={w.planned}
+                        maxLength={400}
+                        disabled={disabled}
+                        placeholder={t('syl.fPlannedPh')}
+                        onChange={(e) => updateWeek(w.week, { planned: e.target.value })}
+                      />
+                    </label>
+                  );
+                  const actual = w.status === 'different' && (
+                    <label className="field syl-week-actual">
+                      <span>{t('syl.fActual')}</span>
+                      <input
+                        type="text"
+                        value={w.actual}
+                        maxLength={400}
+                        disabled={disabled}
+                        placeholder={t('syl.fActualPh')}
+                        onChange={(e) => updateWeek(w.week, { actual: e.target.value })}
+                      />
+                    </label>
+                  );
+                  const note = (
+                    <label className="field">
+                      <span>{t('syl.fWeekNote')}</span>
+                      <input
+                        type="text"
+                        value={w.note}
+                        maxLength={200}
+                        disabled={disabled}
+                        placeholder={t('syl.fWeekNotePh')}
+                        onChange={(e) => updateWeek(w.week, { note: e.target.value })}
+                      />
+                    </label>
+                  );
                   return (
                     <div
                       key={w.week}
@@ -404,87 +511,60 @@ export default function SyllabusPanel({
                       data-current={isCurrent ? '1' : undefined}
                       data-open-past={isOpenPast ? '1' : undefined}
                     >
-                      <div className="syl-week-top">
-                        <div className="syl-week-meta">
-                          <strong>{t('syl.weekLabel', { week: w.week })}</strong>
-                          {dates && (
-                            <span className="syl-week-dates">
-                              {formatDate(dates.start, false, intlLocale)} – {formatDate(dates.end, false, intlLocale)}
-                            </span>
-                          )}
-                          {isCurrent && <span className="syl-pill">{t('syl.currentBadge')}</span>}
-                          {isOpenPast && <span className="syl-pill syl-pill-warn">{t('syl.openPastBadge')}</span>}
-                        </div>
-                        <div className="syl-actions-group">
-                          <div
-                            className="syl-status-group"
-                            role="group"
+                      {rows ? (
+                        <>
+                          {meta}
+                          {planned}
+                          <select
+                            className="syl-status-select"
                             aria-label={t('syl.statusAria', { week: w.week })}
+                            value={w.status}
+                            disabled={disabled}
+                            onChange={(e) => updateWeek(w.week, { status: e.target.value as SyllabusWeekStatus })}
                           >
                             {SYLLABUS_WEEK_STATUS.map((status) => (
-                              <button
-                                key={status}
-                                type="button"
-                                className="syl-status-btn"
-                                aria-pressed={w.status === status}
-                                disabled={disabled}
-                                onClick={() => updateWeek(w.week, { status })}
-                              >
+                              <option key={status} value={status}>
                                 {t(STATUS_KEYS[status])}
-                              </button>
+                              </option>
                             ))}
+                          </select>
+                          {note}
+                          {remove}
+                          {actual}
+                        </>
+                      ) : (
+                        <>
+                          <div className="syl-week-top">
+                            {meta}
+                            <div className="syl-actions-group">
+                              <div
+                                className="syl-status-group"
+                                role="group"
+                                aria-label={t('syl.statusAria', { week: w.week })}
+                              >
+                                {SYLLABUS_WEEK_STATUS.map((status) => (
+                                  <button
+                                    key={status}
+                                    type="button"
+                                    className="syl-status-btn"
+                                    aria-pressed={w.status === status}
+                                    disabled={disabled}
+                                    onClick={() => updateWeek(w.week, { status })}
+                                  >
+                                    {t(STATUS_KEYS[status])}
+                                  </button>
+                                ))}
+                              </div>
+                              {remove}
+                            </div>
                           </div>
-                          <button
-                            type="button"
-                            className="icon-button"
-                            disabled={disabled}
-                            aria-label={t('syl.removeWeek', { week: w.week })}
-                            onClick={() => removeWeek(w.week)}
-                          >
-                            <Trash2 size={15} aria-hidden="true" />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div className="syl-week-fields">
-                        <label className="field">
-                          <span>{t('syl.fPlanned')}</span>
-                          <input
-                            type="text"
-                            value={w.planned}
-                            maxLength={400}
-                            disabled={disabled}
-                            placeholder={t('syl.fPlannedPh')}
-                            onChange={(e) => updateWeek(w.week, { planned: e.target.value })}
-                          />
-                        </label>
-
-                        {w.status === 'different' && (
-                          <label className="field syl-week-actual">
-                            <span>{t('syl.fActual')}</span>
-                            <input
-                              type="text"
-                              value={w.actual}
-                              maxLength={400}
-                              disabled={disabled}
-                              placeholder={t('syl.fActualPh')}
-                              onChange={(e) => updateWeek(w.week, { actual: e.target.value })}
-                            />
-                          </label>
-                        )}
-
-                        <label className="field">
-                          <span>{t('syl.fWeekNote')}</span>
-                          <input
-                            type="text"
-                            value={w.note}
-                            maxLength={200}
-                            disabled={disabled}
-                            placeholder={t('syl.fWeekNotePh')}
-                            onChange={(e) => updateWeek(w.week, { note: e.target.value })}
-                          />
-                        </label>
-                      </div>
+                          <div className="syl-week-fields">
+                            {planned}
+                            {actual}
+                            {note}
+                          </div>
+                        </>
+                      )}
                     </div>
                   );
                 })}
@@ -594,30 +674,16 @@ export default function SyllabusPanel({
                   </span>
                 )}
               </div>
-              <div className="syl-actions-group">
-                {dirty && <span className="syl-unsaved">{t('syl.unsaved')}</span>}
-                {dirty && (
-                  <button
-                    type="button"
-                    className="text-button"
-                    disabled={disabled}
-                    data-testid="syllabus-discard"
-                    onClick={discardDraft}
-                  >
-                    {t('syl.discard')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={disabled}
-                  onClick={() => void handleSave()}
-                >
-                  {t('syl.save')}
-                </button>
-              </div>
+              {phone && saveActions}
             </div>
           </section>
+
+          {/* The bar stays in view while there are unsaved changes. */}
+          {!phone && (
+            <div className={`syl-save-bar ${dirty ? 'is-sticky' : ''}`} data-testid="syllabus-save-bar">
+              {saveActions}
+            </div>
+          )}
         </>
       )}
     </div>

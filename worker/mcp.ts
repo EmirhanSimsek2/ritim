@@ -35,9 +35,10 @@ import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
 
 // v3 Faz 3: Remote MCP (Model Context Protocol — Streamable HTTP, JSON-RPC 2.0) sunucusu.
-// Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append) + İzlence Silme (mcp-delete, ayrı izin).
+// Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append) + İzlence / Plan Bloğu Silme (mcp-delete, ayrı izin).
 // Prompt injection ve veri kaybına karşı toplu güncelleme ve geçmiş değiştirme araçları yoktur.
-// Single exception: syllabus edits (worker/mcp-syllabus-write.ts), whose delete tool requires mcp-delete and explicit user consent.
+// Exceptions: syllabus edits (worker/mcp-syllabus-write.ts) and single plan blocks (worker/mcp-plan.ts); their delete tools
+// require mcp-delete and explicit user consent.
 
 export interface McpEnv {
   DB: D1Database;
@@ -592,7 +593,7 @@ const CORE_TOOLS: ToolDef[] = [
   },
   {
     name: 'add_plan_block',
-    description: 'Append a planned task block to today or a future date (cannot alter past days).',
+    description: 'Append a planned task block to today or a future date (cannot alter past days). Returns the block with its id.',
     scope: 'mcp-append',
     inputSchema: {
       type: 'object',

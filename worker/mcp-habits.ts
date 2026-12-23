@@ -15,8 +15,9 @@ import {
   type HabitDay,
   type HabitLog,
 } from '../src/lib/model.ts';
-import { guardedDayWrite, guardedRowWrite } from './day-write.ts';
+import { guardedDayWrite, guardedRowWrite, hydrateDay } from './day-write.ts';
 import { loadMeta, registerMcpTool, type McpEnv } from './mcp.ts';
+import { planBlockView } from './mcp-plan.ts';
 
 // MCP tools for habits and daily records.
 // Read tools cover any past range; append tools only write to today or yesterday (Europe/Istanbul),
@@ -140,7 +141,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'get_daily_records',
   description:
-    'Get full daily records for a date range: mood/energy, free-text day note, sleep, reading, learnings, plan blocks, and study/activity entries. Defaults to the last 7 days; max 31 days.',
+    'Get full daily records for a date range: mood/energy, free-text day note, sleep, reading, learnings, plan blocks (with ids), and study/activity entries. Defaults to the last 7 days; max 31 days.',
   scope: 'mcp-read',
   inputSchema: {
     type: 'object',
@@ -160,7 +161,7 @@ registerMcpTool({
     const days = new Map(
       (daysRes.results as { day: string; payload: string }[]).map((r) => [
         r.day,
-        { ...blankDay(), ...(JSON.parse(r.payload) as Partial<Day>) } as Day,
+        hydrateDay(r.day, JSON.parse(r.payload)),
       ]),
     );
     const entries = (entriesRes.results as { payload: string }[]).map((r) => JSON.parse(r.payload) as Entry);
@@ -182,14 +183,7 @@ registerMcpTool({
         pages: day?.pages ?? null,
         book: day?.book || null,
         learnings: (day?.learnings ?? []).map((l) => ({ text: l.text, tag: l.tag ?? null })),
-        blocks: (day?.blocks ?? []).map((b) => ({
-          title: b.title,
-          start: b.start,
-          end: b.end,
-          category: b.category,
-          status: b.status,
-          subject: b.subject ?? null,
-        })),
+        blocks: (day?.blocks ?? []).map(planBlockView),
         entries: dayEntries.map((e) => ({
           id: e.id,
           kind: e.kind,
