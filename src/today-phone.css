@@ -1,6 +1,6 @@
 /* My day on phones. Hooked to .today-phone (usePhoneViewport), not to a media query: the hook also covers
    721-760px windows and landscape phones. Palette variables only; font sizes live next to their base rules. */
-.today-phone .focus-strip { min-height: 44px; margin-bottom: 12px; padding: 12px 14px; }
+.today-phone .focus-strip { min-height: 44px; margin-bottom: 12px; padding: 8px 14px; }
 .today-phone .card { margin-bottom: 12px; padding: 14px 16px; }
 .today-phone .card-heading { margin-bottom: 10px; }
 .today-phone .card-heading p { margin-top: 2px; }
@@ -8,6 +8,10 @@
 .today-phone .stat-card { padding: 10px 14px; }
 .today-phone .stat-card > strong { margin-top: 2px; }
 .today-phone .stat-card > p { margin-top: 2px; }
+.stat-action { display: flex; flex-direction: column; text-align: left; }
+.stat-card.stat-action > strong { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.stat-action > strong > svg { flex-shrink: 0; color: var(--muted); transition: transform 0.15s; }
+.stat-action[aria-expanded='true'] > strong > svg { transform: rotate(180deg); }
 
 /* Records: date controls on one line, title and "Add record" on the next. */
 .today-phone .daily-records .date-toolbar { margin-bottom: 6px; padding-bottom: 0; border-bottom: 0; }
@@ -20,8 +24,11 @@
 .today-phone .daily-records .card-heading > div { min-width: 0; }
 .today-phone .daily-records .card-heading > .button { flex-shrink: 0; min-height: 44px; padding-inline: 14px; font-size: 13px; }
 .today-phone .daily-records .empty { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 4px 0; text-align: left; }
-.today-phone .entry-row { padding: 12px 0; }
+.today-phone .entry-row { padding: 10px 0; }
+.today-phone button.entry-row { width: 100%; text-align: left; }
+.today-phone .entry-chevron { flex-shrink: 0; color: var(--muted); }
 .today-phone .entry-list-toggle { justify-content: center; width: 100%; min-height: 44px; }
+.today-phone .daily-note { padding: 10px 14px; }
 
 /* Morning and evening side by side. */
 .today-phone .checkin-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
@@ -33,7 +40,7 @@
 .today-phone .checkin-row small { margin-top: 3px; line-height: 1.5; }
 .today-phone .checkin-card > .button { min-height: 44px; margin-top: 10px; }
 
-.today-phone .exam { padding: 6px 0; }
+.today-phone .exam { padding: 4px 0; }
 .today-phone .exam p,
 .today-phone .exam > div > small { margin-top: 2px; }
 .today-phone .exam .icon-button { width: 44px; height: 44px; }
@@ -42,6 +49,9 @@
 
 .today-phone .sleep-night-feel { margin-top: 8px; }
 .today-phone .sleep-night-feel button { min-width: 44px; }
+
+.today-phone .learning-add { width: 100%; }
+.today-phone .learning-add + .learning-form { margin-top: 12px; }
 
 .today-more { margin-bottom: 12px; }
 .today-more > summary {

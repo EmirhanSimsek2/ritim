@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useId, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   BookOpen,
@@ -19,6 +19,7 @@ import LowStockCard from '../components/LowStockCard';
 import { resolveCourses } from '../lib/academics';
 import { usePhoneViewport } from '../lib/device';
 import { decimal } from '../lib/display';
+import { goalsAt, readingGoalStatus } from '../lib/goals';
 import type { InventoryClient } from '../lib/inventory-api';
 import type { LearningAction } from '../lib/learnings';
 import {
@@ -43,6 +44,7 @@ import Stat from './Stat';
 import TodayMore from './TodayMore';
 import WeekChartCard from './WeekChartCard';
 import { useTrackerFormat, type Summary } from './shared';
+import '../today.css';
 import '../today-phone.css';
 
 // Academic calendar strip: its own small lazy chunk, loaded only when a calendar exists.
@@ -81,6 +83,113 @@ export type TodayViewProps = {
   onOpenProject: (projectId: string | null) => void;
 };
 
+/**
+ * My day: the four summary boxes and the night card. On phones the boxes replace separate cards: the sleep box
+ * shows / hides the night card and the reading box opens the reading form. Give it a per-day `key` there.
+ */
+function TodayStats({
+  state,
+  day,
+  date,
+  daily,
+  phone,
+  saving,
+  readOnly,
+  onOpenReading,
+  onSleepFeel,
+}: Pick<TodayViewProps, 'state' | 'day' | 'date' | 'saving' | 'readOnly' | 'onSleepFeel'> & {
+  daily: Summary;
+  phone: boolean;
+  onOpenReading: () => void;
+}) {
+  const { t, intl, dur } = useTrackerFormat();
+  const sleepCardId = useId();
+  // Only the first value looks at the rating: rating the night must not close the card under the finger.
+  const [sleepOpen, setSleepOpen] = useState(date === today() && !day.sleepQuality);
+  const isFutureDay = date > today();
+  const hasSleepCard =
+    !isFutureDay &&
+    (date === today() || getSleepHours(day, date) !== null || !!day.sleepQuality || !!day.sleepTrouble);
+  const sleepCard = hasSleepCard && (
+    <Suspense fallback={null}>
+      <SleepNightCard day={day} date={date} disabled={saving || readOnly} onChange={onSleepFeel} />
+    </Suspense>
+  );
+  const readingGoal = goalsAt(state, date)?.pages ?? null;
+  const readingStatus = readingGoalStatus(day.pages, readingGoal, { date });
+  const readingGoalNote =
+    readingStatus === 'met'
+      ? t('today.readingMet')
+      : readingStatus === 'missed'
+        ? t('today.readingMissed')
+        : readingStatus === 'progress'
+          ? t('today.readingTarget', { done: day.pages ?? 0, goal: readingGoal ?? 0 })
+          : '';
+  return (
+    <>
+      <section className="stats-grid">
+        <Stat
+          icon={<BookOpen size={19} />}
+          label={t('today.statStudy')}
+          value={dur(daily.studySeconds)}
+          note={t('today.statStudyNote', { count: daily.study.length })}
+          color="green"
+        />
+        <Stat
+          icon={<Clock3 size={19} />}
+          label={t('today.statOther')}
+          value={
+            daily.activityCount > 0 &&
+            daily.activityCount === daily.untimedActivities
+              ? t('today.durationUnknown')
+              : dur(daily.activitySeconds)
+          }
+          note={
+            daily.untimedActivities
+              ? t('today.otherNoteUntimed', {
+                  count: daily.activityCount,
+                  untimed: daily.untimedActivities,
+                })
+              : t('today.otherNote')
+          }
+          color="purple"
+        />
+        <Stat
+          icon={<Moon size={19} />}
+          label={t('today.statSleep')}
+          value={
+            getSleepHours(day, date) === null
+              ? '—'
+              : t('today.sleepHours', { hours: decimal(getSleepHours(day, date)!) })
+          }
+          note={
+            day.bedtime && day.wake && day.sleepDate
+              ? `${formatDate(day.sleepDate, false, intl)} ${day.bedtime} → ${formatDate(date, false, intl)} ${day.wake}`
+              : day.bedtime || day.wake
+                ? t('today.sleepIncomplete')
+                : t('today.sleepDefault')
+          }
+          color="blue"
+          action={
+            phone && hasSleepCard
+              ? { onClick: () => setSleepOpen(!sleepOpen), expanded: sleepOpen, controls: sleepCardId }
+              : undefined
+          }
+        />
+        <Stat
+          icon={<BookOpenText size={19} />}
+          label={t('today.statReading')}
+          value={day.pages === null ? '—' : t('today.pages', { count: day.pages })}
+          note={(phone ? [readingGoalNote, day.book].filter(Boolean).join(' · ') : day.book) || t('today.pagesNote')}
+          color="peach"
+          action={phone && !isFutureDay && !readOnly ? { onClick: onOpenReading } : undefined}
+        />
+      </section>
+      {phone ? <div id={sleepCardId}>{sleepOpen && sleepCard}</div> : sleepCard}
+    </>
+  );
+}
+
 /** Günüm sekmesi: günün kayıtları, özet kartları, hafta grafiği ve günlük kartlar. */
 export default function TodayView({
   state,
@@ -109,7 +218,7 @@ export default function TodayView({
   onAddProjectToPlan,
   onOpenProject,
 }: TodayViewProps) {
-  const { t, intl, dur } = useTrackerFormat();
+  const { t, intl } = useTrackerFormat();
   const courses = resolveCourses(state);
   const isFutureDay = date > today(),
     daily = summarise(state, date, date);
@@ -227,63 +336,18 @@ export default function TodayView({
           </div>
         )}
       </section>
-      <section className="stats-grid">
-        <Stat
-          icon={<BookOpen size={19} />}
-          label={t('today.statStudy')}
-          value={dur(daily.studySeconds)}
-          note={t('today.statStudyNote', { count: daily.study.length })}
-          color="green"
-        />
-        <Stat
-          icon={<Clock3 size={19} />}
-          label={t('today.statOther')}
-          value={
-            daily.activityCount > 0 &&
-            daily.activityCount === daily.untimedActivities
-              ? t('today.durationUnknown')
-              : dur(daily.activitySeconds)
-          }
-          note={
-            daily.untimedActivities
-              ? t('today.otherNoteUntimed', {
-                  count: daily.activityCount,
-                  untimed: daily.untimedActivities,
-                })
-              : t('today.otherNote')
-          }
-          color="purple"
-        />
-        <Stat
-          icon={<Moon size={19} />}
-          label={t('today.statSleep')}
-          value={
-            getSleepHours(day, date) === null
-              ? '—'
-              : t('today.sleepHours', { hours: decimal(getSleepHours(day, date)!) })
-          }
-          note={
-            day.bedtime && day.wake && day.sleepDate
-              ? `${formatDate(day.sleepDate, false, intl)} ${day.bedtime} → ${formatDate(date, false, intl)} ${day.wake}`
-              : day.bedtime || day.wake
-                ? t('today.sleepIncomplete')
-                : t('today.sleepDefault')
-          }
-          color="blue"
-        />
-        <Stat
-          icon={<BookOpenText size={19} />}
-          label={t('today.statReading')}
-          value={day.pages === null ? '—' : t('today.pages', { count: day.pages })}
-          note={day.book || t('today.pagesNote')}
-          color="peach"
-        />
-      </section>
-      {!isFutureDay && (date === today() || getSleepHours(day, date) !== null || !!day.sleepQuality || !!day.sleepTrouble) && (
-        <Suspense fallback={null}>
-          <SleepNightCard day={day} date={date} disabled={saving || readOnly} onChange={onSleepFeel} />
-        </Suspense>
-      )}
+      <TodayStats
+        key={phone ? date : 'desktop'}
+        state={state}
+        day={day}
+        date={date}
+        daily={daily}
+        phone={phone}
+        saving={saving}
+        readOnly={readOnly}
+        onOpenReading={() => onOpenModal('reading')}
+        onSleepFeel={onSleepFeel}
+      />
     </>
   );
   const checkin = (
@@ -303,13 +367,15 @@ export default function TodayView({
   const hasHabits = showHabits && !!state.habits.length;
   const rest = (
     <>
-      <ReadingCard
-        state={state}
-        day={day}
-        date={date}
-        disabled={isFutureDay || readOnly}
-        onOpenReading={() => onOpenModal('reading')}
-      />
+      {!phone && (
+        <ReadingCard
+          state={state}
+          day={day}
+          date={date}
+          disabled={isFutureDay || readOnly}
+          onOpenReading={() => onOpenModal('reading')}
+        />
+      )}
       {hasHabits && (
         <button
           className="habit-home-link"
@@ -326,10 +392,12 @@ export default function TodayView({
       <LearningsCard
         key={date}
         items={day.learnings ?? []}
+        courses={courses}
         activities={state.activities}
         isFutureDay={isFutureDay}
         saving={saving}
         readOnly={readOnly}
+        collapsible={phone}
         onChange={onChangeLearning}
       />
       <ActiveProjectsCard
@@ -349,7 +417,6 @@ export default function TodayView({
   // Branch in JS, not with CSS display:none, so no card is ever mounted twice.
   if (phone) {
     const contents = [
-      t('today.statReading'),
       ...(hasHabits ? [t('nav.habits')] : []),
       t('learn.title'),
       ...(activeProjects(state.projects ?? []).length ? [t('nav.projects')] : []),

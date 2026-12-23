@@ -27,6 +27,7 @@ type FormSubmit = (form: HTMLFormElement) => void;
 /** Modal formlarının gönderim / silme işleyicileri (hepsi Tracker'daki state mantığını çağırır). */
 export type TrackerModalHandlers = {
   submitEntry: FormSubmit;
+  deleteEntry: (entry: Entry) => void;
   submitReading: FormSubmit;
   clearReading: FormSubmit;
   submitDay: FormSubmit;
@@ -64,6 +65,7 @@ export default function TrackerModal({
   onClose: () => void;
   onClearError: () => void;
 }) {
+  const editedEntry = modal.type === 'entry' && !modal.fromTimer ? modal.entry : undefined;
   const { t, intl } = useTrackerFormat();
   const lt = useLocalizeText();
   const recentBooks = useMemo(
@@ -90,7 +92,7 @@ export default function TrackerModal({
             )}
             <h2 id="modal-title">
               {modal.type === 'entry'
-                ? modal.entry && !modal.fromTimer
+                ? editedEntry
                   ? t('trk.titleEntryEdit')
                   : t('trk.titleEntryNew')
                 : modal.type === 'day'
@@ -148,6 +150,7 @@ export default function TrackerModal({
             date={date}
             saving={saving || readOnly}
             submit={handlers.submitEntry}
+            onDelete={editedEntry && (() => handlers.deleteEntry(editedEntry))}
             planTitle={
               modal.fromTimer && state.timer?.planId
                 ? state.timer.topic
