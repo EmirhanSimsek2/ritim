@@ -1,39 +1,38 @@
-# Report: My day on phones: no duplicate cards, honest buttons, lighter rows  Branch: feat/phone-today-2  Commit: 72c63c8  Implementer: Claude Code
+# Report: Phone UI, the rest of the audit  Branch: feat/phone-nav  Commit: 28dcaf9  Implementer: Claude Code (4 subagents, reviewed by the parent)
 
 ## Özet
-Telefonda okuma kartı kalktı, okuma kutusu formu açıyor; uyku kutusu uyku kartını açıp kapatıyor. Kayıt satırının tamamı düzenleme düğmesi, silme formun içinde. Öğrenme formu "+ Ekle" ile açılıyor.
-Her genişlikte: Sabah / Akşam satırları günlüğü açıyor, kayıt formunda "Sil" var, etiket listesi senin derslerini gösteriyor, tarih alanında tek takvim ikonu var.
-4 kayıt ve sayaçla 360x740 artık 2,94 ekran (önce 3,27). İkona dokununca tarih seçicinin açıldığı test panelinde görülemedi; bunu sen dene.
+Telefon denetiminin kalan maddeleri yapıldı: alt menü ve + Kıvılcım (O2, O3, O9, D2), Odaklan (O10), Notlar ve Projeler (O11), Ayarlar (O7),
+proje kartı (O8). D4 kısmen yapıldı, D1 bilerek yapılmadı. Masaüstü aynı kaldı; hiçbir özellik, sekme veya ayar kaldırılmadı.
 
 ## Changed
-- `src/tracker/TodayView.tsx` — local `TodayStats` (boxes + night card, per-day `key` on phones only); `ReadingCard` is desktop only.
-- `src/tracker/Stat.tsx` — optional `action`; without it the same `<article>` as before.
-- `src/tracker/CheckinCard.tsx`, `src/globals.css` — rows are buttons; evening icon colour by class.
-- `src/tracker/EntryList.tsx` — phone row is one button, plain while offline / saving. Because the row is replaced while saving, it takes focus back itself when the form closes.
-- `src/components/EntryForm.tsx`, `src/tracker/{TrackerModal.tsx,useEntryForms.ts}` — "Sil"; `removeEntry` now returns whether it deleted.
-- `src/components/{LearningsCard,LearningReviewCard}.tsx`, `src/lib/learnings.ts` — `collapsible` form, user's courses in list and names. `ReviewView.tsx` needed no change (it already passes `state`).
-- `src/today.css` (new) — date icon, check-in button, 44 px wide "Sil". The input box reaches over our icon: Chrome paints an indicator outside the input but gives it no clicks there.
-- `src/today-phone.css` — new button styles; slightly tighter strip, rows, exams and day note (English was 3.04 screens before).
-- `tests/today-phone.test.mjs` (new, 11 tests), `tests/smoke/today-phone.smoke.mjs` (only the reading-card lines replaced, new steps added). No new i18n keys.
+- `src/tracker/{nav.ts,TrackerNav.tsx,TrackerModal.tsx}`, `src/Tracker.tsx`, `workspace.css`, `palettes.css` — bar order, short labels, active "More", open tab
+  marked in the menu, settings separator, tab name in the top bar, sync text collapses to its icon when all is saved, no footer slogan on phones.
+- `src/components/QuickCapture.tsx`, `src/lib/mobile-viewport.ts`, `quick-capture.css` — 48 px button; `nextScrollHide` / `watchShellScroll`.
+- `src/components/FocusView.tsx`, `src/focus-phone.css` — 52 px timer, topic and method in a closed but mounted `<details>`.
+- `src/notes/{NotesView,PhoneNoteFilters,SpaceFilterMenu}.tsx`, `src/notes-phone.css` — no space strip on phones, "Filtrele" button; the picker's
+  accessible name now includes the chosen space (desktop too).
+- `src/projects/{ProjectsView,ProjectsPhoneBar}.tsx`, `src/projects-phone.css` — create form and kind filters behind buttons.
+- `src/components/{SettingsView,SettingsGroup}.tsx`, `src/settings-phone.css` — sync card on top, four groups, cards load on first open.
+- `src/active-projects.css` — 44 px tap areas. `src/i18n/{tr,en}/{shell,today,notes,projects,settings}.ts` — new strings.
 
 ## Verification
-- `npm test`: 935 pass, 0 fail. After the last CSS trim, run in two halves: 533 + 402 pass; the second half first had 1 failure and passed on rerun (see Risks).
-- `npm run test:smoke`: 24 pass, 0 fail. `npm run build`: pass; after the last CSS trim `vite build` and `tsc --noEmit` pass.
-- First bundle: 248.78 kB gzip (before: 247.98 kB). First CSS: 20.96 kB gzip (before: 20.76 kB).
-- `/onizleme`, 4 entries + timer, night card open, preview banner included: 360x740 TR 2.94, EN 2.99 screens; 375x812 TR 2.63.
-- My day at 360 and 375: no sideways overflow, no visible text under 12 px, targets >= 44 px except the Projects card (see Risks).
-- 1280: reading card, open learnings form and Edit / Delete are still there, no box is a button; typing a day in the date field works. Not compared with `main` pixel by pixel.
+- `npm test` 963 pass, 0 fail. `npm run test:smoke` 29 pass, 0 fail (5 new). `npx tsc --noEmit` clean; `npm run build` pass (`npx vite build` after the last CSS edits).
+- First bundle 249.87 kB gzip (was 248.78), first CSS 21.38 kB (was 20.96).
+- Browser, `/onizleme` (desktop Chromium, emulated size): 375x812 TR dark, 360x740 EN light and TR light, 1280x800 TR light. No sideways page overflow on any tab.
+  Screens at 375x812, before → after: Settings 5.62 → 1.31, Focus 1.89 → 1.46, Projects 1.80 → 1.61, Notes 1.66 → 1.57.
+  Without the demo banner "Start" ends at 532 px at 360x740; the bar starts at 670 px. Project card tap areas hit-tested at ±21 px.
 
 ## Senin deneyeceklerin
-1. Telefonda ve bilgisayarda tarih alanındaki takvim ikonuna dokun: tarih seçici açılmalı.
-2. Uyku kutusuna dokun, geceyi değerlendir: kart açık kalmalı, kutuya yeniden dokununca kapanmalı.
-3. Bir kayıt satırına dokun, "Sil" de, sonra "Geri al".
-4. "Daha fazla" › "+ Ekle": listede kendi derslerin olmalı.
+- Telefonda aşağı kaydır: + Kıvılcım gizlenmeli, yukarı kaydırınca dönmeli.
+- Odaklan: "Ayrıntı ekle"yi açmadan başlat, bitirince kayıt formunda konu boş olmalı.
+- Ayarlar: Bağlantılar'ı aç; kartlar yüklenmeli. Notlar: alan seç, Filtrele ile öncelik seç, etiketten kaldır.
 
 ## Risks / open questions
-- The browser pane opened no date picker, not even for an untouched date field, so only the click target was confirmed (the input receives it). Firefox keeps its own icon.
-- Focus projects card, inside "Daha fazla": project names are 19 px tall and step boxes 22 px. They were like this before and `active-projects.css` is out of scope.
-- `tests/worker-hardening.test.mjs:319` failed once in 4 full passes, then passed 25 single runs. Likely cause (not proven): it forbids `aaaa|bbbb` in a log that also holds random request ids. Not touched.
+- Not tried on a real iPhone (touch, safe area, keyboard).
+- D1 not done: a full-height timeline opened at 00:00 on phones, made the page about 630 px longer and scrolled the jump buttons away.
+- D4: the refresh button stays in the phone top bar, because records do not reload when the app comes back to the front. The 84 px footer
+  space stays, because `tests/mobile-modal-layout.test.mjs` pins it.
+- Theme Studio light dots (24-34 px) and the Day plan date input (34 px) are still below 44 px.
 
 ## Next step
-Review with `/incele`.
+Try it on the phone, then review with `/incele` if wanted.
