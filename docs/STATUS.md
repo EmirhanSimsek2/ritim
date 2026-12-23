@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `de866356-9f61-4f9b-a975-820ab986ab49`** (2026-12-23, `main` at `db4bee8`: calmer phone menu, Focus, Notes, Projects and Settings; no migration).
-- Rollback target: `bd46d520-4c76-4144-9942-8fd3077d488c` (UI only, no data effect). Backup: `ritim-yedek-TELEFON-MENU-ONCESI-2026-12-23.sql`.
+- Current: **Version `f6d5870e-716c-42f5-bcb1-d75050437947`** (2026-12-23, `feat/desktop-tablet-ui` at `aace980`: desktop and tablet UI audit; no migration).
+- Rollback target: `de866356-9f61-4f9b-a975-820ab986ab49` (UI only, no data effect). Backup: `ritim-yedek-MASAUSTU-TABLET-ONCESI-2026-12-23.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
