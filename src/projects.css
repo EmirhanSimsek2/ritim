@@ -1036,3 +1036,21 @@
     min-height: 40px;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .project-status-pill,
+  .projects-filter-pill span,
+  .project-kind-pill,
+  .project-due-pill,
+  .project-stale-bar,
+  .project-stale-bar .text-button,
+  .projects-meta-field,
+  .projects-park-box,
+  .projects-next-pill { font-size: 12px; }
+  .projects-note,
+  .project-card-next,
+  .project-card-park-note,
+  .projects-steps-empty,
+  .projects-step-text { font-size: 14px; }
+}

@@ -47,3 +47,12 @@
   .academic-calendar .academic-form { grid-template-columns: 1fr 1fr; }
   .academic-calendar .academic-span-2 { grid-column: 1 / -1; }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .calendar-label small,
+  .calendar-kind,
+  .academic-dates .calendar-kind { font-size: 12px; }
+  .academic-calendar .academic-empty p,
+  .academic-dates { font-size: 14px; }
+}

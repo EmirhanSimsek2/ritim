@@ -94,6 +94,17 @@
   .academic-form { grid-template-columns: 1fr 1fr; }
   .academic-span-2 { grid-column: 1 / -1; }
   .academic-table th,
-  .academic-table td { padding: 10px 7px; font-size: 11px; }
+  .academic-table td { padding: 10px 7px; font-size: 12px; }
   .academic-table td:nth-child(2) { min-width: 140px; }
+}
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .academic-stat small,
+  .academic-stat span,
+  .academic-badge,
+  .academic-table small,
+  .academic-status,
+  .academic-sim-result small { font-size: 12px; }
+  .academic-empty p:first-child { font-size: 14px; }
 }

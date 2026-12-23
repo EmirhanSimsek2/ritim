@@ -1721,3 +1721,31 @@ button.idea-card-tag.selected {
     font-size: 16px;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .notes-count,
+  .notes-space-menu-heading,
+  .notes-space-menu-count,
+  .notes-list-count,
+  .notes-space-chip small,
+  .notes-rail-code,
+  .notes-rail-badge,
+  .note-card-flags,
+  .note-kind-badge,
+  .note-card-space,
+  .note-card-priority,
+  .note-space-pill,
+  .note-meta-pill,
+  .note-card-tag,
+  .notes-audio-item-meta small,
+  .note-doc-code-lang,
+  .notes-color-picker > span,
+  .idea-stage-step,
+  .idea-card-tag,
+  .notes-space-project-badge { font-size: 12px; }
+  .note-card-excerpt,
+  .notes-audio-summary,
+  .notes-audio-transcript,
+  .idea-card-title { font-size: 14px; }
+}

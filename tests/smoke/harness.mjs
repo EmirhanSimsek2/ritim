@@ -71,7 +71,12 @@ export const TABS = [
 ];
 
 export async function mountPreview(url, readySelector, options = {}) {
-  const win = new Window({ url, width: 1280, height: 900 });
+  const win = new Window({ url, width: options.width ?? 1280, height: 900 });
+  if (options.width) {
+    // happy-dom cannot match a comma-separated media query; the first part (max-width) of the phone query is enough.
+    const matchMedia = win.matchMedia.bind(win);
+    win.matchMedia = (query) => matchMedia(query.split(',')[0].trim());
+  }
   const root = win.document.createElement('div');
   root.id = 'root';
   win.document.body.appendChild(root);

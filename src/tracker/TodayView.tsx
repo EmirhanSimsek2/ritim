@@ -1,31 +1,24 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import {
   ArrowRight,
-  ArrowUpRight,
   BookOpen,
   BookOpenText,
   CalendarDays,
-  Check,
   ChevronLeft,
   ChevronRight,
   Clock3,
   Mail,
   Moon,
-  Pencil,
-  Play,
   Plus,
-  Smile,
   Sprout,
-  Sun,
 } from 'lucide-react';
 import ActiveProjectsCard from '../components/ActiveProjectsCard';
-import Empty from '../components/Empty';
 import LearningReviewCard from '../components/LearningReviewCard';
 import LearningsCard from '../components/LearningsCard';
 import LowStockCard from '../components/LowStockCard';
 import { resolveCourses } from '../lib/academics';
-import { decimal, localizedSubject } from '../lib/display';
-import { goalsAt, readingGoalStatus } from '../lib/goals';
+import { usePhoneViewport } from '../lib/device';
+import { decimal } from '../lib/display';
 import type { InventoryClient } from '../lib/inventory-api';
 import type { LearningAction } from '../lib/learnings';
 import {
@@ -39,13 +32,18 @@ import {
   type Exam,
   type TrackerState,
 } from '../lib/model';
-import type { Project } from '../lib/projects';
+import { activeProjects, type Project } from '../lib/projects';
 import type { SleepFeelPatch } from '../components/SleepNightCard';
-import { collectExtraDeadlines } from '../lib/upcoming-deadlines';
+import CheckinCard from './CheckinCard';
 import EntryList from './EntryList';
+import FocusStrip from './FocusStrip';
+import HorizonCard from './HorizonCard';
+import ReadingCard from './ReadingCard';
 import Stat from './Stat';
-import WeekChart from './WeekChart';
+import TodayMore from './TodayMore';
+import WeekChartCard from './WeekChartCard';
 import { useTrackerFormat, type Summary } from './shared';
+import '../today-phone.css';
 
 // Academic calendar strip: its own small lazy chunk, loaded only when a calendar exists.
 const AcademicDatesStrip = lazy(() => import('../academic/AcademicDatesStrip'));
@@ -114,15 +112,26 @@ export default function TodayView({
   const { t, intl, dur } = useTrackerFormat();
   const courses = resolveCourses(state);
   const isFutureDay = date > today(),
-    daily = summarise(state, date, date),
-    weekEnd = shiftDate(week, 6);
+    daily = summarise(state, date, date);
   const timer = state.timer;
   const showDay = (d: string) => {
     onChangeDate(d);
     onNavigate('today');
   };
-  return (
+  const phone = usePhoneViewport();
+  const addEntryButton = (
+    <button
+      className="button primary"
+      disabled={isFutureDay || readOnly}
+      onClick={() => onOpenEntry()}
+    >
+      <Plus size={17} />
+      {t('today.addEntry')}
+    </button>
+  );
+  const top = (
     <>
+      {timer && <FocusStrip timer={timer} courses={courses} elapsedMs={elapsedMs} onNavigate={onNavigate} />}
       {showNotifications && urgentMailCount > 0 && (
         <div className="mail-banner" role="status" data-testid="mail-urgent-banner">
           <span className="mail-banner-left">
@@ -180,14 +189,7 @@ export default function TodayView({
               </button>
             )}
           </div>
-          <button
-            className="button primary"
-            disabled={isFutureDay || readOnly}
-            onClick={() => onOpenEntry()}
-          >
-            <Plus size={17} />
-            {t('today.addEntry')}
-          </button>
+          {!phone && addEntryButton}
         </div>
         {isFutureDay && (
           <p className="helper">{t('today.futureHelp')}</p>
@@ -195,17 +197,26 @@ export default function TodayView({
         <div className="card-heading">
           <div>
             <h2>{t('today.entriesTitle')}</h2>
-            <p>{formatDate(date, true, intl)}</p>
+            <p>
+              {formatDate(date, true, intl)}
+              {phone && ` · ${t('today.entryCount', { count: daily.entries.length })}`}
+            </p>
           </div>
-          <span className="pill">
-            {t('today.entryCount', { count: daily.entries.length })}
-          </span>
+          {phone ? (
+            addEntryButton
+          ) : (
+            <span className="pill">
+              {t('today.entryCount', { count: daily.entries.length })}
+            </span>
+          )}
         </div>
         <EntryList
+          key={date}
           entries={daily.entries}
           courses={courses}
           saving={saving}
           readOnly={readOnly}
+          collapsed={phone}
           onEdit={onOpenEntry}
           onDelete={onDeleteEntry}
         />
@@ -216,7 +227,6 @@ export default function TodayView({
           </div>
         )}
       </section>
-
       <section className="stats-grid">
         <Stat
           icon={<BookOpen size={19} />}
@@ -274,228 +284,33 @@ export default function TodayView({
           <SleepNightCard day={day} date={date} disabled={saving || readOnly} onChange={onSleepFeel} />
         </Suspense>
       )}
-      <div className="dashboard-grid">
-        <section className="card chart-card">
-          <div className="card-heading">
-            <div>
-              <h2>{t('today.weekTitle')}</h2>
-              <p>
-                {formatDate(week, false, intl)} – {formatDate(weekEnd, false, intl)}
-              </p>
-            </div>
-            <button
-              className="text-button"
-              onClick={() => onNavigate('review')}
-            >
-              {t('today.details')} <ArrowUpRight size={15} />
-            </button>
-          </div>
-          <WeekChart state={state} week={week} selected={date} onSelectDay={showDay} />
-          <div className="chart-legend">
-            <span>
-              <i className="green-dot" />
-              {t('today.legendStudy')}
-            </span>
-            <span>
-              <i className="purple-dot" />
-              {t('today.legendOther')}
-            </span>
-            <small>
-              {report.untimedActivities
-                ? t('today.untimedExcluded', { count: report.untimedActivities })
-                : t('today.onlyRecorded')}
-            </small>
-          </div>
-        </section>
-        <section className="card checkin-card">
-          <div className="card-heading">
-            <div>
-              <h2>{t('today.moodTitle')}</h2>
-              <p>{t('today.moodHelp')}</p>
-            </div>
-            <Smile size={21} />
-          </div>
-          <div className="checkin-row">
-            <Sun size={20} />
-            <div>
-              <strong>{t('today.morning')}</strong>
-              <small>
-                {t('today.energyMood', {
-                  energy: day.amEnergy === null ? '—' : day.amEnergy + '/5',
-                  mood: day.amMood === null ? '—' : day.amMood + '/5',
-                })}
-              </small>
-            </div>
-            <span
-              className={
-                day.amEnergy !== null || day.amMood !== null
-                  ? 'check-circle done'
-                  : 'check-circle'
-              }
-            >
-              {day.amEnergy !== null || day.amMood !== null ? (
-                <Check size={13} />
-              ) : (
-                <Plus size={13} />
-              )}
-            </span>
-          </div>
-          <div className="checkin-row">
-            <Moon size={20} />
-            <div>
-              <strong>{t('today.evening')}</strong>
-              <small>
-                {t('today.energyMood', {
-                  energy: day.pmEnergy === null ? '—' : day.pmEnergy + '/5',
-                  mood: day.pmMood === null ? '—' : day.pmMood + '/5',
-                })}
-              </small>
-            </div>
-            <span
-              className={
-                day.pmEnergy !== null || day.pmMood !== null
-                  ? 'check-circle done'
-                  : 'check-circle'
-              }
-            >
-              {day.pmEnergy !== null || day.pmMood !== null ? (
-                <Check size={13} />
-              ) : (
-                <Plus size={13} />
-              )}
-            </span>
-          </div>
-          <button
-            className="button secondary full"
-            disabled={isFutureDay || readOnly}
-            onClick={() => onOpenModal('day')}
-          >
-            <Plus size={16} />
-            {t('today.fillDiary')}
-          </button>
-        </section>
-      </div>
-      <section className="card">
-        <div className="card-heading">
-          <div>
-            <h2>{t('today.horizonTitle')}</h2>
-          </div>
-          <CalendarDays size={20} />
-        </div>
-        {upcoming.slice(0, 3).map(examCard)}
-        {collectExtraDeadlines({
-          projects: state.projects ?? [],
-          courses,
-          todayDate: today(),
-        })
-          .slice(0, 2)
-          .map((item) => (
-            <div className="exam" key={item.id} data-testid="today-extra-deadline">
-              <span className="exam-date">
-                <strong>{new Date(item.date + 'T12:00Z').getUTCDate()}</strong>
-                <small>
-                  {new Date(item.date + 'T12:00Z').toLocaleDateString(intl, { month: 'short' })}
-                </small>
-              </span>
-              <div>
-                <strong>{item.title}</strong>
-                <p>
-                  {t('courses.deadlineProject')}
-                  {item.subtitle ? ` · ${item.subtitle}` : ''}
-                </p>
-                <small>{formatDate(item.date, false, intl)}</small>
-              </div>
-              {item.kind === 'project' && (
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={t('courses.openProject')}
-                  onClick={() => onOpenProject(item.projectId)}
-                >
-                  <ArrowRight size={15} />
-                </button>
-              )}
-            </div>
-          ))}
-        {!upcoming.length &&
-          collectExtraDeadlines({ projects: state.projects ?? [], courses, todayDate: today() }).length === 0 && (
-            <Empty>{t('today.noExams')}</Empty>
-          )}
-        <button
-          className="text-button card-link"
-          onClick={() => onNavigate('courses')}
-        >
-          {t('today.openCalendar')} <ArrowRight size={16} />
-        </button>
-      </section>
-      {(() => {
-        const dayGoal = goalsAt(state, date);
-        const readingGoal = dayGoal?.pages ?? null;
-        const readingStatus = readingGoalStatus(day.pages, readingGoal, { date });
-        return (
-          <section className="card reading-card" data-reading-status={readingStatus}>
-            <div className="card-heading">
-              <div>
-                <h2>{t('today.statReading')}</h2>
-                <p>{formatDate(date, true, intl)}</p>
-              </div>
-              <BookOpenText size={21} />
-            </div>
-            <p className="reading-total">
-              {day.pages === null
-                ? t('today.readingNone')
-                : t('today.pages', { count: day.pages })}
-            </p>
-            {readingGoal !== null && readingGoal > 0 && readingStatus !== 'none' && (
-              <div className="reading-goal-row">
-                <span
-                  className={
-                    readingStatus === 'met'
-                      ? 'reading-goal-badge met'
-                      : readingStatus === 'missed'
-                        ? 'reading-goal-badge missed'
-                        : 'reading-goal-progress'
-                  }
-                  data-testid="reading-goal-status"
-                >
-                  {readingStatus === 'met'
-                    ? t('today.readingMet')
-                    : readingStatus === 'missed'
-                      ? t('today.readingMissed')
-                      : t('today.readingTarget', {
-                          done: day.pages ?? 0,
-                          goal: readingGoal,
-                        })}
-                </span>
-                {(readingStatus === 'met' || readingStatus === 'missed') && (
-                  <small className="reading-goal-ratio">
-                    {t('today.readingTarget', {
-                      done: day.pages ?? 0,
-                      goal: readingGoal,
-                    })}
-                  </small>
-                )}
-              </div>
-            )}
-            {day.book && <p className="reading-book">{day.book}</p>}
-            <button
-              className="button secondary full"
-              disabled={isFutureDay || readOnly}
-              onClick={() => onOpenModal('reading')}
-            >
-              {day.pages !== null || day.book ? (
-                <Pencil size={16} />
-              ) : (
-                <Plus size={16} />
-              )}
-              {day.pages !== null || day.book
-                ? t('today.readingEdit')
-                : t('today.readingAdd')}
-            </button>
-          </section>
-        );
-      })()}
-      {showHabits && !!state.habits.length && (
+    </>
+  );
+  const checkin = (
+    <CheckinCard day={day} disabled={isFutureDay || readOnly} onOpenDiary={() => onOpenModal('day')} />
+  );
+  const horizon = (
+    <HorizonCard
+      state={state}
+      courses={courses}
+      upcoming={upcoming}
+      phone={phone}
+      examCard={examCard}
+      onNavigate={onNavigate}
+      onOpenProject={onOpenProject}
+    />
+  );
+  const hasHabits = showHabits && !!state.habits.length;
+  const rest = (
+    <>
+      <ReadingCard
+        state={state}
+        day={day}
+        date={date}
+        disabled={isFutureDay || readOnly}
+        onOpenReading={() => onOpenModal('reading')}
+      />
+      {hasHabits && (
         <button
           className="habit-home-link"
           onClick={() => onNavigate('habits')}
@@ -506,25 +321,6 @@ export default function TodayView({
             <span>{t('today.habitsLinkHelp')}</span>
           </div>
           <ArrowRight size={17} />
-        </button>
-      )}
-      {timer && (
-        <button
-          className="focus-strip"
-          onClick={() => onNavigate('focus')}
-        >
-          <span className="focus-strip-icon">
-            <Play size={19} />
-          </span>
-          <div>
-            <strong>{t('today.activeSession')}</strong>
-            <span>
-              {localizedSubject(timer, t, courses)} · {dur(elapsedMs / 1000)}
-            </span>
-          </div>
-          <span>
-            {t('today.backToTimer')} <ArrowRight size={17} />
-          </span>
         </button>
       )}
       <LearningsCard
@@ -548,6 +344,42 @@ export default function TodayView({
       />
       <LearningReviewCard state={state} date={date} />
       {showLowStock && <LowStockCard client={inventoryClient} onOpenInventory={() => onNavigate('inventory')} />}
+    </>
+  );
+  // Branch in JS, not with CSS display:none, so no card is ever mounted twice.
+  if (phone) {
+    const contents = [
+      t('today.statReading'),
+      ...(hasHabits ? [t('nav.habits')] : []),
+      t('learn.title'),
+      ...(activeProjects(state.projects ?? []).length ? [t('nav.projects')] : []),
+      ...(showLowStock ? [t('lowStock.title')] : []),
+    ];
+    return (
+      <div className="today-phone">
+        {top}
+        {checkin}
+        {horizon}
+        <TodayMore contents={contents}>{rest}</TodayMore>
+      </div>
+    );
+  }
+  return (
+    <>
+      {top}
+      <div className="dashboard-grid">
+        <WeekChartCard
+          state={state}
+          date={date}
+          week={week}
+          report={report}
+          onNavigate={onNavigate}
+          onSelectDay={showDay}
+        />
+        {checkin}
+      </div>
+      {horizon}
+      {rest}
     </>
   );
 }

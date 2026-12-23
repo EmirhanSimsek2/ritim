@@ -80,3 +80,10 @@
   .syl-actions { flex-direction: column; align-items: stretch; }
   .syl-actions-group { justify-content: flex-end; }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .syl-course-code,
+  .syl-course-draft,
+  .syl-pill { font-size: 12px; }
+}

@@ -88,3 +88,9 @@
 @media (max-width: 720px) {
   .notif-panel { top: 60px; right: 12px; left: 12px; width: auto; max-height: calc(100dvh - 160px); }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .notif-empty,
+  .notif-body strong { font-size: 14px; }
+}

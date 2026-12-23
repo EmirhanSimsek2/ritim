@@ -140,3 +140,12 @@
     flex: 1 1 45%;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .inbox-triage-note > small,
+  .inbox-triage-section,
+  .inbox-triage kbd { font-size: 12px; }
+  .inbox-triage-note > p,
+  .inbox-triage-done p { font-size: 14px; }
+}

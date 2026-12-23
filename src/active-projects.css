@@ -143,3 +143,10 @@
     display: none;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .active-projects-pill { font-size: 12px; }
+  .active-projects-step,
+  .active-projects-step.is-empty { font-size: 14px; }
+}

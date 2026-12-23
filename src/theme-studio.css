@@ -512,3 +512,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .theme-studio-pad-modes button,
+  .theme-studio-dial-wrap small,
+  .theme-studio-zone-row small,
+  .theme-studio-templates-label,
+  .theme-studio-template-notice { font-size: 12px; }
+}

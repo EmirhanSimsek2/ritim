@@ -1,5 +1,4 @@
 .learnings-card { min-width: 0; }
-.focus-strip + .learnings-card { margin-top: 18px; }
 .learning-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .learning-form .field { margin: 0; }
 .learning-form .field input, .learning-form .field select { min-height: 44px; min-width: 0; max-width: 100%; }
@@ -23,4 +22,10 @@
   .learning-form-actions .button { flex: 1; }
   .learning-list > li { flex-wrap: wrap; }
   .learning-actions { width: 100%; justify-content: flex-end; }
+}
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .learning-tag { font-size: 12px; }
+  .learning-content p { font-size: 14px; }
 }

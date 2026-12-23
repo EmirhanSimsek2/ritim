@@ -269,3 +269,9 @@
   color: var(--green);
   font-size: 11.5px;
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .note-tasks-plan-title,
+  .note-tasks-plan .text-button { font-size: 12px; }
+}

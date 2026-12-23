@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import { Activity, BookOpen, Pencil, Trash2 } from 'lucide-react';
 import Empty from '../components/Empty';
 import { course, localizedSubject } from '../lib/display';
@@ -5,12 +6,18 @@ import type { Entry } from '../lib/model';
 import { LEARNING_KEYS } from '../lib/study';
 import { useTrackerFormat, type ResolvedCourses } from './shared';
 
-/** Günüm › seçili günün kayıtları (en yenisi üstte), düzenle / sil eylemleriyle. */
+const COLLAPSED_ROWS = 3;
+
+/**
+ * Günüm › seçili günün kayıtları (en yenisi üstte), düzenle / sil eylemleriyle.
+ * `collapsed` (phone): only the newest three until "Show all"; the parent resets it with a per-day `key`.
+ */
 export default function EntryList({
   entries,
   courses,
   saving,
   readOnly,
+  collapsed = false,
   onEdit,
   onDelete,
 }: {
@@ -18,13 +25,18 @@ export default function EntryList({
   courses: ResolvedCourses;
   saving: boolean;
   readOnly: boolean;
+  collapsed?: boolean;
   onEdit: (entry: Entry) => void;
   onDelete: (entry: Entry) => void;
 }) {
   const { t, dur } = useTrackerFormat();
+  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
+  const newestFirst = [...entries].reverse();
+  const collapsible = collapsed && entries.length > COLLAPSED_ROWS;
   return entries.length ? (
-    <div className="entry-list">
-      {[...entries].reverse().map((e) => (
+    <div className="entry-list" id={listId}>
+      {(collapsible && !showAll ? newestFirst.slice(0, COLLAPSED_ROWS) : newestFirst).map((e) => (
         <div className="entry-row" key={e.id} data-entry-id={e.id}>
           <span
             className="entry-icon"
@@ -89,6 +101,17 @@ export default function EntryList({
           </div>
         </div>
       ))}
+      {collapsible && (
+        <button
+          type="button"
+          className="text-button entry-list-toggle"
+          aria-expanded={showAll}
+          aria-controls={listId}
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll ? t('today.showFewer') : t('today.showAll', { count: entries.length })}
+        </button>
+      )}
     </div>
   ) : (
     <Empty>{t('today.empty')}</Empty>

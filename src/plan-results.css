@@ -262,7 +262,7 @@
     gap: 5px;
   }
   .plan-week-day > small {
-    font-size: 10px;
+    font-size: 12px;
   }
   .plan-week-track {
     max-width: 26px;
@@ -285,4 +285,16 @@
     flex-direction: column;
   }
   .plan-inline-outcome { min-height: 44px; max-width: 100%; }
+}
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .plan-result-heading > span,
+  .plan-result-legend,
+  .plan-week-day > strong,
+  .plan-backlog > summary small,
+  .plan-backlog-item > small,
+  .plan-outcome-tag,
+  .plan-moved-item small { font-size: 12px; }
+  .plan-moved-item strong { font-size: 14px; }
 }

@@ -55,3 +55,8 @@
     width: 100%;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .offline-banner-body p { font-size: 12px; }
+}
