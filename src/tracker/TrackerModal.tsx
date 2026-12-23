@@ -1,5 +1,5 @@
 import { Fragment, useMemo } from 'react';
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, Check, X } from 'lucide-react';
 import DayForm from '../components/DayForm';
 import EntryForm from '../components/EntryForm';
 import GoalsForm from '../components/GoalsForm';
@@ -47,6 +47,7 @@ export default function TrackerModal({
   saving,
   readOnly,
   navItems,
+  tab,
   handlers,
   onNavigate,
   onClose,
@@ -60,6 +61,8 @@ export default function TrackerModal({
   saving: boolean;
   readOnly: boolean;
   navItems: NavItem[];
+  /** The open tab, marked in the section menu. */
+  tab?: string;
   handlers: TrackerModalHandlers;
   onNavigate: (tab: string) => void;
   onClose: () => void;
@@ -131,13 +134,17 @@ export default function TrackerModal({
                     {t('nav.groupWorkshop')}
                   </span>
                 )}
+                {n.group === 'system' && index > 0 && (
+                  <span className="section-menu-divider" aria-hidden="true" />
+                )}
                 <button
                   className="button secondary"
+                  aria-current={tab === n.id ? 'page' : undefined}
                   onClick={() => onNavigate(n.id)}
                 >
                   <n.icon size={20} />
                   {n.label}
-                  <ArrowRight size={18} />
+                  {tab === n.id ? <Check size={18} /> : <ArrowRight size={18} />}
                 </button>
               </Fragment>
             ))}

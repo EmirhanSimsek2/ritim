@@ -240,6 +240,7 @@ const messages = {
   'learning.independent': 'Yardımsız uygulayabildim',
   'learning.partial': 'Kısmen öğrendim',
   'learning.stuck': 'Hâlâ takılıyorum',
+  'focus.details': 'Ayrıntı ekle',
   'focus.start': 'Odaklanmaya başla',
   'focus.pomoHelper': 'Pomodoro 25 dakikada durur; molalar çalışma süresine eklenmez.',
   'focus.manualTitle': 'Zaten çalıştın mı?',

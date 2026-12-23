@@ -76,6 +76,7 @@ import PopupMenu, { type PopupMenuItem } from './PopupMenu';
 import ProjectSpaceManager from './ProjectSpaceManager';
 import SpaceFilterMenu from './SpaceFilterMenu';
 import SpaceRail from './SpaceRail';
+import PhoneNoteFilters from './PhoneNoteFilters';
 import InboxTriage from './InboxTriage';
 import { usePhoneViewport } from '../lib/device';
 import SwipeNoteCard from './SwipeNoteCard';
@@ -83,6 +84,7 @@ import NoteActionSheet from './NoteActionSheet';
 import '../notes.css';
 import '../note-detail.css';
 import '../note-gestures.css';
+import '../notes-phone.css';
 
 // §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
 const NoteEditor = lazy(() => import('./NoteEditor'));
@@ -135,6 +137,7 @@ function useText() {
       allPriorities: t('notes.allPriorities'),
       clearFilters: t('notes.clearFilters'),
       removeTagFilter: (tag: string) => t('notes.removeTagFilter', { tag }),
+      removePriorityFilter: (priority: string) => t('notes.removePriorityFilter', { priority }),
       manageSpacesTitle: t('notes.manageSpaces'),
       openLinkedProject: (project: string) => t('notes.openLinkedProject', { project }),
       linkProject: t('notes.linkProject'),
@@ -318,6 +321,7 @@ export default function NotesView({
   const discardingRef = useRef(new Set<string>());
   const busy = creating || savingNote;
   const phone = usePhoneViewport();
+  const filterToggleRef = useRef<HTMLButtonElement | null>(null);
   const [cardMenu, setCardMenu] = useState<{
     noteId: string;
     anchor: { x: number; y: number; align?: 'start' | 'end' } | null;
@@ -1462,8 +1466,70 @@ export default function NotesView({
     </section>
   );
 
+  // Shared by the desktop filter row and the phone "Filter" panel.
+  const spacePicker = (
+    <SpaceFilterMenu
+      projectSpaces={projectSpaces}
+      courses={courses}
+      spaceCounts={spaceCounts}
+      selectedSpaceKey={filter.spaceKey}
+      onSelectSpace={handleSelectSpace}
+      onManageSpaces={() => setSpacesDialogOpen(true)}
+    />
+  );
+  const prioritySelect = (
+    <select
+      className="notes-filter-select"
+      data-testid="priority-filter"
+      aria-label={TEXT.priorityLabel}
+      value={filter.priority}
+      onChange={(event) => {
+        setFilter((current) => ({
+          ...current,
+          priority: event.target.value as NotesFilter['priority'],
+        }));
+        setMobilePane('list');
+      }}
+    >
+      <option value="all">{TEXT.allPriorities}</option>
+      <option value="high">{TEXT.priorities.high}</option>
+      <option value="medium">{TEXT.priorities.medium}</option>
+      <option value="low">{TEXT.priorities.low}</option>
+    </select>
+  );
+  const linkedProjectRow = selectedProjectSpaceId && (
+    <div className="notes-linked-project-row" data-testid="notes-linked-project-row">
+      {linkedProject ? (
+        <button
+          type="button"
+          className="text-button"
+          data-testid="notes-open-linked-project"
+          disabled={!onOpenProject}
+          onClick={() => onOpenProject?.(linkedProject.id)}
+        >
+          <FolderOpen size={14} aria-hidden="true" />
+          {TEXT.openLinkedProject(linkedProject.name)}
+        </button>
+      ) : (
+        <button
+          type="button"
+          className="text-button"
+          data-testid="notes-link-project"
+          disabled={!onProjectSpaceAction || savingSpaces}
+          onClick={() => {
+            setSpacesDialogEditId(selectedProjectSpaceId);
+            setSpacesDialogOpen(true);
+          }}
+        >
+          <Link2 size={14} aria-hidden="true" />
+          {TEXT.linkProject}
+        </button>
+      )}
+    </div>
+  );
+
   return (
-    <div className="notes-shell" data-testid="notes-view">
+    <div className={phone ? 'notes-shell notes-phone' : 'notes-shell'} data-testid="notes-view">
       <div className="notes-header-bar">
         <div className="notes-sections" role="group" aria-label={TEXT.sectionsLabel}>
           {VISIBLE_SECTIONS.map((id) => (
@@ -1540,14 +1606,17 @@ export default function NotesView({
         </section>
       ) : (
         <div className="notes-workspace" data-mobile-pane={effectiveMobilePane}>
-          <SpaceRail
-            projectSpaces={projectSpaces}
-            courses={courses}
-            spaceCounts={spaceCounts}
-            selectedSpaceKey={filter.spaceKey}
-            onSelectSpace={handleSelectSpace}
-            onManageSpaces={() => setSpacesDialogOpen(true)}
-          />
+          {/* Phones: the space picker lists the same spaces, counts and "manage" action. */}
+          {!phone && (
+            <SpaceRail
+              projectSpaces={projectSpaces}
+              courses={courses}
+              spaceCounts={spaceCounts}
+              selectedSpaceKey={filter.spaceKey}
+              onSelectSpace={handleSelectSpace}
+              onManageSpaces={() => setSpacesDialogOpen(true)}
+            />
+          )}
           <section className="card notes-list-pane" aria-label={TEXT.sections[activeSection]}>
             <div className="notes-list-controls">
               <label className="notes-search-box">
@@ -1573,64 +1642,23 @@ export default function NotesView({
                 )}
               </label>
 
-              <div className="notes-filter-row">
-                <SpaceFilterMenu
-                  projectSpaces={projectSpaces}
-                  courses={courses}
-                  spaceCounts={spaceCounts}
-                  selectedSpaceKey={filter.spaceKey}
-                  onSelectSpace={handleSelectSpace}
-                  onManageSpaces={() => setSpacesDialogOpen(true)}
-                />
-                <select
-                  className="notes-filter-select"
-                  data-testid="priority-filter"
-                  aria-label={TEXT.priorityLabel}
-                  value={filter.priority}
-                  onChange={(event) => {
-                    setFilter((current) => ({
-                      ...current,
-                      priority: event.target.value as NotesFilter['priority'],
-                    }));
-                    setMobilePane('list');
-                  }}
+              {phone ? (
+                <PhoneNoteFilters
+                  picker={spacePicker}
+                  activeCount={filter.priority === 'all' ? 0 : 1}
+                  buttonRef={filterToggleRef}
                 >
-                  <option value="all">{TEXT.allPriorities}</option>
-                  <option value="high">{TEXT.priorities.high}</option>
-                  <option value="medium">{TEXT.priorities.medium}</option>
-                  <option value="low">{TEXT.priorities.low}</option>
-                </select>
-              </div>
-
-              {selectedProjectSpaceId && (
-                <div className="notes-linked-project-row" data-testid="notes-linked-project-row">
-                  {linkedProject ? (
-                    <button
-                      type="button"
-                      className="text-button"
-                      data-testid="notes-open-linked-project"
-                      disabled={!onOpenProject}
-                      onClick={() => onOpenProject?.(linkedProject.id)}
-                    >
-                      <FolderOpen size={14} aria-hidden="true" />
-                      {TEXT.openLinkedProject(linkedProject.name)}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="text-button"
-                      data-testid="notes-link-project"
-                      disabled={!onProjectSpaceAction || savingSpaces}
-                      onClick={() => {
-                        setSpacesDialogEditId(selectedProjectSpaceId);
-                        setSpacesDialogOpen(true);
-                      }}
-                    >
-                      <Link2 size={14} aria-hidden="true" />
-                      {TEXT.linkProject}
-                    </button>
-                  )}
-                </div>
+                  {prioritySelect}
+                  {linkedProjectRow}
+                </PhoneNoteFilters>
+              ) : (
+                <>
+                  <div className="notes-filter-row">
+                    {spacePicker}
+                    {prioritySelect}
+                  </div>
+                  {linkedProjectRow}
+                </>
               )}
 
               {(filter.tag !== null || hasActiveFilters) && (
@@ -1644,6 +1672,22 @@ export default function NotesView({
                       onClick={() => toggleTagFilter(filter.tag!)}
                     >
                       <span>#{filter.tag}</span>
+                      <X size={12} aria-hidden="true" />
+                    </button>
+                  )}
+                  {phone && filter.priority !== 'all' && (
+                    <button
+                      type="button"
+                      className="notes-active-tag-pill"
+                      data-testid="active-priority-filter"
+                      aria-label={TEXT.removePriorityFilter(TEXT.priorities[filter.priority])}
+                      onClick={() => {
+                        setFilter((current) => ({ ...current, priority: 'all' }));
+                        // This button disappears: keep keyboard and screen reader focus in the filters.
+                        filterToggleRef.current?.focus();
+                      }}
+                    >
+                      <span>{TEXT.priorities[filter.priority]}</span>
                       <X size={12} aria-hidden="true" />
                     </button>
                   )}

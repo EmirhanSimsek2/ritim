@@ -15,6 +15,7 @@ import {
   type QuickCaptureMode,
 } from '../lib/quick-capture';
 import { useT, LocalText } from '../i18n/index.ts';
+import { watchShellScroll } from '../lib/mobile-viewport';
 import { useDialogTrap } from './useDialogTrap';
 import VoiceCapture, { type VoiceSaveResult } from './VoiceCapture';
 import QuickSpacePicker, { cycleQuickSpace } from './QuickSpacePicker';
@@ -94,6 +95,8 @@ export default function QuickCapture({
     [space, projectSpaces, courses],
   );
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
+  // Phones only: the button steps aside while the page scrolls down.
+  const [scrolledAway, setScrolledAway] = useState(false);
   const [draft, setDraft] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -128,6 +131,8 @@ export default function QuickCapture({
     setSpace(next);
     if (next?.type === 'course') setCoursesOpen(true);
   }
+
+  useEffect(() => watchShellScroll(setScrolledAway), []);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -233,7 +238,11 @@ export default function QuickCapture({
 
   return (
     <>
-      <div className="quick-fab-wrap" ref={wrapRef} data-testid="quick-capture-fab">
+      <div
+        className={`quick-fab-wrap${scrolledAway && !menuOpen ? ' is-hidden' : ''}`}
+        ref={wrapRef}
+        data-testid="quick-capture-fab"
+      >
         {menuOpen && mode === null && (
           <div
             id="quick-capture-menu"

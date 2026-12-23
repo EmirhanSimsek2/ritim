@@ -121,7 +121,7 @@ export default function SpaceFilterMenu({
         type="button"
         className={`notes-filter-trigger ${activeSpace ? 'is-active' : ''}`}
         data-testid="space-filter-trigger"
-        aria-label={TEXT.filterLabel}
+        aria-label={activeSpace ? `${TEXT.filterLabel}: ${activeSpace.name}` : TEXT.filterLabel}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((current) => !current)}

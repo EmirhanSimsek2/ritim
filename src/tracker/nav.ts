@@ -58,4 +58,11 @@ export const HEAD_KEYS: Record<string, MessageKey> = {
 };
 
 // Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
-export const SECONDARY_TABS = ['habits', 'review', 'courses', 'grades', 'academic', 'notes', 'inventory', 'projects', 'settings'];
+export const SECONDARY_TABS = ['habits', 'review', 'courses', 'grades', 'academic', 'goals', 'inventory', 'projects', 'settings'];
+
+/** Short names for the phone bottom bar; `aria-label` and `title` keep the full name. */
+export const SHORT_NAV_KEYS: Partial<Record<string, MessageKey>> = {
+  planner: 'nav.plannerShort',
+  focus: 'nav.focusShort',
+  notes: 'nav.notesShort',
+};

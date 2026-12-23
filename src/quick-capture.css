@@ -395,9 +395,30 @@ footer {
     bottom: calc(84px + env(safe-area-inset-bottom));
   }
 
+  .quick-fab-wrap {
+    transition: opacity 0.18s, transform 0.18s;
+  }
+
   .quick-fab-button {
-    padding: 10px 15px;
-    font-size: 12px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+  }
+
+  .quick-fab-button > span {
+    display: none;
+  }
+
+  .quick-fab-button > svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  /* Hidden while scrolling down (watchShellScroll). It stays focusable and comes back on keyboard focus. */
+  .quick-fab-wrap.is-hidden:not(:has(:focus-visible)) {
+    opacity: 0;
+    transform: translateY(16px);
+    pointer-events: none;
   }
 
   .quick-backdrop {

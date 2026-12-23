@@ -2,7 +2,20 @@ import { Fragment } from 'react';
 import { Bell, CloudAlert, CloudCheck, CloudOff, LoaderCircle, Menu, RefreshCw } from 'lucide-react';
 import { useT } from '../i18n/index.ts';
 import BrandMark from '../components/BrandMark';
-import { SECONDARY_TABS, type NavItem } from './nav';
+import { SECONDARY_TABS, SHORT_NAV_KEYS, type NavItem } from './nav';
+
+/** Full name, plus a short one that CSS swaps in on phones (workspace.css). */
+function NavLabel({ item }: { item: NavItem }) {
+  const t = useT();
+  const shortKey = SHORT_NAV_KEYS[item.id];
+  if (!shortKey) return item.label;
+  return (
+    <>
+      <span className="nav-full">{item.label}</span>
+      <span className="nav-short">{t(shortKey)}</span>
+    </>
+  );
+}
 
 /** Sol gezinme çubuğu (mobilde alt çubuk + "Diğer"). */
 export function TrackerSidebar({
@@ -22,6 +35,8 @@ export function TrackerSidebar({
   onOpenMore: () => void;
 }) {
   const t = useT();
+  // Tabs behind "More" are hidden from the phone bar, so "More" shows that one of them is open.
+  const inMore = SECONDARY_TABS.includes(tab);
   return (
     <aside className="sidebar">
       <a
@@ -47,17 +62,21 @@ export function TrackerSidebar({
               aria-label={n.label}
               title={n.label}
               aria-current={tab === n.id ? 'page' : undefined}
-              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${SECONDARY_TABS.includes(n.id) ? 'secondary-nav' : ''}`}
+              className={`nav-item ${tab === n.id ? 'active' : ''} ${SECONDARY_TABS.includes(n.id) ? 'secondary-nav' : ''}`}
               onClick={() => onNavigate(n.id)}
             >
               <n.icon size={19} />
-              <span>{n.label}</span>
+              <span>
+                <NavLabel item={n} />
+              </span>
               {n.id === 'focus' && timerActive && <i className="live-dot" />}
             </button>
           </Fragment>
         ))}
         <button
-          className="nav-item mobile-more"
+          className={`nav-item mobile-more ${inMore ? 'active' : ''}`}
+          aria-current={inMore ? 'true' : undefined}
+          aria-haspopup="dialog"
           aria-label={t('nav.moreSections')}
           onClick={onOpenMore}
         >
@@ -100,12 +119,14 @@ export function TrackerTopbar({
   onRefresh: () => void;
 }) {
   const t = useT();
+  const syncOk = !saving && !isOffline && !syncError;
   return (
     <header className="topbar">
       <span>
-        {t('shell.topbar')}{' '}
+        <span className="topbar-prefix">{t('shell.topbar')} </span>
         <span className="crumb">
-          / {tabLabel}
+          <span className="topbar-prefix">/ </span>
+          {tabLabel}
         </span>
       </span>
       <div className="sync">
@@ -133,7 +154,7 @@ export function TrackerTopbar({
           </button>
         )}
         <button
-          className={`sync-status ${!isOffline && syncError ? 'sync-failed' : ''}`}
+          className={`sync-status ${!isOffline && syncError ? 'sync-failed' : ''} ${syncOk ? 'sync-ok' : ''}`}
           onClick={onOpenSettings}
           aria-label={t('sync.ariaSuffix', { label: syncLabel })}
         >
@@ -147,7 +168,7 @@ export function TrackerTopbar({
             ) : (
               <CloudCheck size={15} />
             )}{' '}
-            {syncLabel}
+            <span className="sync-label">{syncLabel}</span>
           </span>
         </button>
         {!demo && (

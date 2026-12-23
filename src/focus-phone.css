@@ -1,0 +1,36 @@
+/* Focus on phones: a compact card, so "Start" sits above the bottom bar without scrolling.
+   The .focus-phone class comes from usePhoneViewport(); colours are palette variables only. */
+.focus-phone .focus-card { padding: 14px 16px 16px; }
+.focus-phone .timer-badge { padding: 4px 12px; font-size: 12px; }
+.focus-phone .timer-display { margin: 4px 0 2px; font-size: 52px; line-height: 1.15; letter-spacing: -2px; }
+.focus-phone .timer-caption { font-size: 12px; }
+.focus-phone .timer-controls { margin-top: 16px; }
+.focus-phone .segmented { margin: 10px 0 12px; }
+.focus-phone .segmented button { min-height: 44px; font-size: 13px; }
+
+/* A label may wrap to two lines; the selects still line up. */
+.focus-phone .form-grid { align-items: end; gap: 12px; }
+.focus-phone .field { margin-bottom: 10px; }
+.focus-phone .field > span { margin-bottom: 4px; font-size: 12px; }
+.focus-phone .field input,
+.focus-phone .field select { min-height: 44px; font-size: 16px; }
+
+.focus-details > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  color: var(--green);
+  font-size: 14px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+.focus-details > summary::-webkit-details-marker { display: none; }
+.focus-details > summary > svg { transition: transform 0.15s; }
+.focus-details[open] > summary > svg { transform: rotate(180deg); }
+
+.focus-phone .start-button { width: 100%; min-height: 48px; margin-top: 6px; font-size: 14px; }
+.focus-phone .focus-card .helper { margin: 12px 0 0; }
+.focus-phone .focus-aside .card { padding: 16px 18px; }
+.focus-phone .manual-card > svg { margin-bottom: 6px; }

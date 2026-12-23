@@ -240,6 +240,7 @@ const messages = {
   'learning.independent': 'I could do it unaided',
   'learning.partial': 'Partly learned',
   'learning.stuck': 'Still stuck',
+  'focus.details': 'Add details',
   'focus.start': 'Start focusing',
   'focus.pomoHelper': 'Pomodoro stops at 25 minutes; breaks are not added to study time.',
   'focus.manualTitle': 'Already studied?',

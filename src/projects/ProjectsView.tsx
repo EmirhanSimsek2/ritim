@@ -67,10 +67,13 @@ import {
 } from '../lib/projects';
 import { today, type Course, type ProjectSpace } from '../lib/model';
 import { createSpaceForProject } from '../lib/project-spaces';
+import { usePhoneViewport } from '../lib/device';
 import { useT, LocalText } from '../i18n/index.ts';
 import ProjectStepsSection from './ProjectStepsSection';
+import ProjectsPhoneBar, { CREATE_FORM_ID, KIND_FILTER_ID } from './ProjectsPhoneBar';
 import WipSwapDialog from './WipSwapDialog';
 import '../projects.css';
+import '../projects-phone.css';
 
 type ListView = 'open' | 'done' | 'archived';
 type KindFilter = 'all' | ProjectKind;
@@ -149,6 +152,13 @@ export default function ProjectsView({
     return status === 'done' ? 'done' : status === 'archived' ? 'archived' : 'open';
   });
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  // Phones only: the create form and the kind filters open from buttons. Desktop always shows both.
+  const phone = usePhoneViewport();
+  const [createOpen, setCreateOpen] = useState(false);
+  const [kindOpen, setKindOpen] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const createToggleRef = useRef<HTMLButtonElement>(null);
+  const kindToggleRef = useRef<HTMLButtonElement>(null);
   const [swapTargetId, setSwapTargetId] = useState<string | null>(null);
   const [partName, setPartName] = useState('');
   const [partQty, setPartQty] = useState('1');
@@ -234,6 +244,42 @@ export default function ProjectsView({
       pendingCacheRefreshRef.current = false;
       refreshFromCache();
     }
+  }
+
+  const noProjects = projects.length === 0;
+  // With no projects yet the form stays open, so the first one is easy to create.
+  const showCreateForm = !phone || createOpen || noProjects;
+
+  // Only the button opens the form through createFocusRef: an empty list must not pop up the keyboard.
+  const createFocusRef = useRef(false);
+  useEffect(() => {
+    if (!createOpen || !createFocusRef.current) return;
+    createFocusRef.current = false;
+    nameInputRef.current?.focus();
+  }, [createOpen]);
+
+  function toggleCreate() {
+    createFocusRef.current = !createOpen;
+    setCreateOpen(!createOpen); // closing here keeps the draft; Cancel clears it
+  }
+
+  function resetCreateForm() {
+    setNewName('');
+    setNewKind('');
+    setCreateWithSpace(false);
+    setCreateOpen(false);
+  }
+
+  function cancelCreate() {
+    resetCreateForm();
+    createToggleRef.current?.focus();
+  }
+
+  function chooseKind(kind: KindFilter) {
+    setKindFilter(kind);
+    if (!phone) return;
+    setKindOpen(false);
+    kindToggleRef.current?.focus();
   }
 
   const sorted = useMemo(() => sortProjects(projects), [projects]);
@@ -478,9 +524,7 @@ export default function ProjectsView({
           ? await saveWithSpace([project, ...projectsRef.current], project.id, t('proj.toastCreatedWithSpace'))
           : await saveProjects([project, ...projectsRef.current], t('proj.toastCreated'));
       if (ok) {
-        setNewName('');
-        setNewKind('');
-        setCreateWithSpace(false);
+        resetCreateForm();
         setListView('open');
         setSelectedId(project.id);
         setMobilePane('detail');
@@ -945,8 +989,30 @@ export default function ProjectsView({
     </section>
   ) : null;
 
+  const kindTabs = (
+    <div
+      id={phone ? KIND_FILTER_ID : undefined}
+      className="projects-kind-tabs"
+      role="group"
+      aria-label={t('proj.kindLabel')}
+    >
+      {(['all', ...PROJECT_KINDS] as const).map((kind) => (
+        <button
+          key={kind}
+          type="button"
+          aria-pressed={kindFilter === kind}
+          className={`projects-kind-filter ${kindFilter === kind ? 'is-active' : ''}`}
+          data-kind-filter={kind}
+          onClick={() => chooseKind(kind)}
+        >
+          {kind === 'all' ? t('proj.kindAll') : kindLabel[kind]}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <div className="projects-shell" data-testid="projects-view">
+    <div className={phone ? 'projects-shell projects-phone' : 'projects-shell'} data-testid="projects-view">
       {error && (
         <div className="error-banner" role="alert">
           <span><LocalText text={error} /></span>
@@ -1008,50 +1074,83 @@ export default function ProjectsView({
         data-mobile-pane={selected ? mobilePane : 'list'}
       >
         <section className="card projects-list-pane" aria-label={t('proj.listLabel')}>
-          <form className="projects-new" onSubmit={(event) => void handleCreate(event)}>
-            <input
-              value={newName}
-              maxLength={60}
-              placeholder={t('proj.newPlaceholder')}
-              aria-label={t('proj.newPlaceholder')}
-              disabled={busy}
-              onChange={(event) => setNewName(event.target.value)}
+          {phone && !noProjects && (
+            <ProjectsPhoneBar
+              createOpen={createOpen}
+              createDisabled={busy && !createOpen}
+              onToggleCreate={toggleCreate}
+              createRef={createToggleRef}
+              kindOpen={kindOpen}
+              kind={kindFilter === 'all' ? null : kindLabel[kindFilter]}
+              onToggleKind={() => setKindOpen((open) => !open)}
+              kindRef={kindToggleRef}
             />
-            <select
-              className="projects-new-kind"
-              value={newKind}
-              aria-label={t('proj.kindLabel')}
-              disabled={busy}
-              onChange={(event) => setNewKind(event.target.value as ProjectKind | '')}
-            >
-              <option value="">{t('proj.kindLabel')}</option>
-              {PROJECT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {kindLabel[kind]}
-                </option>
-              ))}
-            </select>
-            <button type="submit" className="button primary" disabled={busy || !newName.trim()} data-testid="project-create-btn">
-              {wipFull ? <Lightbulb size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
-              <span>{wipFull ? t('proj.createIdea') : t('proj.create')}</span>
-            </button>
-            {onSaveProjectsAndSpaces && (
-              <label className="projects-new-space">
+          )}
+          {phone && !noProjects && kindOpen && kindTabs}
+          {showCreateForm && (
+            <>
+              <form id={phone ? CREATE_FORM_ID : undefined} className="projects-new" onSubmit={(event) => void handleCreate(event)}>
                 <input
-                  type="checkbox"
-                  checked={createWithSpace}
+                  ref={nameInputRef}
+                  value={newName}
+                  maxLength={60}
+                  placeholder={t('proj.newPlaceholder')}
+                  aria-label={t('proj.newPlaceholder')}
                   disabled={busy}
-                  data-testid="project-create-with-space"
-                  onChange={(event) => setCreateWithSpace(event.target.checked)}
+                  onChange={(event) => {
+                    setNewName(event.target.value);
+                    // Keeps a started draft on screen if a sync brings in projects meanwhile.
+                    if (noProjects) setCreateOpen(true);
+                  }}
                 />
-                <span>{t('proj.createWithSpace')}</span>
-              </label>
-            )}
-          </form>
-          {wipFull && (
-            <p className="projects-wip-hint" data-testid="projects-wip-idea-hint">
-              {t('proj.newAsIdeaHint')}
-            </p>
+                <select
+                  className="projects-new-kind"
+                  value={newKind}
+                  aria-label={t('proj.kindLabel')}
+                  disabled={busy}
+                  onChange={(event) => setNewKind(event.target.value as ProjectKind | '')}
+                >
+                  <option value="">{t('proj.kindLabel')}</option>
+                  {PROJECT_KINDS.map((kind) => (
+                    <option key={kind} value={kind}>
+                      {kindLabel[kind]}
+                    </option>
+                  ))}
+                </select>
+                <button type="submit" className="button primary" disabled={busy || !newName.trim()} data-testid="project-create-btn">
+                  {wipFull ? <Lightbulb size={16} aria-hidden="true" /> : <FolderPlus size={16} aria-hidden="true" />}
+                  <span>{wipFull ? t('proj.createIdea') : t('proj.create')}</span>
+                </button>
+                {onSaveProjectsAndSpaces && (
+                  <label className="projects-new-space">
+                    <input
+                      type="checkbox"
+                      checked={createWithSpace}
+                      disabled={busy}
+                      data-testid="project-create-with-space"
+                      onChange={(event) => setCreateWithSpace(event.target.checked)}
+                    />
+                    <span>{t('proj.createWithSpace')}</span>
+                  </label>
+                )}
+                {phone && !noProjects && (
+                  <button
+                    type="button"
+                    className="text-button projects-new-cancel"
+                    disabled={saving || working}
+                    data-testid="project-create-cancel"
+                    onClick={cancelCreate}
+                  >
+                    {t('proj.cancel')}
+                  </button>
+                )}
+              </form>
+              {wipFull && (
+                <p className="projects-wip-hint" data-testid="projects-wip-idea-hint">
+                  {t('proj.newAsIdeaHint')}
+                </p>
+              )}
+            </>
           )}
 
           {projects.length > 0 && (
@@ -1071,20 +1170,7 @@ export default function ProjectsView({
                   </button>
                 ))}
               </div>
-              <div className="projects-kind-tabs" role="group" aria-label={t('proj.kindLabel')}>
-                {(['all', ...PROJECT_KINDS] as const).map((kind) => (
-                  <button
-                    key={kind}
-                    type="button"
-                    aria-pressed={kindFilter === kind}
-                    className={`projects-kind-filter ${kindFilter === kind ? 'is-active' : ''}`}
-                    data-kind-filter={kind}
-                    onClick={() => setKindFilter(kind)}
-                  >
-                    {kind === 'all' ? t('proj.kindAll') : kindLabel[kind]}
-                  </button>
-                ))}
-              </div>
+              {!phone && kindTabs}
             </div>
           )}
 
