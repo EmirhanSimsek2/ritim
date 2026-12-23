@@ -1,38 +1,41 @@
-# Report: Phone UI, the rest of the audit  Branch: feat/phone-nav  Commit: 28dcaf9  Implementer: Claude Code (4 subagents, reviewed by the parent)
+# Report: Desktop and tablet UI, the whole audit  Branch: feat/desktop-tablet-ui  Commit: aace980  Implementer: Claude Code (4 subagents, merged by the parent)
 
 ## Özet
-Telefon denetiminin kalan maddeleri yapıldı: alt menü ve + Kıvılcım (O2, O3, O9, D2), Odaklan (O10), Notlar ve Projeler (O11), Ayarlar (O7),
-proje kartı (O8). D4 kısmen yapıldı, D1 bilerek yapılmadı. Masaüstü aynı kaldı; hiçbir özellik, sekme veya ayar kaldırılmadı.
+Denetimin 23 maddesi (K1-K3, O1-O12, D1-D8) yapıldı: menü hiçbir genişlikte üst üste binmiyor, Günüm ve Ayarlar yaklaşık yarıya indi,
+Notlar/Projeler açık öğeyi görünür tutuyor, tabletlerde düğmeler en az 44 px. Hiçbir özellik, sekme, ayar veya veri kaldırılmadı.
+Telefon görünümü 12 sekmenin 11'inde piksel piksel aynı; tek fark Envanter filtresinin 13,5 yerine 14 px olması.
 
 ## Changed
-- `src/tracker/{nav.ts,TrackerNav.tsx,TrackerModal.tsx}`, `src/Tracker.tsx`, `workspace.css`, `palettes.css` — bar order, short labels, active "More", open tab
-  marked in the menu, settings separator, tab name in the top bar, sync text collapses to its icon when all is saved, no footer slogan on phones.
-- `src/components/QuickCapture.tsx`, `src/lib/mobile-viewport.ts`, `quick-capture.css` — 48 px button; `nextScrollHide` / `watchShellScroll`.
-- `src/components/FocusView.tsx`, `src/focus-phone.css` — 52 px timer, topic and method in a closed but mounted `<details>`.
-- `src/notes/{NotesView,PhoneNoteFilters,SpaceFilterMenu}.tsx`, `src/notes-phone.css` — no space strip on phones, "Filtrele" button; the picker's
-  accessible name now includes the chosen space (desktop too).
-- `src/projects/{ProjectsView,ProjectsPhoneBar}.tsx`, `src/projects-phone.css` — create form and kind filters behind buttons.
-- `src/components/{SettingsView,SettingsGroup}.tsx`, `src/settings-phone.css` — sync card on top, four groups, cards load on first open.
-- `src/active-projects.css` — 44 px tap areas. `src/i18n/{tr,en}/{shell,today,notes,projects,settings}.ts` — new strings.
+- Shell: `TrackerNav.tsx`, `useNavFit.ts` (measured names + "Diğer" list), `school-place.ts` ("Okul"), `tab-url.ts`, `useTabHistory.ts` (`?bolum=`, Back, reload),
+  `useDiscardGuard.ts`, `DiscardQuestion.tsx`, `lib/dialog-focus.ts`, `CommandPalette.tsx`, `QuickCapture.tsx`, `glass.css`, `workspace.css`.
+- Daily: `TodayView.tsx`, `today.css`, `FocusView.tsx`, `focus-wide.css`, `PlannedToday.tsx`, `Timeline.tsx`, `timeline.css`, `Habits.tsx`; `ReadingCard.tsx` removed (reading box opens the same form).
+- Workshop: `useListDetailPane.ts`, `WrappingTitle.tsx`, `NotesView.tsx`, `ProjectsView.tsx`, `ProjectsListBar.tsx`, `inventory.css`; `SpaceRail.tsx` removed (space menu stays).
+- School/Settings: `SettingsView.tsx`, `SettingsGroup.tsx`, `GradesSummary.tsx`, `CurriculumTable.tsx`, `SyllabusPanel.tsx`, `WeeklyScheduleGrid.tsx`, `WeeklyScheduleInline.tsx`, `lib/undo-restore.ts`.
+- Cross-cutting: `touch.css` (44 px on tablets), text >= 12 px and inputs >= 14 px in all CSS, 1480 px page from 1600 px, prose <= 72ch.
+- New tests: `shell-nav`, `today-wide`, `focus-wide`, `timeline-split`, `habits-dialog-focus`, `notes-desktop`, `projects-desktop`, `school-desktop`, `undo-restore`, `text-size`;
+  smoke `nav-tablet`, `nav-desktop`, `today-tablet`, `today-desktop`, `projects-desktop`, `settings-tablet`.
+- Rewritten or adapted for the new layout, none deleted: `today-phone`, `focus-phone`, `notes-list-filters`, `notes-phone`, `notes-blank-discard`, `projects-phone`, `projects-focus`,
+  `settings-phone`, `courses-view-compact`, `grades-view`, `state-cache`, `a11y-contrast`; smoke `note-title`, `notes`, `offline-readonly`, `settings-desktop`.
 
 ## Verification
-- `npm test` 963 pass, 0 fail. `npm run test:smoke` 29 pass, 0 fail (5 new). `npx tsc --noEmit` clean; `npm run build` pass (`npx vite build` after the last CSS edits).
-- First bundle 249.87 kB gzip (was 248.78), first CSS 21.38 kB (was 20.96).
-- Browser, `/onizleme` (desktop Chromium, emulated size): 375x812 TR dark, 360x740 EN light and TR light, 1280x800 TR light. No sideways page overflow on any tab.
-  Screens at 375x812, before → after: Settings 5.62 → 1.31, Focus 1.89 → 1.46, Projects 1.80 → 1.61, Notes 1.66 → 1.57.
-  Without the demo banner "Start" ends at 532 px at 360x740; the bar starts at 670 px. Project card tap areas hit-tested at ±21 px.
+- `npm test` 1027 pass, 0 fail. `npm run test:smoke` 35 pass, 0 fail. `npm run build` pass. `npx wrangler deploy --dry-run` pass.
+- First bundle 253.31 kB gzip (was 249.86), first CSS 22.51 kB (was 21.38).
+- Headless Chrome, `/onizleme`, all 12 tabs at the nine sizes of the task, TR/EN and light/dark mixed: no sideways overflow, no menu overlap, also with Alışkanlıklar on and "Sunucuya ulaşılamıyor".
+- Page length in screens, before → after: My day 3.65 → 2.05 (768x1024), 4.76 → 2.66 (1024x768), 4.08 → 2.58 (1280x800); Settings 3.64 → 1.35 (768x1024), 3.25 → 1.58 (1280x800);
+  with sample data at 1280x800 Academic 7.41 → 2.97, Grades 5.75 → 1.33. Focus "Start" ends at 612 px (1024x768) and 626 px (1280x800), demo banner included.
+- On the local Worker (`ritim-preview-5175`): unsaved-form question on Escape and Back, `?bolum=` links, reload, open note in view, schedule slot delete + undo.
+- Deployed at the user's request as `f6d5870e-716c-42f5-bcb1-d75050437947` after a D1 backup; the live `/onizleme` passed the menu, form, Back and reload flow and size checks at 1280, 768 and 375. Not logged in.
 
 ## Senin deneyeceklerin
-- Telefonda aşağı kaydır: + Kıvılcım gizlenmeli, yukarı kaydırınca dönmeli.
-- Odaklan: "Ayrıntı ekle"yi açmadan başlat, bitirince kayıt formunda konu boş olmalı.
-- Ayarlar: Bağlantılar'ı aç; kartlar yüklenmeli. Notlar: alan seç, Filtrele ile öncelik seç, etiketten kaldır.
+- Tablette menüdeki "Diğer" listesini aç, Okul'a gir, sekmeler arasında geçip tarayıcının Geri tuşunu dene.
+- Bir kaydı değiştirip Esc'e bas: soru çıkmalı. Değiştirmeden Esc: hemen kapanmalı.
+- Notlar'da listenin sonundaki notu aç: başlık görünür kalmalı. Bir ders oturumu veya not sil, "Geri al"a bas.
 
 ## Risks / open questions
-- Not tried on a real iPhone (touch, safe area, keyboard).
-- D1 not done: a full-height timeline opened at 00:00 on phones, made the page about 630 px longer and scrolled the jump buttons away.
-- D4: the refresh button stays in the phone top bar, because records do not reload when the app comes back to the front. The 84 px footer
-  space stays, because `tests/mobile-modal-layout.test.mjs` pins it.
-- Theme Studio light dots (24-34 px) and the Day plan date input (34 px) are still below 44 px.
+- Not tried on a real tablet or iPhone (touch, safe area, keyboard). Undo of a grade and of a calendar event is covered by unit tests only.
+- The first bundle grew 3.45 kB. Day plan at 1280x800 is slightly longer (1.41 → 1.54), because the agenda now sits beside the timeline.
+- At 721-760 px tablets keep some targets below 44 px: the touch rules start at 761 px, as the task says.
+- The synced key `ritim-rail-courses` (`appearance-sync.ts`) is unused now; left in place so stored data keeps its shape.
 
 ## Next step
-Try it on the phone, then review with `/incele` if wanted.
+Try it on a real tablet, then review with `/incele` if wanted.
