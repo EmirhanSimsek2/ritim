@@ -219,10 +219,10 @@ export async function mcpOAuthRequest(
       const hasAppend = baseScopes.includes('mcp-append');
       const scopeNotice = [
         hasAppend
-          ? 'Bu bağlantı yeni kayıt ekleyebilir ve ders izlencesindeki hafta kayıtlarını, ders notunu ve planlanan konuları değiştirebilir. Diğer mevcut kayıtların üzerine yazamaz.'
+          ? 'Bu bağlantı yeni kayıt ekleyebilir ve ders izlencesindeki hafta kayıtlarını, ders notunu ve planlanan konuları değiştirebilir. Günlük plan bloklarını da düzenleyebilir. Diğer mevcut kayıtların üzerine yazamaz.'
           : 'Bu bağlantı kayıt ekleyemez ve değiştiremez.',
         deleteRequested
-          ? 'İstemci ek olarak ders izlencesi silme izni (<code>mcp-delete</code>) de istiyor. Kutuyu işaretlemezsen silme kapalı kalır.'
+          ? 'İstemci ek olarak ders izlencesi ve plan bloğu silme izni (<code>mcp-delete</code>) de istiyor. Kutuyu işaretlemezsen silme kapalı kalır.'
           : 'Silme kapalıdır.',
       ].join(' ');
 
@@ -258,7 +258,7 @@ label.check input{margin-top:3px;flex:none}
 <input type="hidden" name="code_challenge" value="${escapeHtml(codeChallenge)}">
 <input type="hidden" name="state" value="${escapeHtml(state)}">
 <input type="hidden" name="scope" value="${escapeHtml(baseScopes.join(' '))}">
-${deleteRequested ? '<label class="check"><input type="checkbox" name="allow_delete" value="1"> <span>Ders izlencesi öğelerini silmeye (<code>mcp-delete</code>) izin ver</span></label>' : ''}
+${deleteRequested ? '<label class="check"><input type="checkbox" name="allow_delete" value="1"> <span>Ders izlencesi öğelerini ve plan bloklarını silmeye (<code>mcp-delete</code>) izin ver</span></label>' : ''}
 ${signed ? '' : '<label>Ritim Giriş Anahtarın<input type="password" name="login_key" required minlength="32" maxlength="200" autocomplete="current-password"></label>'}
 <div class="btns">
 <button type="submit" name="decision" value="deny" class="no">Reddet</button>

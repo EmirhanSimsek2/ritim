@@ -6,7 +6,7 @@ import {
   type Entry,
   type TrackerState,
 } from './model.ts';
-import { blocksSchema, copyableBlocks, type TimeBlock } from './timeline.ts';
+import { blockSchema, blocksSchema, conflictingBlock, copyableBlocks, type TimeBlock } from './timeline.ts';
 
 export function startPlanTimer(
   state: TrackerState,
@@ -117,6 +117,73 @@ export function setPlanOutcome(
   };
 }
 
+export type PlanBlockChanges = Partial<
+  Pick<TimeBlock, 'title' | 'start' | 'end' | 'category' | 'subject' | 'status' | 'flexible'>
+>;
+
+/** Edits one block in place, with the same rules as the plan form (timer guard, clash check, `original` time). */
+export function editPlanBlock(
+  state: TrackerState,
+  date: string,
+  id: string,
+  changes: PlanBlockChanges,
+): TrackerState {
+  const day = state.days[date];
+  const block = day?.blocks?.find((item) => item.id === id);
+  if (!block) throw Error('İş bulunamadı. Planı yenile.');
+  const next: TimeBlock = { ...block, ...changes };
+  if (date > today() && next.status !== 'planned')
+    throw Error('Gelecek güne yalnızca plan ekleyebilirsin.');
+  if (
+    next.status !== block.status &&
+    state.timer?.planId === id &&
+    state.timer.planDate === date
+  )
+    throw Error('Sonucu değiştirmeden önce devam eden oturumu bitir.');
+  if (
+    next.start !== block.start ||
+    next.end !== block.end ||
+    !!next.flexible !== !!block.flexible
+  )
+    next.original = block.original ?? {
+      date,
+      start: block.start,
+      end: block.end,
+      flexible: !!block.flexible,
+    };
+  const valid = blockSchema.safeParse(next);
+  if (!valid.success) throw Error(valid.error.issues[0].message);
+  if (conflictingBlock(day.blocks, valid.data))
+    throw Error('Bu saatte başka bir iş var. Önce işin saatini düzenle.');
+  const parsed = blocksSchema.safeParse(
+    day.blocks.map((item) => (item.id === id ? valid.data : item)),
+  );
+  if (!parsed.success) throw Error(parsed.error.issues[0].message);
+  return {
+    ...state,
+    days: { ...state.days, [date]: { ...day, blocks: parsed.data } },
+  };
+}
+
+export function removePlanBlock(
+  state: TrackerState,
+  date: string,
+  id: string,
+): TrackerState {
+  const day = state.days[date];
+  if (!day?.blocks?.some((item) => item.id === id))
+    throw Error('İş bulunamadı. Planı yenile.');
+  if (state.timer?.planId === id && state.timer.planDate === date)
+    throw Error('Bu işi silmeden önce devam eden oturumu bitir.');
+  return {
+    ...state,
+    days: {
+      ...state.days,
+      [date]: { ...day, blocks: day.blocks.filter((item) => item.id !== id) },
+    },
+  };
+}
+
 export function movePlanBlock(
   state: TrackerState,
   date: string,
@@ -124,6 +191,7 @@ export function movePlanBlock(
   targetDate: string,
   start?: number,
   flexible = false,
+  changes: PlanBlockChanges = {},
 ): TrackerState {
   if (!dateSchema.safeParse(targetDate).success)
     throw Error('Geçerli bir gün seç.');
@@ -146,6 +214,7 @@ export function movePlanBlock(
       end: block.end,
       flexible: !!block.flexible,
     },
+    ...changes,
   };
   const target = state.days[targetDate] ?? blankDay();
   const targetBlocks = (target.blocks ?? []).filter(
