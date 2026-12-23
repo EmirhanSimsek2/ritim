@@ -283,3 +283,10 @@
     padding-inline: 10px;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .course-photos-archive-summary small,
+  .course-photo-group-head small,
+  .course-photo-tile-meta { font-size: 12px; }
+}

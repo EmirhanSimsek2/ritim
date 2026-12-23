@@ -37,3 +37,9 @@
 .reading-book-chip[aria-pressed='true']{background:var(--light);border-color:var(--green);color:var(--green);font-weight:600}
 .reading-book-select{width:100%;min-height:40px;padding:8px 11px;border-radius:10px;border:1px solid var(--accent-line);background:var(--field-bg);color:var(--ink);font-size:12px}
 @media(max-width:720px){.reading-book-chip{min-height:40px;font-size:13px}.reading-book-select{min-height:44px;font-size:16px}}
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .record-notice small,
+  .reading-book-suggestions-label { font-size: 12px; }
+}

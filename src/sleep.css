@@ -7,3 +7,9 @@
 
 /* Haftalık bakış › Uyku ve odak içgörüsü */
 .sleep-focus-message{font-size:13px;line-height:1.7;color:var(--ink)}
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .sleep-date-choices button { font-size: 12px; }
+  .sleep-focus-message { font-size: 14px; }
+}

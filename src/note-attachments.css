@@ -206,3 +206,10 @@
     flex-wrap: wrap;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .note-attachment-pdf-badge,
+  .note-attachment-size,
+  .note-lightbox-title small { font-size: 12px; }
+}

@@ -21,3 +21,10 @@
   font-size: 13px;
 }
 .sleep-night-feel button[aria-pressed='true'] { background: var(--light); border-color: var(--green); font-weight: 600; }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .sleep-night-legend,
+  .sleep-night-awake,
+  .sleep-night-feel { font-size: 14px; }
+}

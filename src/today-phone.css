@@ -1,0 +1,66 @@
+/* My day on phones. Hooked to .today-phone (usePhoneViewport), not to a media query: the hook also covers
+   721-760px windows and landscape phones. Palette variables only; font sizes live next to their base rules. */
+.today-phone .focus-strip { min-height: 44px; margin-bottom: 12px; padding: 12px 14px; }
+.today-phone .card { margin-bottom: 12px; padding: 14px 16px; }
+.today-phone .card-heading { margin-bottom: 10px; }
+.today-phone .card-heading p { margin-top: 2px; }
+.today-phone .stats-grid { gap: 10px; margin-bottom: 12px; }
+.today-phone .stat-card { padding: 10px 14px; }
+.today-phone .stat-card > strong { margin-top: 2px; }
+.today-phone .stat-card > p { margin-top: 2px; }
+
+/* Records: date controls on one line, title and "Add record" on the next. */
+.today-phone .daily-records .date-toolbar { margin-bottom: 6px; padding-bottom: 0; border-bottom: 0; }
+.today-phone .date-nav { flex: 1; min-width: 0; }
+.today-phone .date-nav .icon-button { height: 44px; }
+.today-phone .date-nav .icon-button:first-child { margin-left: -12px; }
+.today-phone .date-nav label { min-height: 44px; }
+.today-phone .date-nav .text-button { min-height: 44px; margin-left: auto; }
+.today-phone .daily-records .card-heading { flex-wrap: nowrap; align-items: center; }
+.today-phone .daily-records .card-heading > div { min-width: 0; }
+.today-phone .daily-records .card-heading > .button { flex-shrink: 0; min-height: 44px; padding-inline: 14px; font-size: 13px; }
+.today-phone .daily-records .empty { grid-template-columns: auto minmax(0, 1fr); align-items: center; padding: 4px 0; text-align: left; }
+.today-phone .entry-row { padding: 12px 0; }
+.today-phone .entry-list-toggle { justify-content: center; width: 100%; min-height: 44px; }
+
+/* Morning and evening side by side. */
+.today-phone .checkin-card { display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; }
+.today-phone .checkin-card > .card-heading,
+.today-phone .checkin-card > .button { grid-column: 1 / -1; }
+.today-phone .checkin-row { align-items: flex-start; gap: 8px; min-width: 0; padding: 4px 0; border-bottom: 0; }
+.today-phone .checkin-row > div { flex: 1; min-width: 0; }
+.today-phone .check-circle { flex-shrink: 0; }
+.today-phone .checkin-row small { margin-top: 3px; line-height: 1.5; }
+.today-phone .checkin-card > .button { min-height: 44px; margin-top: 10px; }
+
+.today-phone .exam { padding: 6px 0; }
+.today-phone .exam p,
+.today-phone .exam > div > small { margin-top: 2px; }
+.today-phone .exam .icon-button { width: 44px; height: 44px; }
+.today-phone .card-link { min-height: 44px; margin-top: 4px; }
+.today-phone .horizon-card { padding-bottom: 6px; }
+
+.today-phone .sleep-night-feel { margin-top: 8px; }
+.today-phone .sleep-night-feel button { min-width: 44px; }
+
+.today-more { margin-bottom: 12px; }
+.today-more > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 16px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: var(--paper);
+  color: var(--ink);
+  list-style: none;
+  cursor: pointer;
+}
+.today-more > summary::-webkit-details-marker { display: none; }
+.today-more > summary > span { flex: 1; min-width: 0; }
+.today-more > summary strong { display: block; font-size: 14px; font-weight: 600; }
+.today-more > summary small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.today-more > summary > svg { transition: transform 0.15s; }
+.today-more[open] > summary { margin-bottom: 12px; }
+.today-more[open] > summary > svg { transform: rotate(180deg); }

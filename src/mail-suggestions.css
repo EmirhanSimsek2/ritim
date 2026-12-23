@@ -153,3 +153,8 @@
 .mail-recent-list strong { display: block; font-weight: 550; color: var(--ink); overflow-wrap: anywhere; }
 .mail-recent-list small { display: block; margin-top: 2px; color: var(--muted); }
 .mail-recent-list .text-button { color: var(--green); flex-shrink: 0; }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .mail-suggestion-summary { font-size: 14px; }
+}

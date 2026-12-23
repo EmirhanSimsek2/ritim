@@ -226,3 +226,12 @@
 @media (max-width: 720px) {
   .milestone-form-grid { grid-template-columns: 1fr 1fr; }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .daily-study-goal > small,
+  .goal-row > span small,
+  .milestone-badge,
+  .milestone-history li { font-size: 12px; }
+  .milestone-empty { font-size: 14px; }
+}

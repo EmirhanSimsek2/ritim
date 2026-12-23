@@ -654,3 +654,15 @@ footer {
     forced-color-adjust: none;
   }
 }
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .quick-kbd,
+  .quick-soon-badge,
+  .quick-tag-chip,
+  .quick-hint,
+  .command-group-label,
+  .command-item-detail,
+  .quick-space-group-label,
+  .quick-space-option small { font-size: 12px; }
+}

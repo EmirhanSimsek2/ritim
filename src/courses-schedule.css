@@ -866,8 +866,11 @@
     padding: 3px 3px;
   }
 
+  /* Narrow columns: "MATH 207" wraps instead of being cut to "MAT…". */
   .sched-cell-code {
-    font-size: 10px;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   .sched-cell-name {
@@ -875,7 +878,7 @@
   }
 
   .sched-cell-room {
-    font-size: 10px;
+    font-size: 12px;
   }
 
   .collapsible-trigger {
@@ -912,4 +915,25 @@
   .exam-calendar-card .calendar-item {
     padding: 10px 12px;
   }
+}
+
+/* Phones: supporting text is at least 12px, body text 14px. */
+@media (max-width: 720px) {
+  .schedule-week-badge,
+  .sched-week-notice,
+  .sched-col-head small,
+  .sched-col-tag,
+  .sched-time-tick,
+  .sched-cell-name,
+  .sched-inspector-text small,
+  .schedule-free-tag,
+  .collapsible-count,
+  .collapsible-preview,
+  .course-row-code,
+  .course-row-study,
+  .extra-deadline-body small,
+  .extra-deadline-body .pill { font-size: 12px; }
+  .sched-inspector-text strong,
+  .course-row-name,
+  .extra-deadline-body strong { font-size: 14px; }
 }
