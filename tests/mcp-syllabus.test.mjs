@@ -1,3 +1,4 @@
+import { sampleExams } from './helpers/sample-exams.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.ts';
@@ -132,7 +133,7 @@ test('MCP get_syllabus: listed with mcp-read, empty state guides user, refused w
 test('MCP get_syllabus: returns all courses with joined gradeWeights, exams, dates, progress and guidance', async () => {
   const ctx = await setup();
   try {
-    await seed(ctx, { syllabi: sampleSyllabi, gradebook: syllabusGradebook() });
+    await seed(ctx, { syllabi: sampleSyllabi, gradebook: syllabusGradebook(), exams: sampleExams() });
     const token = await ctx.token(['mcp-read']);
     const { data } = await ctx.call(token, 'get_syllabus');
 

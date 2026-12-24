@@ -11,6 +11,7 @@ import {
   storageAllows,
   USAGE_BUDGET,
 } from './usage-budget.ts';
+import { fail, reply } from './http.ts';
 export interface MediaEnv {
   DB: D1Database;
   MEDIA?: R2Bucket;
@@ -38,20 +39,6 @@ const BUDGET_TEXT = {
 };
 const ROUTE = /^\/api\/media\/([^/]*)$/;
 const ID = /^[a-z0-9-]{8,64}$/;
-
-const okJson = (data: unknown) =>
-  Response.json(data, {
-    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' },
-  });
-
-const json = (status: number, code: string, error: string, extra: HeadersInit = {}) =>
-  Response.json(
-    { error, code },
-    {
-      status,
-      headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff', ...extra },
-    },
-  );
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0) =>
   b.length >= at + sig.length && sig.every((v, i) => b[at + i] === v);
@@ -100,36 +87,36 @@ type Row = { id: string; note_id: string; kind: string; mime: string; bytes: num
 async function put(request: Request, id: string, url: URL, env: MediaEnv, bucket: R2Bucket) {
   const noteId = url.searchParams.get('note') ?? '';
   const kind = url.searchParams.get('kind') as Kind | null;
-  if (!noteId || noteId.length > 100) return json(400, 'invalid_note', 'Not kimliği eksik veya geçersiz.');
+  if (!noteId || noteId.length > 100) return fail(400, 'invalid_note', 'Not kimliği eksik veya geçersiz.');
   if (kind !== 'audio' && kind !== 'image' && kind !== 'pdf')
-    return json(400, 'invalid_kind', 'Geçersiz medya türü.');
+    return fail(400, 'invalid_kind', 'Geçersiz medya türü.');
   const mime = (request.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
   if (MIME_KIND[mime] !== kind)
-    return json(415, 'unsupported_type', 'Bu dosya türü desteklenmiyor.');
+    return fail(415, 'unsupported_type', 'Bu dosya türü desteklenmiyor.');
   const limit = LIMITS[kind];
   if (Number(request.headers.get('content-length') ?? 0) > limit)
-    return json(413, 'too_large', 'Dosya çok büyük.');
+    return fail(413, 'too_large', 'Dosya çok büyük.');
   const buf = new Uint8Array(await request.arrayBuffer());
-  if (buf.byteLength > limit) return json(413, 'too_large', 'Dosya çok büyük.');
+  if (buf.byteLength > limit) return fail(413, 'too_large', 'Dosya çok büyük.');
   if (!buf.byteLength || !magicOk(mime, buf))
-    return json(415, 'content_mismatch', 'Dosya içeriği bildirilen türle uyuşmuyor.');
+    return fail(415, 'content_mismatch', 'Dosya içeriği bildirilen türle uyuşmuyor.');
 
   const note = await env.DB.prepare('SELECT 1 AS ok FROM notes WHERE id=?').bind(noteId).first();
-  if (!note) return json(404, 'not_found', 'Not bulunamadı.');
+  if (!note) return fail(404, 'not_found', 'Not bulunamadı.');
   const existing = await env.DB.prepare('SELECT id,note_id,kind,mime,bytes FROM media WHERE id=?')
     .bind(id)
     .first<Row>();
   if (existing) {
     // Yeniden deneme idempotent: aynı not ve boyut → 200; farklıysa üzerine yazma.
     if (existing.note_id === noteId && existing.bytes === buf.byteLength)
-      return okJson({ ok: true, id, bytes: existing.bytes });
-    return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
+      return reply({ ok: true, id, bytes: existing.bytes });
+    return fail(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
   }
   const now = Date.now();
   // Ücretsiz kota koruması (usage-budget.ts): sınır doluysa R2'ye hiç gidilmez.
   if (!(await storageAllows(env.DB, buf.byteLength)))
-    return json(507, 'storage_budget', BUDGET_TEXT.storage);
-  if (!(await reserveR2ClassA(env.DB, now))) return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+    return fail(507, 'storage_budget', BUDGET_TEXT.storage);
+  if (!(await reserveR2ClassA(env.DB, now))) return fail(429, 'r2_budget', BUDGET_TEXT.r2Month);
   let putResult: R2Object | null;
   try {
     // Koşullu put: eşzamanlı yarışta mevcut R2 nesnesinin üzerine yazılmasını engeller.
@@ -146,8 +133,8 @@ async function put(request: Request, id: string, url: URL, env: MediaEnv, bucket
       .bind(id)
       .first<Row>();
     if (raced && raced.note_id === noteId && raced.bytes === buf.byteLength)
-      return okJson({ ok: true, id, bytes: raced.bytes });
-    return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
+      return reply({ ok: true, id, bytes: raced.bytes });
+    return fail(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
   }
   let insertResult: D1Result;
   try {
@@ -167,15 +154,15 @@ async function put(request: Request, id: string, url: URL, env: MediaEnv, bucket
       .first<Row>();
     if (raced) {
       if (raced.note_id === noteId && raced.bytes === buf.byteLength)
-        return okJson({ ok: true, id, bytes: raced.bytes });
-      return json(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
+        return reply({ ok: true, id, bytes: raced.bytes });
+      return fail(409, 'media_exists', 'Bu kimlikle başka bir medya zaten var.');
     }
     await bucket.delete(id).catch(() => {});
     const stillNote = await env.DB.prepare('SELECT 1 AS ok FROM notes WHERE id=?').bind(noteId).first();
-    if (!stillNote) return json(404, 'not_found', 'Not bulunamadı.');
-    return json(507, 'storage_budget', BUDGET_TEXT.storage);
+    if (!stillNote) return fail(404, 'not_found', 'Not bulunamadı.');
+    return fail(507, 'storage_budget', BUDGET_TEXT.storage);
   }
-  return okJson({ ok: true, id, bytes: buf.byteLength });
+  return reply({ ok: true, id, bytes: buf.byteLength });
 }
 
 // `bytes=a-b`, `bytes=a-`, `bytes=-n`; çoklu aralık desteklenmez (tam gövde döner). 'invalid' → 416.
@@ -201,16 +188,16 @@ async function get(request: Request, id: string, env: MediaEnv, bucket: R2Bucket
   const row = await env.DB.prepare('SELECT id,note_id,kind,mime,bytes FROM media WHERE id=?')
     .bind(id)
     .first<Row>();
-  if (!row) return json(404, 'not_found', 'Medya bulunamadı.');
+  if (!row) return fail(404, 'not_found', 'Medya bulunamadı.');
   const range = parseRange(request.headers.get('range'), row.bytes);
   if (range === 'invalid')
-    return json(416, 'invalid_range', 'Geçersiz aralık.', { 'Content-Range': `bytes */${row.bytes}` });
-  if (!(await reserveR2ClassB(env.DB))) return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+    return fail(416, 'invalid_range', 'Geçersiz aralık.', { 'Content-Range': `bytes */${row.bytes}` });
+  if (!(await reserveR2ClassB(env.DB))) return fail(429, 'r2_budget', BUDGET_TEXT.r2Month);
   const object = await bucket.get(
     id,
     range ? { range: { offset: range.start, length: range.end - range.start + 1 } } : undefined,
   );
-  if (!object) return json(404, 'not_found', 'Medya bulunamadı.');
+  if (!object) return fail(404, 'not_found', 'Medya bulunamadı.');
   const headers = new Headers();
   object.writeHttpMetadata(headers);
   headers.set('Content-Type', row.mime);
@@ -232,13 +219,13 @@ async function get(request: Request, id: string, env: MediaEnv, bucket: R2Bucket
 
 async function remove(id: string, env: MediaEnv, bucket: R2Bucket) {
   const result = await env.DB.prepare('DELETE FROM media WHERE id=?').bind(id).run();
-  if (!result.meta.changes) return json(404, 'not_found', 'Medya bulunamadı.');
+  if (!result.meta.changes) return fail(404, 'not_found', 'Medya bulunamadı.');
   try {
     await bucket.delete(id);
   } catch {
     // D1 silmesi kalıcı oldu; geçici R2 hatasında 503 döndürme.
   }
-  return okJson({ ok: true });
+  return reply({ ok: true });
 }
 
 // §5.4 (A): Workers AI ile yazıya dökme + kısa özet. Sonuç döndürülür; nota yazmayı istemci
@@ -308,24 +295,24 @@ const parseSummary = (text: string): string[] =>
     .map((line) => line.slice(0, 300));
 
 async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R2Bucket) {
-  if (!env.AI) return json(501, 'ai_unavailable', 'Workers AI bu kurulumda etkin değil.');
+  if (!env.AI) return fail(501, 'ai_unavailable', 'Workers AI bu kurulumda etkin değil.');
   const row = await env.DB.prepare('SELECT id,note_id,kind,mime,bytes FROM media WHERE id=?')
     .bind(id)
     .first<Row>();
-  if (!row) return json(404, 'not_found', 'Medya bulunamadı.');
-  if (row.kind !== 'audio') return json(415, 'unsupported_type', 'Yalnızca ses kayıtları yazıya dökülebilir.');
+  if (!row) return fail(404, 'not_found', 'Medya bulunamadı.');
+  if (row.kind !== 'audio') return fail(415, 'unsupported_type', 'Yalnızca ses kayıtları yazıya dökülebilir.');
   if (row.bytes > WORKERS_AI_MAX_AUDIO_BYTES)
-    return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+    return fail(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
   // Ücretsiz kota koruması: önce günlük AI payı (kötümser tahmin), sonra R2 okuması.
   // Tek zaman damgası: UTC gece yarısı / ay geçişinde iade aynı anahtara yazılır.
   const now = Date.now();
   const aiBucketKey = aiKey(now);
   const neurons = estimateTranscribeNeurons(row.bytes);
   if (!(await reserveUsage(env.DB, aiBucketKey, neurons, USAGE_BUDGET.aiNeuronsPerDay)))
-    return json(429, 'ai_budget', BUDGET_TEXT.aiDay);
+    return fail(429, 'ai_budget', BUDGET_TEXT.aiDay);
   if (!(await reserveR2ClassB(env.DB, now))) {
     await releaseUsage(env.DB, aiBucketKey, neurons);
-    return json(429, 'r2_budget', BUDGET_TEXT.r2Month);
+    return fail(429, 'r2_budget', BUDGET_TEXT.r2Month);
   }
   let audioBase64: string | null;
   try {
@@ -334,17 +321,17 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
     // AI çağrısı yapılıp hata dönerse iade edilmez: Cloudflare kotayı harcamış olabilir.
     if (!object) {
       await releaseUsage(env.DB, aiBucketKey, neurons);
-      return json(404, 'not_found', 'Medya bulunamadı.');
+      return fail(404, 'not_found', 'Medya bulunamadı.');
     }
     if (object.size > WORKERS_AI_MAX_AUDIO_BYTES) {
       await object.body.cancel();
       await releaseUsage(env.DB, aiBucketKey, neurons);
-      return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+      return fail(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
     }
     audioBase64 = await readBase64(object, WORKERS_AI_MAX_AUDIO_BYTES);
     if (audioBase64 === null) {
       await releaseUsage(env.DB, aiBucketKey, neurons);
-      return json(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
+      return fail(413, 'too_large', 'Workers AI için ses dosyası çok büyük (en fazla 15 MB).');
     }
   } catch (error) {
     await releaseUsage(env.DB, aiBucketKey, neurons);
@@ -356,8 +343,8 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
     const stt = (await env.AI.run(WHISPER, { audio: audioBase64 })) as { text?: string };
     transcript = (stt.text ?? '').trim().slice(0, 50000);
   } catch (error) {
-    if (isQuotaError(error)) return json(429, 'ai_quota', 'Workers AI günlük kotası doldu.');
-    return json(502, 'ai_failed', 'Yazıya dökme başarısız oldu.');
+    if (isQuotaError(error)) return fail(429, 'ai_quota', 'Workers AI günlük kotası doldu.');
+    return fail(502, 'ai_failed', 'Yazıya dökme başarısız oldu.');
   }
   let summary: string[] = [];
   if (transcript) {
@@ -379,7 +366,7 @@ async function transcribe(request: Request, id: string, env: MediaEnv, bucket: R
       // Özet çağrısı başarısız olsa da başarılı Whisper transkripti korunur.
     }
   }
-  return okJson({ ok: true, transcript, summary });
+  return reply({ ok: true, transcript, summary });
 }
 
 export async function mediaRequest(
@@ -390,18 +377,18 @@ export async function mediaRequest(
   const tr = TRANSCRIBE_ROUTE.exec(path);
   if (tr) {
     if (request.method !== 'POST') return null;
-    if (!env.AI) return json(501, 'ai_unavailable', 'Workers AI bu kurulumda etkin değil.');
-    if (!env.MEDIA) return json(503, 'media_unavailable', 'Medya depolama bu kurulumda etkin değil.');
-    if (!ID.test(tr[1])) return json(400, 'invalid_id', 'Geçersiz medya kimliği.');
+    if (!env.AI) return fail(501, 'ai_unavailable', 'Workers AI bu kurulumda etkin değil.');
+    if (!env.MEDIA) return fail(503, 'media_unavailable', 'Medya depolama bu kurulumda etkin değil.');
+    if (!ID.test(tr[1])) return fail(400, 'invalid_id', 'Geçersiz medya kimliği.');
     return transcribe(request, tr[1], env, env.MEDIA);
   }
   const match = ROUTE.exec(path);
   if (!match) return null;
   const method = request.method;
   if (method !== 'PUT' && method !== 'GET' && method !== 'DELETE') return null;
-  if (!env.MEDIA) return json(503, 'media_unavailable', 'Medya depolama bu kurulumda etkin değil.');
+  if (!env.MEDIA) return fail(503, 'media_unavailable', 'Medya depolama bu kurulumda etkin değil.');
   const id = match[1];
-  if (!ID.test(id)) return json(400, 'invalid_id', 'Geçersiz medya kimliği.');
+  if (!ID.test(id)) return fail(400, 'invalid_id', 'Geçersiz medya kimliği.');
   const url = new URL(request.url);
   if (method === 'PUT') return put(request, id, url, env, env.MEDIA);
   if (method === 'GET') return get(request, id, env, env.MEDIA);

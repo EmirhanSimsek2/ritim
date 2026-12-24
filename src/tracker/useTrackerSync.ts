@@ -67,7 +67,9 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
     loadAbort = useRef<AbortController | null>(null),
     inFlightSeq = useRef(0),
     stateSeq = useRef(0),
-    latest = useRef<LatestState>({ data, revision });
+    latest = useRef<LatestState>({ data, revision }),
+    /** Newest revision this page received from (or saved to) the server; null while only the offline copy is shown. */
+    serverRevision = useRef<number | null>(null);
   latest.current = { data, revision };
   editing.current = isEditing;
   const cancelInFlightLoad = useCallback(() => {
@@ -123,8 +125,10 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
           setError(tRef.current('shell.offlineNoCache'));
           return false;
         }
-        const { response: r, data: p } = await fetchJson<StateResponse>(
-          '/api/state',
+        // The server answers `unchanged` when this page already shows the newest revision it loaded itself.
+        const known = force || restart ? null : serverRevision.current;
+        const { response: r, data: p } = await fetchJson<StateResponse & { unchanged?: boolean }>(
+          known !== null && known === latest.current.revision ? `/api/state?revision=${known}` : '/api/state',
           { cache: 'no-store', signal: controller.signal },
           tRef.current('shell.recordsLoadFail'),
           15000,
@@ -135,7 +139,8 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
           window.dispatchEvent(new Event('ritim-session-expired'));
         }
         if (!r.ok) throw Error(p.error);
-        if (!p.data || !Number.isSafeInteger(p.revision))
+        const unchanged = p.unchanged === true && known !== null && p.revision === known;
+        if ((!p.data && !unchanged) || !Number.isSafeInteger(p.revision))
           throw Error(tRef.current('shell.invalidResponse'));
         if (
           seq !== stateSeq.current ||
@@ -143,15 +148,18 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
         )
           return false;
         const syncedAt = Date.now();
-        setData(p.data);
-        setRevision(p.revision);
-        latest.current = { data: p.data, revision: p.revision };
+        if (!unchanged) {
+          setData(p.data);
+          setRevision(p.revision);
+          latest.current = { data: p.data, revision: p.revision };
+          serverRevision.current = p.revision;
+        }
         setLastSyncedAt(syncedAt);
         setFromCache(false);
         setBrowserOnline(true);
         setError('');
         setSyncError('');
-        void writeStateCache(p.data, p.revision, syncedAt);
+        void writeStateCache(latest.current.data!, p.revision, syncedAt);
         return true;
       } catch (e) {
         const message =
@@ -236,7 +244,10 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
       setToast(t('demo.prefix', { message }));
       return true;
     }
-    if (busy.current) return false;
+    if (busy.current) {
+      setToast(t('save.busy'));
+      return false;
+    }
     busy.current = true;
     stateSeq.current++;
     cancelInFlightLoad();
@@ -270,6 +281,7 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
       setData(next);
       setRevision(p.revision);
       latest.current = { data: next, revision: p.revision };
+      serverRevision.current = p.revision;
       const syncedAt = Date.now();
       setLastSyncedAt(syncedAt);
       void writeStateCache(next, p.revision, syncedAt);

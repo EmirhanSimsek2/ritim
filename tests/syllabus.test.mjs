@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { academicWeekForDate, DEFAULT_COURSES, DEFAULT_TERM } from '../src/lib/academics.ts';
 import { syllabusGradebook } from '../src/lib/grades-seed.ts';
-import { initialState } from '../src/lib/model.ts';
+import { stateWithExams } from './helpers/sample-exams.mjs';
 import {
   SYLLABI_MAX_CHARS,
   courseSyllabusSchema,
@@ -177,7 +177,7 @@ test('gradeWeightsFor: matches all 6 default Ritim courses to syllabusGradebook 
 });
 
 test('examsFor: filters by courseId and sorts via sortExams', () => {
-  const state = initialState();
+  const state = stateWithExams();
   const deExams = examsFor('de', state.exams, DEFAULT_COURSES, DEFAULT_TERM.weekOneStart);
   assert.equal(deExams.length, 2);
   assert.equal(deExams[0].id, 'de-mid');

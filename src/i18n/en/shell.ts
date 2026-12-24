@@ -29,6 +29,8 @@ const messages = {
   'boundary.retry': 'Try again',
   'boundary.reload': 'Reload',
   'boundary.details': 'Error details',
+  'boundary.chunkTitle': 'This screen could not be loaded',
+  'boundary.chunkBody': 'The app may have been updated, or the connection dropped. Reload the page to open it.',
 
   'nav.today': 'My day',
   'nav.planner': 'Day plan',
@@ -96,6 +98,7 @@ const messages = {
   'notice.region': 'Record notices',
   'notice.closeDeleted': 'Dismiss deletion notice',
   'save.default': 'Saved',
+  'save.busy': 'The previous save is still running. Try again in a few seconds.',
   'trk.saveFailed': 'Could not save.',
   'trk.conflictDefault': 'Your records changed in another tab or on another device.',
   'trk.conflictSuffix': 'This change was not saved. The latest records were loaded; review them and try again.',

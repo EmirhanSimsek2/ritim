@@ -2,6 +2,7 @@ import { digest, randomHex } from './crypto.ts';
 import type { DeviceScope } from './devices.ts';
 import type { McpAuthInfo, McpEnv } from './mcp.ts';
 import { toBase64Url } from './web-push-crypto.ts';
+import { readJsonObject } from './http.ts';
 
 // v3 Faz 7: Tek kullanıcılı Ritim Worker için standart OAuth 2.1 + PKCE (S256) + DCR.
 // claude.ai (Web/iPhone/iPad) Custom Connectors Remote MCP bağlantısını destekler.
@@ -24,6 +25,8 @@ const OAUTH_BEARER_RE = /^Bearer ([a-f0-9]{64})$/;
 const PKCE_CHALLENGE_RE = /^[A-Za-z0-9_-]{43}$/;
 const LOGIN_WINDOW_MS = 15 * 60_000;
 const MAX_FAILED_LOGIN = 10;
+
+const MAX_REGISTER_BYTES = 16_000;
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -146,15 +149,9 @@ export async function mcpOAuthRequest(
 
   // RFC 7591 — Dynamic Client Registration
   if (path === '/oauth/register' && request.method === 'POST') {
-    let raw: unknown;
-    try {
-      raw = await request.json();
-    } catch {
-      return json({ error: 'invalid_client_metadata' }, 400);
-    }
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-      return json({ error: 'invalid_client_metadata' }, 400);
-    }
+    // Open to anyone (RFC 7591), so the body is capped before it is parsed.
+    const raw = await readJsonObject(request, MAX_REGISTER_BYTES);
+    if (!raw) return json({ error: 'invalid_client_metadata' }, 400);
     const body = raw as { client_name?: unknown; redirect_uris?: unknown };
     const uris = Array.isArray(body.redirect_uris)
       ? body.redirect_uris.filter((u): u is string => typeof u === 'string' && isAllowedRedirectUri(u))

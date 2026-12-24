@@ -9,6 +9,7 @@ import {
 } from '../src/lib/model.ts';
 import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken } from './devices.ts';
+import { fail, reply } from './http.ts';
 
 export interface SleepSyncEnv {
   DB: D1Database;
@@ -18,15 +19,6 @@ const MAX_BODY_BYTES = 32_000;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 const MAX_NIGHT_GAP_MS = 90 * 60_000; // Gece içinde ≤ 90 dk uyanıklık aynı uyku bloğu sayılır.
 const MIN_MAIN_SLEEP_MS = 60 * 60_000; // 1 saatten kısa tekil kestirmeler ana uyku sayılmaz.
-
-const json = (data: unknown, status = 200, extra: HeadersInit = {}) =>
-  Response.json(data, {
-    status,
-    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff', ...extra },
-  });
-
-const fail = (status: number, code: string, error: string, extra: HeadersInit = {}) =>
-  json({ error, code }, status, extra);
 
 function toIstanbulDateTime(ms: number): { date: string; time: string } {
   const d = new Date(ms);
@@ -150,14 +142,14 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
     resolved = resolveMainSleepFromSegments(segs);
     if (!resolved) {
       // Bileklik takılmayan gece boş kayıt yazılmaz.
-      return json({ ok: true, skipped: 'empty' });
+      return reply({ ok: true, skipped: 'empty' });
     }
   } else {
     const bedtime = typeof data.bedtime === 'string' ? data.bedtime.trim() : '';
     const wake = typeof data.wake === 'string' ? data.wake.trim() : '';
     const wakeDate = typeof data.wakeDate === 'string' ? data.wakeDate.trim() : today();
     if (!bedtime && !wake) {
-      return json({ ok: true, skipped: 'empty' });
+      return reply({ ok: true, skipped: 'empty' });
     }
     if (!TIME_RE.test(bedtime) || !TIME_RE.test(wake) || !dateSchema.safeParse(wakeDate).success) {
       return fail(400, 'invalid_sleep', 'Yatış/kalkış saatleri veya tarih geçersiz.');
@@ -226,7 +218,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
       .bind(Date.now(), auth.deviceId)
       .run();
   }
-  if (outcome.kind === 'unchanged') return json({ ok: true, unchanged: true, sleep });
-  if (outcome.kind === 'manual_exists') return json({ ok: true, skipped: 'manual_exists', sleep });
-  return json({ ok: true, saved: true, sleep });
+  if (outcome.kind === 'unchanged') return reply({ ok: true, unchanged: true, sleep });
+  if (outcome.kind === 'manual_exists') return reply({ ok: true, skipped: 'manual_exists', sleep });
+  return reply({ ok: true, saved: true, sleep });
 }

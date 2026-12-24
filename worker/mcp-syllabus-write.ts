@@ -15,7 +15,7 @@ import {
   type Syllabi,
   type SyllabusWeek,
 } from '../src/lib/syllabus.ts';
-import { loadMeta, registerMcpTool, saveConfigAtomic, type McpEnv } from './mcp.ts';
+import { loadMeta, registerMcpTool, saveConfigAtomic, type McpEnv, textResult } from './mcp.ts';
 import { matchesCourseQuery } from './mcp-syllabus.ts';
 
 // MCP write tools for course syllabi (İzlence). Same pattern as add_exam: load config, validate the whole
@@ -23,8 +23,6 @@ import { matchesCourseQuery } from './mcp-syllabus.ts';
 // removal only happens through delete_syllabus_item, which requires the user's explicit consent.
 
 type Config = Awaited<ReturnType<typeof loadMeta>>['config'];
-
-const json = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }];
 
 function str(v: unknown, max: number): string {
   return typeof v === 'string' ? v.trim().slice(0, max) : '';
@@ -126,7 +124,7 @@ registerMcpTool({
     const weeks = [...syllabus.weeks.filter((w) => w.week !== week), nextWeek];
     await saveSyllabi(env, revision, config, upsertCourseSyllabus(config.syllabi, { ...syllabus, weeks }));
 
-    return json({
+    return textResult({
       ok: true,
       course: courseInfo(course),
       week: nextWeek,
@@ -202,7 +200,7 @@ registerMcpTool({
     if (!changed) throw Error('Değiştirilecek bir alan ver (note, addResources veya plannedWeeks).');
     await saveSyllabi(env, revision, config, upsertCourseSyllabus(config.syllabi, next));
 
-    return json({
+    return textResult({
       ok: true,
       course: courseInfo(course),
       note: next.note,
@@ -243,7 +241,7 @@ registerMcpTool({
 
     if (target === 'course') {
       await saveSyllabi(env, revision, config, removeCourseSyllabus(config.syllabi, course.id));
-      return json({ ok: true, course: courseInfo(course), deleted: { target, weeks: syllabus.weeks.length } });
+      return textResult({ ok: true, course: courseInfo(course), deleted: { target, weeks: syllabus.weeks.length } });
     }
 
     if (target === 'week') {
@@ -255,7 +253,7 @@ registerMcpTool({
       }
       const next = { ...syllabus, weeks: syllabus.weeks.filter((w) => w !== removed) };
       await saveSyllabi(env, revision, config, upsertCourseSyllabus(config.syllabi, next));
-      return json({ ok: true, course: courseInfo(course), deleted: { target, week: removed } });
+      return textResult({ ok: true, course: courseInfo(course), deleted: { target, week: removed } });
     }
 
     if (target === 'resource') {
@@ -267,7 +265,7 @@ registerMcpTool({
       }
       const next = { ...syllabus, resources: syllabus.resources.filter((r) => r !== removed) };
       await saveSyllabi(env, revision, config, upsertCourseSyllabus(config.syllabi, next));
-      return json({ ok: true, course: courseInfo(course), deleted: { target, resource: removed } });
+      return textResult({ ok: true, course: courseInfo(course), deleted: { target, resource: removed } });
     }
 
     throw Error('target week, resource veya course olmalı.');

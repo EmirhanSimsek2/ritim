@@ -2,6 +2,7 @@ import { resolveCourses } from '../src/lib/academics.ts';
 import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
 import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
 import { DEFAULT_DIGEST_DAYS, DEFAULT_DIGEST_HOUR, DIGEST_DAY_OPTIONS } from '../src/lib/morning-digest.ts';
+import { fail, readJsonObject, reply } from './http.ts';
 import { readJobStatuses } from './job-status.ts';
 import { createVapidHeaders, encryptPushPayload, fromBase64Url } from './web-push-crypto.ts';
 
@@ -92,15 +93,7 @@ const DEFAULT_PREFS: NotificationPrefs = {
   gradeNotificationsEnabled: true,
 };
 
-const json = (data: unknown, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' },
-  });
-
-const fail = (status: number, code: string, error: string) => json({ error, code }, status);
-
-function isVapidConfigured(env: PushEnv): boolean {
+export function isVapidConfigured(env: PushEnv): boolean {
   return Boolean(
     env.VAPID_PUBLIC_KEY &&
       env.VAPID_PRIVATE_KEY &&
@@ -143,18 +136,6 @@ export async function isMailPushEnabled(env: PushEnv): Promise<boolean> {
   return prefs.mailEnabled;
 }
 
-async function readJsonBody(request: Request): Promise<Record<string, unknown> | null> {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return null;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) return null;
-  try {
-    const raw = JSON.parse(text);
-    return raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function sendPushToAll(
   env: PushEnv,
   payload: { title: string; body: string; url?: string; tag?: string },
@@ -172,7 +153,8 @@ export async function sendPushToAll(
   let removed = 0;
   let failed = 0;
 
-  for (const sub of results) {
+  // In parallel: one slow push service must not hold up the other devices.
+  const deliver = async (sub: SubscriptionRow) => {
     try {
       const encrypted = await encryptPushPayload({
         payload: bodyText,
@@ -207,7 +189,8 @@ export async function sendPushToAll(
     } catch {
       failed++;
     }
-  }
+  };
+  await Promise.all(results.map(deliver));
   return { sent, removed, failed };
 }
 
@@ -340,7 +323,7 @@ export async function pushRequest(
     const countRow = await env.DB.prepare('SELECT COUNT(*) AS c FROM push_subscriptions').first<{
       c: number;
     }>();
-    return json({
+    return reply({
       configured: isVapidConfigured(env),
       publicKey: isVapidConfigured(env) ? env.VAPID_PUBLIC_KEY! : null,
       prefs,
@@ -352,7 +335,7 @@ export async function pushRequest(
   }
 
   if (path === '/api/push/prefs' && request.method === 'PUT') {
-    const data = await readJsonBody(request);
+    const data = await readJsonObject(request, MAX_BODY_BYTES);
     if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
     const current = await readPrefs(env);
     const readingEnabled =
@@ -418,7 +401,7 @@ export async function pushRequest(
         now,
       )
       .run();
-    return json({
+    return reply({
       ok: true,
       prefs: {
         readingEnabled,
@@ -436,7 +419,7 @@ export async function pushRequest(
   }
 
   if (path === '/api/push/subscribe' && request.method === 'POST') {
-    const data = await readJsonBody(request);
+    const data = await readJsonObject(request, MAX_BODY_BYTES);
     if (!data) return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
     const endpoint = typeof data.endpoint === 'string' ? data.endpoint.trim() : '';
     const keys =
@@ -463,7 +446,7 @@ export async function pushRequest(
       )
         .bind(p256dh, auth, ua, now, existing.id)
         .run();
-      return json({ ok: true, id: existing.id });
+      return reply({ ok: true, id: existing.id });
     }
     const id = crypto.randomUUID();
     const insert = await env.DB.prepare(
@@ -474,16 +457,16 @@ export async function pushRequest(
     if (!insert.meta.changes) {
       return fail(409, 'push_limit', 'En fazla 10 cihaz bildirim aboneliği eklenebilir.');
     }
-    return json({ ok: true, id });
+    return reply({ ok: true, id });
   }
 
   if (path === '/api/push/unsubscribe' && request.method === 'POST') {
-    const data = await readJsonBody(request);
+    const data = await readJsonObject(request, MAX_BODY_BYTES);
     const endpoint = typeof data?.endpoint === 'string' ? data.endpoint.trim() : '';
     if (endpoint) {
       await env.DB.prepare('DELETE FROM push_subscriptions WHERE endpoint=?').bind(endpoint).run();
     }
-    return json({ ok: true });
+    return reply({ ok: true });
   }
 
   if (path === '/api/push/test' && request.method === 'POST') {
@@ -496,7 +479,7 @@ export async function pushRequest(
       url: '/',
       tag: 'ritim-test',
     });
-    return json({ ok: true, ...res });
+    return reply({ ok: true, ...res });
   }
 
   return null;

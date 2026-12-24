@@ -23,7 +23,8 @@
   // İsteğe bağlı: Workers AI (ses → metin vb.)
   "ai": { "binding": "AI" },
   // Canvas LMS origin for the read-only MCP Canvas tools; the token is the CANVAS_TOKEN secret.
-  "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu" },
+  // CANVAS_IGNORED_COURSES (optional): comma-separated course codes or names without grade notifications, e.g. a dropped course.
+  "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu", "CANVAS_IGNORED_COURSES": "" },
   // Hourly pushes + morning digest; Canvas grades every 15 min and announcements at :30 (see CANVAS_SCAN_CRON).
   "triggers": { "crons": ["0 * * * *", "*/15 * * * *"] },
   "observability": { "enabled": true }

@@ -30,6 +30,8 @@ const messages = {
   'boundary.retry': 'Tekrar dene',
   'boundary.reload': 'Yeniden yükle',
   'boundary.details': 'Hata ayrıntısı',
+  'boundary.chunkTitle': 'Bu ekran yüklenemedi',
+  'boundary.chunkBody': 'Uygulama güncellenmiş ya da bağlantı kopmuş olabilir. Sayfayı yenileyince açılır.',
 
   // Tracker kabuğu ve gezinme
   'nav.today': 'Günüm',
@@ -98,6 +100,7 @@ const messages = {
   'notice.region': 'Kayıt bildirimleri',
   'notice.closeDeleted': 'Silme bildirimini kapat',
   'save.default': 'Kaydedildi',
+  'save.busy': 'Önceki kayıt sürüyor. Birkaç saniye sonra yeniden dene.',
   'trk.saveFailed': 'Kaydedilemedi.',
   'trk.conflictDefault': 'Kayıtlar başka bir sekmede veya cihazda değişti.',
   'trk.conflictSuffix': 'Bu değişiklik kaydedilmedi. Güncel kayıtlar yüklendi; kontrol edip yeniden dene.',
