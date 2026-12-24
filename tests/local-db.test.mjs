@@ -204,3 +204,50 @@ test('çıkış: uçuştaki ve geç kalan yazmalar silinen veritabanını öncek
   await db.localPut('notes', { id: 'n3', title: 'yeni', updatedAt: 3, dirty: false });
   assert.equal((await db.localGet('notes', 'n3')).title, 'yeni');
 });
+
+test('a dropped connection is reopened once instead of falling back to memory', async () => {
+  await db.localPut('notes', { id: 'n1', updatedAt: 1 });
+  const proto = globalThis.IDBDatabase.prototype;
+  const orig = proto.transaction;
+  let failed = false;
+  proto.transaction = function (...args) {
+    if (!failed) {
+      failed = true;
+      throw new DOMException('closing', 'InvalidStateError');
+    }
+    return orig.apply(this, args);
+  };
+  try {
+    assert.equal((await db.localGet('notes', 'n1')).id, 'n1');
+  } finally {
+    proto.transaction = orig;
+  }
+  assert.equal(failed, true);
+  assert.equal(db.isLocalDbMemoryMode(), false);
+  assert.equal(warnings.length, 0);
+});
+
+test('memory mode ends when the storage works again: the jobs move to disk next to the older ones', async () => {
+  const onDisk = await db.localPut('outbox', { kind: 'note-put' });
+  const proto = globalThis.IDBObjectStore.prototype;
+  const orig = proto.put;
+  proto.put = () => {
+    throw new DOMException('full', 'QuotaExceededError');
+  };
+  let inMemory;
+  try {
+    inMemory = await db.localPut('outbox', { kind: 'media-put' });
+  } finally {
+    proto.put = orig;
+  }
+  assert.equal(db.isLocalDbMemoryMode(), true);
+  assert.ok(inMemory > onDisk);
+  const realNow = Date.now;
+  Date.now = () => realNow() + db.MEMORY_RETRY_MS + 1;
+  try {
+    assert.deepEqual((await db.localGetAll('outbox')).map((job) => job.seq), [onDisk, inMemory]);
+  } finally {
+    Date.now = realNow;
+  }
+  assert.equal(db.isLocalDbMemoryMode(), false);
+});

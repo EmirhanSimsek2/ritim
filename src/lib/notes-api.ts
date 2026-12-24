@@ -3,7 +3,8 @@ import { demoNotes } from './demo.ts';
 import { noteSchema, storedNoteSchema, type Note } from './notes.ts';
 
 export type SaveNoteResult =
-  | { ok: true; note: Note }
+  /** `queued`: kept on this device and not on the server yet (`notes-offline.ts`). */
+  | { ok: true; note: Note; queued?: boolean }
   | { ok: false; conflict: true; serverNote: Note | null; error: string }
   | { ok: false; conflict: false; error: string; status?: number };
 
@@ -18,6 +19,10 @@ export interface NotesClient {
   save(note: Note, baseVersion: number, scene?: unknown): Promise<SaveNoteResult>;
   remove(id: string, baseVersion: number): Promise<DeleteNoteResult>;
   reset?(): void;
+  /** Did the last `list()` come from this device because the server could not be reached? */
+  isFromCache?(): boolean;
+  /** Reports the server version of a note once its last queued edit has been sent. Returns the unsubscribe function. */
+  onQueuedSent?(fn: (note: Note) => void): () => void;
 }
 
 const TEXT = {
@@ -144,14 +149,14 @@ export function createApiNotesClient(options?: {
           afterId === null
             ? `/api/notes?since=${since}`
             : `/api/notes?since=${since}&afterId=${encodeURIComponent(afterId)}`;
-        const { ok, body } = await requestJson(
+        const { ok, status, body } = await requestJson(
           fetcher,
           query,
           { cache: 'no-store', signal },
           TEXT.loadError,
           timeoutMs,
         );
-        if (!ok) throw Error(String(body.error ?? TEXT.loadError));
+        if (!ok) throw Object.assign(Error(String(body.error ?? TEXT.loadError)), { status });
         if (!Array.isArray(body.notes)) throw Error(`${TEXT.loadError} ${TEXT.invalidResponse}`);
         for (const raw of body.notes) {
           const parsed = storedNoteSchema.safeParse(raw);

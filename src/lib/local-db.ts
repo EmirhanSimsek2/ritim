@@ -61,6 +61,10 @@ let recoveredNotes: unknown[] = [];
 const listeners = new Set<Listener>();
 const memory = new Map<StoreName, Map<IDBValidKey, unknown>>();
 let memorySeq = 0;
+/** Memory mode is retried after this long (a full disk or a dropped connection is often temporary). */
+export const MEMORY_RETRY_MS = 30_000;
+let memoryRetryAt = 0;
+let recovering: Promise<boolean> | null = null;
 /**
  * Çıkıştan sonra mühürlenir: uçuştaki ya da geç kalan bir yazma (durum önbelleği, senkron) silinen veritabanını
  * önceki kullanıcının verisiyle yeniden oluşturmasın. Yeni oturum `unsealLocalDb()` ile açar; sayfa yenilemesi de sıfırlar.
@@ -95,6 +99,8 @@ function errName(e: unknown): string {
 }
 
 const SCHEMA_ERRORS = new Set(['NotFoundError', 'SchemaError']);
+// A connection the browser closed behind our back (iOS Safari does this in the background): reopen before giving up.
+const RECONNECT_ERRORS = new Set(['InvalidStateError', 'UnknownError']);
 const MEMORY_ERRORS = new Set(['VersionError', 'QuotaExceededError', 'InvalidStateError', 'SecurityError', 'UnknownError', 'NoIndexedDB']);
 
 function memStore(name: StoreName) {
@@ -105,8 +111,34 @@ function memStore(name: StoreName) {
 
 function switchToMemory(kind: Warning['kind']) {
   memoryMode = true;
+  memoryRetryAt = Date.now() + MEMORY_RETRY_MS;
   closeDb();
   warnOnce(kind);
+}
+
+/**
+ * Moves everything written in memory back to disk and leaves memory mode. Memory `seq` values start far above any
+ * automatic one (`memKey`), so an outbox job keeps its key and can never point at a different job on disk.
+ */
+async function leaveMemoryMode(): Promise<boolean> {
+  try {
+    const db = await getDb();
+    const rows = STORE_NAMES.flatMap((name) => [...memStore(name).values()].map((value) => ({ name, value })));
+    if (rows.length) {
+      const tx = db.transaction(STORE_NAMES, 'readwrite');
+      const finished = done<void>(tx, null);
+      for (const { name, value } of rows) tx.objectStore(name).put(value);
+      await finished;
+    }
+    memory.clear();
+    memoryMode = false;
+    warned = false;
+    return true;
+  } catch {
+    memoryRetryAt = Date.now() + MEMORY_RETRY_MS;
+    closeDb();
+    return false;
+  }
 }
 
 function closeDb() {
@@ -256,13 +288,23 @@ export function recoveredNotesJson(): string {
  * Tanınmayan hatalar (programlama hatası) maskelenmeden fırlatılır.
  */
 export async function safe<T>(run: (db: IDBDatabase) => Promise<T>, mem: () => T): Promise<T> {
+  if (memoryMode && !sealed && Date.now() >= memoryRetryAt)
+    await (recovering ??= leaveMemoryMode().finally(() => {
+      recovering = null;
+    }));
+  else if (recovering) await recovering;
   if (memoryMode) return mem();
-  let rebuilt = false;
+  let rebuilt = false, reconnected = false;
   for (;;) {
     try {
       return await run(await getDb());
     } catch (e) {
       const name = errName(e);
+      if (RECONNECT_ERRORS.has(name) && !reconnected) {
+        reconnected = true;
+        closeDb();
+        continue;
+      }
       if (SCHEMA_ERRORS.has(name) && !rebuilt) {
         rebuilt = true;
         try {
@@ -296,7 +338,10 @@ function done<T>(tx: IDBTransaction, req: IDBRequest<T> | null): Promise<T> {
 
 function memKey(store: StoreName, value: Record<string, unknown>): IDBValidKey {
   const def = STORE_DEFS[store];
-  if (def.autoIncrement && value[def.keyPath] === undefined) value[def.keyPath] = ++memorySeq;
+  if (def.autoIncrement && value[def.keyPath] === undefined) {
+    memorySeq = Math.max(memorySeq + 1, Date.now() * 1000);
+    value[def.keyPath] = memorySeq;
+  }
   return value[def.keyPath] as IDBValidKey;
 }
 
@@ -341,6 +386,43 @@ export function localPut(store: StoreName, value: Record<string, unknown>): Prom
       const key = memKey(store, copy);
       memStore(store).set(key, copy);
       return key;
+    },
+  );
+}
+
+/**
+ * Reads, changes and writes one record in a single transaction, so two tabs cannot overwrite each other.
+ * `change` returns the new record, `null` to delete it or `undefined` to leave it as it is.
+ */
+export function localUpdate<T>(
+  store: StoreName,
+  key: IDBValidKey,
+  change: (current: T | undefined) => T | null | undefined,
+): Promise<boolean> {
+  if (sealed) return Promise.resolve(false);
+  return safe(
+    async (db) => {
+      const tx = db.transaction(store, 'readwrite');
+      const target = tx.objectStore(store);
+      let changed = false;
+      const read = target.get(key);
+      read.onsuccess = () => {
+        const next = change(read.result as T | undefined);
+        if (next === undefined) return;
+        changed = true;
+        if (next === null) target.delete(key);
+        else target.put(next);
+      };
+      await done<void>(tx, null);
+      return changed;
+    },
+    () => {
+      const current = memStore(store).get(key);
+      const next = change(current === undefined ? undefined : (structuredClone(current) as T));
+      if (next === undefined) return false;
+      if (next === null) memStore(store).delete(key);
+      else memStore(store).set(key, structuredClone(next));
+      return true;
     },
   );
 }
@@ -402,6 +484,8 @@ export function resetLocalDbForTests(): void {
   sealed = false;
   closeDb();
   memoryMode = false;
+  memoryRetryAt = 0;
+  recovering = null;
   warned = false;
   recoveredNotes = [];
   memory.clear();

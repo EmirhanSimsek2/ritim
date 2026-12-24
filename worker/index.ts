@@ -12,6 +12,7 @@ import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
+import { IMPORT_BODY_MAX_BYTES, NOTE_BODY_MAX_BYTES, STATE_BODY_MAX_BYTES } from '../src/lib/limits.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-canvas-files.ts'; // registers read-only Canvas LMS file listing & reading MCP tools
@@ -110,7 +111,7 @@ async function signedIn(request: Request, env: Env) {
     .first<{ expires_at: number }>();
   return !!row && row.expires_at > Date.now();
 }
-async function body(request: Request, max = 250000) {
+async function body(request: Request, max = STATE_BODY_MAX_BYTES) {
   if (Number(request.headers.get('content-length') ?? 0) > max)
     throw Error('İstek çok büyük.');
   const text = await request.text();
@@ -235,7 +236,12 @@ export default {
       if (path === '/api/session' && request.method === 'GET')
         return reply({ ok: true });
       if (path.startsWith('/api/import/') && request.method === 'POST') {
-        const result = await importRequest(path, await body(request), env.DB, env.MEDIA);
+        const result = await importRequest(
+          path,
+          await body(request, path.endsWith('/notes') ? NOTE_BODY_MAX_BYTES : IMPORT_BODY_MAX_BYTES),
+          env.DB,
+          env.MEDIA,
+        );
         const { status, ...data } = result;
         return reply(data, status);
       }

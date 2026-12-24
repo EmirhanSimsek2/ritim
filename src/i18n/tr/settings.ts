@@ -147,7 +147,7 @@ const messages = {
   // Yedekten geri yükleme
   'import.button': 'Yedekten geri yükle',
   'import.failed': 'Aktarım tamamlanamadı.',
-  'import.tooBig': 'Yedek dosyası 10 MB sınırını aşıyor.',
+  'import.tooBig': 'Yedek dosyası 50 MB sınırını aşıyor.',
   'import.unreadable': 'Yedek dosyası okunamadı. Geçerli bir Ritim JSON yedeği seç.',
   'import.invalid': 'Bu dosya geçerli bir Ritim yedeği değil.',
   'import.confirmBase': '{entries} oturum, {days} günlük, {blocks} zaman bloğu, {habits} alışkanlık ve {habitDays} gün alışkanlık kaydı',

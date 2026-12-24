@@ -361,6 +361,22 @@
   flex-shrink: 0;
 }
 
+.notes-offline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--light);
+  color: var(--ink);
+  font-size: 13px;
+}
+.notes-offline > span {
+  flex: 1;
+}
+
 .notes-loading {
   margin-bottom: 0;
   text-align: center;
