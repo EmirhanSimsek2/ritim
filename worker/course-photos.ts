@@ -13,6 +13,7 @@ import {
   reserveR2ClassB,
   USAGE_BUDGET,
 } from './usage-budget.ts';
+import { fail, reply } from './http.ts';
 
 export interface CoursePhotosEnv {
   DB: D1Database;
@@ -53,14 +54,6 @@ const asPhoto = (row: Row): CoursePhoto => ({
   caption: row.caption,
   createdAt: row.created_at,
 });
-
-const json = (data: unknown, status = 200) =>
-  Response.json(data, {
-    status,
-    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' },
-  });
-
-const fail = (status: number, code: string, error: string) => json({ error, code }, status);
 
 const startsWith = (b: Uint8Array, sig: number[], at = 0) =>
   b.length >= at + sig.length && sig.every((v, i) => b[at + i] === v);
@@ -119,7 +112,7 @@ async function listPhotos(url: URL, env: CoursePhotosEnv): Promise<Response> {
         .all<Row>()
     ).results;
   }
-  return json({
+  return reply({
     photos: rows.map(asPhoto),
     ...(rows.length === LIST_PAGE ? { nextOffset: offset + LIST_PAGE } : {}),
   });
@@ -168,7 +161,7 @@ async function uploadPhoto(request: Request, url: URL, env: CoursePhotosEnv): Pr
   // başarılı bir yükleme ikinci kez R2'ye yazılmaz, aynı kayıt geri döner.
   const existing = await env.DB.prepare('SELECT * FROM course_photos WHERE id=?').bind(id).first<Row>();
   if (existing) {
-    if (existing.course_id === courseId && existing.week === week) return json({ photo: asPhoto(existing) });
+    if (existing.course_id === courseId && existing.week === week) return reply({ photo: asPhoto(existing) });
     return fail(409, 'duplicate_photo', 'Bu fotoğraf kimliği zaten kayıtlı.');
   }
 
@@ -243,13 +236,13 @@ async function uploadPhoto(request: Request, url: URL, env: CoursePhotosEnv): Pr
   if (!insert.meta.changes) {
     // Aynı kimlikle eşzamanlı bir istek önce yazdıysa nesne artık onun: silme, kaydı döndür.
     const raced = await env.DB.prepare('SELECT * FROM course_photos WHERE id=?').bind(id).first<Row>();
-    if (raced?.r2_key === r2Key) return json({ photo: asPhoto(raced) });
+    if (raced?.r2_key === r2Key) return reply({ photo: asPhoto(raced) });
     await dropObject();
     if (raced) return fail(409, 'duplicate_photo', 'Bu fotoğraf kimliği zaten kayıtlı.');
     return fail(507, 'storage_budget', 'Ücretsiz depolama sınırına (9 GB) ulaşıldı.');
   }
 
-  return json({
+  return reply({
     photo: asPhoto({
       id,
       course_id: courseId,
@@ -303,7 +296,7 @@ async function deletePhoto(id: string, env: CoursePhotosEnv): Promise<Response> 
       // D1 silindikten sonra R2 geçici hatası kullanıcıya 503 olarak dönmez.
     }
   }
-  return json({ ok: true });
+  return reply({ ok: true });
 }
 
 export async function coursePhotosRequest(

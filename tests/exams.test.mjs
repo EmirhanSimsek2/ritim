@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState} from '../src/lib/model.ts';
+import {sampleExams} from './helpers/sample-exams.mjs';
 import {examEndDate, examSortDate, isExamPast, sortExams, splitExamsByPast} from '../src/lib/exams.ts';
 
 const exam = (id, course, label, start='', end='', note='') => ({id,course,label,start,end,note,source:''});
 
 test('Syllabus weeks sort before later finals without inventing exact exam dates', () => {
-  const exams=initialState().exams;
+  const exams=sampleExams();
   const sorted=sortExams(exams);
   assert.equal(examSortDate(exams.find(e=>e.id==='eng-mid')), '2026-11-23');
   assert.equal(examSortDate(exams.find(e=>e.id==='la-mid')), '2026-11-23');

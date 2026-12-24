@@ -1,3 +1,4 @@
+import { demoExams } from './demo-exams.ts';
 import {
   blankDay,
   initialState,
@@ -39,7 +40,7 @@ export function demoProjectSpaces(locale: DemoLocale = 'tr'): ProjectSpace[] {
 
 export function demoState(planner = false, goals = false, locale: DemoLocale = 'tr'): TrackerState {
   const L = picker(locale);
-  let state = initialState();
+  let state = { ...initialState(), exams: demoExams() };
   // The default term is named in Turkish ("2026 Güz"); give the English preview an explicit copy of it.
   if (locale === 'en') state.terms = [{ ...DEFAULT_TERM, name: DEFAULT_TERM.name.replace('Güz', 'Fall') }];
   state.projectSpaces = demoProjectSpaces(locale);

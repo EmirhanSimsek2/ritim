@@ -28,6 +28,7 @@ import {
   reserveUsage,
   USAGE_BUDGET,
 } from './usage-budget.ts';
+import { fail, reply } from './http.ts';
 
 export interface MailIngestEnv extends PushEnv {
   DB: D1Database;
@@ -47,15 +48,6 @@ const REPEAT_WINDOW_MS = 48 * 3_600_000;
 /** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
 const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
 const RESOLVE_ROUTE = /^\/api\/mail-suggestions\/([A-Za-z0-9_-]{1,100})\/resolve$/;
-
-const json = (data: unknown, status = 200, extra: HeadersInit = {}) =>
-  Response.json(data, {
-    status,
-    headers: { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff', ...extra },
-  });
-
-const fail = (status: number, code: string, error: string, extra: HeadersInit = {}) =>
-  json({ error, code }, status, extra);
 
 export const mailIngestDayKey = (now = Date.now()) => `mi:${new Date(now).toISOString().slice(0, 10)}`;
 
@@ -460,7 +452,7 @@ export async function mailIngestRequest(
   // zamanını yazar ki Ayarlar/Bildirim Merkezi'ndeki "2+ gündür çalışmadı" uyarısı yanlış alarm vermesin.
   if (emails.length === 0) {
     await env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(nowMs, auth.deviceId).run();
-    return json({ ok: true, processed: 0, heartbeat: true });
+    return reply({ ok: true, processed: 0, heartbeat: true });
   }
   const allowed = await reserveUsage(
     env.DB,
@@ -495,7 +487,7 @@ export async function mailIngestRequest(
     env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(nowMs, auth.deviceId),
   ]);
 
-  return json({ ok: true, processed: emails.length, ...result });
+  return reply({ ok: true, processed: emails.length, ...result });
 }
 
 /** Oturum açmış kullanıcı için /api/mail-suggestions* uçları. */
@@ -516,7 +508,7 @@ export async function mailSuggestionsRequest(
     ).bind(MAX_PENDING_LIST);
     if (new URL(request.url).searchParams.get('includeResolved') !== '1') {
       const { results } = await pendingStmt.all<SuggestionRow>();
-      return json({ suggestions: results.map(rowToSuggestion) });
+      return reply({ suggestions: results.map(rowToSuggestion) });
     }
     // Bekleyenler + son 14 günde çözülenler tek gidiş-dönüşte.
     const [pending, resolved] = await env.DB.batch<SuggestionRow>([
@@ -529,7 +521,7 @@ export async function mailSuggestionsRequest(
          LIMIT ?`,
       ).bind(Date.now() - RECENT_RESOLVED_MS, MAX_RECENT_RESOLVED),
     ]);
-    return json({
+    return reply({
       suggestions: (pending.results ?? []).map(rowToSuggestion),
       recentResolved: (resolved.results ?? []).map(rowToSuggestion),
     });
@@ -555,7 +547,7 @@ export async function mailSuggestionsRequest(
     if (!res.meta.changes) {
       return fail(404, 'not_found', 'Öneri bulunamadı.');
     }
-    return json({ ok: true, id: resolveMatch[1], status });
+    return reply({ ok: true, id: resolveMatch[1], status });
   }
 
   return null;
