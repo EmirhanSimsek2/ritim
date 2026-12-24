@@ -5,7 +5,7 @@ import { markBackup, readBackupInfo, type BackupInfo } from '../lib/backup-remin
 import { demoState } from '../lib/demo';
 import { collectBackupInventory, collectBackupNotes } from '../lib/export-backup';
 import { isTransientFailure, keepShownDataSilently } from '../lib/load-status';
-import { countPendingOutbox, deleteLocalDb, unsealLocalDb } from '../lib/local-db';
+import { countPendingOutbox, deleteLocalDb, isLocalDbMemoryMode, unsealLocalDb } from '../lib/local-db';
 import { today, type TrackerState } from '../lib/model';
 import { getPatch } from '../lib/patch';
 import { clearPendingQuickCapture } from '../lib/quick-capture';
@@ -300,7 +300,8 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
       location.assign('/');
       return;
     }
-    if ((await countPendingOutbox()) > 0) {
+    // In memory mode the jobs already on disk cannot be counted: ask before deleting them.
+    if ((await countPendingOutbox()) > 0 || isLocalDbMemoryMode()) {
       if (!confirm(t('trk.logoutConfirm'))) {
         return;
       }

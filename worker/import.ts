@@ -98,6 +98,12 @@ async function stagedSleepError(db: D1Database, id: string): Promise<StagedError
   return { code: 'too_large', error: 'Yedek doğrulama sınırını aşıyor. Mevcut kayıtların değiştirilmedi.' };
 }
 
+// Notes and inventory have their own versions, so `tracker_meta.revision` does not see their edits. `begin` returns this
+// fingerprint and `commit` replaces the data only while it still matches.
+const fingerprint = (table: 'notes' | 'inventory') =>
+  `(SELECT COUNT(*)||':'||COALESCE(SUM(version),0)||':'||COALESCE(MAX(updated_at),0) FROM ${table})`;
+const guardSchema = z.object({ guard: z.object({ notes: z.string().max(80), inventory: z.string().max(80) }).optional() });
+
 export async function importRequest(path: string, payload: unknown, db: D1Database, media?: R2Bucket) {
   if (path === '/api/import/begin') {
     const parsed = beginSchema.safeParse(payload);
@@ -108,7 +114,9 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
       db.prepare('INSERT INTO import_jobs(id,base_revision,config,entries_count,days_count,habit_days_count,notes_count,inventory_count,inventory_present,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
         .bind(id, data.revision, JSON.stringify(data.config), data.entries, data.days, data.habitDays, data.notes, data.inventory, data.inventoryPresent || data.inventory > 0 ? 1 : 0, Date.now()),
     ]);
-    return { status: 200, id };
+    const guard = await db.prepare(`SELECT ${fingerprint('notes')} AS notes, ${fingerprint('inventory')} AS inventory`)
+      .first<{ notes: string; inventory: string }>();
+    return { status: 200, id, guard };
   }
   const match = path.match(/^\/api\/import\/([a-f0-9-]{36})\/(entries|days|habit-days|notes|inventory|commit)$/);
   if (!match) return { status: 404, code: 'import_not_found', error: 'İçe aktarma işlemi bulunamadı.' };
@@ -175,8 +183,13 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
   }
   const stagedError = await stagedSleepError(db, id);
   if (stagedError) return { status: 400, ...stagedError };
+  const guard = guardSchema.safeParse(payload).data?.guard;
+  const replacesInventory = job.inventory_present || job.inventory_count > 0;
+  const guards: string[] = [], guardValues: string[] = [];
+  if (guard && job.notes_count > 0) { guards.push(` AND ${fingerprint('notes')}=?`); guardValues.push(guard.notes); }
+  if (guard && replacesInventory) { guards.push(` AND ${fingerprint('inventory')}=?`); guardValues.push(guard.inventory); }
   const results = await db.batch([
-    db.prepare("UPDATE tracker_meta SET revision=revision+1,config=(SELECT config FROM import_jobs WHERE id=?),last_mutation=? WHERE id='owner' AND revision=? AND (SELECT COUNT(*) FROM import_entries WHERE job=?)=? AND (SELECT COUNT(*) FROM import_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_habit_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_notes WHERE job=?)=? AND (SELECT COUNT(*) FROM import_inventory WHERE job=?)=?").bind(id,id,job.base_revision,id,job.entries_count,id,job.days_count,id,job.habit_days_count,id,job.notes_count,id,job.inventory_count),
+    db.prepare("UPDATE tracker_meta SET revision=revision+1,config=(SELECT config FROM import_jobs WHERE id=?),last_mutation=? WHERE id='owner' AND revision=? AND (SELECT COUNT(*) FROM import_entries WHERE job=?)=? AND (SELECT COUNT(*) FROM import_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_habit_days WHERE job=?)=? AND (SELECT COUNT(*) FROM import_notes WHERE job=?)=? AND (SELECT COUNT(*) FROM import_inventory WHERE job=?)=?" + guards.join('')).bind(id,id,job.base_revision,id,job.entries_count,id,job.days_count,id,job.habit_days_count,id,job.notes_count,id,job.inventory_count,...guardValues),
     db.prepare("DELETE FROM tracker_entries WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),
     db.prepare("INSERT INTO tracker_entries(id,payload) SELECT id,payload FROM import_entries WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id,id),
     db.prepare("DELETE FROM tracker_days WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id),
@@ -191,7 +204,7 @@ export async function importRequest(path: string, payload: unknown, db: D1Databa
     db.prepare("DELETE FROM media WHERE ?>0 AND note_id NOT IN (SELECT id FROM notes) AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) RETURNING id").bind(job.notes_count,id),
     // Envanter de aynı atomik batch içinde. Yedekte `inventory` alanı varsa (boş dahil) canlı envanter silinir;
     // alan yoksa (eski yedek) inventory_present=0 olduğundan canlı envantere dokunulmaz.
-    db.prepare("DELETE FROM inventory WHERE ?=1 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(job.inventory_present || job.inventory_count > 0 ? 1 : 0,id),
+    db.prepare("DELETE FROM inventory WHERE ?=1 AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(replacesInventory ? 1 : 0,id),
     db.prepare("INSERT INTO inventory(id,version,updated_at,payload) SELECT id,json_extract(payload,'$.version'),json_extract(payload,'$.updatedAt'),payload FROM import_inventory WHERE job=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)").bind(id,id),
     db.prepare('DELETE FROM import_jobs WHERE id=?').bind(id),
   ]);

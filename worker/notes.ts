@@ -1,6 +1,7 @@
 import { createNoteSchema, noteSchema, type Note } from '../src/lib/notes.ts';
 import { resolveCourses } from '../src/lib/academics.ts';
 import { COURSES } from '../src/lib/model.ts';
+import { NOTE_BODY_MAX_BYTES, NOTE_SCENE_MAX_BYTES } from '../src/lib/limits.ts';
 
 // Not uçları (§2.2). Yanıt biçimi import.ts ile aynı: { status, ...gövde }; index.ts `reply()` ile gönderir.
 export interface NotesEnv {
@@ -9,8 +10,6 @@ export interface NotesEnv {
 }
 export type NotesResult = { status: number; [key: string]: unknown };
 
-const MAX_BODY_BYTES = 1_800_000;
-const MAX_SCENE_BYTES = 1_500_000;
 const PAGE = 500;
 const ROUTE = /^\/api\/notes\/([A-Za-z0-9_-]{1,100})(\/scene)?$/;
 
@@ -41,9 +40,9 @@ const asNote = (row: Row): Note => ({
 });
 
 async function readBody(request: Request) {
-  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY_BYTES) return null;
+  if (Number(request.headers.get('content-length') ?? 0) > NOTE_BODY_MAX_BYTES) return null;
   const text = await request.text();
-  return bytes(text) > MAX_BODY_BYTES ? null : text;
+  return bytes(text) > NOTE_BODY_MAX_BYTES ? null : text;
 }
 
 async function list(url: URL, env: NotesEnv): Promise<NotesResult> {
@@ -135,7 +134,7 @@ async function put(request: Request, id: string, env: NotesEnv): Promise<NotesRe
     if (typeof data.scene !== 'object' || Array.isArray(data.scene))
       return fail(400, 'invalid_scene', 'Çizim sahnesi geçersiz.');
     sceneJson = JSON.stringify(data.scene);
-    if (bytes(sceneJson) > MAX_SCENE_BYTES)
+    if (bytes(sceneJson) > NOTE_SCENE_MAX_BYTES)
       return fail(413, 'scene_too_large', 'Çizim sahnesi çok büyük.');
   }
   const version = base + 1,

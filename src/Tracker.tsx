@@ -12,7 +12,8 @@ import { readShowHabits, readShowLowStock, writeShowHabits, writeShowLowStock } 
 import type { NotificationAction } from './lib/notifications';
 import './notifications.css';
 import { MINI_FOCUS_FORM_SIZE, MINI_FOCUS_TITLE, isMiniFocusWindow } from './lib/focus-window';
-import { createApiNotesClient, createMemoryNotesClient } from './lib/notes-api';
+import { createMemoryNotesClient } from './lib/notes-api';
+import { createOfflineNotesClient } from './lib/notes-offline';
 import { createMemoryInventoryClient } from './lib/inventory-api';
 import { createOfflineInventoryClient } from './lib/inventory-offline';
 import { getSyncEngine } from './lib/sync';
@@ -143,7 +144,7 @@ export default function Tracker({
     [now, setNow] = useState(Date.now());
   const [habitEditing, setHabitEditing] = useState(false);
   const notesClient = useMemo(
-    () => (demo ? createMemoryNotesClient() : createApiNotesClient()),
+    () => (demo ? createMemoryNotesClient() : createOfflineNotesClient({ sync: getSyncEngine() })),
     [demo],
   );
   const inventoryClient = useMemo(

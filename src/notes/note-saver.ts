@@ -4,6 +4,7 @@ import type { NotesClient } from '../lib/notes-api.ts';
 // §4.4 + §9.1: 800 ms debounce, başlık + gövde tek kaydedicide, sayfa gizlenince anında kaydet, 409'da yerel taslağı koru.
 export const SAVE_DEBOUNCE_MS = 800;
 export const RETRY_DELAY_MS = 5000;
+export const DRAFT_DELAY_MS = 250;
 export const NOTE_TITLE_MAX = 200;
 
 export type SaverStatus = 'idle' | 'dirty' | 'saving' | 'saved' | 'error' | 'conflict';
@@ -12,6 +13,8 @@ export type SaverState = {
   status: SaverStatus;
   error: string;
   serverNote: Note | null;
+  /** Saved on this device only; the queue sends it when the connection is back. */
+  queued?: boolean;
 };
 
 export type NoteDraft = { title: string; doc: unknown; text: string };
@@ -42,6 +45,8 @@ type SaverOptions = {
   onState: (state: SaverState) => void;
   delayMs?: number;
   retryMs?: number;
+  /** Keeps unsent text on the device while it is being typed (survives a crash or a closed app). */
+  drafts?: { write: (note: Note, baseVersion: number) => unknown; clear: (id: string) => unknown };
 };
 
 export type NoteSaver = ReturnType<typeof createNoteSaver>;
@@ -62,6 +67,31 @@ export function createNoteSaver(options: SaverOptions) {
   function set(next: SaverState) {
     state = next;
     if (!silent) options.onState(next);
+  }
+
+  let draftTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function mergePending(patch: PendingPatch): Note {
+    return {
+      ...base,
+      ...(patch.title !== undefined ? { title: patch.title } : {}),
+      ...(patch.doc !== undefined ? { doc: patch.doc } : {}),
+      ...(patch.text !== undefined ? { text: patch.text } : {}),
+    };
+  }
+  /** Writes the newest unsent text to the device now. */
+  function saveDraft(patch = pending) {
+    if (draftTimer !== null) clearTimeout(draftTimer);
+    draftTimer = null;
+    if (patch && !discarded) void options.drafts?.write(mergePending(patch), base.version);
+  }
+  function scheduleDraft() {
+    if (options.drafts && draftTimer === null) draftTimer = setTimeout(() => saveDraft(), DRAFT_DELAY_MS);
+  }
+  function clearDraft() {
+    if (draftTimer !== null) clearTimeout(draftTimer);
+    draftTimer = null;
+    void options.drafts?.clear(base.id);
   }
 
   function clearTimer() {
@@ -88,18 +118,17 @@ export function createNoteSaver(options: SaverOptions) {
       const snapshot = pending;
       pending = null;
       set({ status: 'saving', error: '', serverNote: null });
-      const nextNote: Note = {
-        ...base,
-        ...(snapshot.title !== undefined ? { title: snapshot.title } : {}),
-        ...(snapshot.doc !== undefined ? { doc: snapshot.doc } : {}),
-        ...(snapshot.text !== undefined ? { text: snapshot.text } : {}),
-      };
+      const nextNote = mergePending(snapshot);
+      if (options.drafts) saveDraft(snapshot);
       const result = await options.client.save(nextNote, base.version);
       if (discarded) return;
       if (result.ok) {
         base = result.note;
         options.onSaved(result.note);
-        if (!getPending()) set({ status: 'saved', error: '', serverNote: null });
+        if (!getPending()) {
+          clearDraft();
+          set({ status: 'saved', error: '', serverNote: null, ...(result.queued ? { queued: true } : {}) });
+        }
         continue;
       }
       // Başarısız: yerel taslak asla düşmez; uçuş sırasında yapılan daha yeni alan değişiklikleri birleştirilir.
@@ -151,6 +180,7 @@ export function createNoteSaver(options: SaverOptions) {
       if (conflict) return;
       set({ status: 'dirty', error: '', serverNote: null });
       schedule(delayMs);
+      scheduleDraft();
     },
     editTitle(title: string) {
       if (discarded) return;
@@ -162,8 +192,15 @@ export function createNoteSaver(options: SaverOptions) {
       if (conflict) return;
       set({ status: 'dirty', error: '', serverNote: null });
       schedule(delayMs);
+      scheduleDraft();
     },
     flush,
+    /** Called when the page is being hidden: the device copy must not wait for the network. */
+    saveDraft: () => saveDraft(),
+    /** The queue has sent the last locally kept edit. */
+    markSent() {
+      if (state.status === 'saved' && state.queued) set({ status: 'saved', error: '', serverNote: null });
+    },
     hasPending: () => !discarded && (pending !== null || inflight !== null),
     getState: () => state,
     // Üst bileşen notu başka yolla (sabitle, şablon…) güncellediğinde taban sürümü yükseltir.
@@ -187,6 +224,7 @@ export function createNoteSaver(options: SaverOptions) {
       pending = null;
       conflict = false;
       clearTimer();
+      clearDraft();
       set({ status: 'idle', error: '', serverNote: null });
     },
     // Silme gibi kritik işlemler sürerken debounce zamanlayıcısını geçici durdurur (taslak korunur).
@@ -205,6 +243,7 @@ export function createNoteSaver(options: SaverOptions) {
     // Not silindiğinde bekleyen taslağı ve zamanlayıcıyı temizler; sökülürken PUT atılmasını engeller.
     discard() {
       discarded = true;
+      clearDraft();
       pending = null;
       conflict = false;
       clearTimer();

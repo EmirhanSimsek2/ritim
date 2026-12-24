@@ -57,6 +57,7 @@ function useText() {
       statusDirty: t('noteEd.statusDirty'),
       statusSaving: t('noteEd.statusSaving'),
       statusSaved: t('noteEd.statusSaved'),
+      statusQueued: t('noteEd.statusQueued'),
       statusError: (message: string) => t('noteEd.statusError', { message }),
       conflictTitle: t('noteEd.conflictTitle'),
       conflictBody: t('noteEd.conflictBody'),
@@ -290,7 +291,9 @@ export default function NoteEditor({
       : saverState.status === 'saving'
         ? TEXT.statusSaving
         : saverState.status === 'saved'
-          ? TEXT.statusSaved
+          ? saverState.queued
+            ? TEXT.statusQueued
+            : TEXT.statusSaved
           : saverState.status === 'error'
             ? TEXT.statusError(lt(saverState.error))
             : '';

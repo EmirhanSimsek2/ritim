@@ -181,7 +181,7 @@ const messages = {
   // Restore from backup
   'import.button': 'Restore from backup',
   'import.failed': 'The import could not be completed.',
-  'import.tooBig': 'The backup file exceeds the 10 MB limit.',
+  'import.tooBig': 'The backup file exceeds the 50 MB limit.',
   'import.unreadable': 'The backup file could not be read. Choose a valid Ritim JSON backup.',
   'import.invalid': 'This file is not a valid Ritim backup.',
   'import.confirmBase': '{entries} sessions, {days} daily logs, {blocks} time blocks, {habits} habits and {habitDays} days of habit records',
