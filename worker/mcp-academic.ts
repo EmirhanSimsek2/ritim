@@ -13,12 +13,10 @@ import {
 import { activeTerm, academicWeekForDate } from '../src/lib/academics.ts';
 import { addDays, calendarDay, eventsInRange } from '../src/lib/academic-calendar.ts';
 import { today } from '../src/lib/model.ts';
-import { loadMeta, registerMcpTool } from './mcp.ts';
+import { loadMeta, registerMcpTool, textResult } from './mcp.ts';
 
 // Read-only MCP tools for the Academic status tab (curriculum, attempts, prerequisites, GPA) and the academic
 // calendar. Nothing here writes; the data is edited in the Ritim app.
-
-const json = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }];
 
 export function academicStatusPayload(academic: Academic | undefined) {
   if (!academic || academic.courses.length === 0) {
@@ -80,7 +78,7 @@ registerMcpTool({
   inputSchema: { type: 'object', properties: {} },
   handler: async (_args, env) => {
     const { config } = await loadMeta(env);
-    return json(academicStatusPayload(config.academic));
+    return textResult(academicStatusPayload(config.academic));
   },
 });
 
@@ -93,7 +91,7 @@ registerMcpTool({
   handler: async (_args, env) => {
     const { config } = await loadMeta(env);
     const notes = config.academic?.aiNotes.trim() ?? '';
-    return json({ notes: notes || null, note: notes ? undefined : 'No AI notes yet.' });
+    return textResult({ notes: notes || null, note: notes ? undefined : 'No AI notes yet.' });
   },
 });
 
@@ -122,7 +120,7 @@ registerMcpTool({
     const day = calendarDay(calendar, now);
     const term = activeTerm(config);
     const week = academicWeekForDate(term, now);
-    return json({
+    return textResult({
       today: now,
       todayStatus: {
         classesOff: day.off,

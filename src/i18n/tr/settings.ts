@@ -135,6 +135,8 @@ const messages = {
   'settings.data': 'Verilerim',
   'settings.download': 'Verilerimi indir',
   'settings.exportMediaWarning': 'Not ekleri (ses, fotoğraf, PDF) ve ders fotoğrafları bu JSON yedeğine dahil değil; onları bilgisayarında npm run backup:media ile ayrıca yedekle.',
+  'settings.sizeOk': 'Ayar, ders ve proje bilgilerin {used} KB yer tutuyor (sınır {max} KB).',
+  'settings.sizeWarn': 'Ayar, ders ve proje bilgilerin sınıra yaklaştı: {used} / {max} KB. Dolunca bu bilgiler kaydedilemez; eski projeleri veya izlenceleri silerek yer aç.',
   'settings.demoImport': 'Yedekten geri yükleme kişisel hesabında kullanılabilir. Önizlemedeki değişiklikler sayfa yenilendiğinde sıfırlanır.',
   'settings.preview': 'Örnek verilerle ön izleme',
   'settings.sync': 'Eşitleme',
@@ -180,7 +182,7 @@ const messages = {
   // Yedekten geri yükleme
   'import.button': 'Yedekten geri yükle',
   'import.failed': 'Aktarım tamamlanamadı.',
-  'import.tooBig': 'Yedek dosyası 10 MB sınırını aşıyor.',
+  'import.tooBig': 'Yedek dosyası 50 MB sınırını aşıyor.',
   'import.unreadable': 'Yedek dosyası okunamadı. Geçerli bir Ritim JSON yedeği seç.',
   'import.invalid': 'Bu dosya geçerli bir Ritim yedeği değil.',
   'import.confirmBase': '{entries} oturum, {days} günlük, {blocks} zaman bloğu, {habits} alışkanlık ve {habitDays} gün alışkanlık kaydı',

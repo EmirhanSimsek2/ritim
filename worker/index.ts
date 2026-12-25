@@ -1,10 +1,3 @@
-import {
-  getSleepError,
-  initialState,
-  today,
-  daySchema,
-} from '../src/lib/model.ts';
-import { patchSchema } from '../src/lib/patch.ts';
 import { importRequest } from './import.ts';
 import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
@@ -12,7 +5,7 @@ import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
-import { ensureBlockIds } from '../src/lib/timeline.ts';
+import { IMPORT_BODY_MAX_BYTES, NOTE_BODY_MAX_BYTES } from '../src/lib/limits.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-plan.ts'; // registers plan block list/update/delete MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
@@ -31,8 +24,9 @@ import { sleepSyncRequest } from './sleep-sync.ts';
 import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
 import { linkPageRequest } from './link-page.ts';
 import { digest } from './crypto.ts';
-import { protectGoalHistory } from '../src/lib/goals.ts';
-import { hasFutureCompletion } from '../src/lib/milestone-goals.ts';
+import { getState, putState } from './state.ts';
+import { readBody, reply } from './http.ts';
+import { clientErrorRequest, logCronFailure, logRequestError } from './diagnostics.ts';
 
 export interface Env {
   DB: D1Database;
@@ -45,6 +39,8 @@ export interface Env {
   VAPID_SUBJECT?: string;
   CANVAS_TOKEN?: string;
   CANVAS_BASE_URL?: string;
+  /** Comma-separated course codes or names whose grades and notifications are skipped (e.g. a dropped course). */
+  CANVAS_IGNORED_COURSES?: string;
 }
 const COOKIE = 'ritim_session';
 const HOURLY_CRON = '0 * * * *';
@@ -55,12 +51,12 @@ async function runCanvasCronJobs(env: Env, scheduledAt: Date): Promise<void> {
   try {
     await runCanvasAnnouncementScan(env, { now: scheduledAt });
   } catch (error) {
-    console.warn('cron: canvas scan failed', error instanceof Error ? error.message : error);
+    logCronFailure('canvas scan', error);
   }
   try {
     await runCanvasGradesSync(env, { now: scheduledAt });
   } catch (error) {
-    console.warn('cron: canvas grades sync failed', error instanceof Error ? error.message : error);
+    logCronFailure('grades', error);
   }
 }
 
@@ -72,7 +68,7 @@ async function runMinuteJobs(env: Env, scheduledAt: Date): Promise<void> {
   try {
     await runEventReminders(env, { scheduledTime: scheduledAt.valueOf() });
   } catch (error) {
-    console.warn('cron: event reminders failed', error instanceof Error ? error.message : error);
+    logCronFailure('event reminders', error);
   }
   await runCanvasCronJobs(env, scheduledAt);
 }
@@ -82,20 +78,15 @@ async function runHourlyJobs(env: Env): Promise<void> {
   try {
     await runScheduledNotifications(env);
   } catch (error) {
-    console.warn('cron: notifications failed', error instanceof Error ? error.message : error);
+    logCronFailure('notifications', error);
   }
-  await runMorningDigest(env);
+  try {
+    await runMorningDigest(env);
+  } catch (error) {
+    logCronFailure('digest', error);
+  }
 }
 const DAY = 86400000;
-const reply = (data: unknown, status = 200, extra: HeadersInit = {}) =>
-  Response.json(data, {
-    status,
-    headers: {
-      'Cache-Control': 'no-store, private',
-      'X-Content-Type-Options': 'nosniff',
-      ...extra,
-    },
-  });
 function equal(a: string, b: string) {
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -125,15 +116,6 @@ async function signedIn(request: Request, env: Env) {
     .first<{ expires_at: number }>();
   return !!row && row.expires_at > Date.now();
 }
-async function body(request: Request, max = 250000) {
-  if (Number(request.headers.get('content-length') ?? 0) > max)
-    throw Error('İstek çok büyük.');
-  const text = await request.text();
-  if (new TextEncoder().encode(text).byteLength > max)
-    throw Error('İstek çok büyük.');
-  return JSON.parse(text);
-}
-
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     let path = '';
@@ -182,7 +164,7 @@ export default {
               'Retry-After': '900',
             },
           );
-        const raw = await body(request, 1000);
+        const raw = await readBody(request, 1000);
         if (!raw || typeof raw !== 'object' || Array.isArray(raw))
           return reply({ error: 'İstek biçimini kontrol et.', code: 'invalid_request' }, 400);
         const data = raw as { key?: unknown };
@@ -250,7 +232,12 @@ export default {
       if (path === '/api/session' && request.method === 'GET')
         return reply({ ok: true });
       if (path.startsWith('/api/import/') && request.method === 'POST') {
-        const result = await importRequest(path, await body(request), env.DB, env.MEDIA);
+        const result = await importRequest(
+          path,
+          await readBody(request, path.endsWith('/notes') ? NOTE_BODY_MAX_BYTES : IMPORT_BODY_MAX_BYTES),
+          env.DB,
+          env.MEDIA,
+        );
         const { status, ...data } = result;
         return reply(data, status);
       }
@@ -307,360 +294,9 @@ export default {
         const { status, ...data } = result;
         return reply(data, status);
       }
-      if (path === '/api/state' && request.method === 'GET') {
-        const { entries, days, habitDays, ...config } = initialState();
-        await env.DB.prepare(
-          "INSERT OR IGNORE INTO tracker_meta(id,revision,config) VALUES('owner',0,?)",
-        )
-          .bind(JSON.stringify(config))
-          .run();
-        const result = await env.DB.batch([
-          env.DB.prepare(
-            "SELECT revision,config FROM tracker_meta WHERE id='owner'",
-          ),
-          env.DB.prepare('SELECT payload FROM tracker_entries ORDER BY rowid'),
-          env.DB.prepare('SELECT day,payload FROM tracker_days'),
-          env.DB.prepare('SELECT day,payload FROM tracker_habit_days'),
-        ]);
-        const meta = result[0].results[0] as {
-          revision: number;
-          config: string;
-        };
-        const entryRows = result[1].results as { payload: string }[],
-          dayRows = result[2].results as { day: string; payload: string }[];
-        const habitRows = result[3].results as {
-          day: string;
-          payload: string;
-        }[];
-        return reply({
-          revision: meta.revision,
-          data: {
-            ...config,
-            ...JSON.parse(meta.config),
-            entries: entryRows.map((r) => JSON.parse(r.payload)),
-            days: Object.fromEntries(
-              dayRows.map((r) => {
-                const day = JSON.parse(r.payload);
-                // Same derived ids as the MCP tools, for blocks saved without one.
-                if (day.blocks) day.blocks = ensureBlockIds(r.day, day.blocks);
-                return [r.day, day];
-              }),
-            ),
-            habitDays: Object.fromEntries(
-              habitRows.map((r) => [r.day, JSON.parse(r.payload)]),
-            ),
-          },
-        });
-      }
-      if (path === '/api/state' && request.method === 'PUT') {
-        const raw = await body(request);
-        if (!raw || typeof raw !== 'object' || Array.isArray(raw))
-          return reply({ error: 'İstek biçimini kontrol et.', code: 'invalid_request' }, 400);
-        const data = raw as {
-          revision: number;
-          patch: unknown;
-        };
-        if (!Number.isSafeInteger(data.revision) || data.revision < 0)
-          return reply({ error: 'Geçersiz kayıt sürümü.', code: 'invalid_revision' }, 400);
-        const parsed = patchSchema.safeParse(data.patch);
-        if (!parsed.success)
-          return reply(
-            {
-              error: parsed.error.issues[0]?.message ?? 'Kaydı kontrol et.',
-              code: 'validation_failed',
-            },
-            400,
-          );
-        const patch = parsed.data,
-          mutation = crypto.randomUUID();
-        // Preserve additive fields omitted by older, already-open clients.
-        const rawPatch = data.patch as {
-          config?: Record<string, unknown>;
-          days?: { upsert?: Record<string, Record<string, unknown>> };
-        };
-        if (patch.config && rawPatch.config) {
-          const oldMeta = await env.DB.prepare(
-            "SELECT config FROM tracker_meta WHERE id='owner'",
-          ).first<{ config: string }>();
-          if (oldMeta) {
-            const oldConfig = JSON.parse(oldMeta.config);
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'jars'))
-              patch.config.jars = oldConfig.jars ?? [];
-            if (
-              !Object.prototype.hasOwnProperty.call(
-                rawPatch.config,
-                'projectSpaces',
-              )
-            )
-              patch.config.projectSpaces = oldConfig.projectSpaces ?? [];
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projects'))
-              patch.config.projects = oldConfig.projects ?? [];
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'projectWipLimit'))
-              patch.config.projectWipLimit = oldConfig.projectWipLimit;
-            // v3.1 Paket 3: Paket 3'ten önceki (Cache-First) istemciler çıktı hedeflerini bilmez; silmesin.
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'milestoneGoals'))
-              patch.config.milestoneGoals = oldConfig.milestoneGoals;
-            // v3.1 Paket 6: görünüm senkronunu bilmeyen istemci hesaptaki görünüm kopyasını silmesin.
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'appearance'))
-              patch.config.appearance = oldConfig.appearance;
-            // Grades tab: clients from before it existed must not drop the gradebook.
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'gradebook'))
-              patch.config.gradebook = oldConfig.gradebook;
-            // Syllabus panel: clients from before it existed must not drop syllabi.
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'syllabi'))
-              patch.config.syllabi = oldConfig.syllabi;
-            // Academic status / calendar: clients from before they existed must not drop them.
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'academic'))
-              patch.config.academic = oldConfig.academic;
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'academicCalendar'))
-              patch.config.academicCalendar = oldConfig.academicCalendar;
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'courses'))
-              patch.config.courses = oldConfig.courses;
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'terms'))
-              patch.config.terms = oldConfig.terms;
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'scheduleSlots'))
-              patch.config.scheduleSlots = oldConfig.scheduleSlots;
-            if (!Object.prototype.hasOwnProperty.call(rawPatch.config, 'scheduleWeekSkips'))
-              patch.config.scheduleWeekSkips = oldConfig.scheduleWeekSkips;
-            if (
-              !Object.prototype.hasOwnProperty.call(
-                rawPatch.config,
-                'planTemplates',
-              )
-            )
-              patch.config.planTemplates = oldConfig.planTemplates;
-            try {
-              Object.assign(
-                patch.config,
-                protectGoalHistory(
-                  oldConfig,
-                  patch.config,
-                  Object.prototype.hasOwnProperty.call(
-                    rawPatch.config,
-                    'goalHistory',
-                  ),
-                ),
-              );
-            } catch (cause) {
-              return reply(
-                {
-                  error:
-                    cause instanceof Error
-                      ? cause.message
-                      : 'Hedef geçmişi korunamadı.',
-                code: 'goal_history_protected',
-                },
-                409,
-              );
-            }
-          }
-        }
-        const rawDays = rawPatch.days?.upsert;
-        for (const [date, day] of Object.entries(patch.days?.upsert ?? {})) {
-          if (
-            rawDays?.[date] &&
-            (!Object.prototype.hasOwnProperty.call(rawDays[date], 'blocks') ||
-              !Object.prototype.hasOwnProperty.call(
-                rawDays[date],
-                'progressSessions',
-              ) ||
-              !Object.prototype.hasOwnProperty.call(rawDays[date], 'planMoves') ||
-              !Object.prototype.hasOwnProperty.call(rawDays[date], 'learnings'))
-          ) {
-            const row = await env.DB.prepare(
-              'SELECT payload FROM tracker_days WHERE day=?',
-            )
-              .bind(date)
-              .first<{ payload: string }>();
-            const old = row ? JSON.parse(row.payload) : {};
-            if (!Object.prototype.hasOwnProperty.call(rawDays[date], 'blocks'))
-              day.blocks = old.blocks ?? [];
-            if (
-              !Object.prototype.hasOwnProperty.call(
-                rawDays[date],
-                'progressSessions',
-              )
-            )
-              day.progressSessions = old.progressSessions ?? [];
-            if (
-              !Object.prototype.hasOwnProperty.call(rawDays[date], 'planMoves')
-            )
-              day.planMoves = old.planMoves ?? [];
-            if (
-              !Object.prototype.hasOwnProperty.call(rawDays[date], 'learnings')
-            )
-              day.learnings = old.learnings ?? [];
-          }
-          const valid = daySchema.safeParse(day);
-          if (!valid.success)
-            return reply({ error: valid.error.issues[0].message, code: 'validation_failed' }, 400);
-        }
-        for (const [date, day] of Object.entries(patch.days?.upsert ?? {})) {
-          const error = getSleepError(day, date);
-          if (error) return reply({ error, code: 'sleep_invalid' }, 400);
-        }
-        const currentDay = today();
-        if (hasFutureCompletion(patch.config?.milestoneGoals, currentDay))
-          return reply(
-            { error: 'Gelecek bir güne çıktı kaydı ekleyemezsin.', code: 'future_date' },
-            400,
-          );
-        if ((patch.entries?.upsert ?? []).some((e) => e.date > currentDay))
-          return reply(
-            { error: 'Gelecek bir güne oturum kaydı ekleyemezsin.', code: 'future_date' },
-            400,
-          );
-        const dayLogValues = (d: Record<string, unknown>) =>
-          JSON.stringify([
-            d.bedtime ?? '',
-            d.wake ?? '',
-            d.sleepDate ?? '',
-            d.pages ?? null,
-            d.book ?? '',
-            d.amEnergy ?? null,
-            d.amMood ?? null,
-            d.pmEnergy ?? null,
-            d.pmMood ?? null,
-            d.notes ?? '',
-            d.sleepStages ?? null,
-            d.sleepQuality ?? null,
-            d.sleepTrouble ?? false,
-          ]);
-        for (const [date, day] of Object.entries(patch.days?.upsert ?? {})) {
-          if (date <= currentDay) continue;
-          if (day.blocks.some((b) => b.status !== 'planned'))
-            return reply(
-              {
-                error: 'Gelecek bir gün için yalnızca plan ekleyebilirsin.',
-                code: 'future_plan_only',
-              },
-              400,
-            );
-          const hasLog =
-            !!day.bedtime ||
-            !!day.wake ||
-            !!day.sleepDate ||
-            day.pages !== null ||
-            !!day.book ||
-            day.amEnergy !== null ||
-            day.amMood !== null ||
-            day.pmEnergy !== null ||
-            day.pmMood !== null ||
-            !!day.notes ||
-            !!day.sleepStages ||
-            !!day.sleepQuality ||
-            !!day.sleepTrouble;
-          const row = await env.DB.prepare(
-            'SELECT payload FROM tracker_days WHERE day=?',
-          )
-            .bind(date)
-            .first<{ payload: string }>();
-          const old = row ? JSON.parse(row.payload) : {};
-          if (JSON.stringify(day.learnings) !== JSON.stringify(old.learnings ?? []))
-            return reply(
-              {
-                error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.',
-                code: 'future_learnings',
-              },
-              400,
-            );
-          if (hasLog) {
-            if (!row || dayLogValues(day) !== dayLogValues(old))
-              return reply(
-                {
-                  error:
-                    'Gelecek bir güne günlük veya okuma kaydı ekleyemezsin.',
-                code: 'future_log',
-                },
-                400,
-              );
-          }
-        }
-        for (const date of patch.days?.remove ?? []) {
-          if (date <= currentDay) continue;
-          const row = await env.DB.prepare(
-            'SELECT payload FROM tracker_days WHERE day=?',
-          )
-            .bind(date)
-            .first<{ payload: string }>();
-          if (row && JSON.parse(row.payload).learnings?.length)
-            return reply(
-              {
-                error: 'Gelecek bir günün öğrenme maddelerini değiştiremezsin.',
-                code: 'future_learnings',
-              },
-              400,
-            );
-        }
-        if (
-          Object.keys(patch.habitDays?.upsert ?? {}).some(
-            (d) => d > currentDay,
-          )
-        )
-          return reply(
-            {
-              error: 'Gelecek bir güne alışkanlık kaydı ekleyemezsin.',
-              code: 'future_date',
-            },
-            400,
-          );
-        const statements = [
-          env.DB.prepare(
-            "UPDATE tracker_meta SET revision=revision+1,config=COALESCE(?,config),last_mutation=? WHERE id='owner' AND revision=?",
-          ).bind(
-            patch.config ? JSON.stringify(patch.config) : null,
-            mutation,
-            data.revision,
-          ),
-        ];
-        for (const entry of patch.entries?.upsert ?? [])
-          statements.push(
-            env.DB.prepare(
-              "INSERT INTO tracker_entries(id,payload) SELECT ?,? WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",
-            ).bind(entry.id, JSON.stringify(entry), mutation),
-          );
-        for (const id of patch.entries?.remove ?? [])
-          statements.push(
-            env.DB.prepare(
-              "DELETE FROM tracker_entries WHERE id=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)",
-            ).bind(id, mutation),
-          );
-        for (const [date, day] of Object.entries(patch.days?.upsert ?? {}))
-          statements.push(
-            env.DB.prepare(
-              "INSERT INTO tracker_days(day,payload) SELECT ?,? WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload",
-            ).bind(date, JSON.stringify(day), mutation),
-          );
-        for (const date of patch.days?.remove ?? [])
-          statements.push(
-            env.DB.prepare(
-              "DELETE FROM tracker_days WHERE day=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)",
-            ).bind(date, mutation),
-          );
-        for (const [date, day] of Object.entries(patch.habitDays?.upsert ?? {}))
-          statements.push(
-            env.DB.prepare(
-              "INSERT INTO tracker_habit_days(day,payload) SELECT ?,? WHERE EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?) ON CONFLICT(day) DO UPDATE SET payload=excluded.payload",
-            ).bind(date, JSON.stringify(day), mutation),
-          );
-        for (const date of patch.habitDays?.remove ?? [])
-          statements.push(
-            env.DB.prepare(
-              "DELETE FROM tracker_habit_days WHERE day=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)",
-            ).bind(date, mutation),
-          );
-        const result = await env.DB.batch(statements);
-        if (!result[0].meta.changes)
-          return reply(
-            {
-              error:
-                'Başka bir cihazda kayıtlar değişti. Güncel kayıtlar yüklendi; formunu kontrol edip yeniden kaydet.',
-              code: 'revision_conflict',
-            },
-            409,
-          );
-        return reply({ revision: data.revision + 1 });
-      }
+      if (path === '/api/state' && request.method === 'GET') return await getState(request, env);
+      if (path === '/api/state' && request.method === 'PUT') return await putState(request, env);
+      if (path === '/api/client-errors' && request.method === 'POST') return await clientErrorRequest(request, env);
       return reply({ error: 'Bu işlem bulunamadı.', code: 'not_found' }, 404);
     } catch (error) {
       if (error instanceof SyntaxError)
@@ -668,13 +304,7 @@ export default {
       if (error instanceof Error && error.message === 'İstek çok büyük.')
         return reply({ error: error.message, code: 'too_large' }, 413);
       const requestId = crypto.randomUUID();
-      const errorName = error instanceof Error && error.name ? error.name : 'UnknownError';
-      console.error('worker: unhandled error', {
-        requestId,
-        method: request.method,
-        path,
-        error: errorName,
-      });
+      logRequestError(requestId, request.method, path, error);
       return reply(
         {
           error: 'İşlem tamamlanamadı. Bağlantını kontrol edip yeniden dene.',

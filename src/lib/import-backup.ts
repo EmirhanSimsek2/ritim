@@ -2,10 +2,7 @@ import { elapsed, getSleepError, type TrackerState } from './model.ts';
 import { importChunks } from './import-chunks.ts';
 import { storedNoteSchema, type Note } from './notes.ts';
 import { inventoryItemSchema, MAX_INVENTORY_ITEMS, type InventoryItem } from './inventory.ts';
-
-const CHUNK_BYTES = 220000;
-const MAX_SCENE_BYTES = 1_500_000; // worker/notes.ts MAX_SCENE_BYTES ile aynı
-const bytesOf = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).byteLength;
+import { IMPORT_BODY_MAX_BYTES, IMPORT_CHUNK_BYTES, NOTE_BODY_MAX_BYTES, NOTE_SCENE_MAX_BYTES, jsonBytes } from './limits.ts';
 
 // Yedekteki not: Note + Excalidraw sahnesi (`scene`). Medya ikilileri yedekte yoktur; yalnızca `media` meta verisi.
 export type BackupNote = { note: Note; scene: Record<string, unknown> | null };
@@ -64,8 +61,8 @@ export function prepareImport(
   // Büyük sahneli not ayrı parça olur: sahne kayıttan çıkarılır, commit sonrası ayrıca yazılır.
   const deferredScenes: DeferredScene[] = [], skippedScenes: string[] = [];
   const noteRecords = notes.map(({ note, scene }) => {
-    if (scene === null || bytesOf({ note, scene }) + 2 <= CHUNK_BYTES) return { note, scene };
-    if (bytesOf(scene) <= MAX_SCENE_BYTES) deferredScenes.push({ note, scene });
+    if (scene === null || jsonBytes({ note, scene }) + 2 <= IMPORT_CHUNK_BYTES) return { note, scene };
+    if (jsonBytes(scene) <= NOTE_SCENE_MAX_BYTES) deferredScenes.push({ note, scene });
     else skippedScenes.push(note.id);
     return { note, scene: null };
   });
@@ -79,14 +76,15 @@ export function prepareImport(
     inventory: inventory.length,
     inventoryPresent: inventoryPresent || inventory.length > 0,
   };
-  if (bytesOf(begin) > CHUNK_BYTES)
+  if (jsonBytes(begin) > IMPORT_BODY_MAX_BYTES)
     throw Error('Yedeğin ayarları tek aktarım sınırını aşıyor. Mevcut kayıtların değiştirilmedi.');
   return {
     begin,
     entries: importChunks(entries),
     days: importChunks(dayRecords),
     habitDays: importChunks(habitRecords),
-    notes: importChunks(noteRecords),
+    // A note that could be saved must also be restorable: one large note becomes its own request.
+    notes: importChunks(noteRecords, IMPORT_CHUNK_BYTES, NOTE_BODY_MAX_BYTES),
     inventory: importChunks(inventory),
     deferredScenes,
     skippedScenes,

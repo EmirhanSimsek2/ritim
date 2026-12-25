@@ -52,7 +52,7 @@ const canvasRoutes = (url) => {
   return undefined;
 };
 
-async function setup(extra = { CANVAS_TOKEN: TOKEN, CANVAS_BASE_URL: CANVAS }) {
+async function setup(extra = { CANVAS_TOKEN: TOKEN, CANVAS_BASE_URL: CANVAS, CANVAS_IGNORED_COURSES: 'EE101, INTRODUCTION TO PROGRAMMING' }) {
   const d1 = sqliteD1();
   const key = 'g'.repeat(40);
   const env = { DB: d1.DB, LOGIN_KEY_HASH: await digest(key), ASSETS: { fetch: async () => new Response('ok') }, ...extra };
@@ -384,4 +384,41 @@ test('/api/canvas/grades D1 önbelleği kullanır; cron graded_at değişikliği
     fake.restore();
     ctx.close();
   }
+});
+
+test('an undelivered grade push is tried again; a course Canvas fails to return keeps its cached grades', async () => {
+  const { runCanvasGradesSync } = await import('../worker/canvas-grades.ts');
+  let gradedAt = '2026-12-15T09:00:00Z', failCourse = false, pushStatus = 500;
+  const course = (id) => ({ id, name: `Ders ${id}`, course_code: `C${id}` });
+  const fetchImpl = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === 'fcm.googleapis.com') return new Response(null, { status: pushStatus });
+    if (url.pathname === '/api/v1/courses') return Response.json([course(1), course(2)]);
+    if (failCourse && url.pathname.includes('/courses/2/')) return new Response('{}', { status: 500 });
+    return Response.json([{ name: 'Quiz', assignments: [{ id: 5, name: 'Q', points_possible: 10, submission: { score: 8, graded_at: gradedAt, workflow_state: 'graded' } }] }]);
+  };
+  const vapid = await p256Pair(), subscriber = await p256Pair();
+  const ctx = await setup({ CANVAS_TOKEN: TOKEN, CANVAS_BASE_URL: CANVAS, VAPID_PUBLIC_KEY: vapid.publicKey, VAPID_PRIVATE_KEY: vapid.privateKey });
+  await ctx.env.DB.prepare('INSERT INTO push_subscriptions(id,endpoint,p256dh,auth,user_agent,created_at,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .bind('s1', 'https://fcm.googleapis.com/x', subscriber.publicKey, toBase64Url(crypto.getRandomValues(new Uint8Array(16))), 'test', 0, 0).run();
+  const run = (now) => runCanvasGradesSync(ctx.env, { force: true, fetchImpl, now: new Date(now) });
+  await run('2026-12-15T10:00:00Z');
+  gradedAt = '2026-12-15T10:05:00Z';
+  assert.deepEqual([(await run('2026-12-15T10:15:00Z')).pushed, (await run('2026-12-15T10:30:00Z')).newGrades], [0, 2]);
+  pushStatus = 201;
+  assert.equal((await run('2026-12-15T10:45:00Z')).pushed, 1);
+  assert.equal((await run('2026-12-15T11:00:00Z')).newGrades, 0);
+  // After a day the grade is given up instead of being tried forever.
+  gradedAt = '2026-12-15T11:05:00Z';
+  pushStatus = 500;
+  assert.equal((await run('2026-12-17T10:00:00Z')).newGrades, 2);
+  assert.equal((await run('2026-12-17T10:15:00Z')).newGrades, 0);
+
+  failCourse = true;
+  await run('2026-12-17T10:30:00Z');
+  const cached = await (await ctx.get('/api/canvas/grades?cached=1')).json();
+  assert.deepEqual(cached.courses.map((c) => c.id), [1, 2]);
+  assert.deepEqual(cached.errors.map((e) => e.courseId), [2]);
+  const status = await ctx.env.DB.prepare("SELECT last_ok_at FROM job_status WHERE name='grades'").first();
+  assert.equal(status.last_ok_at, Date.parse('2026-12-17T10:30:00Z'));
 });

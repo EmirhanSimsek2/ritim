@@ -33,6 +33,7 @@ import { matchesQuery } from '../src/lib/search.ts';
 import { blockSchema } from '../src/lib/timeline.ts';
 import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
+import { errorDetails } from './diagnostics.ts';
 
 // v3 Faz 3: Remote MCP (Model Context Protocol — Streamable HTTP, JSON-RPC 2.0) sunucusu.
 // Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append) + İzlence / Plan Bloğu Silme (mcp-delete, ayrı izin).
@@ -104,7 +105,7 @@ function rpcErr(id: JsonRpcId, code: number, message: string, httpStatus = 200) 
   return jsonReply({ jsonrpc: '2.0', id, error: { code, message } }, httpStatus);
 }
 
-const textResult = (data: unknown): McpContent[] => [
+export const textResult = (data: unknown): McpContent[] => [
   { type: 'text', text: typeof data === 'string' ? data : JSON.stringify(data, null, 2) },
 ];
 
@@ -123,11 +124,12 @@ export async function loadMeta(env: McpEnv): Promise<{ revision: number; config:
   };
 }
 
-async function loadState(env: McpEnv): Promise<{ revision: number; state: TrackerState }> {
+/** Settings plus only the records from `from` on: these tools summarise recent days, not the whole history. */
+async function loadState(env: McpEnv, from: string): Promise<{ revision: number; state: TrackerState }> {
   const { revision, config } = await loadMeta(env);
   const [entriesRes, daysRes] = await env.DB.batch([
-    env.DB.prepare('SELECT payload FROM tracker_entries ORDER BY rowid'),
-    env.DB.prepare('SELECT day,payload FROM tracker_days'),
+    env.DB.prepare("SELECT payload FROM tracker_entries WHERE json_extract(payload,'$.date')>=? ORDER BY rowid").bind(from),
+    env.DB.prepare('SELECT day,payload FROM tracker_days WHERE day>=?').bind(from),
   ]);
   const entries = (entriesRes.results as { payload: string }[]).map((r) => JSON.parse(r.payload) as Entry);
   const days = Object.fromEntries(
@@ -176,10 +178,10 @@ const CORE_TOOLS: ToolDef[] = [
     scope: 'mcp-read',
     inputSchema: { type: 'object', properties: {} },
     handler: async (_args, env) => {
-      const { state } = await loadState(env);
       const nowDate = today();
       const week = weekStart(nowDate);
       const from7 = shiftDate(nowDate, -6);
+      const { state } = await loadState(env, from7);
       const term = activeTerm(state);
       const weekInfo = academicWeekForDate(term, nowDate);
       const courses = resolveCourses(state);
@@ -395,10 +397,10 @@ const CORE_TOOLS: ToolDef[] = [
       properties: { days: { type: 'number' } },
     },
     handler: async (args, env) => {
-      const { state } = await loadState(env);
       const span = Math.max(1, Math.min(90, Math.floor(asNumber(args.days) ?? 14)));
       const end = today();
       const start = shiftDate(end, -(span - 1));
+      const { state } = await loadState(env, start);
       const daily: unknown[] = [];
       for (let d = start; d <= end; d = shiftDate(d, 1)) {
         const day = state.days[d];
@@ -770,7 +772,15 @@ export async function mcpRequest(
       const content = await tool.handler(args, env);
       return rpcOk(id, { content, isError: false });
     } catch (cause) {
-      const message = cause instanceof Error ? cause.message : 'Tool execution failed.';
+      // Tools throw a plain Error to tell the caller what to fix; anything else is a fault: log it, do not expose it.
+      const details = errorDetails(cause);
+      const expected = cause instanceof Error && ['Error', 'CanvasError'].includes(cause.name) && !details.db;
+      let message = expected ? cause.message : '';
+      if (!expected) {
+        const requestId = crypto.randomUUID();
+        console.error('mcp: tool failed', { requestId, tool: toolName, ...details });
+        message = `Tool execution failed (request ${requestId}).`;
+      }
       return rpcOk(id, {
         content: [{ type: 'text', text: message }],
         isError: true,

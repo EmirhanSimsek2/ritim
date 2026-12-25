@@ -56,8 +56,8 @@ export const gradeCourseSchema = z
     code: z.string().trim().min(1).max(20),
     name: z.string().trim().max(100),
     canvasCourseId: z.number().int().positive().nullable(),
-    components: z.array(gradeComponentSchema).max(15).refine(unique((c) => c.id), 'Bileşen kimlikleri tekrarlanamaz.'),
-    items: z.array(gradeItemSchema).max(100).refine(unique((i) => i.id), 'Not kimlikleri tekrarlanamaz.'),
+    components: z.array(gradeComponentSchema).max(15).refine(unique((c: GradeComponent) => c.id), 'Bileşen kimlikleri tekrarlanamaz.'),
+    items: z.array(gradeItemSchema).max(100).refine(unique((i: GradeItem) => i.id), 'Not kimlikleri tekrarlanamaz.'),
     canvasMap: z
       .record(z.string().regex(/^\d{1,12}$/), idSchema)
       .refine((m) => Object.keys(m).length <= 300, 'Çok fazla Canvas eşleştirmesi var.'),
@@ -79,6 +79,6 @@ export const gradeCourseSchema = z
 export type GradeCourse = z.infer<typeof gradeCourseSchema>;
 
 export const gradebookSchema = z.object({
-  courses: z.array(gradeCourseSchema).max(20).refine(unique((c) => c.id), 'Ders kimlikleri tekrarlanamaz.'),
+  courses: z.array(gradeCourseSchema).max(20).refine(unique((c: GradeCourse) => c.id), 'Ders kimlikleri tekrarlanamaz.'),
 });
 export type Gradebook = z.infer<typeof gradebookSchema>;

@@ -1,11 +1,11 @@
 import {z} from 'zod';
-import {stateSchema,entrySchema,daySchema,habitDaySchema,dateSchema,type TrackerState} from './model.ts';
+import {stateSchema,entrySchema,daySchema,habitDaySchema,dateKeyError,dateSchema,type TrackerState} from './model.ts';
 export const configSchema=stateSchema.omit({entries:true,days:true,habitDays:true});
 export const patchSchema=z.object({
   config:configSchema.optional(),
   entries:z.object({upsert:z.array(entrySchema).max(20),remove:z.array(z.string().min(1).max(100)).max(20)}).optional(),
-  days:z.object({upsert:z.record(dateSchema,daySchema),remove:z.array(dateSchema).max(20)}).optional(),
-  habitDays:z.object({upsert:z.record(dateSchema,habitDaySchema),remove:z.array(dateSchema).max(20)}).optional(),
+  days:z.object({upsert:z.record(dateSchema,daySchema,dateKeyError),remove:z.array(dateSchema).max(20)}).optional(),
+  habitDays:z.object({upsert:z.record(dateSchema,habitDaySchema,dateKeyError),remove:z.array(dateSchema).max(20)}).optional(),
 }).refine(p=>(p.entries?.upsert.length??0)+(p.entries?.remove.length??0)+Object.keys(p.days?.upsert??{}).length+(p.days?.remove.length??0)+Object.keys(p.habitDays?.upsert??{}).length+(p.habitDays?.remove.length??0)<=35,'Tek seferde en fazla 35 kayıt güncellenebilir.');
 export type StatePatch=z.infer<typeof patchSchema>;
 export function getPatch(previous:TrackerState,next:TrackerState):StatePatch{

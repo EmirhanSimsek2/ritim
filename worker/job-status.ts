@@ -1,7 +1,7 @@
-// Last success / failure of scheduled jobs ('canvas', 'digest'), stored in job_status (0013) for the health line
+// Last success / failure of scheduled jobs ('canvas', 'digest', 'grades'), stored in job_status (0013) for the health line
 // in the morning digest and the settings card.
 
-export type JobName = 'canvas' | 'digest';
+export type JobName = 'canvas' | 'digest' | 'grades';
 
 export type JobStatus = { lastOkAt: number | null; lastErrorAt: number | null; lastError: string | null };
 
@@ -9,7 +9,7 @@ type JobRow = { name: string; last_ok_at: number | null; last_error_at: number |
 
 export async function readJobStatuses(db: D1Database): Promise<Partial<Record<JobName, JobStatus>>> {
   const { results } = await db
-    .prepare("SELECT name,last_ok_at,last_error_at,last_error FROM job_status WHERE name IN ('canvas','digest')")
+    .prepare("SELECT name,last_ok_at,last_error_at,last_error FROM job_status WHERE name IN ('canvas','digest','grades')")
     .all<JobRow>();
   const out: Partial<Record<JobName, JobStatus>> = {};
   for (const row of results) {

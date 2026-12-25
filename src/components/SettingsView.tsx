@@ -20,6 +20,7 @@ import { clearSettingsGroup, peekSettingsGroup, type SettingsGroupId } from '../
 import TranscribeSettings from './TranscribeSettings';
 import SettingsGroup from './SettingsGroup';
 import SyncFailures from './SyncFailures';
+import ConfigSizeLine from './ConfigSizeLine';
 import { BackupStatusLine } from './BackupReminder';
 import type { SyncEngine } from '../lib/sync.ts';
 import '../settings-phone.css';
@@ -200,6 +201,7 @@ export default function SettingsView({
       </button>
       {backup && <BackupStatusLine lastAt={backup.lastAt} stale={backup.stale} />}
       <p className="helper">{t('settings.exportMediaWarning')}</p>
+      <ConfigSizeLine state={state} />
       {demo ? (
         <p className="helper">{t('settings.demoImport')}</p>
       ) : (

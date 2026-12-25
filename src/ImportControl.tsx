@@ -56,7 +56,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
   const lt = useLocalizeText();
 
   async function post(path: string, payload: unknown) {
-    const { response, data } = await fetchJson<{ id?: string }>(path, {
+    const { response, data } = await fetchJson<{ id?: string; guard?: unknown }>(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -83,7 +83,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
     setMessage('');
     let commitSent = false;
     try {
-      if (file.size > 10000000) throw Error(t('import.tooBig'));
+      if (file.size > 50_000_000) throw Error(t('import.tooBig'));
       let raw: unknown;
       try { raw = JSON.parse(await file.text()); }
       catch { throw Error(t('import.unreadable')); }
@@ -111,7 +111,7 @@ export default function ImportControl({ revision, disabled = false, onImported }
       await upload(base + '/inventory', prepared.inventory, t('import.lblInventory'), prepared.begin.inventory);
       commitSent = true;
       setMessage(t('import.verifying'));
-      await post(base + '/commit', {});
+      await post(base + '/commit', started.guard ? { guard: started.guard } : {});
       // Büyük sahneler commit'ten sonra, notun geri yüklenen sürümü üzerinden ayrı yazılır.
       const report: string[] = [];
       if (prepared.skippedScenes.length)

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { loadComponent } from './helpers/load-tsx.mjs';
 import { demoState } from '../src/lib/demo.ts';
 import { syllabusGradebook } from '../src/lib/grades-seed.ts';
-import { initialState } from '../src/lib/model.ts';
+import { stateWithExams } from './helpers/sample-exams.mjs';
 
 const { default: GradesView } = loadComponent('../src/grades/GradesView.tsx', import.meta.url);
 const { default: SyllabusPanel } = loadComponent('../src/grades/SyllabusPanel.tsx', import.meta.url);
@@ -13,7 +13,7 @@ const { default: SyllabusPanel } = loadComponent('../src/grades/SyllabusPanel.ts
 const noop = async () => true;
 
 test('GradesView renders the Not ortalaması | İzlence switch', () => {
-  const html = renderToStaticMarkup(createElement(GradesView, { state: initialState(), demo: true, onSave: noop }));
+  const html = renderToStaticMarkup(createElement(GradesView, { state: stateWithExams(), demo: true, onSave: noop }));
   assert.match(html, /data-testid="grades-switch"/);
   assert.match(html, /aria-pressed="true"[^>]*>Not ortalaması</);
   assert.match(html, /aria-pressed="false"[^>]*>İzlence</);

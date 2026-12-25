@@ -2,7 +2,9 @@ import type { CanvasGradeCourse, CanvasGradeItem, CanvasGradesPayload, NewCanvas
 import { computeGradebook } from '../src/lib/grades.ts';
 import { CanvasError, createCanvasClient, localTime, type CanvasEnv } from './canvas-client.ts';
 import { loadMeta, registerMcpTool } from './mcp.ts';
-import { readPrefs, sendPushToAll, type PushEnv } from './push.ts';
+import { isVapidConfigured, readPrefs, sendPushToAll, type PushEnv } from './push.ts';
+import { recordJob } from './job-status.ts';
+import { errorDetails } from './diagnostics.ts';
 
 // Canvas grade items for the Grades tab (GET /api/canvas/grades, session cookie only) and the MCP `get_grades` tool.
 // Read-only: one assignment_groups GET per active course (max 15) through the shared Canvas client.
@@ -11,7 +13,11 @@ const MAX_COURSES = 15;
 const CACHE_ROW_ID = 'owner';
 const GRADE_NOTIFICATION_INITIALIZED = '__initialized__';
 
-export interface CanvasGradesEnv extends CanvasEnv, PushEnv {}
+export interface CanvasGradesEnv extends CanvasEnv, PushEnv {
+  CANVAS_IGNORED_COURSES?: string;
+}
+/** A notification that could not be delivered is tried again on later runs until the grade is this old. */
+const PUSH_RETRY_MS = 24 * 3_600_000;
 
 type ServerGradesCache = {
   payload: CanvasGradesPayload;
@@ -192,8 +198,9 @@ export async function canvasGradesRequest(request: Request, env: CanvasGradesEnv
     return Response.json(fresh, { headers });
   }
   const nowMs = Date.now();
-  await writeServerCanvasGrades(env.DB, fresh, nowMs);
-  return Response.json({ ...fresh, fetchedAt: nowMs }, { headers });
+  const merged = fresh.errors.length ? keepFailedCourses(fresh, await readServerCanvasGrades(env.DB)) : fresh;
+  await writeServerCanvasGrades(env.DB, merged, nowMs);
+  return Response.json({ ...merged, fetchedAt: nowMs }, { headers });
 }
 
 export type GradesSyncResult = {
@@ -204,17 +211,49 @@ export type GradesSyncResult = {
   error?: string;
 };
 
-const vapidReady = (env: CanvasGradesEnv) =>
-  Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY.length > 40 && env.VAPID_PRIVATE_KEY.length > 20);
+/** `CANVAS_IGNORED_COURSES` entries match the start of a course code or any part of its name. */
+function ignoredCourses(env: CanvasGradesEnv): (course: CanvasGradeCourse) => boolean {
+  const terms = (env.CANVAS_IGNORED_COURSES ?? '').split(',').map((term) => term.trim().toUpperCase()).filter(Boolean);
+  return ({ code, name }) => {
+    const upperCode = code.trim().toUpperCase();
+    return terms.some(
+      (term) =>
+        (upperCode.startsWith(term) && !/^[A-Z0-9]/.test(upperCode.slice(term.length))) ||
+        name.toUpperCase().includes(term),
+    );
+  };
+}
 
-const isDroppedCourse = (course: CanvasGradeCourse) =>
-  /^EE101\b/i.test(course.code.trim()) || course.name.toUpperCase().includes('INTRODUCTION TO PROGRAMMING');
+/** A course Canvas failed to return keeps its last known grades instead of vanishing from the page. */
+function keepFailedCourses(fresh: CanvasGradesResult, cached: ServerGradesCache | null): CanvasGradesResult {
+  const failed = new Set(fresh.errors.map((item) => item.courseId));
+  const kept = cached?.payload.courses.filter((course) => failed.has(course.id)) ?? [];
+  return kept.length ? { ...fresh, courses: [...fresh.courses, ...kept] } : fresh;
+}
 
 /**
  * Periodic Canvas grades sync (piggybacks on the Canvas scan cron):
  * caches the latest snapshot and tracks each assignment's graded_at independently of the Grades page cache.
  */
 export async function runCanvasGradesSync(
+  env: CanvasGradesEnv,
+  options: { now?: Date; fetchImpl?: typeof fetch; force?: boolean } = {},
+): Promise<GradesSyncResult> {
+  const now = (options.now ?? new Date()).valueOf();
+  // Status rows are informative only: a failed write must not hide the result of the run.
+  const record = (error?: string) => recordJob(env.DB, 'grades', now, error).catch(() => {});
+  try {
+    const result = await syncCanvasGrades(env, options);
+    if (result.ran) await record(result.reason === 'error' ? (result.error ?? 'Canvas error') : undefined);
+    return result;
+  } catch (cause) {
+    const { error, db } = errorDetails(cause);
+    await record(db ?? error);
+    throw cause;
+  }
+}
+
+async function syncCanvasGrades(
   env: CanvasGradesEnv,
   { now = new Date(), fetchImpl = fetch, force = false }: { now?: Date; fetchImpl?: typeof fetch; force?: boolean } = {},
 ): Promise<GradesSyncResult> {
@@ -229,7 +268,12 @@ export async function runCanvasGradesSync(
   if (!fresh.configured || fresh.error) {
     return { ran: true, reason: 'error', newGrades: 0, pushed: 0, error: fresh.error };
   }
-  await writeServerCanvasGrades(env.DB, fresh, nowMs);
+  await writeServerCanvasGrades(
+    env.DB,
+    fresh.errors.length ? keepFailedCourses(fresh, await readServerCanvasGrades(env.DB)) : fresh,
+    nowMs,
+  );
+  const isIgnored = ignoredCourses(env);
 
   const { results: storedRows } = await env.DB.prepare(
     'SELECT state_key, graded_at FROM canvas_grade_notification_state',
@@ -238,14 +282,17 @@ export async function runCanvasGradesSync(
   const firstRun = !stored.has(GRADE_NOTIFICATION_INITIALIZED);
   const current: { key: string; gradedAt: string }[] = [];
   const changed: NewCanvasGrade[] = [];
+  /** Grades that are too old to be tried again after a failed push. */
+  const expired = new Set<string>();
 
   for (const course of fresh.courses) {
-    if (isDroppedCourse(course)) continue;
+    if (isIgnored(course)) continue;
     for (const item of course.items) {
       if (!item.gradedAt) continue;
       const key = `${course.id}:${item.id}`;
       current.push({ key, gradedAt: item.gradedAt });
       if (!firstRun && stored.get(key) !== item.gradedAt && typeof item.score === 'number') {
+        if (nowMs - Date.parse(item.gradedAt) > PUSH_RETRY_MS) expired.add(key);
         changed.push({
           courseId: course.id,
           courseCode: course.code,
@@ -259,8 +306,24 @@ export async function runCanvasGradesSync(
     }
   }
 
+  let pushed = 0;
+  let undelivered = false;
+  if (!firstRun && changed.length > 0 && prefs.gradeNotificationsEnabled && isVapidConfigured(env)) {
+    const res = await sendPushToAll(
+      env,
+      { ...formatNewGradesPush(changed), url: '/?bolum=not-durumu', tag: `canvas-grades-${nowMs}` },
+      fetchImpl,
+    );
+    pushed = res.sent;
+    undelivered = res.sent === 0 && res.failed > 0;
+  }
+
+  // Marked as seen only after the push: if no device could be reached, the next run sends these grades again.
+  const retry = new Set(
+    undelivered ? changed.map((g) => `${g.courseId}:${g.itemId}`).filter((key) => !expired.has(key)) : [],
+  );
   const stateWrites = current
-    .filter(({ key, gradedAt }) => stored.get(key) !== gradedAt)
+    .filter(({ key, gradedAt }) => stored.get(key) !== gradedAt && !retry.has(key))
     .map(({ key, gradedAt }) =>
       env.DB.prepare(
         'INSERT INTO canvas_grade_notification_state(state_key, graded_at) VALUES(?,?) ON CONFLICT(state_key) DO UPDATE SET graded_at=excluded.graded_at',
@@ -274,17 +337,7 @@ export async function runCanvasGradesSync(
     );
   }
   if (stateWrites.length) await env.DB.batch(stateWrites);
-  if (firstRun || changed.length === 0 || !prefs.gradeNotificationsEnabled || !vapidReady(env)) {
-    return { ran: true, newGrades: changed.length, pushed: 0 };
-  }
-
-  const msg = formatNewGradesPush(changed);
-  const res = await sendPushToAll(
-    env,
-    { ...msg, url: '/?bolum=not-durumu', tag: `canvas-grades-${nowMs}` },
-    fetchImpl,
-  );
-  return { ran: true, newGrades: changed.length, pushed: res.sent };
+  return { ran: true, newGrades: changed.length, pushed };
 }
 
 registerMcpTool({

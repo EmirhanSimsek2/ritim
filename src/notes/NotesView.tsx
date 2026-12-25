@@ -6,6 +6,7 @@ import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRe
   Check,
   ListChecks,
   ChevronDown,
+  CloudOff,
   ClipboardPaste,
   Download,
   FileText,
@@ -40,7 +41,7 @@ import {
 import type { Course, ProjectSpace } from '../lib/model';
 import { isBlankNote, isTrashed, type Note } from '../lib/notes';
 import { MAX_MEDIA_PER_NOTE, deleteMedia, uploadMedia, type NoteMediaItem } from '../lib/media';
-import { enqueueMediaDelete, enqueueNotePut } from '../lib/outbox';
+import { clearNoteDraft, enqueueMediaDelete, queueNoteEdit, writeNoteDraft } from '../lib/outbox';
 import { downloadNoteMarkdown } from '../lib/note-export';
 import type { ProjectSpaceAction } from '../lib/project-spaces';
 import { findProjectForSpace, type Project } from '../lib/projects';
@@ -130,6 +131,7 @@ function useText() {
       printNote: t('notes.print'),
       loading: t('notes.loading'),
       retry: t('notes.retry'),
+      offlineCopy: t('notes.offlineCopy'),
       dismissError: t('notes.dismissError'),
       searchLabel: t('notes.searchLabel'),
       searchPlaceholder: t('notes.searchPlaceholder'),
@@ -286,6 +288,7 @@ export default function NotesView({
   const [loading, setLoading] = useState(initialNotes === undefined);
   const [creating, setCreating] = useState(false);
   const [savingNote, setSavingNote] = useState(false);
+  const [fromCache, setFromCache] = useState(false);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<NotesFilter>(() => defaultNotesFilter(defaultSection));
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -374,6 +377,7 @@ export default function NotesView({
         const loaded = await client.list(signal);
         if (signal?.aborted) return;
         setNotes(loaded);
+        setFromCache(client.isFromCache?.() ?? false);
       } catch (cause) {
         if (signal?.aborted) return;
         setError(cause instanceof Error ? cause.message : loadErrorRef.current);
@@ -397,6 +401,26 @@ export default function NotesView({
     loadNotes(controller.signal);
     return () => controller.abort();
   }, [client, initialNotes, defaultSection, loadNotes, resetKey, refreshKey, showList]);
+
+  // The queue sent an edit made offline: take over the server version so the next save builds on it.
+  useEffect(
+    () =>
+      client.onQueuedSent?.((sent) => {
+        setNotes((current) =>
+          current.map((item) => (item.id === sent.id && item.version <= sent.version ? sent : item)),
+        );
+        if (activeSaverNoteIdRef.current === sent.id) activeSaverRef.current?.markSent();
+        setFromCache(false);
+      }),
+    [client],
+  );
+
+  useEffect(() => {
+    if (!fromCache) return;
+    const reload = () => void loadNotes();
+    window.addEventListener('online', reload);
+    return () => window.removeEventListener('online', reload);
+  }, [fromCache, loadNotes]);
 
   useEffect(() => {
     if (!focusNote) return;
@@ -448,6 +472,7 @@ export default function NotesView({
     created = createNoteSaver({
       client,
       base: baseNote,
+      drafts: demo ? undefined : { write: writeNoteDraft, clear: clearNoteDraft },
       onSaved: (saved) => {
         if (!mountedRef.current) return;
         setNotes((current) => current.map((item) => (item.id === saved.id ? saved : item)));
@@ -477,6 +502,7 @@ export default function NotesView({
     activeSaver.setSilent(false);
     setEditorPaused(false);
     const flushNow = () => {
+      activeSaver.saveDraft();
       void activeSaver.flush();
     };
     const onVisibility = () => {
@@ -494,7 +520,7 @@ export default function NotesView({
           const draft = activeSaver.getDraft();
           const base = notesRef.current.find((item) => item.id === saverNoteId);
           if (draft && base) {
-            void enqueueNotePut({ ...base, ...draft }, base.version);
+            void queueNoteEdit({ ...base, ...draft }, base.version).then(() => clearNoteDraft(saverNoteId));
           }
         }
       });
@@ -1605,6 +1631,16 @@ export default function NotesView({
               <X size={16} />
             </button>
           </div>
+        </div>
+      )}
+
+      {fromCache && (
+        <div className="notes-offline" role="status" data-testid="notes-offline">
+          <CloudOff size={16} aria-hidden="true" />
+          <span>{TEXT.offlineCopy}</span>
+          <button type="button" className="text-button" onClick={() => loadNotes()}>
+            {TEXT.retry}
+          </button>
         </div>
       )}
 

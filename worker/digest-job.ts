@@ -2,7 +2,7 @@ import { istanbulDate } from '../src/lib/canvas-announcements.ts';
 import { buildMorningDigest, digestHealth } from '../src/lib/morning-digest.ts';
 import { istanbulHour, loadDigestAssignments, readCanvasConfig, type CanvasSyncEnv } from './canvas-sync.ts';
 import { readJobStatuses, recordJob } from './job-status.ts';
-import { readPrefs, sendPushToAll } from './push.ts';
+import { isVapidConfigured, readPrefs, sendPushToAll } from './push.ts';
 
 // Morning digest push: once a day at the chosen Istanbul hour (hourly cron), plus POST /api/push/digest-test.
 
@@ -14,14 +14,11 @@ export type DigestRunResult = {
   body?: string;
 };
 
-const vapidReady = (env: CanvasSyncEnv) =>
-  Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_PUBLIC_KEY.length > 40 && env.VAPID_PRIVATE_KEY.length > 20);
-
 export async function runMorningDigest(
   env: CanvasSyncEnv,
   { now = new Date(), fetchImpl = fetch, force = false }: { now?: Date; fetchImpl?: typeof fetch; force?: boolean } = {},
 ): Promise<DigestRunResult> {
-  if (!vapidReady(env)) return { ran: false, reason: 'push_not_configured', sent: 0 };
+  if (!isVapidConfigured(env)) return { ran: false, reason: 'push_not_configured', sent: 0 };
   const prefs = await readPrefs(env);
   if (!force && !prefs.digestEnabled) return { ran: false, reason: 'disabled', sent: 0 };
   if (!force && istanbulHour(now) !== prefs.digestHour) return { ran: false, reason: 'not_due', sent: 0 };
@@ -89,7 +86,7 @@ export async function runMorningDigest(
 export async function digestRequest(request: Request, path: string, env: CanvasSyncEnv): Promise<Response | null> {
   if (path !== '/api/push/digest-test' || request.method !== 'POST') return null;
   const headers = { 'Cache-Control': 'no-store, private', 'X-Content-Type-Options': 'nosniff' };
-  if (!vapidReady(env)) {
+  if (!isVapidConfigured(env)) {
     return Response.json(
       { error: 'Bildirim anahtarları (VAPID) sunucuda henüz yapılandırılmadı.', code: 'push_not_configured' },
       { status: 503, headers },

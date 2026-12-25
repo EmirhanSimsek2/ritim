@@ -27,12 +27,15 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `e4ebbb32-294f-47f8-bd37-5ed8ce8adb01`** (2026-12-23, `feat/mcp-plan-block-edit` at `6b6c001`: MCP plan block tools on top of the desktop and tablet UI; no migration).
-- Rollback target: `f6d5870e-716c-42f5-bcb1-d75050437947` (no data effect). Backup: `ritim-yedek-MCP-PLAN-BLOK-ONCESI-2026-12-23.sql`.
+- Current: **Version `299f8b24-0a08-4b55-8678-9d25522816ec`** (2026-12-25, `claude/audit-fixes-rebased` at `ec2ac3f`: 2026-12-24 audit fixes; no migration).
+- Rollback target: `e4ebbb32-294f-47f8-bd37-5ed8ce8adb01` (no data effect). Backup: `ritim-yedek-DENETIM-2-ONCESI-2026-12-25.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
+**Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, not merged to `main` yet): UI steps in
+`docs/handoff/REPORT.md`.
+
 **Huawei Band 11 sleep sync** (live as `4219c707`): band → Huawei Health → Apple Health → iOS Shortcut → `/api/sleep-sync`. The
 first night synced on 2026-12-23, and its stages match Huawei Health and Apple Health exactly. Unverified: whether Huawei
 Health syncs in the background, without being opened. Ideas next: weekly sleep trend,
@@ -127,14 +130,6 @@ Pending **user** steps:
 - **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
   not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
   menu always work.
-- **npm audit (2026-12-10, after wrangler 4.173.0, happy-dom 21.0.4, vite 8.4.2):** 1 high remains — `zod` 3 (fix needs
-  breaking 4.x upgrade, deferred).
-- **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
-  edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
-  version digest to `import_jobs`; deferred for live-schema safety.
-- **R2 medya yedeği tek yönlü:** `npm run backup:media` (`GET /api/backup/media-manifest`) dosyaları yerele indirir,
-  ama yerel yedekten R2'ye geri yükleme aracı yok. Silinen bir ek gerekirse elle yeniden eklenmeli; ihtiyaç olursa
-  `manifest.json` üzerinden çalışan bir geri yükleme betiği yazılabilir.
 - **HKCU Run key:** on this PC only `RitimQuickNote` remains under `HKCU\...\CurrentVersion\Run`; earlier helper installs
   probably removed other apps' startup entries (fixed since). No backup; affected apps must re-enable "start with Windows".
 - **iOS Safari** "Save & take another": programmatic camera `click()` after an async upload may be blocked (user activation

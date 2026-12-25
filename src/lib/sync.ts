@@ -1,7 +1,7 @@
 // §7.3 — Outbox senkronizasyon motoru: notlar, medya ve envanter çevrimdışı yazılır, buradan sırayla gönderilir.
 // Tetikleyiciler: açılış, `online` olayı, 30 sn aralık. Hata durumunda üstel geri çekilme; 409'da çakışma kullanıcıya bırakılır
 // (veri silinmez); 401'de oturum yenilenene kadar kuyruk bekler. `PUT /api/state` bu motorun kapsamı dışındadır.
-import { localDelete, localGet, localPut } from './local-db.ts';
+import { localDelete, localGet, localPut, localUpdate } from './local-db.ts';
 import { createApiInventoryClient, type InventoryClient } from './inventory-api.ts';
 import { inventoryItemSchema, type InventoryItem } from './inventory.ts';
 import { deleteMedia, uploadMedia } from './media.ts';
@@ -9,6 +9,7 @@ import { createApiNotesClient, requestJson, type NotesClient, type NotesFetcher 
 import { storedNoteSchema, type Note } from './notes.ts';
 import {
   cancelQueuedMedia,
+  claimOutboxEntry,
   enqueueInventoryDelete,
   enqueueInventoryPut,
   enqueueMediaDelete,
@@ -16,13 +17,16 @@ import {
   enqueueOutbox,
   getInventorySyncedAt,
   listOutbox,
-  markOutboxInFlight,
   mergeServerInventory,
   putLocalInventoryItem,
+  pruneUploadedMedia,
   putLocalNote,
+  recordNoteSent,
+  recoverNoteDrafts,
   removeOutboxEntry,
   saveOutboxEntry,
   unmarkOutboxInFlight,
+  updateOutboxEntry,
   type MediaBlobRecord,
   type NoteRecord,
   type OutboxEntry,
@@ -40,6 +44,9 @@ export const SYNC_INTERVAL_MS = 30_000;
 export const BACKOFF_BASE_MS = 2_000;
 export const BACKOFF_MAX_MS = 5 * 60_000;
 const CURSOR_KEY = 'notes-cursor';
+const OUTBOX_LOCK = 'ritim-outbox';
+/** Another tab may be uploading a large file: give up waiting and let the next interval try again. */
+const LOCK_WAIT_MS = 15_000;
 const MAX_PULL_PAGES = 1000;
 
 /** 1. denemeden sonra base, sonra iki katı… `max` ile sınırlı. */
@@ -202,7 +209,7 @@ function canon(v: unknown): string {
  * Deneme sayısına bakılmaz: doğrudan istek zaman aşımına uğrayıp kuyruğa ilk kez (`attempts === 0`) düşen iş de
  * sunucuda uygulanmış olabilir. Sunucudaki sürüm tam olarak bizim yazdığımızsa ortada çakışma yoktur.
  */
-function sameContent(a: Note, b: Note): boolean {
+export function sameContent(a: Note, b: Note): boolean {
   return canon({ ...a, version: 0, updatedAt: 0 }) === canon({ ...b, version: 0, updatedAt: 0 });
 }
 
@@ -273,7 +280,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
     entry.error = error;
     if (serverNote !== undefined) entry.serverNote = serverNote;
     if (serverItem !== undefined) entry.serverItem = serverItem;
-    await saveOutboxEntry(entry);
+    await updateOutboxEntry(entry.seq!, { ...entry, sendingAt: undefined });
   }
 
   /** Önceki not işlemi başarılı olunca IDB'deki güncel kuyrukta aynı nota ait sonraki işlemlerin `baseVersion`'ını çeker. */
@@ -285,12 +292,18 @@ export function createSyncEngine(options: SyncOptions = {}) {
       if ((e.seq ?? 0) <= seq) continue;
       if (e.noteId !== noteId || (e.kind !== 'note-put' && e.kind !== 'note-delete') || e.status !== 'pending') continue;
       later = true;
-      e.payload = { ...e.payload, baseVersion: version };
-      await saveOutboxEntry(e);
-      const inLoop = entries.find((item) => item.seq === e.seq);
-      if (inLoop) inLoop.payload = e.payload;
+      await setBaseVersion(entries, e, version);
     }
     return later;
+  }
+
+  /** Changes only `baseVersion` of the stored job: another tab may be updating its content at the same moment. */
+  async function setBaseVersion(entries: OutboxEntry[], entry: OutboxEntry, version: number) {
+    await localUpdate<OutboxEntry>('outbox', entry.seq!, (current) =>
+      current ? { ...current, payload: { ...current.payload, baseVersion: version } } : undefined,
+    );
+    const inLoop = entries.find((item) => item.seq === entry.seq);
+    if (inLoop) inLoop.payload = { ...inLoop.payload, baseVersion: version };
   }
 
   /** Önceki envanter işlemi başarılı olunca IDB'deki güncel kuyrukta aynı parçaya ait sonraki işlemlerin `baseVersion`'ını çeker. */
@@ -313,10 +326,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
         continue;
       }
       later = true;
-      e.payload = { ...e.payload, baseVersion: version };
-      await saveOutboxEntry(e);
-      const inLoop = entries.find((item) => item.seq === e.seq);
-      if (inLoop) inLoop.payload = e.payload;
+      await setBaseVersion(entries, e, version);
     }
     return later;
   }
@@ -329,6 +339,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
     if (res.ok) {
       const later = await rebase(entries, i, note.id, res.note.version);
       if (!later) await putLocalNote(res.note, false);
+      recordNoteSent(note.id, baseVersion, res.note, !later);
       return 'done';
     }
     if (res.conflict) {
@@ -336,6 +347,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
       if (sv && sv.version === baseVersion + 1 && sameContent(sv, note)) {
         const later = await rebase(entries, i, note.id, sv.version);
         if (!later) await putLocalNote(sv, false);
+        recordNoteSent(note.id, baseVersion, sv, !later);
         return 'done';
       }
       await park(entry, 'conflict', res.error, sv);
@@ -390,6 +402,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
       }
       // Yerel kopya çevrimdışı oynatma için kalır; artık yüklendi, iptal edilemez.
       await localPut('media-blobs', { ...rec, uploaded: true } as unknown as Record<string, unknown>);
+      await pruneUploadedMedia();
       return 'done';
     }
     if (res.status === 401) return 'auth';
@@ -465,7 +478,7 @@ export function createSyncEngine(options: SyncOptions = {}) {
     else if (!force && !online()) stoppedBy = 'offline';
 
     for (let i = 0; i < entries.length && !stoppedBy; i++) {
-      const entry = entries[i];
+      let entry = entries[i];
       const key = entityKey(entry);
       if (key && blocked.has(key)) continue;
       if (entry.status !== 'pending') {
@@ -480,7 +493,12 @@ export function createSyncEngine(options: SyncOptions = {}) {
       }
       let outcome: Outcome;
       const entrySeq = entry.seq;
-      if (entrySeq !== undefined) markOutboxInFlight(entrySeq);
+      if (entrySeq !== undefined) {
+        // The list was read a while ago: send what is stored now, and skip a job another tab has already finished.
+        const latest = await claimOutboxEntry(entrySeq);
+        if (!latest) continue;
+        entry = entries[i] = latest;
+      }
       try {
         if (entry.kind === 'note-put') outcome = await sendNotePut(entries, i);
         else if (entry.kind === 'note-delete') outcome = await sendNoteDelete(entry);
@@ -492,7 +510,10 @@ export function createSyncEngine(options: SyncOptions = {}) {
         } else if (entry.kind === 'inventory-delete') {
           handledInventory = true;
           outcome = await sendInventoryDelete(entry);
-        } else continue; // `transcribe` gibi henüz işleyicisi olmayan türler kuyrukta bekler.
+        } else {
+          await updateOutboxEntry(entry.seq!, { sendingAt: undefined });
+          continue;
+        } // `transcribe` gibi henüz işleyicisi olmayan türler kuyrukta bekler.
       } catch {
         outcome = 'retry';
       } finally {
@@ -505,9 +526,10 @@ export function createSyncEngine(options: SyncOptions = {}) {
       } else if (outcome === 'retry') {
         entry.attempts += 1;
         entry.nextAt = now() + backoffDelay(entry.attempts, base, max);
-        await saveOutboxEntry(entry);
+        await updateOutboxEntry(entry.seq!, { attempts: entry.attempts, nextAt: entry.nextAt, sendingAt: undefined });
         stoppedBy = 'retry';
       } else if (outcome === 'auth') {
+        await updateOutboxEntry(entry.seq!, { sendingAt: undefined });
         paused = true;
         stoppedBy = 'auth';
       } else if (key && !(outcome === 'failed' && isMediaEntry(entry))) {
@@ -539,10 +561,26 @@ export function createSyncEngine(options: SyncOptions = {}) {
     return { sent, remaining, stoppedBy };
   }
 
+  /** Only one tab sends the shared queue at a time (Web Locks); without the API the tab runs on its own as before. */
+  async function exclusive(task: () => Promise<FlushResult>): Promise<FlushResult> {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    if (!locks) return task();
+    let started = false;
+    try {
+      return await locks.request(OUTBOX_LOCK, { signal: AbortSignal.timeout(LOCK_WAIT_MS) }, () => {
+        started = true;
+        return task();
+      });
+    } catch (cause) {
+      if (started) throw cause;
+      return { sent: 0, remaining: (await listOutbox()).length, stoppedBy: 'retry' };
+    }
+  }
+
   /** Kuyruğu sırayla boşaltır. `force` geri çekilmeyi ve çevrimdışı denetimini atlar (`online` olayı, açılış). */
   function flush(opts: { force?: boolean } = {}): Promise<FlushResult> {
     if (inflight) return inflight;
-    inflight = run(opts.force === true).finally(() => {
+    inflight = exclusive(() => run(opts.force === true)).finally(() => {
       inflight = null;
     });
     return inflight;
@@ -621,7 +659,9 @@ export function createSyncEngine(options: SyncOptions = {}) {
       target.addEventListener?.('online', onOnline);
       target.addEventListener?.('ritim-session-expired', onExpired);
       timer = setTimer(() => void flush(), intervalMs);
-      void flush({ force: true });
+      void recoverNoteDrafts()
+        .catch(() => 0)
+        .then(() => flush({ force: true }));
     },
     stop() {
       if (!started) return;

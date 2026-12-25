@@ -10,12 +10,10 @@ import {
   termForCourse,
   weekDates,
 } from '../src/lib/syllabus.ts';
-import { loadMeta, registerMcpTool } from './mcp.ts';
+import { loadMeta, registerMcpTool, textResult } from './mcp.ts';
 
 // Read-only MCP tool for course syllabi (planned vs. actually covered topics, resources, notes,
 // plus joined grade weights and exam dates). Nothing here writes; syllabi are edited in the Ritim app.
-
-const json = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }];
 
 const compactCode = (s: string) => foldTr(s).replace(/\s+/g, '');
 
@@ -62,7 +60,7 @@ registerMcpTool({
     const { config } = await loadMeta(env);
     const saved = config.syllabi?.courses ?? [];
     if (saved.length === 0) {
-      return json({
+      return textResult({
         empty: true,
         note: 'No syllabus yet; add one in the Ritim "Not durumu" tab → İzlence.',
       });
@@ -82,7 +80,7 @@ registerMcpTool({
         return { id: s.courseId, code: c?.code ?? '', name: c?.name ?? s.courseId };
       });
       const codes = available.map((a) => (a.code ? `${a.code} (${a.id})` : a.id)).join(', ');
-      return json({
+      return textResult({
         found: false,
         query: rawFilter,
         message: `Course "${rawFilter}" was not found in saved syllabi. Available courses: ${codes}.`,
@@ -142,7 +140,7 @@ registerMcpTool({
       };
     });
 
-    return json({
+    return textResult({
       today: now,
       guidance: GUIDANCE,
       courses,

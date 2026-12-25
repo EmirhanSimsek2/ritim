@@ -1,3 +1,4 @@
+import './lib/zod-config';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { KeyRound, LogIn } from 'lucide-react';
@@ -13,6 +14,7 @@ import {
   type QuickCaptureMode,
 } from './lib/quick-capture';
 import { clearStateCache, isBrowserOnline, readStateCache } from './lib/state-cache';
+import { installErrorReporting } from './lib/error-report';
 import { installMobileViewportFix } from './lib/mobile-viewport';
 import './globals.css';
 import './dark.css';
@@ -159,6 +161,7 @@ export default function App() {
   );
 }
 installMobileViewportFix();
+if (import.meta.env.PROD && !location.pathname.startsWith('/onizleme')) installErrorReporting();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>

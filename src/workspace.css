@@ -193,3 +193,4 @@
   .mail-banner,
   .milestone-bridge { font-size: 14px; }
 }
+.config-size[data-warn] { color: var(--danger-text); font-weight: 600; }
