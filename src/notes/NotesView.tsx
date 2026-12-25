@@ -60,7 +60,6 @@ import {
   filterNotes,
   filterRevealingNoteSimple,
   resolveSpace,
-  type NotePriority,
   type NotesFilter,
   type NotesSection,
   type SimpleNotesSection,
@@ -85,6 +84,7 @@ import NoteActionSheet from './NoteActionSheet';
 import '../notes.css';
 import '../note-detail.css';
 import '../note-gestures.css';
+import { useNotesText } from './useNotesText';
 
 // §4.4: TipTap + lowlight ilk açılış paketine girmez; Notlar sekmesi bir not gösterince yüklenir.
 const NoteEditor = lazy(() => import('./NoteEditor'));
@@ -93,118 +93,6 @@ const VISIBLE_SECTIONS: readonly SimpleNotesSection[] = ['all', 'inbox', 'archiv
 
 function normalizeSimpleSection(section: NotesSection): SimpleNotesSection {
   return section === 'inbox' || section === 'archive' || section === 'trash' ? section : 'all';
-}
-
-// Metinler i18n anahtarlarından (notes.*) seçili dilde üretilir.
-function useText() {
-  const t = useT();
-  return useMemo(
-    () => ({
-      editorLoading: t('notes.editorLoading'),
-      copySuffix: t('notes.copySuffix'),
-      toastServerTaken: t('notes.toastServerTaken'),
-      toastCopyKept: (title: string) => t('notes.toastCopyKept', { title }),
-      sectionsLabel: t('notes.sectionsLabel'),
-      sections: {
-        all: t('notes.sectionAll'),
-        inbox: t('notes.sectionInbox'),
-        archive: t('notes.sectionArchive'),
-        trash: t('notes.sectionTrash'),
-      } as Record<SimpleNotesSection, string>,
-      newNote: t('notes.newNote'),
-      triageOpen: t('notes.triageOpen'),
-      triageOpenLabel: (count: number) => t('notes.triageOpenLabel', { count }),
-      creating: t('notes.creating'),
-      moreActions: t('notes.moreActions'),
-      addMenu: t('notes.addMenu'),
-      addMenuLabel: t('notes.addMenuLabel'),
-      addPhotoPdf: t('notes.addPhotoPdf'),
-      addPaste: t('notes.addPaste'),
-      addVoice: t('notes.addVoice'),
-      voiceTitle: t('notes.voiceTitle'),
-      voiceAttachFailed: t('notes.voiceAttachFailed'),
-      voiceLimit: t('notes.mediaLimit', { max: MAX_MEDIA_PER_NOTE }),
-      voiceDemoDisabled: t('notes.voiceDemoDisabled'),
-      exportMarkdown: t('notes.exportMarkdown'),
-      printNote: t('notes.print'),
-      loading: t('notes.loading'),
-      retry: t('notes.retry'),
-      offlineCopy: t('notes.offlineCopy'),
-      dismissError: t('notes.dismissError'),
-      searchLabel: t('notes.searchLabel'),
-      searchPlaceholder: t('notes.searchPlaceholder'),
-      clearSearch: t('notes.clearSearch'),
-      priorityLabel: t('notes.priorityFilter'),
-      allPriorities: t('notes.allPriorities'),
-      clearFilters: t('notes.clearFilters'),
-      removeTagFilter: (tag: string) => t('notes.removeTagFilter', { tag }),
-      manageSpacesTitle: t('notes.manageSpaces'),
-      openLinkedProject: (project: string) => t('notes.openLinkedProject', { project }),
-      linkProject: t('notes.linkProject'),
-      closeDialog: t('notes.closeDialog'),
-      priorities: {
-        high: t('notes.priorityHigh'),
-        medium: t('notes.priorityMedium'),
-        low: t('notes.priorityLow'),
-      } as Record<NotePriority, string>,
-      priorityShort: {
-        high: t('notes.priorityShortHigh'),
-        medium: t('notes.priorityShortMedium'),
-        low: t('notes.priorityShortLow'),
-      } as Record<NotePriority, string>,
-      titleLabel: t('notes.titleLabel'),
-      untitled: t('notes.untitled'),
-      noPreview: t('notes.noPreview'),
-      pinnedBadge: t('notes.pinnedBadge'),
-      noteCount: (count: number) => t('notes.noteCount', { count }),
-      emptySearch: t('notes.emptySearch'),
-      emptyInbox: t('notes.emptyInbox'),
-      emptyAll: t('notes.emptyAll'),
-      emptyArchive: t('notes.emptyArchive'),
-      selectPrompt: t('notes.selectPrompt'),
-      detailBack: t('notes.detailBack'),
-      pin: t('notes.pin'),
-      unpin: t('notes.unpin'),
-      archive: t('notes.archive'),
-      unarchive: t('notes.unarchive'),
-      deleteNote: t('notes.delete'),
-      deleteConfirm: (title: string) => t('notes.deleteConfirm', { title }),
-      demoHint: t('notes.demoHint'),
-      toastCreated: t('notes.toastCreated'),
-      toastVoiceAdded: t('notes.toastVoiceAdded'),
-      toastExported: (filename: string) => t('notes.toastExported', { filename }),
-      toastPinned: t('notes.toastPinned'),
-      toastUnpinned: t('notes.toastUnpinned'),
-      toastArchived: t('notes.toastArchived'),
-      toastUnarchived: t('notes.toastUnarchived'),
-      toastDeleted: t('notes.toastDeleted'),
-      emptyTrash: t('notes.emptyTrash'),
-      trashHint: t('notes.trashHint'),
-      restore: t('notes.restore'),
-      deleteForever: t('notes.deleteForever'),
-      emptyTrashBtn: t('notes.emptyTrashBtn'),
-      emptyTrashConfirm: (count: number) => t('notes.emptyTrashConfirm', { count }),
-      toastTrashed: t('notes.toastTrashed'),
-      toastRestored: t('notes.toastRestored'),
-      toastTrashEmptied: t('notes.toastTrashEmptied'),
-      undo: t('notes.undo'),
-      trashBanner: t('notes.trashBanner'),
-      cardMore: (title: string) => t('notes.cardMore', { title }),
-      closeMenu: t('notes.closeMenu'),
-      openNote: t('notes.openNote'),
-      swipeTrash: t('notes.swipeTrash'),
-      swipeArchive: t('notes.swipeArchive'),
-      swipeUnarchive: t('notes.swipeUnarchive'),
-      swipeRestore: t('notes.swipeRestore'),
-      toastAttachmentAdded: t('notes.toastAttachmentAdded'),
-      toastAttachmentRemoved: t('notes.toastAttachmentRemoved'),
-      toastTranscribed: t('notes.toastTranscribed'),
-      loadError: t('notes.loadError'),
-      drawingThumbAlt: t('notes.drawingThumbAlt'),
-      demoToast: (message: string) => t('notes.demoToast', { message }),
-    }),
-    [t],
-  );
 }
 
 type Props = {
@@ -272,7 +160,7 @@ export default function NotesView({
   onAddTaskToPlan,
 }: Props) {
   const t = useT();
-  const TEXT = useText();
+  const TEXT = useNotesText();
   const [plannedTasks, setPlannedTasks] = useState<Record<string, boolean>>({});
   const [planningTask, setPlanningTask] = useState<string | null>(null);
   const intl = INTL_LOCALES[useLocale().locale];
