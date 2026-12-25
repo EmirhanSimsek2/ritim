@@ -39,10 +39,8 @@
     "ask": [
       "Bash(npm install *)",
       "Bash(npm run dev *)",
-      "Bash(npm run deploy*)",
       "Bash(wrangler *)",
       "Bash(npx wrangler *)",
-      "Bash(git push *)",
       "Edit(./migrations/**)",
       "Write(./migrations/**)",
       "Edit(./public/_headers)",
@@ -60,7 +58,6 @@
       "Bash(git reset --hard*)",
       "Bash(rm -rf*)",
       "Read(./.dev.vars)",
-      
       "Edit(./.dev.vars)",
       "Write(./.dev.vars)",
       "Read(./.env*)",

@@ -13,15 +13,16 @@ Level: **serbest**
 - The user sets the level: this line is the default, and "serbest çalış" / "normal çalış" / "dikkatli çalış" in chat changes it
   for that conversation. Agents never change this line or a permission setting unless the user asks.
 - `dikkatli`: ask before each commit, push, merge and deploy, and when something is unclear.
-- `normal`: commit finished work without asking, on a branch, once the checks pass. Push, merge and deploy when the user asks.
+- `normal`: commit finished work without asking, on a branch, once the checks pass. Push, merge, migrate and deploy when the user asks.
 - `serbest`: when the checks pass, also push, open the PR, merge on green CI, deploy, delete merged branches and run
-  `npm ci`-style installs from the lockfile, without asking.
+  `npm ci`-style installs from the lockfile, without asking. A repo that is already public may be pushed after checking the
+  diff for secrets and personal data. A new remote migration may run after a fresh backup; stop if the backup fails.
 - In `normal` and `serbest`: do not end with "shall I commit / push / continue?"; finish, then say in one line what was not
   done. If something is unclear, take the sensible option and report the assumption; ask only when a wrong guess is
   expensive to undo. Collect the questions that remain into one message.
-- Every level still asks before: deleting or overwriting live data, a remote migration (also one inside a deploy), secrets,
-  new packages, publishing to a public repo, spending money, rewriting pushed history. A clear request in chat is the yes.
-- Here: this repo is public, so every push needs the user's request. A deploy always starts with the D1 backup.
+- Every level still asks before: deleting or overwriting live data (also by a migration), secrets, new packages, making a
+  private repo or its content public, spending money, rewriting pushed history. A clear request in chat is the yes.
+- Here: this repo is public: check every diff before a push. A deploy always starts with the D1 backup.
 
 ## Communication
 - Always reply to the user in **Turkish** (code, file paths and standard technical terms may stay in English).

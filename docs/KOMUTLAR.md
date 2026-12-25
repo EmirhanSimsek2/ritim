@@ -37,16 +37,16 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 | Seviye | Sormadan yapar | Sorar |
 | :--- | :--- | :--- |
 | `dikkatli` | Kod ve testler | Her commit, push, birleştirme, deploy ve belirsizlik |
-| `normal` | + commit (dalda, testler geçince), küçük kararlar | Push, birleştirme ve deploy'u sen istersin |
-| `serbest` | + push, PR, CI geçince birleştirme, deploy | Yalnızca aşağıdaki riskli işler |
+| `normal` | + commit (dalda, testler geçince), küçük kararlar | Push, birleştirme, migration ve deploy'u sen istersin |
+| `serbest` | + push (açık repoya da), PR, CI geçince birleştirme, yedek alıp migration, deploy | Yalnızca aşağıdaki riskli işler |
 
 - **Bu sohbet için:** `serbest çalış`, `normal çalış` veya `dikkatli çalış` yaz.
 - **Kalıcı olarak:** terminalde `node C:\Projects\ai-workflow\serbestlik.mjs ritim serbest`. Geri almak için sona `normal`
-  yaz; seviye yazmazsan şu anki durumu gösterir. Proje adı yerine `hepsi` yazarsan bütün projelere uygulanır. `serbest`, push ve deploy için çıkan izin pencerelerini de kapatır; sohbette yazmak
+  yaz; seviye yazmazsan şu anki durumu gösterir. Proje adı yerine `hepsi` yazarsan bütün projelere uygulanır. `serbest`, push, deploy ve `wrangler` için çıkan izin pencerelerini de kapatır; sohbette yazmak
   o pencereleri kapatmaz. Antigravity ve Copilot yalnızca seviyeyi okur, izin pencereleri kendi ayarlarındadır.
-- **Bu projede seçtiğin (2026-12-25):** `serbest` (repo herkese açık olduğu için push'u yine sorar).
-- **Her seviyede sorar:** canlı veriyi silme, canlı veritabanı migration'ı, gizli anahtarlar, yeni paket, herkese açık repoya
-  yayın, para harcama, push edilmiş geçmişi değiştirme.
+- **Bu projede seçtiğin (2026-12-25):** `serbest`.
+- **Her seviyede sorar:** canlı veriyi silme veya üzerine yazma, gizli anahtarlar, yeni paket, özel bir repoyu ya da
+  içeriğini herkese açma, para harcama, push edilmiş geçmişi değiştirme.
 
 ## Örnek akış
 

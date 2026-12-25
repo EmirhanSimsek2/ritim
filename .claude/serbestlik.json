@@ -1,0 +1,6 @@
+{
+  "ask": [
+    "Bash(npm run deploy*)",
+    "Bash(git push *)"
+  ]
+}
