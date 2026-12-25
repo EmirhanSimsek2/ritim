@@ -33,6 +33,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
+**Deploy the 2026-12-24 audit fixes** (branch `claude/audit-fixes-rebased`, no migration): see `docs/handoff/REPORT.md`.
+
 **Huawei Band 11 sleep sync** (live as `4219c707`): band → Huawei Health → Apple Health → iOS Shortcut → `/api/sleep-sync`. The
 first night synced on 2026-12-23, and its stages match Huawei Health and Apple Health exactly. Unverified: whether Huawei
 Health syncs in the background, without being opened. Ideas next: weekly sleep trend,
@@ -127,14 +129,6 @@ Pending **user** steps:
 - **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
   not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
   menu always work.
-- **npm audit (2026-12-10, after wrangler 4.173.0, happy-dom 21.0.4, vite 8.4.2):** 1 high remains — `zod` 3 (fix needs
-  breaking 4.x upgrade, deferred).
-- **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
-  edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
-  version digest to `import_jobs`; deferred for live-schema safety.
-- **R2 medya yedeği tek yönlü:** `npm run backup:media` (`GET /api/backup/media-manifest`) dosyaları yerele indirir,
-  ama yerel yedekten R2'ye geri yükleme aracı yok. Silinen bir ek gerekirse elle yeniden eklenmeli; ihtiyaç olursa
-  `manifest.json` üzerinden çalışan bir geri yükleme betiği yazılabilir.
 - **HKCU Run key:** on this PC only `RitimQuickNote` remains under `HKCU\...\CurrentVersion\Run`; earlier helper installs
   probably removed other apps' startup entries (fixed since). No backup; affected apps must re-enable "start with Windows".
 - **iOS Safari** "Save & take another": programmatic camera `click()` after an async upload may be blocked (user activation
