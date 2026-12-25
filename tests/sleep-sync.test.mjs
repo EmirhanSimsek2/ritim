@@ -284,3 +284,54 @@ test('POST /api/sleep-sync: stages are stored, added to an older auto record, an
     close();
   }
 });
+
+test('POST /api/sleep-sync: a short last night is not lost to a longer previous night in the same sync', async () => {
+  const { DB, close } = sqliteD1();
+  try {
+    const token = 'c'.repeat(64);
+    await DB.prepare("INSERT INTO device_tokens(id,token_hash,name,scopes,created_at) VALUES('d1',?,'iPhone','sleep-sync',1)")
+      .bind(await digest(token))
+      .run();
+    const send = async (...lines) => {
+      const response = await worker.fetch(
+        new Request(`${ORIGIN}/api/sleep-sync`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ samples: lines.join('\n') }),
+        }),
+        { DB },
+      );
+      return response.json();
+    };
+    const line = (date, start, end, value) => `${date}T${start}:00+03:00|${date}T${end}:00+03:00|${value}`;
+    const stored = async (date) =>
+      JSON.parse((await DB.prepare('SELECT payload FROM tracker_days WHERE day=?').bind(date).first()).payload);
+    const date = today();
+    const previous = shiftDate(date, -1);
+    const longNight = line(previous, '01:09', '08:00', 'Core');
+    const shortNight = line(date, '01:53', '07:19', 'Deep');
+
+    assert.equal((await send(longNight)).saved, true);
+    const second = await send(longNight, shortNight);
+    assert.equal(second.saved, true);
+    assert.deepEqual(second.sleep, { sleepDate: date, bedtime: '01:53', wakeDate: date, wake: '07:19' });
+    assert.equal(second.alsoSaved, undefined);
+    assert.deepEqual((await stored(date)).sleepStages, { asleep: 326, deep: 326, light: 0, rem: 0, awake: 0, wakeups: 0 });
+    assert.equal((await stored(previous)).bedtime, '01:09');
+    assert.equal((await stored(previous)).sleepStages.light, 411, 'each night keeps its own stages');
+    assert.equal((await send(longNight, shortNight)).unchanged, true);
+
+    // A missed day is filled by the next sync; a manual record on the older day stays.
+    await DB.prepare('DELETE FROM tracker_days WHERE day=?').bind(previous).run();
+    const third = await send(longNight, shortNight);
+    assert.equal(third.unchanged, true);
+    assert.deepEqual(third.alsoSaved, [previous]);
+    await DB.prepare('UPDATE tracker_days SET payload=? WHERE day=?')
+      .bind(JSON.stringify({ ...(await stored(previous)), wake: '07:30' }), previous)
+      .run();
+    assert.equal((await send(longNight, shortNight)).alsoSaved, undefined);
+    assert.equal((await stored(previous)).wake, '07:30');
+  } finally {
+    close();
+  }
+});
