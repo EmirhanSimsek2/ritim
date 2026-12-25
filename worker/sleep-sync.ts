@@ -108,11 +108,15 @@ type SleepSpan = { startMs: number; endMs: number };
 export function resolveMainSleepFromSegments(
   segments: readonly SleepSegmentInput[],
 ): ResolvedSleep | null {
-  const main = findMainSleep(segments);
-  return main && toResolvedSleep(main);
+  const [latest] = findNights(segments);
+  return latest ? toResolvedSleep(latest) : null;
 }
 
-function findMainSleep(segments: readonly SleepSegmentInput[]): SleepSpan | null {
+/**
+ * Main sleep of every wake date, newest first. The Shortcut's "last 1 day" window can also hold the previous night,
+ * so nights compete by length only within one wake date: a short night must not lose to a longer, older one.
+ */
+function findNights(segments: readonly SleepSegmentInput[]): SleepSpan[] {
   const parsed = segments
     .map((s) => ({
       startMs: Date.parse(s.start),
@@ -120,8 +124,6 @@ function findMainSleep(segments: readonly SleepSegmentInput[]): SleepSpan | null
     }))
     .filter((s) => Number.isFinite(s.startMs) && Number.isFinite(s.endMs) && s.endMs > s.startMs)
     .sort((a, b) => a.startMs - b.startMs);
-
-  if (parsed.length === 0) return null;
 
   // ≤ 90 dk aralıklı ardışık segmentleri birleştir (gece uyanıp tekrar uyuma).
   const merged: { startMs: number; endMs: number; asleepMs: number }[] = [];
@@ -136,12 +138,16 @@ function findMainSleep(segments: readonly SleepSegmentInput[]): SleepSpan | null
     }
   }
 
-  // En uzun uyku bloğunu ana gece uykusu seç (kısa gündüz kestirmelerini ele).
-  const main = merged
+  // Her uyanma gününün en uzun uyku bloğunu ana gece uykusu seç (kısa gündüz kestirmelerini ele).
+  const byWakeDate = new Map<string, SleepSpan>();
+  merged
     .filter((m) => m.asleepMs >= MIN_MAIN_SLEEP_MS && m.endMs - m.startMs <= 24 * 3600_000)
-    .sort((a, b) => b.asleepMs - a.asleepMs || b.endMs - a.endMs)[0];
-
-  return main ?? null;
+    .sort((a, b) => b.asleepMs - a.asleepMs || b.endMs - a.endMs)
+    .forEach((m) => {
+      const { date } = toIstanbulDateTime(m.endMs);
+      if (!byWakeDate.has(date)) byWakeDate.set(date, m);
+    });
+  return [...byWakeDate.values()].sort((a, b) => b.endMs - a.endMs);
 }
 
 function toResolvedSleep(main: SleepSpan): ResolvedSleep {
@@ -156,12 +162,12 @@ function toResolvedSleep(main: SleepSpan): ResolvedSleep {
 }
 
 /**
- * Minutes per stage inside the main sleep. Overlapping samples are counted once. When the night has staged samples,
+ * Minutes per stage inside one night (default: the newest). Overlapping samples are counted once. When it has staged samples,
  * unstaged ones (a second source) are ignored. Returns undefined for in-bed-only nights: nothing was measured.
  */
-export function measureSleep(text: string): SleepStages | undefined {
+export function measureSleep(text: string, night?: SleepSpan): SleepStages | undefined {
   const samples = readSamples(text) ?? [];
-  const main = findMainSleep(sleepSegments(samples));
+  const main = night ?? findNights(sleepSegments(samples))[0];
   if (!main) return undefined;
   const clipped = samples
     .map((s) => ({
@@ -210,6 +216,69 @@ const hasStages = (s: SleepStages | undefined) => !!s && s.deep + s.light + s.re
 const STAGE_KEYS = ['asleep', 'deep', 'light', 'rem', 'awake', 'wakeups'] as const;
 const sameStages = (a: SleepStages, b: SleepStages | undefined) => !!b && STAGE_KEYS.every((key) => a[key] === b[key]);
 
+type Night = { sleep: ResolvedSleep; stages?: SleepStages };
+type Outcome =
+  | { kind: 'unchanged' }
+  | { kind: 'manual_exists' }
+  | { kind: 'invalid'; error: string }
+  | { kind: 'saved' };
+
+/** Writes one night into its wake date; null when the revision kept changing underneath. */
+async function saveNight(db: D1Database, { sleep, stages }: Night, overwrite: boolean): Promise<Outcome | null> {
+  // Sürüm kilitli oku-değiştir-yaz: aynı anda telefondan girilen okuma/not/uyku değişikliği eski kopyayla ezilmez.
+  const written = await guardedDayWrite<Outcome>(
+    db,
+    sleep.wakeDate,
+    (existing) => {
+      const existingDay: Day = existing ?? blankDay();
+      // Aynı kayıt zaten varsa idempotent 200.
+      if (
+        existingDay.bedtime === sleep.bedtime &&
+        existingDay.wake === sleep.wake &&
+        existingDay.sleepDate === sleep.sleepDate
+      ) {
+        // Same night, but the band details are new (first sync after an update, or refined by the band app).
+        if (
+          stages &&
+          isAutoSleep(existingDay) &&
+          (hasStages(stages) || !hasStages(existingDay.sleepStages)) &&
+          !sameStages(stages, existingDay.sleepStages)
+        ) {
+          return { write: { ...existingDay, sleepStages: stages }, result: { kind: 'saved' } };
+        }
+        return { write: null, result: { kind: 'unchanged' } };
+      }
+      // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
+      if (existingDay.bedtime && existingDay.wake && existingDay.sleepDate && !overwrite) {
+        // An earlier sync may have caught half the night: only our own untouched record is replaced, and only by
+        // a sleep that covers it. A nap, a shifted interval or a manual record never replaces it.
+        if (!isAutoSleep(existingDay) || !completesNight(existingDay, sleep)) {
+          return { write: null, result: { kind: 'manual_exists' } };
+        }
+      }
+      const nextDay: Day = {
+        ...existingDay,
+        bedtime: sleep.bedtime,
+        wake: sleep.wake,
+        sleepDate: sleep.sleepDate,
+        sleepAuto: sleepFingerprint(sleep),
+        sleepStages: stages,
+      };
+      const sleepErr = getSleepError(nextDay, sleep.wakeDate);
+      if (sleepErr) return { write: null, result: { kind: 'invalid', error: sleepErr } };
+      const parsedDay = daySchema.safeParse(nextDay);
+      if (!parsedDay.success) {
+        return {
+          write: null,
+          result: { kind: 'invalid', error: parsedDay.error.issues[0]?.message ?? 'Uyku kaydı geçersiz.' },
+        };
+      }
+      return { write: parsedDay.data, result: { kind: 'saved' } };
+    },
+  );
+  return written.ok ? written.result : null;
+}
+
 export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Promise<Response> {
   if (request.method !== 'POST') {
     return fail(405, 'method_not_allowed', 'Yalnızca POST desteklenir.');
@@ -244,8 +313,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
     return fail(400, 'invalid_request', 'İstek biçimini kontrol et.');
   }
 
-  let resolved: ResolvedSleep | null = null;
-  let stages: SleepStages | undefined;
+  let nights: Night[]; // Newest first.
 
   if (typeof data.samples === 'string') {
     const samples = parseSleepSamples(data.samples);
@@ -256,9 +324,8 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
         'Uyku satırları okunamadı. Kestirmede tarih biçimini ISO 8601 yap ve saati dahil et.',
       );
     }
-    resolved = resolveMainSleepFromSegments(samples);
-    if (!resolved) return reply({ ok: true, skipped: 'empty' });
-    stages = measureSleep(data.samples);
+    const text = data.samples;
+    nights = findNights(samples).map((span) => ({ sleep: toResolvedSleep(span), stages: measureSleep(text, span) }));
   } else if (Array.isArray(data.segments)) {
     const segs = data.segments
       .filter((item): item is { start: string; end: string } => {
@@ -270,11 +337,7 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
         );
       })
       .slice(0, 200);
-    resolved = resolveMainSleepFromSegments(segs);
-    if (!resolved) {
-      // Bileklik takılmayan gece boş kayıt yazılmaz.
-      return reply({ ok: true, skipped: 'empty' });
-    }
+    nights = findNights(segs).map((span) => ({ sleep: toResolvedSleep(span) }));
   } else {
     const bedtime = typeof data.bedtime === 'string' ? data.bedtime.trim() : '';
     const wake = typeof data.wake === 'string' ? data.wake.trim() : '';
@@ -290,81 +353,38 @@ export async function sleepSyncRequest(request: Request, env: SleepSyncEnv): Pro
       rawSleepDate && dateSchema.safeParse(rawSleepDate).success
         ? rawSleepDate
         : inferSleepDate(bedtime, wake, wakeDate);
-    resolved = { sleepDate, bedtime, wakeDate, wake };
+    nights = [{ sleep: { sleepDate, bedtime, wakeDate, wake } }];
   }
 
-  if (resolved.wakeDate > today()) {
+  const [latest, ...older] = nights;
+  // Bileklik takılmayan gece boş kayıt yazılmaz.
+  if (!latest) return reply({ ok: true, skipped: 'empty' });
+  if (latest.sleep.wakeDate > today()) {
     return fail(400, 'future_date', 'Gelecek tarihe uyku kaydı yazılamaz.');
   }
 
-  const sleep = resolved;
-  type Outcome =
-    | { kind: 'unchanged' }
-    | { kind: 'manual_exists' }
-    | { kind: 'invalid'; error: string }
-    | { kind: 'saved' };
-  // Sürüm kilitli oku-değiştir-yaz: aynı anda telefondan girilen okuma/not/uyku değişikliği eski kopyayla ezilmez.
-  const written = await guardedDayWrite<Outcome>(
-    env.DB,
-    sleep.wakeDate,
-    (existing) => {
-      const existingDay: Day = existing ?? blankDay();
-      // Aynı kayıt zaten varsa idempotent 200.
-      if (
-        existingDay.bedtime === sleep.bedtime &&
-        existingDay.wake === sleep.wake &&
-        existingDay.sleepDate === sleep.sleepDate
-      ) {
-        // Same night, but the band details are new (first sync after an update, or refined by the band app).
-        if (
-          stages &&
-          isAutoSleep(existingDay) &&
-          (hasStages(stages) || !hasStages(existingDay.sleepStages)) &&
-          !sameStages(stages, existingDay.sleepStages)
-        ) {
-          return { write: { ...existingDay, sleepStages: stages }, result: { kind: 'saved' } };
-        }
-        return { write: null, result: { kind: 'unchanged' } };
-      }
-      // Elle girilmiş veya mevcut dolu bir uyku kaydı sessizce ezilmez.
-      if (existingDay.bedtime && existingDay.wake && existingDay.sleepDate && data.overwrite !== true) {
-        // An earlier sync may have caught half the night: only our own untouched record is replaced, and only by
-        // a sleep that covers it. A nap, a shifted interval or a manual record never replaces it.
-        if (!isAutoSleep(existingDay) || !completesNight(existingDay, sleep)) {
-          return { write: null, result: { kind: 'manual_exists' } };
-        }
-      }
-      const nextDay: Day = {
-        ...existingDay,
-        bedtime: sleep.bedtime,
-        wake: sleep.wake,
-        sleepDate: sleep.sleepDate,
-        sleepAuto: sleepFingerprint(sleep),
-        sleepStages: stages,
-      };
-      const sleepErr = getSleepError(nextDay, sleep.wakeDate);
-      if (sleepErr) return { write: null, result: { kind: 'invalid', error: sleepErr } };
-      const parsedDay = daySchema.safeParse(nextDay);
-      if (!parsedDay.success) {
-        return {
-          write: null,
-          result: { kind: 'invalid', error: parsedDay.error.issues[0]?.message ?? 'Uyku kaydı geçersiz.' },
-        };
-      }
-      return { write: parsedDay.data, result: { kind: 'saved' } };
-    },
-  );
-  if (!written.ok) {
-    return fail(409, 'revision_conflict', 'Kayıtlar aynı anda değişti; birazdan yeniden dene.');
+  // The newest night decides the answer; an older one only fills its own day and never blocks it.
+  const overwrite = data.overwrite === true;
+  const outcome = await saveNight(env.DB, latest, overwrite);
+  const outcomes = [outcome];
+  const alsoSaved: string[] = [];
+  for (const night of older) {
+    const result = await saveNight(env.DB, night, false);
+    outcomes.push(result);
+    if (result?.kind === 'saved') alsoSaved.push(night.sleep.wakeDate);
   }
-  const outcome = written.result;
-  if (outcome.kind === 'invalid') return fail(400, 'invalid_sleep', outcome.error);
-  if (outcome.kind !== 'manual_exists') {
+  if (outcomes.some((o) => o?.kind === 'saved' || o?.kind === 'unchanged')) {
     await env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?')
       .bind(Date.now(), auth.deviceId)
       .run();
   }
-  if (outcome.kind === 'unchanged') return reply({ ok: true, unchanged: true, sleep, stages });
-  if (outcome.kind === 'manual_exists') return reply({ ok: true, skipped: 'manual_exists', sleep });
-  return reply({ ok: true, saved: true, sleep, stages });
+  if (!outcome) {
+    return fail(409, 'revision_conflict', 'Kayıtlar aynı anda değişti; birazdan yeniden dene.');
+  }
+  if (outcome.kind === 'invalid') return fail(400, 'invalid_sleep', outcome.error);
+  const { sleep, stages } = latest;
+  const extra = alsoSaved.length ? { alsoSaved } : {};
+  if (outcome.kind === 'unchanged') return reply({ ok: true, unchanged: true, sleep, stages, ...extra });
+  if (outcome.kind === 'manual_exists') return reply({ ok: true, skipped: 'manual_exists', sleep, ...extra });
+  return reply({ ok: true, saved: true, sleep, stages, ...extra });
 }
