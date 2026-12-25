@@ -1,3 +1,4 @@
+import './lib/zod-config';
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { KeyRound, LogIn } from 'lucide-react';

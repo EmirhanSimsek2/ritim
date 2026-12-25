@@ -29,7 +29,7 @@ export const MAX_APPEARANCE_TOTAL = 40_000;
 
 export const appearanceSchema = z.object({
   values: z
-    .record(z.enum(APPEARANCE_KEYS), z.string().max(MAX_APPEARANCE_VALUE))
+    .partialRecord(z.enum(APPEARANCE_KEYS), z.string().max(MAX_APPEARANCE_VALUE))
     .refine(
       (values) => Object.values(values).reduce((sum, v) => sum + (v?.length ?? 0), 0) <= MAX_APPEARANCE_TOTAL,
       'Görünüm tercihleri çok büyük.',

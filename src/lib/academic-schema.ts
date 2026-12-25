@@ -76,8 +76,8 @@ export const academicSchema = z
     courses: z
       .array(academicCourseSchema)
       .max(120)
-      .refine(unique((c) => c.id), 'Ders kimlikleri tekrarlanamaz.')
-      .refine(unique((c) => c.code.toUpperCase()), 'Ders kodları tekrarlanamaz.'),
+      .refine(unique((c: AcademicCourse) => c.id), 'Ders kimlikleri tekrarlanamaz.')
+      .refine(unique((c: AcademicCourse) => c.code.toUpperCase()), 'Ders kodları tekrarlanamaz.'),
     /** Free-form notes for AI assistants (read via MCP get_ai_notes). */
     aiNotes: z.string().max(4000),
     /** Saved GPA scenario: course id → expected letter. */
