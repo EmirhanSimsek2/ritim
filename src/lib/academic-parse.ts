@@ -407,7 +407,14 @@ export function mergeParsed(current: Academic, parsed: ParseResult, addUnmatched
       if (normCode(slot.code) !== p.code && !slot.takenAs) set('takenAs', p.code);
     }
     let after: CourseAttempt[];
-    if (p.fullHistory) after = p.attempts;
+    if (p.fullHistory) {
+      // The transcript may still list a course left this term as in progress, or not at all.
+      const left = before.filter((a) => a.dropped);
+      const isLeft = (a: CourseAttempt) => left.some((x) => x.term === a.term) && (a.grade === null || a.grade === 'F');
+      after = p.attempts.map((a) => (isLeft(a) ? { ...a, grade: 'F' as const, dropped: true } : a));
+      after.push(...left.filter((x) => !after.some((a) => a.term === x.term)));
+      after.sort((x, y) => termOrder(x.term) - termOrder(y.term));
+    }
     else {
       after = [...before];
       for (const a of p.attempts) {

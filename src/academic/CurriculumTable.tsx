@@ -4,6 +4,7 @@ import { useT, type MessageKey } from '../i18n/index.ts';
 import {
   courseStatus,
   groupBySemester,
+  isDropped,
   latestAttempt,
   latestGraded,
   normCode,
@@ -14,6 +15,7 @@ import {
 } from '../lib/academic';
 import { usePhoneViewport } from '../lib/device';
 import AcademicCourseEditor from './AcademicCourseEditor';
+import DropCourseControl from './DropCourseControl';
 import { currentSemesterKey, semesterKey } from './current-semester';
 import { useFormatNumber } from './format';
 
@@ -22,6 +24,8 @@ type Props = {
   disabled: boolean;
   onSave: (course: AcademicCourse) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
+  onDrop: (id: string) => Promise<boolean>;
+  onUndoDrop: (id: string) => Promise<boolean>;
 };
 
 export const STATUS_KEYS: Record<CourseStatus, MessageKey> = {
@@ -40,7 +44,7 @@ export function semesterLabel(t: ReturnType<typeof useT>, year: number | null, s
  * Curriculum per semester (1st year fall → 4th year spring); rows open an inline editor. From 761px up only the
  * current semester starts open; phones list every semester.
  */
-export default function CurriculumTable({ academic, disabled, onSave, onDelete }: Props) {
+export default function CurriculumTable({ academic, disabled, onSave, onDelete, onDrop, onUndoDrop }: Props) {
   const t = useT();
   const fmt = useFormatNumber();
   const [editing, setEditing] = useState<string | null>(null);
@@ -104,13 +108,22 @@ export default function CurriculumTable({ academic, disabled, onSave, onDelete }
                             </small>
                           )}
                           {course.note && <small className="academic-row-note">{course.note}</small>}
+                          {(isDropped(course) || latestAttempt(course)?.grade === null) && (
+                            <DropCourseControl
+                              code={course.code}
+                              dropped={isDropped(course)}
+                              disabled={disabled}
+                              onDrop={() => onDrop(course.id)}
+                              onUndo={() => onUndoDrop(course.id)}
+                            />
+                          )}
                         </td>
                         <td>{course.required ? 'Z' : 'S'}</td>
                         <td>{fmt(course.credit)}</td>
                         <td>{fmt(course.ects)}</td>
                         <td>
                           <span className="academic-status" data-status={status}>
-                            {t(STATUS_KEYS[status])}
+                            {isDropped(course) ? t('acad.status.dropped') : t(STATUS_KEYS[status])}
                           </span>
                         </td>
                         <td>

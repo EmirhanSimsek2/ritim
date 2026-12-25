@@ -92,3 +92,41 @@ test('Curriculum table: hidden header stays inside its scroll box (no page widen
   assert.ok(rule, '.table-scroll scroll rule missing');
   assert.match(rule[1], /position:relative/, '.table-scroll must be a containing block for absolute children');
 });
+
+test('Curriculum table: a course in progress can be dropped; a dropped one shows F and can be undone', async () => {
+  const { computeTotals, courseStatus, dropCourse, isDropped, undoDrop } = await import('../src/lib/academic.ts');
+  const { academicSchema } = await import('../src/lib/academic-schema.ts');
+  const before = { ...filled(), simulation: { EE101: 'B' } };
+  const id = before.courses.find((c) => c.code === 'EE101').id;
+  before.simulation = { [id]: 'B' };
+  const view = (academic) => renderToStaticMarkup(createElement(AcademicView, { state: { ...initialState(), academic }, demo: true, onSave: noop }));
+  assert.match(view(before), /aria-label="EE101 dersini bıraktım"/);
+  assert.doesNotMatch(view(before), /aria-label="EE221 dersini bıraktım"/);
+
+  const after = academicSchema.parse(dropCourse(before, id));
+  const course = after.courses.find((c) => c.id === id);
+  assert.deepEqual([courseStatus(course), isDropped(course), after.simulation], ['failed', true, {}]);
+  // The last result was already F, so a second F does not move the GPA.
+  assert.equal(computeTotals(after.courses).gpa, computeTotals(before.courses).gpa);
+  assert.match(view(after), /Bıraktı \(F\)/);
+  assert.match(view(after), /aria-label="EE101 dersini bırakmayı geri al"/);
+  assert.deepEqual(undoDrop(after, id).courses, before.courses);
+  const again = { ...course, attempts: [...course.attempts, { term: '27-28 Güz', grade: null }] };
+  assert.deepEqual([isDropped(again), courseStatus(again)], [false, 'taking']);
+});
+
+test('Transcript import keeps "I dropped this course" while the course is still listed without a grade', async () => {
+  const { dropCourse } = await import('../src/lib/academic.ts');
+  const { mergeParsed } = await import('../src/lib/academic-parse.ts');
+  const base = filled();
+  const course = base.courses.find((c) => c.code === 'EE101');
+  const current = dropCourse(base, course.id);
+  const attempts = (list) => ({ summary: {}, courses: [{ ...course, code: 'EE101', attempts: list, fullHistory: true }] });
+  const merged = (list) => mergeParsed(current, attempts(list)).next.courses.find((c) => c.id === course.id).attempts;
+  const past = { term: '25-26 Güz', grade: 'F' }, left = { term: '26-27 Güz', grade: 'F', dropped: true };
+  assert.deepEqual(merged([past, { term: '26-27 Güz', grade: null }]), [past, left]);
+  assert.deepEqual(merged([past, { term: '26-27 Güz', grade: 'F' }]), [past, left]);
+  assert.deepEqual(merged([past]), [past, left]);
+  // An official result wins over the mark.
+  assert.deepEqual(merged([past, { term: '26-27 Güz', grade: 'W' }]), [past, { term: '26-27 Güz', grade: 'W' }]);
+});

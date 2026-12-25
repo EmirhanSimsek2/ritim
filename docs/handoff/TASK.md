@@ -1,15 +1,15 @@
-# Task: Bring the 2026-12-24 audit fixes onto current main  Branch: claude/audit-fixes-rebased  Planner: Claude Code
+# Task: "I dropped this course" in Academic status  Branch: claude/drop-course  Planner: Claude Code
 
 ## Goal
-`main` was rewritten and moved on (live `e4ebbb32`) while the fixes were built on an old copy. Move them over without losing live features.
+The user marks a course in progress as dropped. The term counts as F and its Canvas grades send no notification, without a config file.
 
 ## Scope
-- Keep main's navigation, My day, Settings and dialogs. Take only the fixes that do not redesign a screen.
-- No migration. No deploy without a backup.
+- `src/academic/`, `src/lib/academic*.ts`, `worker/canvas-grades.ts`, TR/EN strings, tests. No migration.
 
 ## Steps
-1. Cherry-pick the data-safety and Worker commits; port main's sleep fields and derived block ids into `worker/state.ts`.
-2. Take `restore:media`, the settings size line and the palette colors from the UI commit; then zod 4.
+1. Optional `dropped` flag on the attempt; `dropCourse` / `undoDrop`; import and editor keep it.
+2. Row control with one confirmation and an undo.
+3. Grade sync records grades of dropped courses silently.
 
 ## Done when
-- `npm test`, `npm run build`, `npm run test:smoke` pass and `git diff origin/main -- migrations` is empty.
+- All checks pass and undoing the drop does not send old grades.

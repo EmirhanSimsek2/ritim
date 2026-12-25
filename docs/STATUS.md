@@ -33,7 +33,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
-**Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, not merged to `main` yet): UI steps in
+**Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, merged to `main` as `ee1f4dc`): UI steps in
 `docs/handoff/REPORT.md`.
 
 **Huawei Band 11 sleep sync** (live as `4219c707`): band → Huawei Health → Apple Health → iOS Shortcut → `/api/sleep-sync`. The

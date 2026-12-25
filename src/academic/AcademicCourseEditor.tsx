@@ -51,7 +51,11 @@ export default function AcademicCourseEditor({ course, existingIds, isNew = fals
       year: year === null ? null : Number(year),
       season,
       takenAs: normCode(text('takenAs')),
-      attempts: attempts.filter((a) => a.term.trim()).map((a) => ({ term: a.term.trim(), grade: a.grade })),
+      attempts: attempts.filter((a) => a.term.trim()).map((a) => ({
+        term: a.term.trim(),
+        grade: a.grade,
+        ...(a.dropped && a.grade === 'F' ? { dropped: true } : {}),
+      })),
       prereqs: [...new Set(text('prereqs').split(/[,\s]+/).map(normCode).filter(Boolean))],
       note: text('note').slice(0, 300),
     };

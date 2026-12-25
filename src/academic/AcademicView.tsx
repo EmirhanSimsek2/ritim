@@ -5,7 +5,7 @@ import {
   academicSchema,
   blankAcademic,
   blankAcademicCourse,
-  computeTotals,
+  computeTotals, dropCourse, undoDrop,
   courseIdFor,
   type Academic,
   type AcademicCourse,
@@ -170,7 +170,14 @@ export default function AcademicView({ state, readOnly = false, demo = false, on
             disabled={disabled}
             onSave={(simulation) => commit({ ...academic, simulation }, t('acad.toastScenarioSaved'))}
           />
-          <CurriculumTable academic={academic} disabled={disabled} onSave={saveCourse} onDelete={deleteCourse} />
+          <CurriculumTable
+            academic={academic}
+            disabled={disabled}
+            onSave={saveCourse}
+            onDelete={deleteCourse}
+            onDrop={(id) => commit(dropCourse(academic, id), t('acad.toastDropped'))}
+            onUndoDrop={(id) => commit(undoDrop(academic, id), t('acad.toastDropUndone'))}
+          />
           <PrereqPanel courses={academic.courses} />
         </>
       )}

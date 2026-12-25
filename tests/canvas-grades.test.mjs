@@ -422,3 +422,42 @@ test('an undelivered grade push is tried again; a course Canvas fails to return 
   const status = await ctx.env.DB.prepare("SELECT last_ok_at FROM job_status WHERE name='grades'").first();
   assert.equal(status.last_ok_at, Date.parse('2026-12-17T10:30:00Z'));
 });
+
+test('a course marked as dropped sends no grade push; undoing the drop does not send the old grades', async () => {
+  const { runCanvasGradesSync } = await import('../worker/canvas-grades.ts');
+  const { curriculumAcademic } = await import('../src/lib/academic-seed.ts');
+  const { dropCourse, undoDrop } = await import('../src/lib/academic.ts');
+  let gradedAt = '2026-12-15T09:00:00Z';
+  const fetchImpl = async (input) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/api/v1/courses') return Response.json([
+      { id: 1, name: 'INTRODUCTION TO PROGRAMMING-S1', course_code: 'EE101-S1' },
+      { id: 2, name: 'SIGNALS-S1', course_code: 'EE204-S1' },
+    ]);
+    return Response.json([{ name: 'Quiz', assignments: [{ id: 5, name: 'Q', points_possible: 10, submission: { score: 8, graded_at: gradedAt, workflow_state: 'graded' } }] }]);
+  };
+  const ctx = await setup({ CANVAS_TOKEN: TOKEN, CANVAS_BASE_URL: CANVAS });
+  const { entries: _e, days: _d, habitDays: _h, ...config } = (await ctx.getState()).data;
+  const academic = curriculumAcademic();
+  academic.courses.find((c) => c.code === 'EE101').attempts = [{ term: '26-27 Güz', grade: null }];
+  const id = academic.courses.find((c) => c.code === 'EE101').id;
+  const save = async (next) => {
+    const { revision } = await ctx.getState();
+    assert.equal((await ctx.putState(revision, { config: { ...config, academic: next } })).status, 200);
+  };
+  const run = async (now) => (await runCanvasGradesSync(ctx.env, { force: true, fetchImpl, now: new Date(now) })).newGrades;
+  await save(academic);
+  await run('2026-12-15T10:00:00Z');
+  gradedAt = '2026-12-15T10:05:00Z';
+  assert.equal(await run('2026-12-15T10:15:00Z'), 2);
+
+  await save(dropCourse(academic, id));
+  const stored = (await ctx.getState()).data.academic.courses.find((c) => c.id === id);
+  assert.deepEqual(stored.attempts, [{ term: '26-27 Güz', grade: 'F', dropped: true }]);
+  gradedAt = '2026-12-15T10:20:00Z';
+  assert.equal(await run('2026-12-15T10:30:00Z'), 1);
+  await save(undoDrop(dropCourse(academic, id), id));
+  assert.equal(await run('2026-12-15T10:45:00Z'), 0);
+  gradedAt = '2026-12-15T10:50:00Z';
+  assert.equal(await run('2026-12-15T11:00:00Z'), 2);
+});

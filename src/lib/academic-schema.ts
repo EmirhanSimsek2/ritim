@@ -27,6 +27,8 @@ export const courseAttemptSchema = z.object({
   term: z.string().trim().min(1).max(30),
   /** null = in progress (taking it this term). */
   grade: z.enum(LETTER_GRADES).nullable(),
+  /** The user left the course this term: recorded as F, and its Canvas grades send no notification. */
+  dropped: z.boolean().optional(),
 });
 export type CourseAttempt = z.infer<typeof courseAttemptSchema>;
 
