@@ -19,7 +19,7 @@ Cloudflare D1 / SQLite (migrations/0001 … 0012)      Cloudflare R2 (MEDIA)
 A native Windows helper (`desktop/quick-note/`) is a second, write-only client: it posts quick notes to `POST /api/quick-notes` with a bearer device token instead of the session cookie.
 
 - **Frontend (`src/`)**: React 19, TypeScript, Vite, Lucide icons, and custom CSS themes (7 palettes with light/dark/system modes, the glass style and optional Theme Studio overrides, all applied pre-paint via `public/theme.js`).
-- **Backend (`worker/`)**: Handles authentication (`/api/login`, `/api/logout`, `/api/session`), state sync (`GET/PUT /api/state`), and staged backup imports (`/api/import/*`). All non-`/api/*` routes fall back to the SPA `ASSETS` fetcher.
+- **Backend (`worker/`)**: Handles authentication (`/api/login`, `/api/logout`, `/api/session`), state sync (`GET/PUT /api/state` in `worker/state.ts`; `GET` with `?revision=N` answers `unchanged` without the data), and staged backup imports (`/api/import/*`). All non-`/api/*` routes fall back to the SPA `ASSETS` fetcher.
 - **Database (`migrations/`)**: Stores configuration/revision metadata in `tracker_meta`, study/activity logs in `tracker_entries`, daily records (sleep, reading, mood/energy, planner blocks, plan moves, daily learnings) in `tracker_days`, habit logs in `tracker_habit_days`, sessions/rate-limits in `sessions` and `login_attempts`, and staged imports in `import_*` tables.
 
 ## Key Engineering Decisions

@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-22
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-25
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -13,9 +13,9 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 818 unit tests (1 HKCU registry test skipped outside Windows) + 22 smoke tests (run in CI).
-  First bundle 238.09 kB gzip (measured 2026-12-14 after merging the syllabus panel; 235.33 kB before) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.27 kB gzip, all lazy).
-- Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
+- Baseline (Node 24): 925 unit tests (1 HKCU registry test skipped outside Windows) + 22 smoke tests (run in CI).
+  First bundle 261.02 kB gzip (zod 4 added 13 kB; the rest is mostly react-dom).
+- Navigation: `src/tracker/nav.ts` (`NAV_DEFS`, `menuItems`); the user picks the main tabs (`src/lib/nav-prefs.ts`), the rest is under "Diğer". Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
   (`data-style="glass"` fixed, `src/glass.css`; Classic removed in v3.1, old `ritim-style` key is ignored and deleted).
 - Single source of truth for Project ↔ Note space link: `Project.spaceId` (1:1, `linkProjectToSpace`).
@@ -33,44 +33,21 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
-**Canvas files + scanned PDF OCR fallback** (live as `9483afdd`, merged to `main` as `f872982`, no migration):
-`list_canvas_files` / `read_canvas_file` (`worker/mcp-canvas-files.ts`, `worker/canvas-files.ts`, `worker/pptx-text.ts`,
-`worker/pdf-images.ts`, `worker/canvas-ocr.ts`; reports `docs/archive/CANVAS_DOSYALAR_RAPOR.md`, `docs/archive/CANVAS_OCR_RAPOR.md`).
-Verified live 2026-12-16 on MATH165: typed PDFs return text; `Week_10.pdf` (`72787`, DCT JPEG scans) returns page images
-at 0 neurons with default `ocr:'auto'`; `Week_11_part_a.pdf` (`77082`, CCITTFaxDecode) reports `unsupported_filter`.
-Open follow-ups are under "Open questions / risks".
+**Deploy the 2026-12-24 audit fixes** (branch `claude/funny-cerf-t3gx8y`, no migration; details in `docs/handoff/REPORT.md`):
+SQL backup → add `CANVAS_IGNORED_COURSES` to the local `wrangler.jsonc` → deploy → check the UI steps in the report.
 
-**Syllabus MCP write tools** (live as `8cdd64fe`, no migration): `update_syllabus_week`, `update_syllabus_course`,
-`delete_syllabus_item` in `worker/mcp-syllabus-write.ts`. After deploy, reconnect the claude.ai connector so the new
-tools appear.
-
-**Course syllabus ("İzlence")** (live as `4eacfa1b`): `TrackerState.syllabi` (`src/lib/syllabus-schema.ts`,
-`src/lib/syllabus.ts`, `src/lib/syllabus-parse.ts`, `src/grades/SyllabusPanel.tsx`, `worker/mcp-syllabus.ts`
-`get_syllabus` read-only MCP tool). User steps: enter syllabi in Not durumu › İzlence, then check `get_syllabus` in the
-claude.ai connector.
-
-**Canvas/mail weekday fix** (live as `4eacfa1b`): the AI summary said
-"18 Aralık 2026 Cumartesi" for a Friday quiz; `src/lib/weekday-text.ts` now recomputes weekday names next to explicit
-dates before a suggestion is stored or pushed (`worker/mail-ingest.ts`). Cards already stored keep their old text.
-
-**Morning digest + Canvas announcement scan** (live as `5c816cae`). User steps left: Settings › Bildirimler ›
-*Özeti şimdi gönder* (not sent by the agent: needs a session) → check the 07:00 digest next morning → turn Duet off.
-
-**Academic status + academic calendar** (live as `46fde6ec`; `src/academic/`, `src/lib/academic*.ts`, `worker/mcp-academic.ts`, no
-migration): user pastes transcript / curriculum-form text into the importer on live, checks the summary matches (no
-mismatch warning), loads the AGÜ 2026–27 calendar and runs "Set terms from calendar". Open: make-up day mapping and the
-28 Oct half-day start time (13:00, unconfirmed) — set them in the calendar card once announced; letter points for
-A, B, C, D unconfirmed.
-
-**Grades tab** (live as `e52a158b`, commit `4cfe9c5`): `src/grades/`, `src/lib/grades*.ts`, `worker/canvas-grades.ts`,
-`/api/canvas/grades`, MCP `get_grades`. No migration. Untested against real Canvas: open the tab on live and check the
-auto component mapping. MATH 207 seed weights are unconfirmed (flagged in the UI).
+Live but never confirmed by the user:
+- Syllabus: enter syllabi in Not durumu › İzlence, reconnect the claude.ai connector, then try `get_syllabus`.
+- Morning digest: Settings › Bildirimler › *Özeti şimdi gönder*, then check the 07:00 digest and turn Duet off.
+- Academic status: paste the transcript / curriculum form, check the summary, load the AGÜ 2026–27 calendar, run "Set terms
+  from calendar". Unconfirmed: make-up day mapping, 28 Oct half-day start (13:00), points for A, B, C, D.
+- Grades tab: check the automatic component mapping on live. MATH 207 weights are unconfirmed (flagged in the UI).
 
 Pending **user** steps:
 0. Read-only Canvas MCP tools (`worker/mcp-canvas.ts`, `CANVAS_TOKEN` secret, `CANVAS_BASE_URL` var in `wrangler.jsonc`)
    are live; `list_canvas_announcements` and `list_canvas_upcoming` returned real AGÜ data on 2026-12-12 (claude.ai connector).
    MCP habit / daily-record tools (`worker/mcp-habits.ts`) are live: verify in the claude.ai connector
-   `…workers.dev/mcp` (`list_habits`, `log_habit`, `add_daily_entry`, `append_day_note`) (committed as `d3bcc70`, not pushed).
+   `…workers.dev/mcp` (`list_habits`, `log_habit`, `add_daily_entry`, `append_day_note`) .
 1. Phase 8 (v3.1) approval: run `npm run install:app` on the real machine (Edge app mode shortcut; verify taskbar
    grouping and push while the window is closed).
 2. Install the new AGÜ Apps Script: Settings › AGÜ Mail → create new key → replace code on script.google.com → revoke old key.
@@ -84,6 +61,9 @@ Pending **user** steps:
 - Deferred by user: Package 5 (wristband / sleep).
 
 ## Open questions / risks
+- **`GET /api/state?revision=N`** skips the full payload when nothing changed; CPU time on Workers Free was not measured on live.
+- **Cron:** `worker/index.ts` still accepts the old `* * * * *` / `30 * * * *` schedules; remove those branches once the
+  live schedule is confirmed to match `wrangler.example.jsonc`.
 - **Canvas CCITT/JBIG2 scans (e.g. MATH165 `Week_11_part_a.pdf`):** `read_canvas_file` cannot return these pages
   (`unsupported_filter`). A CCITT G4 → PNG decoder is possible but its CPU cost on Workers Free (10 ms) is unmeasured;
   build it only if such files turn out to be common, behind a per-page CPU benchmark (or on Workers Paid). Workaround:
@@ -108,14 +88,6 @@ Pending **user** steps:
 - **Kıvılcım `Ctrl+Tab`:** Chrome/Edge reserve it for tab switching in normal tabs; untested in Edge app mode. If it does
   not reach the page, pick another shortcut (e.g. `Alt+]` / `Alt+[`; `Alt+→` clashes with browser Forward). Chips and
   menu always work.
-- **npm audit (2026-12-10, after wrangler 4.173.0, happy-dom 21.0.4, vite 8.4.2):** 1 high remains — `zod` 3 (fix needs
-  breaking 4.x upgrade, deferred).
-- **Backup restore race:** `worker/import.ts` `/commit` only holds the `tracker_meta.revision` lock; concurrent note/inventory
-  edits from another tab during the ~1–2 s restore window are not caught. Fix needs a new migration (`0013_*`) adding a
-  version digest to `import_jobs`; deferred for live-schema safety.
-- **R2 medya yedeği tek yönlü:** `npm run backup:media` (`GET /api/backup/media-manifest`) dosyaları yerele indirir,
-  ama yerel yedekten R2'ye geri yükleme aracı yok. Silinen bir ek gerekirse elle yeniden eklenmeli; ihtiyaç olursa
-  `manifest.json` üzerinden çalışan bir geri yükleme betiği yazılabilir.
 - **HKCU Run key:** on this PC only `RitimQuickNote` remains under `HKCU\...\CurrentVersion\Run`; earlier helper installs
   probably removed other apps' startup entries (fixed since). No backup; affected apps must re-enable "start with Windows".
 - **iOS Safari** "Save & take another": programmatic camera `click()` after an async upload may be blocked (user activation
