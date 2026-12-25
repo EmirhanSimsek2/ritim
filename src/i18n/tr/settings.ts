@@ -135,6 +135,8 @@ const messages = {
   'settings.data': 'Verilerim',
   'settings.download': 'Verilerimi indir',
   'settings.exportMediaWarning': 'Not ekleri (ses, fotoğraf, PDF) ve ders fotoğrafları bu JSON yedeğine dahil değil; onları bilgisayarında npm run backup:media ile ayrıca yedekle.',
+  'settings.sizeOk': 'Ayar, ders ve proje bilgilerin {used} KB yer tutuyor (sınır {max} KB).',
+  'settings.sizeWarn': 'Ayar, ders ve proje bilgilerin sınıra yaklaştı: {used} / {max} KB. Dolunca bu bilgiler kaydedilemez; eski projeleri veya izlenceleri silerek yer aç.',
   'settings.demoImport': 'Yedekten geri yükleme kişisel hesabında kullanılabilir. Önizlemedeki değişiklikler sayfa yenilendiğinde sıfırlanır.',
   'settings.preview': 'Örnek verilerle ön izleme',
   'settings.sync': 'Eşitleme',

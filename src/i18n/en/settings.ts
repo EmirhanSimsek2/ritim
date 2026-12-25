@@ -136,6 +136,8 @@ const messages = {
   'settings.data': 'My data',
   'settings.download': 'Download my data',
   'settings.exportMediaWarning': 'Note attachments (audio, photo, PDF) and lecture photos are not included in this JSON backup; back them up separately on your computer with npm run backup:media.',
+  'settings.sizeOk': 'Your settings, courses and projects use {used} KB (limit {max} KB).',
+  'settings.sizeWarn': 'Your settings, courses and projects are close to the limit: {used} / {max} KB. Once it is full they cannot be saved; delete old projects or syllabi to make room.',
   'settings.demoImport': 'Restoring from a backup is available in your personal account. Changes in the preview reset when the page is refreshed.',
   'settings.preview': 'Preview with sample data',
   'settings.sync': 'Sync',

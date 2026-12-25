@@ -36,6 +36,7 @@ All three must pass. Optional local end-to-end check: `npx wrangler d1 migration
    - Default output: `C:\Projects\ritim-yedekler\media` (`--out <dir>` to override). Saves under `notes/` and `course-photos/<course>/w<week>/` with a local `manifest.json`. Local files are never deleted (`onServer: false` if removed on server).
    - Prompts for the personal login key silently (never echoed or written to disk), opens a temporary session, and logs out on exit.
    - **Important:** *Settings → Restore from backup* deletes R2 attachments for notes absent from the backup. Always run `npm run backup:media` before restoring an older JSON backup.
+   - **Putting files back:** after restoring the JSON backup, `npm run restore:media -- --dry-run` lists what the server lacks and `npm run restore:media` uploads only those files (nothing is replaced; attachments whose note is gone are reported as `not_found`).
 
 ## 3. Database migrations (only if new `migrations/00NN_*.sql` files exist)
 Always apply migrations **before** deploying the Worker:
