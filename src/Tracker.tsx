@@ -8,7 +8,7 @@ import BrandMark from './components/BrandMark';
 import TabLoading from './components/TabLoading';
 import QuickCapture from './components/QuickCapture';
 import CommandPalette from './components/CommandPalette';
-import { readShowHabits, readShowLowStock, writeShowHabits, writeShowLowStock } from './lib/nav-prefs';
+import { readMainTabs, readShowHabits, readShowLowStock, writeMainTabs, writeShowHabits, writeShowLowStock } from './lib/nav-prefs';
 import type { NotificationAction } from './lib/notifications';
 import './notifications.css';
 import { MINI_FOCUS_FORM_SIZE, MINI_FOCUS_TITLE, isMiniFocusWindow } from './lib/focus-window';
@@ -45,7 +45,7 @@ import {
   type Exam,
 } from './lib/model';
 import LazyTab from './tracker/LazyTab';
-import { HEAD_KEYS, NAV_DEFS } from './tracker/nav';
+import { HEAD_KEYS, NAV_DEFS, SCHOOL_TABS, isSchoolTab, menuItems } from './tracker/nav';
 import { TrackerSidebar, TrackerTopbar } from './tracker/TrackerNav';
 import TodayView from './tracker/TodayView';
 import ExamCard from './tracker/ExamCard';
@@ -59,7 +59,6 @@ import { useMailSuggestions } from './tracker/useMailSuggestions';
 import { useProjectActions } from './tracker/useProjectActions';
 import { useTimerActions } from './tracker/useTimerActions';
 import { useEntryForms } from './tracker/useEntryForms';
-import { useModalFocusTrap } from './tracker/useModalFocusTrap';
 
 // §0.8: Notlar & Fikirler sekmesi ve yalnızca bu sekmenin kullandığı modüller sekme açılınca yüklenir.
 const NotesView = lazy(() => import('./notes/NotesView'));
@@ -120,6 +119,14 @@ export default function Tracker({
   const [showLowStock, setShowLowStock] = useState(readShowLowStock);
   const ALL_NAV_ITEMS = NAV_DEFS.map((n) => ({ id: n.id, label: t(n.key), icon: n.icon, group: n.group }));
   const NAV_ITEMS = ALL_NAV_ITEMS.filter((n) => n.id !== 'habits' || showHabits);
+  const MENU_ITEMS = menuItems(NAV_ITEMS, t('nav.school')).map((n) =>
+    n.id === 'notes' ? { ...n, shortLabel: t('nav.notesShort') } : n,
+  );
+  const [mainTabs, setMainTabs] = useState(() => readMainTabs());
+  function changeMainTabs(next: string[]) {
+    setMainTabs(next);
+    writeMainTabs(next);
+  }
   function toggleShowHabits(next: boolean) {
     setShowHabits(next);
     writeShowHabits(next);
@@ -255,7 +262,6 @@ export default function Tracker({
     setTimerSubject: timerActions.setTimerSubject,
     resolveMailSuggestion: mail.resolveMailSuggestion,
   });
-  useModalFocusTrap(modal, closeModal, busy);
   const hasRunningTimer = Boolean(data?.timer && data.timer.runningSince !== null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -483,7 +489,8 @@ export default function Tracker({
       error={error}
       saving={saving}
       readOnly={isOffline}
-      navItems={NAV_ITEMS}
+      navItems={MENU_ITEMS}
+      mainTabs={mainTabs}
       handlers={forms.handlers}
       onNavigate={navigate}
       onClose={closeModal}
@@ -538,7 +545,8 @@ export default function Tracker({
     <div className="app-shell">
       <TrackerSidebar
         demo={demo}
-        navItems={NAV_ITEMS}
+        navItems={MENU_ITEMS}
+        mainTabs={mainTabs}
         tab={tab}
         timerActive={!!timer}
         onNavigate={navigate}
@@ -587,9 +595,9 @@ export default function Tracker({
               </h1>
             </div>
           </div>
-          {(tab === 'courses' || tab === 'grades' || tab === 'academic') && (
+          {isSchoolTab(tab) && (
             <nav className="school-hub-nav" aria-label={t('nav.schoolHubAria')} data-testid="school-hub-nav">
-              {(['courses', 'grades', 'academic'] as const).map((id) => {
+              {SCHOOL_TABS.map((id) => {
                 const item = ALL_NAV_ITEMS.find((n) => n.id === id);
                 if (!item) return null;
                 return (
@@ -885,6 +893,9 @@ export default function Tracker({
               onEditActivities={() => setModal({ type: 'activities' })}
               showHabits={showHabits}
               onToggleShowHabits={toggleShowHabits}
+              mainTabs={mainTabs}
+              mainTabChoices={MENU_ITEMS}
+              onChangeMainTabs={changeMainTabs}
               showLowStock={showLowStock}
               showNotifications={notif.showNotifications}
               onToggleShowNotifications={notif.toggleShowNotifications}

@@ -2,12 +2,13 @@ import { Fragment } from 'react';
 import { Bell, CloudAlert, CloudCheck, CloudOff, LoaderCircle, Menu, RefreshCw } from 'lucide-react';
 import { useT } from '../i18n/index.ts';
 import BrandMark from '../components/BrandMark';
-import { SECONDARY_TABS, type NavItem } from './nav';
+import { isSchoolTab, type NavItem } from './nav';
 
 /** Sol gezinme çubuğu (mobilde alt çubuk + "Diğer"). */
 export function TrackerSidebar({
   demo,
   navItems,
+  mainTabs,
   tab,
   timerActive,
   onNavigate,
@@ -15,6 +16,8 @@ export function TrackerSidebar({
 }: {
   demo: boolean;
   navItems: NavItem[];
+  /** Tabs shown directly in the bottom bar and the floating menu; the rest sit under "More". */
+  mainTabs: readonly string[];
   tab: string;
   /** Odak oturumu sürüyorsa "Odaklan" öğesinde canlı nokta görünür. */
   timerActive: boolean;
@@ -22,6 +25,7 @@ export function TrackerSidebar({
   onOpenMore: () => void;
 }) {
   const t = useT();
+  const isActive = (id: string) => tab === id || (id === 'courses' && isSchoolTab(tab));
   return (
     <aside className="sidebar">
       <a
@@ -46,12 +50,12 @@ export function TrackerSidebar({
             <button
               aria-label={n.label}
               title={n.label}
-              aria-current={tab === n.id ? 'page' : undefined}
-              className={`nav-item ${n.id === 'planner' ? 'planner-nav' : ''} ${tab === n.id ? 'active' : ''} ${SECONDARY_TABS.includes(n.id) ? 'secondary-nav' : ''}`}
+              aria-current={isActive(n.id) ? 'page' : undefined}
+              className={`nav-item ${isActive(n.id) ? 'active' : ''} ${mainTabs.includes(n.id) ? '' : 'secondary-nav'} ${n.id === 'courses' ? 'wide-nav' : ''}`}
               onClick={() => onNavigate(n.id)}
             >
               <n.icon size={19} />
-              <span>{n.label}</span>
+              <span>{n.shortLabel ?? n.label}</span>
               {n.id === 'focus' && timerActive && <i className="live-dot" />}
             </button>
           </Fragment>

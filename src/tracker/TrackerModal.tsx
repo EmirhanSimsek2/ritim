@@ -1,4 +1,4 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useMemo, useRef } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import DayForm from '../components/DayForm';
 import EntryForm from '../components/EntryForm';
@@ -9,7 +9,8 @@ import { formatDate, type Day, type Entry, type Exam, type TrackerState } from '
 import { extractRecentBooks } from '../lib/reading';
 import ActivitiesForm from './ActivitiesForm';
 import ExamForm from './ExamForm';
-import { SECONDARY_TABS, type NavItem } from './nav';
+import { useDialogTrap } from '../components/useDialogTrap';
+import type { NavItem } from './nav';
 import { useTrackerFormat } from './shared';
 
 export type Modal =
@@ -46,6 +47,7 @@ export default function TrackerModal({
   saving,
   readOnly,
   navItems,
+  mainTabs,
   handlers,
   onNavigate,
   onClose,
@@ -59,6 +61,7 @@ export default function TrackerModal({
   saving: boolean;
   readOnly: boolean;
   navItems: NavItem[];
+  mainTabs: readonly string[];
   handlers: TrackerModalHandlers;
   onNavigate: (tab: string) => void;
   onClose: () => void;
@@ -66,6 +69,8 @@ export default function TrackerModal({
 }) {
   const { t, intl } = useTrackerFormat();
   const lt = useLocalizeText();
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogTrap({ active: true, dialogRef, focusKey: modal.type, onClose, disabled: saving });
   const recentBooks = useMemo(
     () => (modal.type === 'reading' ? extractRecentBooks(state.days, date) : null),
     [modal.type, state.days, date],
@@ -78,6 +83,7 @@ export default function TrackerModal({
       }}
     >
       <section
+        ref={dialogRef}
         className="modal"
         role="dialog"
         aria-modal="true"
@@ -122,7 +128,7 @@ export default function TrackerModal({
         )}
         {modal.type === 'navigation' && (
           <nav className="section-menu" aria-label={t('nav.moreSections')}>
-            {navItems.filter((n) => SECONDARY_TABS.includes(n.id)).map((n, index, list) => (
+            {navItems.filter((n) => !mainTabs.includes(n.id)).map((n, index, list) => (
               <Fragment key={n.id}>
                 {n.group === 'workshop' && list[index - 1]?.group !== 'workshop' && (
                   <span className="section-menu-label" aria-hidden="true">

@@ -1,0 +1,23 @@
+/* Settings: four titled groups with quick links, and the main menu picker. */
+.settings-jump { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.settings-jump button {
+  min-height: 40px; padding: 8px 15px; border: 1px solid var(--line); border-radius: 999px;
+  background: var(--paper); color: var(--ink); font-size: 13px; cursor: pointer;
+}
+.settings-jump button:hover { color: var(--green); border-color: var(--green); }
+.settings-group { scroll-margin-top: 90px; }
+.settings-group + .settings-group { margin-top: 32px; }
+.settings-group-title { margin: 0 0 14px; font-size: 17px; color: var(--ink); }
+.settings-group-title:focus { outline: none; }
+.main-tabs-control { margin: 16px 0 0; padding: 14px 0 0; border: 0; border-top: 1px solid var(--line); min-width: 0; }
+.main-tabs-control legend { float: left; width: 100%; padding: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
+.main-tabs-control .helper { clear: both; margin-block: 6px 10px; }
+.main-tabs-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.main-tabs-option {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 6px 12px;
+  border: 1px solid var(--line); border-radius: 12px; color: var(--ink); font-size: 13px; cursor: pointer;
+}
+.main-tabs-option:has(input:checked) { background: var(--light); border-color: var(--green); }
+.main-tabs-option:has(input:disabled) { cursor: default; color: var(--muted); }
+.main-tabs-option input { width: 16px; height: 16px; margin: 0; accent-color: var(--green); }
+.config-size[data-warn] { color: var(--danger-text); font-weight: 600; }

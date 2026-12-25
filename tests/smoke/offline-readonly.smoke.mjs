@@ -184,7 +184,7 @@ test('çevrimdışı salt-okunur önbellek: uygulama state-cache ile açılır, 
     assert.equal(findButton('Elle kayıt ekle')?.disabled, true);
 
     // Dersler & takvim: tarih ekle devre dışı.
-    root.querySelector('.nav-item[aria-label="Dersler & takvim"]').click();
+    root.querySelector('.nav-item[aria-label="Okul"]').click();
     await waitFor(() => findButton('Tarih ekle'), 'Dersler & takvim açılmadı');
     assert.ok(root.querySelector('[data-testid="offline-banner"]'));
     assert.equal(findButton('Tarih ekle')?.disabled, true);

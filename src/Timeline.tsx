@@ -63,6 +63,7 @@ import {
   LocalText
 } from './i18n/index.ts';
 import './timeline.css';
+import { useDialogTrap } from './components/useDialogTrap';
 
 type Props = {
   state: TrackerState;
@@ -134,43 +135,8 @@ export function BlockDialog({
   const [kind, setKind] = useState<PlanKind>(() => planKind(draft.category));
   const [subject, setSubject] = useState(draft.subject ?? '');
   const location = draft.lane === 'location';
-  const latest = useRef({ onClose, saving });
-  latest.current = { onClose, saving };
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null,
-      overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const root = document.querySelector<HTMLElement>('[data-block-dialog]');
-    const items = () =>
-      Array.from(
-        root?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary',
-        ) ?? [],
-      ).filter((item) => item.getClientRects().length > 0);
-    items()[0]?.focus();
-    const key = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !latest.current.saving)
-        latest.current.onClose();
-      if (event.key === 'Tab') {
-        const list = items(),
-          first = list[0],
-          last = list.at(-1);
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last?.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first?.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', key);
-    return () => {
-      document.body.style.overflow = overflow;
-      document.removeEventListener('keydown', key);
-      previous?.focus();
-    };
-  }, []);
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogTrap({ active: true, dialogRef, onClose, disabled: saving });
   async function submit(form: HTMLFormElement) {
     setError('');
     if (!location && !subject.trim()) {
@@ -219,6 +185,7 @@ export function BlockDialog({
       }}
     >
       <section
+        ref={dialogRef}
         className="modal plan-dialog"
         role="dialog"
         aria-modal="true"

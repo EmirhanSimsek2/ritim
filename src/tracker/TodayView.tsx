@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -45,6 +45,8 @@ import EntryList from './EntryList';
 import Stat from './Stat';
 import WeekChart from './WeekChart';
 import { useTrackerFormat, type Summary } from './shared';
+import { readTodayMore, writeTodayMore } from '../lib/nav-prefs';
+import '../today-more.css';
 
 // Academic calendar strip: its own small lazy chunk, loaded only when a calendar exists.
 const AcademicDatesStrip = lazy(() => import('../academic/AcademicDatesStrip'));
@@ -113,6 +115,7 @@ export default function TodayView({
     daily = summarise(state, date, date),
     weekEnd = shiftDate(week, 6);
   const timer = state.timer;
+  const [moreOpen, setMoreOpen] = useState(() => readTodayMore());
   const showDay = (d: string) => {
     onChangeDate(d);
     onNavigate('today');
@@ -139,6 +142,77 @@ export default function TodayView({
           <AcademicDatesStrip calendar={state.academicCalendar} date={date} onOpen={() => onNavigate('courses')} />
         </Suspense>
       )}
+      {timer && (
+        <button
+          className="focus-strip"
+          onClick={() => onNavigate('focus')}
+        >
+          <span className="focus-strip-icon">
+            <Play size={19} />
+          </span>
+          <div>
+            <strong>{t('today.activeSession')}</strong>
+            <span>
+              {localizedSubject(timer, t, courses)} · {dur(elapsedMs / 1000)}
+            </span>
+          </div>
+          <span>
+            {t('today.backToTimer')} <ArrowRight size={17} />
+          </span>
+        </button>
+      )}
+      <section className="stats-grid">
+        <Stat
+          icon={<BookOpen size={19} />}
+          label={t('today.statStudy')}
+          value={dur(daily.studySeconds)}
+          note={t('today.statStudyNote', { count: daily.study.length })}
+          color="green"
+        />
+        <Stat
+          icon={<Clock3 size={19} />}
+          label={t('today.statOther')}
+          value={
+            daily.activityCount > 0 &&
+            daily.activityCount === daily.untimedActivities
+              ? t('today.durationUnknown')
+              : dur(daily.activitySeconds)
+          }
+          note={
+            daily.untimedActivities
+              ? t('today.otherNoteUntimed', {
+                  count: daily.activityCount,
+                  untimed: daily.untimedActivities,
+                })
+              : t('today.otherNote')
+          }
+          color="purple"
+        />
+        <Stat
+          icon={<Moon size={19} />}
+          label={t('today.statSleep')}
+          value={
+            getSleepHours(day, date) === null
+              ? '—'
+              : t('today.sleepHours', { hours: decimal(getSleepHours(day, date)!) })
+          }
+          note={
+            day.bedtime && day.wake && day.sleepDate
+              ? `${formatDate(day.sleepDate, false, intl)} ${day.bedtime} → ${formatDate(date, false, intl)} ${day.wake}`
+              : day.bedtime || day.wake
+                ? t('today.sleepIncomplete')
+                : t('today.sleepDefault')
+          }
+          color="blue"
+        />
+        <Stat
+          icon={<BookOpenText size={19} />}
+          label={t('today.statReading')}
+          value={day.pages === null ? '—' : t('today.pages', { count: day.pages })}
+          note={day.book || t('today.pagesNote')}
+          color="peach"
+        />
+      </section>
       <section className="card daily-records">
         <div className="date-toolbar">
           <div className="date-nav">
@@ -213,91 +287,7 @@ export default function TodayView({
         )}
       </section>
 
-      <section className="stats-grid">
-        <Stat
-          icon={<BookOpen size={19} />}
-          label={t('today.statStudy')}
-          value={dur(daily.studySeconds)}
-          note={t('today.statStudyNote', { count: daily.study.length })}
-          color="green"
-        />
-        <Stat
-          icon={<Clock3 size={19} />}
-          label={t('today.statOther')}
-          value={
-            daily.activityCount > 0 &&
-            daily.activityCount === daily.untimedActivities
-              ? t('today.durationUnknown')
-              : dur(daily.activitySeconds)
-          }
-          note={
-            daily.untimedActivities
-              ? t('today.otherNoteUntimed', {
-                  count: daily.activityCount,
-                  untimed: daily.untimedActivities,
-                })
-              : t('today.otherNote')
-          }
-          color="purple"
-        />
-        <Stat
-          icon={<Moon size={19} />}
-          label={t('today.statSleep')}
-          value={
-            getSleepHours(day, date) === null
-              ? '—'
-              : t('today.sleepHours', { hours: decimal(getSleepHours(day, date)!) })
-          }
-          note={
-            day.bedtime && day.wake && day.sleepDate
-              ? `${formatDate(day.sleepDate, false, intl)} ${day.bedtime} → ${formatDate(date, false, intl)} ${day.wake}`
-              : day.bedtime || day.wake
-                ? t('today.sleepIncomplete')
-                : t('today.sleepDefault')
-          }
-          color="blue"
-        />
-        <Stat
-          icon={<BookOpenText size={19} />}
-          label={t('today.statReading')}
-          value={day.pages === null ? '—' : t('today.pages', { count: day.pages })}
-          note={day.book || t('today.pagesNote')}
-          color="peach"
-        />
-      </section>
       <div className="dashboard-grid">
-        <section className="card chart-card">
-          <div className="card-heading">
-            <div>
-              <h2>{t('today.weekTitle')}</h2>
-              <p>
-                {formatDate(week, false, intl)} – {formatDate(weekEnd, false, intl)}
-              </p>
-            </div>
-            <button
-              className="text-button"
-              onClick={() => onNavigate('review')}
-            >
-              {t('today.details')} <ArrowUpRight size={15} />
-            </button>
-          </div>
-          <WeekChart state={state} week={week} selected={date} onSelectDay={showDay} />
-          <div className="chart-legend">
-            <span>
-              <i className="green-dot" />
-              {t('today.legendStudy')}
-            </span>
-            <span>
-              <i className="purple-dot" />
-              {t('today.legendOther')}
-            </span>
-            <small>
-              {report.untimedActivities
-                ? t('today.untimedExcluded', { count: report.untimedActivities })
-                : t('today.onlyRecorded')}
-            </small>
-          </div>
-        </section>
         <section className="card checkin-card">
           <div className="card-heading">
             <div>
@@ -365,6 +355,73 @@ export default function TodayView({
             {t('today.fillDiary')}
           </button>
         </section>
+        {(() => {
+          const dayGoal = goalsAt(state, date);
+          const readingGoal = dayGoal?.pages ?? null;
+          const readingStatus = readingGoalStatus(day.pages, readingGoal, { date });
+          return (
+            <section className="card reading-card" data-reading-status={readingStatus}>
+              <div className="card-heading">
+                <div>
+                  <h2>{t('today.statReading')}</h2>
+                  <p>{formatDate(date, true, intl)}</p>
+                </div>
+                <BookOpenText size={21} />
+              </div>
+              <p className="reading-total">
+                {day.pages === null
+                  ? t('today.readingNone')
+                  : t('today.pages', { count: day.pages })}
+              </p>
+              {readingGoal !== null && readingGoal > 0 && readingStatus !== 'none' && (
+                <div className="reading-goal-row">
+                  <span
+                    className={
+                      readingStatus === 'met'
+                        ? 'reading-goal-badge met'
+                        : readingStatus === 'missed'
+                          ? 'reading-goal-badge missed'
+                          : 'reading-goal-progress'
+                    }
+                    data-testid="reading-goal-status"
+                  >
+                    {readingStatus === 'met'
+                      ? t('today.readingMet')
+                      : readingStatus === 'missed'
+                        ? t('today.readingMissed')
+                        : t('today.readingTarget', {
+                            done: day.pages ?? 0,
+                            goal: readingGoal,
+                          })}
+                  </span>
+                  {(readingStatus === 'met' || readingStatus === 'missed') && (
+                    <small className="reading-goal-ratio">
+                      {t('today.readingTarget', {
+                        done: day.pages ?? 0,
+                        goal: readingGoal,
+                      })}
+                    </small>
+                  )}
+                </div>
+              )}
+              {day.book && <p className="reading-book">{day.book}</p>}
+              <button
+                className="button secondary full"
+                disabled={isFutureDay || readOnly}
+                onClick={() => onOpenModal('reading')}
+              >
+                {day.pages !== null || day.book ? (
+                  <Pencil size={16} />
+                ) : (
+                  <Plus size={16} />
+                )}
+                {day.pages !== null || day.book
+                  ? t('today.readingEdit')
+                  : t('today.readingAdd')}
+              </button>
+            </section>
+          );
+        })()}
       </div>
       <section className="card">
         <div className="card-heading">
@@ -419,105 +476,6 @@ export default function TodayView({
           {t('today.openCalendar')} <ArrowRight size={16} />
         </button>
       </section>
-      {(() => {
-        const dayGoal = goalsAt(state, date);
-        const readingGoal = dayGoal?.pages ?? null;
-        const readingStatus = readingGoalStatus(day.pages, readingGoal, { date });
-        return (
-          <section className="card reading-card" data-reading-status={readingStatus}>
-            <div className="card-heading">
-              <div>
-                <h2>{t('today.statReading')}</h2>
-                <p>{formatDate(date, true, intl)}</p>
-              </div>
-              <BookOpenText size={21} />
-            </div>
-            <p className="reading-total">
-              {day.pages === null
-                ? t('today.readingNone')
-                : t('today.pages', { count: day.pages })}
-            </p>
-            {readingGoal !== null && readingGoal > 0 && readingStatus !== 'none' && (
-              <div className="reading-goal-row">
-                <span
-                  className={
-                    readingStatus === 'met'
-                      ? 'reading-goal-badge met'
-                      : readingStatus === 'missed'
-                        ? 'reading-goal-badge missed'
-                        : 'reading-goal-progress'
-                  }
-                  data-testid="reading-goal-status"
-                >
-                  {readingStatus === 'met'
-                    ? t('today.readingMet')
-                    : readingStatus === 'missed'
-                      ? t('today.readingMissed')
-                      : t('today.readingTarget', {
-                          done: day.pages ?? 0,
-                          goal: readingGoal,
-                        })}
-                </span>
-                {(readingStatus === 'met' || readingStatus === 'missed') && (
-                  <small className="reading-goal-ratio">
-                    {t('today.readingTarget', {
-                      done: day.pages ?? 0,
-                      goal: readingGoal,
-                    })}
-                  </small>
-                )}
-              </div>
-            )}
-            {day.book && <p className="reading-book">{day.book}</p>}
-            <button
-              className="button secondary full"
-              disabled={isFutureDay || readOnly}
-              onClick={() => onOpenModal('reading')}
-            >
-              {day.pages !== null || day.book ? (
-                <Pencil size={16} />
-              ) : (
-                <Plus size={16} />
-              )}
-              {day.pages !== null || day.book
-                ? t('today.readingEdit')
-                : t('today.readingAdd')}
-            </button>
-          </section>
-        );
-      })()}
-      {showHabits && !!state.habits.length && (
-        <button
-          className="habit-home-link"
-          onClick={() => onNavigate('habits')}
-        >
-          <Sprout size={21} />
-          <div>
-            <strong>{t('today.habitsLink')}</strong>
-            <span>{t('today.habitsLinkHelp')}</span>
-          </div>
-          <ArrowRight size={17} />
-        </button>
-      )}
-      {timer && (
-        <button
-          className="focus-strip"
-          onClick={() => onNavigate('focus')}
-        >
-          <span className="focus-strip-icon">
-            <Play size={19} />
-          </span>
-          <div>
-            <strong>{t('today.activeSession')}</strong>
-            <span>
-              {localizedSubject(timer, t, courses)} · {dur(elapsedMs / 1000)}
-            </span>
-          </div>
-          <span>
-            {t('today.backToTimer')} <ArrowRight size={17} />
-          </span>
-        </button>
-      )}
       <LearningsCard
         key={date}
         items={day.learnings ?? []}
@@ -537,8 +495,66 @@ export default function TodayView({
         onOpenProject={(projectId) => onOpenProject(projectId)}
         onOpenProjects={() => onOpenProject(null)}
       />
-      <LearningReviewCard state={state} date={date} />
-      {showLowStock && <LowStockCard client={inventoryClient} onOpenInventory={() => onNavigate('inventory')} />}
+      <details
+        className="today-more"
+        data-testid="today-more"
+        open={moreOpen}
+        onToggle={(event) => {
+          setMoreOpen(event.currentTarget.open);
+          writeTodayMore(event.currentTarget.open);
+        }}
+      >
+        <summary>{t('today.more')}</summary>
+        <div className="today-more-body">
+          <section className="card chart-card">
+            <div className="card-heading">
+              <div>
+                <h2>{t('today.weekTitle')}</h2>
+                <p>
+                  {formatDate(week, false, intl)} – {formatDate(weekEnd, false, intl)}
+                </p>
+              </div>
+              <button
+                className="text-button"
+                onClick={() => onNavigate('review')}
+              >
+                {t('today.details')} <ArrowUpRight size={15} />
+              </button>
+            </div>
+            <WeekChart state={state} week={week} selected={date} onSelectDay={showDay} />
+            <div className="chart-legend">
+              <span>
+                <i className="green-dot" />
+                {t('today.legendStudy')}
+              </span>
+              <span>
+                <i className="purple-dot" />
+                {t('today.legendOther')}
+              </span>
+              <small>
+                {report.untimedActivities
+                  ? t('today.untimedExcluded', { count: report.untimedActivities })
+                  : t('today.onlyRecorded')}
+              </small>
+            </div>
+          </section>
+          {showHabits && !!state.habits.length && (
+            <button
+              className="habit-home-link"
+              onClick={() => onNavigate('habits')}
+            >
+              <Sprout size={21} />
+              <div>
+                <strong>{t('today.habitsLink')}</strong>
+                <span>{t('today.habitsLinkHelp')}</span>
+              </div>
+              <ArrowRight size={17} />
+            </button>
+          )}
+          <LearningReviewCard state={state} date={date} />
+          {showLowStock && <LowStockCard client={inventoryClient} onOpenInventory={() => onNavigate('inventory')} />}
+        </div>
+      </details>
     </>
   );
 }

@@ -3,6 +3,7 @@ import {Sprout,ArrowDownToLine,Plus,Check,Minus,Pause,Play,Pencil,ChevronLeft,Ch
 import {habitSchema,formatDate,shiftDate,today,weekStart,type Habit,type HabitLog,type TrackerState} from './lib/model';
 import {habitSummary,isPaused,isPlanned,previousPlanned,reviseSchedule,scheduleAt} from './lib/habits';
 import {INTL_LOCALES,useLocale,useT,type MessageKey, LocalText } from './i18n/index.ts';
+import {useDialogTrap} from './components/useDialogTrap';
 import './habits.css';
 type T=(key:MessageKey,params?:Record<string,string|number>)=>string;
 // Week arrows keep the weekday (no jump to Monday); the next week never goes past today.
@@ -21,9 +22,9 @@ function Field({label,children,hint}:{label:string;children:ReactNode;hint?:stri
 function statusLabel(t:T,status:HabitLog['status'],kind:Habit['kind']){const build=kind==='build';return t(({done:build?'habit.statusDoneBuild':'habit.statusDoneBreak',minimum:build?'habit.statusMinBuild':'habit.statusMinBreak',missed:'habit.statusMissed',skip:'habit.statusSkip'} as const)[status]);}
 function HabitDialog({title,children,onClose,saving}:{title:string;children:ReactNode;onClose:()=>void;saving:boolean}){
   const t=useT();
-  const latest=useRef({onClose,saving});latest.current={onClose,saving};
-  useEffect(()=>{const oldFocus=document.activeElement as HTMLElement|null,overflow=document.body.style.overflow;document.body.style.overflow='hidden';const root=document.querySelector<HTMLElement>('[data-habit-dialog]');const controls=()=>Array.from(root?.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),summary')??[]).filter(e=>e.getClientRects().length);controls()[0]?.focus();const key=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!latest.current.saving)latest.current.onClose();if(e.key==='Tab'){const list=controls(),first=list[0],last=list.at(-1);if(e.shiftKey&&document.activeElement===first){e.preventDefault();last?.focus();}else if(!e.shiftKey&&document.activeElement===last){e.preventDefault();first?.focus();}}};document.addEventListener('keydown',key);return()=>{document.body.style.overflow=overflow;document.removeEventListener('keydown',key);oldFocus?.focus();};},[]);
-  return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!saving)onClose();}}><section className="modal habit-dialog" role="dialog" aria-modal="true" aria-labelledby="habit-dialog-title" data-habit-dialog><header><div><span className="little-label">{t('habit.dialogEyebrow')}</span><h2 id="habit-dialog-title">{title}</h2></div><button className="icon-button" aria-label={t('habit.closeDialog')} disabled={saving} onClick={onClose}><X size={21}/></button></header>{children}</section></div>;
+  const dialogRef=useRef<HTMLElement>(null);
+  useDialogTrap({active:true,dialogRef,onClose,disabled:saving});
+  return <div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!saving)onClose();}}><section ref={dialogRef} className="modal habit-dialog" role="dialog" aria-modal="true" aria-labelledby="habit-dialog-title" data-habit-dialog><header><div><span className="little-label">{t('habit.dialogEyebrow')}</span><h2 id="habit-dialog-title">{title}</h2></div><button className="icon-button" aria-label={t('habit.closeDialog')} disabled={saving} onClick={onClose}><X size={21}/></button></header>{children}</section></div>;
 }
 export function HabitWeekOverview({state,week}:{state:TrackerState;week:string}){
   const t=useT(),intl=INTL_LOCALES[useLocale().locale];

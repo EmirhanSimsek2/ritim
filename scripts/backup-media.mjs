@@ -148,7 +148,7 @@ export async function planBackup(items, outDir) {
   return { existing, toDownload, existingBytes: sum(existing), downloadBytes: sum(toDownload) };
 }
 
-async function errorCode(res) {
+export async function errorCode(res) {
   try {
     const data = await res.json();
     return data?.code ? String(data.code) : `http_${res.status}`;
@@ -355,12 +355,8 @@ const HELP = `Kullanım: npm run backup:media -- [--dry-run] [--out <klasör>]
   --out <klasör>  Hedef klasör (varsayılan: ${DEFAULT_OUT}).
 Çevre değişkenleri: RITIM_URL, RITIM_LOGIN_KEY veya RITIM_SESSION (yoksa terminalden sorulur).`;
 
-export async function main(argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch) {
-  const opts = parseArgs(argv);
-  if (opts.help) {
-    console.log(HELP);
-    return 0;
-  }
+/** Resolves the address and the session (given or a temporary login), runs `task` and signs out again. */
+export async function withSession({ env, fetchImpl }, task) {
   const baseUrl = normalizeBaseUrl(env.RITIM_URL || (await ask('Ritim adresi (https://…): ')));
   let cookie = '';
   let loggedIn = false;
@@ -374,8 +370,21 @@ export async function main(argv = process.argv.slice(2), env = process.env, fetc
     cookie = await login({ fetchImpl, baseUrl, key });
     loggedIn = true;
   }
-  console.log(`Hedef klasör: ${opts.out}${opts.dryRun ? ' (dry-run)' : ''}`);
   try {
+    return await task({ baseUrl, cookie });
+  } finally {
+    if (loggedIn) await logout({ fetchImpl, baseUrl, cookie });
+  }
+}
+
+export async function main(argv = process.argv.slice(2), env = process.env, fetchImpl = globalThis.fetch) {
+  const opts = parseArgs(argv);
+  if (opts.help) {
+    console.log(HELP);
+    return 0;
+  }
+  return withSession({ env, fetchImpl }, async ({ baseUrl, cookie }) => {
+    console.log(`Hedef klasör: ${opts.out}${opts.dryRun ? ' (dry-run)' : ''}`);
     const summary = await runBackup({ fetchImpl, baseUrl, cookie, outDir: opts.out, dryRun: opts.dryRun });
     if (!summary.dryRun) {
       console.log(
@@ -386,9 +395,7 @@ export async function main(argv = process.argv.slice(2), env = process.env, fetc
       if (summary.aborted) console.log(`Durduruldu: ${summary.aborted}`);
     }
     return summary.failed.length || summary.aborted ? 1 : 0;
-  } finally {
-    if (loggedIn) await logout({ fetchImpl, baseUrl, cookie });
-  }
+  });
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

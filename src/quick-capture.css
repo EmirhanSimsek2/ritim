@@ -103,7 +103,7 @@
   border: 1px solid var(--line);
   background: var(--light);
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   white-space: nowrap;
 }
@@ -286,7 +286,7 @@
 
 .command-group-label {
   padding: 4px 10px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;

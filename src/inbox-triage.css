@@ -94,7 +94,7 @@
   padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 4px;
-  font: 600 10px/1 ui-monospace, Consolas, monospace;
+  font: 600 11px/1 ui-monospace, Consolas, monospace;
   color: var(--muted);
   background: var(--paper);
 }

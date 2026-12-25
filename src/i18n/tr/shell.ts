@@ -47,6 +47,8 @@ const messages = {
   'nav.inventory': 'Envanter',
   'nav.projects': 'Projeler',
   'nav.settings': 'Hesap ve ayarlar',
+  'nav.school': 'Okul',
+  'nav.notesShort': 'Notlar',
   'nav.more': 'Diğer',
   'nav.moreSections': 'Diğer bölümler',
   'nav.mainMenu': 'Ana menü',

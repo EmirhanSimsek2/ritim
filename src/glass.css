@@ -144,6 +144,10 @@
   :root[data-palette][data-style=glass] .sidebar .nav-item > span { display: none; }
   :root[data-palette][data-style=glass] .sidebar .nav-item.active { padding: 0 16px 0 13px; }
   :root[data-palette][data-style=glass] .sidebar .nav-item.active > span { display: inline; animation: glass-label .4s var(--glass-ease) backwards; }
+  /* The floating bar keeps the chosen tabs, School and the open page; the rest is under "More". */
+  :root[data-palette][data-style=glass] .sidebar .nav-group-label,
+  :root[data-palette][data-style=glass] .sidebar .secondary-nav:not(.active, .wide-nav) { display: none; }
+  :root[data-palette][data-style=glass] .sidebar .mobile-more { display: flex; }
   :root[data-palette][data-style=glass] .main { margin-left: 0; width: 100%; padding-top: 86px; }
   :root[data-palette][data-style=glass] .page-content { max-width: 1240px; }
   :root[data-palette][data-style=glass] .topbar {
@@ -162,6 +166,10 @@
   }
   :root[data-palette][data-style=glass] .sync-status { padding: 0 10px; min-height: 36px; border-radius: 999px; }
   :root[data-palette][data-style=glass] .toast { left: 50%; }
+}
+/* Wide screens have room for the names: icons alone had to be learned. */
+@media (min-width: 1101px) {
+  :root[data-palette][data-style=glass] .sidebar .nav-item > span { display: inline; font-size: 13px; }
 }
 /* Dar masaüstünde ada sola yaslanır; marka ve senkron metni yer açar. */
 @media (min-width: 721px) and (max-width: 1100px) {

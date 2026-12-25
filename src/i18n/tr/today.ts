@@ -2,6 +2,7 @@
 // Önekler: today, plan, focus, method, learning, review, insight. Aynı anahtarlar ../en/today.ts içinde de olmalı; birleştirici: ../tr.ts.
 const messages = {
   // Günüm ekranı
+  'today.more': 'Hafta grafiği, tekrar ve stok kartları',
   'today.prevDay': 'Önceki gün',
   'today.nextDay': 'Sonraki gün',
   'today.shownDay': 'Görüntülenen gün',

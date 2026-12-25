@@ -1,0 +1,8 @@
+/* Today: cards that are looked at now and then sit behind one line, so the first screen stays short. */
+.today-more { margin-bottom: 20px; }
+.today-more > summary {
+  min-height: 48px; padding: 13px 18px; border: 1px solid var(--line); border-radius: 14px;
+  background: var(--paper); color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer;
+}
+.today-more > summary:hover { color: var(--green); }
+.today-more[open] > summary { margin-bottom: 20px; }

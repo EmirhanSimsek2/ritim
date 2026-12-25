@@ -45,6 +45,8 @@ const messages = {
   'nav.inventory': 'Inventory',
   'nav.projects': 'Projects',
   'nav.settings': 'Account and settings',
+  'nav.school': 'School',
+  'nav.notesShort': 'Notes',
   'nav.more': 'More',
   'nav.moreSections': 'More sections',
   'nav.mainMenu': 'Main menu',

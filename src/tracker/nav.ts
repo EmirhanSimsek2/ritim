@@ -17,7 +17,14 @@ import type { MessageKey } from '../i18n/index.ts';
 
 export type NavGroup = 'daily' | 'workshop' | 'system';
 /** Seçili dile çevrilmiş gezinme öğesi (Tracker'daki NAV_ITEMS). */
-export type NavItem = { id: string; label: string; icon: typeof LayoutDashboard; group: NavGroup };
+export type NavItem = {
+  id: string;
+  label: string;
+  /** Shorter text for the narrow mobile bar; `label` stays the accessible name. */
+  shortLabel?: string;
+  icon: typeof LayoutDashboard;
+  group: NavGroup;
+};
 
 // `label` Türkçe kaynak metindir; görünen etiket `key` ile seçili dile çevrilir (bkz. NAV_ITEMS bileşende).
 export const NAV_DEFS: {
@@ -57,5 +64,13 @@ export const HEAD_KEYS: Record<string, MessageKey> = {
   settings: 'head.settings',
 };
 
-// Gezinme çubuğunda ikincil sayılan, mobilde "Diğer" altına giren sekmeler.
-export const SECONDARY_TABS = ['habits', 'review', 'courses', 'grades', 'academic', 'notes', 'inventory', 'projects', 'settings'];
+/** Courses, grades and academic status share one "School" entry; the page itself switches between them. */
+export const SCHOOL_TABS = ['courses', 'grades', 'academic'] as const;
+export const isSchoolTab = (tab: string): boolean => (SCHOOL_TABS as readonly string[]).includes(tab);
+
+/** Menu entries: the three school tabs collapse into the first one, named "School". */
+export function menuItems(items: readonly NavItem[], schoolLabel: string): NavItem[] {
+  return items
+    .filter((item) => item.id !== 'grades' && item.id !== 'academic')
+    .map((item) => (item.id === 'courses' ? { ...item, label: schoolLabel } : item));
+}

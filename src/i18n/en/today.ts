@@ -2,6 +2,7 @@ import type source from '../tr/today.ts';
 
 // English · today. `satisfies`: ../tr/today.ts ile birebir aynı anahtar kümesi (eksik/fazla anahtar derleme hatası).
 const messages = {
+  'today.more': 'Week chart, review and stock cards',
   'today.prevDay': 'Previous day',
   'today.nextDay': 'Next day',
   'today.shownDay': 'Day shown',

@@ -71,3 +71,51 @@ export function writeShowNotifications(show: boolean, storage: PrefStorage | nul
     // Depolama kısıtında sessizce bellek durumuna düşülür.
   }
 }
+
+export const MAIN_TABS_KEY = 'ritim-main-tabs';
+/** Tabs kept in the bottom bar (and the floating menu); everything else opens from "More". */
+export const DEFAULT_MAIN_TABS: readonly string[] = ['today', 'planner', 'focus', 'notes'];
+export const MAIN_TAB_CHOICES: readonly string[] = ['planner', 'focus', 'habits', 'review', 'courses', 'goals', 'notes', 'inventory', 'projects'];
+export const MAX_MAIN_TABS = 4;
+
+/** "Today" always comes first; unknown and repeated ids are dropped. */
+export function normalizeMainTabs(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [...DEFAULT_MAIN_TABS];
+  const chosen = MAIN_TAB_CHOICES.filter((id) => raw.includes(id));
+  return ['today', ...chosen.slice(0, MAX_MAIN_TABS - 1)];
+}
+
+export function readMainTabs(storage: PrefStorage | null = defaultStorage()): string[] {
+  try {
+    return normalizeMainTabs(JSON.parse(storage?.getItem(MAIN_TABS_KEY) ?? 'null'));
+  } catch {
+    return [...DEFAULT_MAIN_TABS];
+  }
+}
+
+export function writeMainTabs(tabs: readonly string[], storage: PrefStorage | null = defaultStorage()): void {
+  try {
+    storage?.setItem(MAIN_TABS_KEY, JSON.stringify(tabs));
+  } catch {
+    // Without storage the choice lasts until the page is closed.
+  }
+}
+
+export const TODAY_MORE_KEY = 'ritim-today-more';
+
+/** Are the extra cards at the bottom of "Today" open? Closed until the user opens them once. */
+export function readTodayMore(storage: PrefStorage | null = defaultStorage()): boolean {
+  try {
+    return storage?.getItem(TODAY_MORE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function writeTodayMore(open: boolean, storage: PrefStorage | null = defaultStorage()): void {
+  try {
+    storage?.setItem(TODAY_MORE_KEY, open ? '1' : '0');
+  } catch {
+    // Without storage the cards close again with the page.
+  }
+}

@@ -62,7 +62,7 @@ export const TABS = [
   'Gün planı',
   'Odaklan',
   'Haftalık bakış',
-  'Dersler & takvim',
+  'Okul',
   'Hedeflerim',
   'Notlar & Fikirler',
   'Envanter',

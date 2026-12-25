@@ -268,13 +268,13 @@
 }
 
 .sched-col-head small {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
 .sched-col-tag {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   padding: 1px 5px;
   border-radius: 999px;
@@ -311,7 +311,7 @@
   right: 4px;
   transform: translateY(-50%);
   text-align: right;
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -399,7 +399,7 @@
 }
 
 .sched-cell-name {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink);
   line-height: 1.15;
   display: -webkit-box;
@@ -409,7 +409,7 @@
 }
 
 .sched-cell-room {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--ink);
   line-height: 1.15;
   max-width: 100%;
@@ -818,7 +818,7 @@
 
 .extra-deadline-body .pill {
   padding: 2px 8px;
-  font-size: 10px;
+  font-size: 11px;
 }
 
 @media (max-width: 720px) {
@@ -867,7 +867,7 @@
   }
 
   .sched-cell-code {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .sched-cell-name {
@@ -875,7 +875,7 @@
   }
 
   .sched-cell-room {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .collapsible-trigger {
