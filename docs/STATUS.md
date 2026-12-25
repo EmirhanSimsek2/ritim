@@ -27,8 +27,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `299f8b24-0a08-4b55-8678-9d25522816ec`** (2026-12-25, `claude/audit-fixes-rebased` at `ec2ac3f`: 2026-12-24 audit fixes; no migration).
-- Rollback target: `e4ebbb32-294f-47f8-bd37-5ed8ce8adb01` (no data effect). Backup: `ritim-yedek-DENETIM-2-ONCESI-2026-12-25.sql`.
+- Current: **Version `4f51af43-c952-4a9e-95bc-633abe9ae678`** (2026-12-25, `claude/drop-course` at `9cb1d51`: mark a course as dropped; no migration).
+- Rollback target: `299f8b24-0a08-4b55-8678-9d25522816ec` (loses only the "dropped" mark on the next save; the F stays). Backup: `ritim-yedek-DERS-BIRAKMA-ONCESI-2026-12-25.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
