@@ -11,7 +11,7 @@ import { dirname, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 
-export const DEFAULT_OUT = 'C:\\Projects\\ritim-yedekler\\media';
+export const DEFAULT_OUT = 'C:\\Projects\\Bireysel\\ritim-yedekler\\media';
 export const MANIFEST_PATH = '/api/backup/media-manifest';
 export const LOCAL_MANIFEST = 'manifest.json';
 const COOKIE_NAME = 'ritim_session';

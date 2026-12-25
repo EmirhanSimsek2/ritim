@@ -32,6 +32,22 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 `/incele`'nin arkasına not ekleyebilirsin. Dosyalar `.claude/skills/`, `.agents/skills/`, `.github/skills/` altında,
 üçü birebir aynı: birini değiştirirsen üçünü de değiştir. Adlarda `ö` yok, çünkü VS Code Türkçe harf kabul etmiyor.
 
+## Ajan ne kadar sorsun?
+
+| Seviye | Sormadan yapar | Sorar |
+| :--- | :--- | :--- |
+| `dikkatli` | Kod ve testler | Her commit, push, birleştirme, deploy ve belirsizlik |
+| `normal` | + commit (dalda, testler geçince), küçük kararlar | Push, birleştirme ve deploy'u sen istersin |
+| `serbest` | + push, PR, CI geçince birleştirme, deploy | Yalnızca aşağıdaki riskli işler |
+
+- **Bu sohbet için:** `serbest çalış`, `normal çalış` veya `dikkatli çalış` yaz.
+- **Kalıcı olarak:** terminalde `node C:\Projects\ai-workflow\serbestlik.mjs ritim serbest`. Geri almak için sona `normal`
+  yaz; seviye yazmazsan şu anki durumu gösterir. Proje adı yerine `hepsi` yazarsan bütün projelere uygulanır. `serbest`, push ve deploy için çıkan izin pencerelerini de kapatır; sohbette yazmak
+  o pencereleri kapatmaz. Antigravity ve Copilot yalnızca seviyeyi okur, izin pencereleri kendi ayarlarındadır.
+- **Bu projede seçtiğin (2026-12-25):** `serbest` (repo herkese açık olduğu için push'u yine sorar).
+- **Her seviyede sorar:** canlı veriyi silme, canlı veritabanı migration'ı, gizli anahtarlar, yeni paket, herkese açık repoya
+  yayın, para harcama, push edilmiş geçmişi değiştirme.
+
 ## Örnek akış
 
 1. **Claude Code:** `/gorev okuma formuna günlük sayfa hedefi ekle`
@@ -64,7 +80,7 @@ Denemelerini istersen görevde açıkça söyle: `/gorev … tarayıcıda da tes
 
 ## Git ve GitHub: ne ne demek?
 
-Sıra: **commit → push → pull request → merge → deploy**. Her adım ayrıdır; sen istemeden bir sonrakine geçilmez.
+Sıra: **commit → push → pull request → merge → deploy**. Her adım ayrıdır; hangisinin sormadan yapılacağını serbestlik seviyesi belirler.
 
 | Terim | Ne yapar | Yazacağın |
 | :--- | :--- | :--- |
@@ -87,7 +103,7 @@ işte `commit et` ve `pushla` yeterli.
 
 - **Sormadan yapar:** dosya düzenleme (`src/`, `worker/`, `tests/`, `docs/`, `public/`, `scripts/`), testler, build,
   `git add` / `commit`, dal açma.
-- **Sorar:** `git push`, `npm install`, deploy, `wrangler` komutları, migration / `package.json` / `_headers` değişikliği.
+- **Sorar:** `git push` (`serbest` komutunu çalıştırınca pencere çıkmaz), `npm install`, deploy, `wrangler` komutları, migration / `package.json` / `_headers` değişikliği.
 - **Asla yapmaz:** `wrangler secret`, zorla push, `git reset --hard`, `rm -rf`, `.dev.vars` / `.env` okuma.
 - Antigravity bu ayarları okumuyor. Onda aynı yasakları kendi ayarlarından ayrıca gir.
 
@@ -95,6 +111,6 @@ işte `commit et` ve `pushla` yeterli.
 
 - İki ajan aynı anda dosya yazmasın. Biri bitirince öbürüne geç.
 - Deploy sırası: yedek → migration (varsa) → deploy. Ajan bunu kendisi uyguluyor, yine de onay verirken kontrol et.
-- Yedekler `C:\Projects\ritim-yedekler\` klasöründe. JSON dışa aktarımı ve R2 medya yedeği senin giriş bilgini
+- Yedekler `C:\Projects\Bireysel\ritim-yedekler\` klasöründe. JSON dışa aktarımı ve R2 medya yedeği senin giriş bilgini
   istediği için onları sen alıyorsun.
 - Ajanın yazdığı `TASK.md` / `REPORT.md` her görevde baştan yazılıyor. Eskileri `git log`'da duruyor.
