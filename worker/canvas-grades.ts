@@ -1,6 +1,8 @@
 import type { CanvasGradeCourse, CanvasGradeItem, CanvasGradesPayload, NewCanvasGrade } from '../src/lib/grades.ts';
 import { computeGradebook } from '../src/lib/grades.ts';
 import { CanvasError, createCanvasClient, localTime, type CanvasEnv } from './canvas-client.ts';
+import { isDropped } from '../src/lib/academic.ts';
+import type { AcademicCourse } from '../src/lib/academic-schema.ts';
 import { loadMeta, registerMcpTool } from './mcp.ts';
 import { isVapidConfigured, readPrefs, sendPushToAll, type PushEnv } from './push.ts';
 import { recordJob } from './job-status.ts';
@@ -224,6 +226,19 @@ function ignoredCourses(env: CanvasGradesEnv): (course: CanvasGradeCourse) => bo
   };
 }
 
+/** Courses marked "I dropped this course" in the Academic tab; Canvas codes carry a section ("EE101-S1"). */
+async function droppedCourses(env: CanvasGradesEnv): Promise<(course: CanvasGradeCourse) => boolean> {
+  const row = await env.DB.prepare("SELECT json_extract(config,'$.academic.courses') AS courses FROM tracker_meta WHERE id='owner'").first<{
+    courses: string | null;
+  }>();
+  const courses = JSON.parse(row?.courses ?? '[]') as AcademicCourse[];
+  const patterns = courses
+    .filter(isDropped)
+    .flatMap((course) => [course.code, course.takenAs].filter(Boolean))
+    .map((code) => new RegExp(`^${[...code].join('\\s*')}(?![A-Z0-9])`, 'i'));
+  return ({ code }) => patterns.some((pattern) => pattern.test(code.trim()));
+}
+
 /** A course Canvas failed to return keeps its last known grades instead of vanishing from the page. */
 function keepFailedCourses(fresh: CanvasGradesResult, cached: ServerGradesCache | null): CanvasGradesResult {
   const failed = new Set(fresh.errors.map((item) => item.courseId));
@@ -274,6 +289,7 @@ async function syncCanvasGrades(
     nowMs,
   );
   const isIgnored = ignoredCourses(env);
+  const isLeft = await droppedCourses(env);
 
   const { results: storedRows } = await env.DB.prepare(
     'SELECT state_key, graded_at FROM canvas_grade_notification_state',
@@ -287,11 +303,13 @@ async function syncCanvasGrades(
 
   for (const course of fresh.courses) {
     if (isIgnored(course)) continue;
+    // Recorded as seen without a push, so undoing the drop does not send the old grades at once.
+    const silent = isLeft(course);
     for (const item of course.items) {
       if (!item.gradedAt) continue;
       const key = `${course.id}:${item.id}`;
       current.push({ key, gradedAt: item.gradedAt });
-      if (!firstRun && stored.get(key) !== item.gradedAt && typeof item.score === 'number') {
+      if (!firstRun && !silent && stored.get(key) !== item.gradedAt && typeof item.score === 'number') {
         if (nowMs - Date.parse(item.gradedAt) > PUSH_RETRY_MS) expired.add(key);
         changed.push({
           courseId: course.id,

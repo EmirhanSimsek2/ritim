@@ -50,6 +50,12 @@
 .academic-status[data-status='passed'] { color: var(--green); border-color: var(--accent-line); }
 .academic-status[data-status='taking'] { color: var(--ink); border-color: var(--accent-line); background: var(--light); }
 .academic-status[data-status='failed'] { color: var(--danger-text); border-color: var(--danger-text); }
+.academic-drop { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 4px; }
+.academic-drop small { flex-basis: 100%; }
+.academic-drop .text-button { min-height: 28px; padding: 2px 0; font-size: 12px; }
+@media (max-width: 760px), (pointer: coarse) {
+  .academic-drop button { min-height: 44px; }
+}
 .academic-status[data-status='notTaken'] { color: var(--muted); }
 
 .academic-editor { display: flex; flex-direction: column; gap: 6px; }

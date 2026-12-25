@@ -37,6 +37,7 @@ export function academicStatusPayload(academic: Academic | undefined) {
       status: courseStatus(c),
       grade: latestGraded(c)?.grade ?? null,
       term: latest?.term ?? null,
+      dropped: latest?.dropped || undefined,
       takenAs: c.takenAs || null,
       attempts: c.attempts,
       prereqs: c.prereqs,

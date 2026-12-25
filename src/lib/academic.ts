@@ -52,6 +52,28 @@ export function latestAttempt(course: AcademicCourse): CourseAttempt | null {
   return course.attempts.at(-1) ?? null;
 }
 
+/** Left this term ("Dersi bıraktım"). Taking the course again adds a newer attempt, which ends this state. */
+export function isDropped(course: AcademicCourse): boolean {
+  return latestAttempt(course)?.dropped === true;
+}
+
+const withLatest = (academic: Academic, id: string, attempt: (latest: CourseAttempt) => CourseAttempt): Academic => ({
+  ...academic,
+  courses: academic.courses.map((c) =>
+    c.id === id && c.attempts.length ? { ...c, attempts: [...c.attempts.slice(0, -1), attempt(c.attempts.at(-1)!)] } : c,
+  ),
+});
+
+/** Ends the attempt in progress with F and removes the course from the GPA scenario. */
+export function dropCourse(academic: Academic, id: string): Academic {
+  const { [id]: _removed, ...simulation } = academic.simulation;
+  return withLatest({ ...academic, simulation }, id, (a) => (a.grade === null ? { ...a, grade: 'F', dropped: true } : a));
+}
+
+export function undoDrop(academic: Academic, id: string): Academic {
+  return withLatest(academic, id, (a) => (a.dropped ? { term: a.term, grade: null } : a));
+}
+
 /** Latest attempt with a GPA-relevant letter (graded), ignoring an attempt still in progress. */
 export function latestGraded(course: AcademicCourse): CourseAttempt | null {
   for (let i = course.attempts.length - 1; i >= 0; i--) {
