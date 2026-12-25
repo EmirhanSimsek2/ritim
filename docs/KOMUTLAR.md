@@ -41,7 +41,7 @@ aynı çalışır; `/` yazınca listede çıkar. Komutun arkasına yazdığın m
 | `serbest` | + push (açık repoya da), PR, CI geçince birleştirme, yedek alıp migration, deploy | Yalnızca aşağıdaki riskli işler |
 
 - **Bu sohbet için:** `serbest çalış`, `normal çalış` veya `dikkatli çalış` yaz.
-- **Kalıcı olarak:** terminalde `node C:\Projects\ai-workflow\serbestlik.mjs ritim serbest`. Geri almak için sona `normal`
+- **Kalıcı olarak:** terminalde `node C:\Projects\Bireysel\ai-workflow\serbestlik.mjs ritim serbest`. Geri almak için sona `normal`
   yaz; seviye yazmazsan şu anki durumu gösterir. Proje adı yerine `hepsi` yazarsan bütün projelere uygulanır. `serbest`, push, deploy ve `wrangler` için çıkan izin pencerelerini de kapatır; sohbette yazmak
   o pencereleri kapatmaz. Antigravity ve Copilot yalnızca seviyeyi okur, izin pencereleri kendi ayarlarındadır.
 - **Bu projede seçtiğin (2026-12-25):** `serbest`.
