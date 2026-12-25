@@ -23,9 +23,9 @@ Veri güvenliği, sunucu ve zod 4 düzeltmeleri geldi; menü, Günüm ve Ayarlar
 3. Ayarlar'da "Verilerimi indir" altındaki boyut satırını gör.
 
 ## Risks / open questions
-- `CANVAS_IGNORED_COURSES` must be in the local `wrangler.jsonc` before deploying; the dropped course is no longer in the code.
+- Deployed as `299f8b24`. The user's local `wrangler.jsonc` still needs `CANVAS_IGNORED_COURSES`, or the next deploy from that PC drops it.
 - Left out: the first branch's navigation, My day and Settings layout, 11 px desktop minimum, focus trap merge and file splits.
-- Live has a third, ignored cron (`30 * * * *`). Worker CPU time and `restore:media` were not tried on Cloudflare.
+- Worker CPU time and `restore:media` were not tried on Cloudflare.
 
 ## Next step
-Take the SQL backup and deploy this branch.
+User: try the steps above on live, then merge the branch into `main`.
