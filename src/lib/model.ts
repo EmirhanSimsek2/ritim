@@ -234,13 +234,18 @@ export const projectSpaceSchema = z.object({
 });
 export type ProjectSpace = z.infer<typeof projectSpaceSchema>;
 
+/** Records keyed by date keep the readable message instead of zod's "Invalid key in record". */
+export const dateKeyError = {
+  error: (issue: { code?: string }) => (issue.code === 'invalid_key' ? 'Geçerli bir tarih gir.' : undefined),
+};
+
 export const stateSchema = z.object({
   schema: z.literal(1),
   startedOn: dateSchema,
   entries: z.array(entrySchema).max(50000),
-  days: z.record(dateSchema, daySchema),
+  days: z.record(dateSchema, daySchema, dateKeyError),
   habits: z.array(habitSchema).max(50).default([]),
-  habitDays: z.record(dateSchema, habitDaySchema).default({}),
+  habitDays: z.record(dateSchema, habitDaySchema, dateKeyError).default({}),
   jars: z
     .array(legacyJarSchema)
     .max(30)

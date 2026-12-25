@@ -24,7 +24,7 @@
     "react": "19.2.6",
     "react-dom": "19.2.6",
     "lucide-react": "1.31.0",
-    "zod": "3.25.76",
+    "zod": "4.6.6",
     "@tiptap/core": "3.35.1",
     "@tiptap/react": "3.35.1",
     "@tiptap/pm": "3.35.1",
