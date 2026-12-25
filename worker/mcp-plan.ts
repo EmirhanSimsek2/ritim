@@ -9,8 +9,8 @@ import { registerMcpTool } from './mcp.ts';
 
 const STATUS_PAST_DAYS = 7;
 const MAX_LIST_DAYS = 31;
-const CATEGORIES = blockSchema.innerType().innerType().shape.category.options;
-const STATUSES = blockSchema.innerType().innerType().shape.status.options;
+const CATEGORIES = blockSchema.shape.category.options;
+const STATUSES = blockSchema.shape.status.options;
 
 const json = (data: unknown) => [{ type: 'text' as const, text: JSON.stringify(data, null, 2) }];
 
