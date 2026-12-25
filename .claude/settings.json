@@ -39,14 +39,14 @@
     "ask": [
       "Bash(npm install *)",
       "Bash(npm run dev *)",
-      "Bash(wrangler *)",
-      "Bash(npx wrangler *)",
       "Edit(./migrations/**)",
       "Write(./migrations/**)",
       "Edit(./public/_headers)",
       "Write(./public/_headers)",
       "Edit(./package.json)",
-      "Write(./package.json)"
+      "Write(./package.json)",
+      "Bash(*wrangler* delete*)",
+      "PowerShell(*wrangler* delete*)"
     ],
     "deny": [
       "Bash(wrangler secret*)",
