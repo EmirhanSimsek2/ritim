@@ -1,6 +1,6 @@
 import { resolveCourses } from '../src/lib/academics.ts';
 import { istanbulDate, matchRitimCourse } from '../src/lib/canvas-announcements.ts';
-import { canvasPostKey, parseCanvasMail } from '../src/lib/canvas-mail.ts';
+import { canvasPostKey, isMailCopy, parseCanvasMail } from '../src/lib/canvas-mail.ts';
 import { leftCourseFilter } from '../src/lib/course-filter.ts';
 import {
   clampPastUrgency,
@@ -54,11 +54,6 @@ const MAX_RECENT_RESOLVED = 20;
  * Metin farklıysa (ör. "Re:" ile gelen tarih düzeltmesi) yeni öneridir.
  */
 const REPEAT_WINDOW_MS = 48 * 3_600_000;
-/**
- * Canvas mails an announcement a minute or two after posting it; the scan reads the same post from the API. Kept short:
- * a correction posted later under the same title is news.
- */
-const CANVAS_COPY_WINDOW_MS = 30 * 60_000;
 /** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
 const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
 const RESOLVE_ROUTE = /^\/api\/mail-suggestions\/([A-Za-z0-9_-]{1,100})\/resolve$/;
@@ -345,7 +340,9 @@ export async function ingestSuggestionItems(
       postKey &&
       posts.some(
         (p) =>
-          p.source !== options.source && p.key === postKey && Math.abs(p.receivedAt - item.receivedAt) <= CANVAS_COPY_WINDOW_MS,
+          p.source !== options.source &&
+          p.key === postKey &&
+          (options.source === 'mail' ? isMailCopy(p.receivedAt, item.receivedAt) : isMailCopy(item.receivedAt, p.receivedAt)),
       )
     ) {
       result.duplicates++;

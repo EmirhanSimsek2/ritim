@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { keepCanvasSuggestion } from '../src/lib/canvas-announcements.ts';
-import { canvasPostKey, parseCanvasMail } from '../src/lib/canvas-mail.ts';
+import { canvasPostKey, isMailCopy, parseCanvasMail } from '../src/lib/canvas-mail.ts';
 import { droppedCourseFilter, ignoredCourseFilter } from '../src/lib/course-filter.ts';
 import { buildReminderQueue, collectReminderEvents, DEFAULT_EVENT_REMINDERS, istanbulMs } from '../src/lib/event-reminders.ts';
 import { extractDatesFromText, matchCourseFromText, parseAiSuggestionJson, preFilterEmail } from '../src/lib/mail-suggestions.ts';
@@ -159,6 +159,10 @@ test('canvas mail: course and title from sender and subject', () => {
   assert.equal(canvasPostKey('mail', `${LA} <canvas@agu.edu.tr>`, `Quiz 3 review: ${LA}`), canvasPostKey('canvas', `${LA} · Hoca`, 'Quiz 3 review'));
 });
 
+test('a mail copy comes up to 24 h after the post, never before it', () => {
+  assert.deepEqual([-10, -1, 1, 752, 1441].map((m) => isMailCopy(0, m * MIN)), [false, true, true, true, false]);
+});
+
 test('the same Canvas post by mail and by scan is one card, whichever comes first; a later correction is a new one', async () => {
   const posted = Date.parse(POSTED);
   const copy = mail('m1', `${LA} <canvas@agu.edu.tr>`, `Quiz 3: ${LA}`, `${QUIZ}\nView announcement | Update your notification settings`, posted + MIN);
@@ -168,6 +172,16 @@ test('the same Canvas post by mail and by scan is one card, whichever comes firs
     assert.equal((await ingestSuggestionItems(mailFirst.env, [copy], mailOptions, NOW.valueOf())).created, 1);
     assert.equal((await runCanvasAnnouncementScan(mailFirst.env, { now: NOW, fetchImpl: mailFirst.fetchImpl })).created, 0);
     assert.deepEqual(mailFirst.rows().map((r) => [r.source, r.course_id]), [['mail', 'la']]);
+    // Posted again after that mail, with another day: news, although the old mail has the same title.
+    const corrected = [ann(3, 406, 'Quiz 3', 'The quiz is on December 18.', '2026-12-12T06:00:00Z')];
+    const next = await setup({ anns: corrected });
+    try {
+      await ingestSuggestionItems(next.env, [copy], mailOptions, NOW.valueOf());
+      await runCanvasAnnouncementScan(next.env, { now: new Date('2026-12-12T07:30:00Z'), fetchImpl: next.fetchImpl });
+      assert.deepEqual(next.rows().map((r) => [r.source, r.start_date]), [['mail', '2026-12-17'], ['canvas', '2026-12-18']]);
+    } finally {
+      next.close();
+    }
   } finally {
     mailFirst.close();
   }
@@ -175,8 +189,10 @@ test('the same Canvas post by mail and by scan is one card, whichever comes firs
   const scanFirst = await setup({ anns: [ann(2, 406, 'Quiz 3', QUIZ, POSTED)] });
   try {
     assert.equal((await runCanvasAnnouncementScan(scanFirst.env, { now: NOW, fetchImpl: scanFirst.fetchImpl })).created, 1);
-    const later = { ...copy, messageId: 'm2', body: 'The quiz is on December 18.', receivedAt: posted + 120 * MIN };
-    const res = await ingestSuggestionItems(scanFirst.env, [copy, later], mailOptions, NOW.valueOf());
+    // The school's mail server can be hours late.
+    const late = { ...copy, receivedAt: posted + 752 * MIN };
+    const later = { ...copy, messageId: 'm2', body: 'The quiz is on December 18.', receivedAt: posted + 1500 * MIN };
+    const res = await ingestSuggestionItems(scanFirst.env, [late, later], mailOptions, posted + 1500 * MIN);
     assert.deepEqual([res.duplicates, res.created], [1, 1]);
     assert.deepEqual(scanFirst.rows().map((r) => [r.source, r.start_date]), [['canvas', '2026-12-17'], ['mail', '2026-12-18']]);
   } finally {

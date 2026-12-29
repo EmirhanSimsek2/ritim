@@ -30,3 +30,14 @@ export function canvasPostKey(source: 'mail' | 'canvas', sender: string, subject
   const title = post?.title ? norm(post.title) : '';
   return post && title ? `${norm(post.course)}|${title}` : null;
 }
+
+const CLOCK_SKEW_MS = 5 * 60_000;
+const MAIL_DELAY_MS = 24 * 3_600_000;
+
+/**
+ * Could this mail be the copy of a post with the same key? A copy arrives after the post: usually within a minute, but
+ * the school's mail server has taken 12 hours. A post newer than the mail is news (a correction under the same title);
+ * a correction whose mail is taken for a late copy still gets its card from the scan.
+ */
+export const isMailCopy = (postedAt: number, mailedAt: number): boolean =>
+  mailedAt >= postedAt - CLOCK_SKEW_MS && mailedAt <= postedAt + MAIL_DELAY_MS;
