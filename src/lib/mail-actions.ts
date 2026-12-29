@@ -39,13 +39,23 @@ export function mailSuggestionActions(
 /** Where a push about one suggestion leads: the Courses page at that card (read by `suggestionFromSearch`). */
 export const suggestionUrl = (id: string) => `/?bolum=dersler&oneri=${encodeURIComponent(id)}`;
 
-export type SuggestionAction = 'add-exam' | 'add-note' | 'add-to-plan' | 'open-project' | 'cross-day' | 'cross-week';
+export type SuggestionAction = 'add-exam' | 'update-exam' | 'add-note' | 'add-to-plan' | 'open-project' | 'cross-day' | 'cross-week';
 
 /**
  * The buttons of a card, the main one first: exams go to the exam list, a cancellation crosses out that day, a deadline
- * goes to the plan. Crossing a whole week is offered only when the message names no day.
+ * goes to the plan. Crossing a whole week is offered only when the message names no day. `listed`: the exam is in the
+ * list already, so that entry is updated; adding a separate one moves to the end.
  */
 export function suggestionButtons(
+  suggestion: Pick<MailSuggestion, 'kind' | 'courseId' | 'startDate' | 'endDate'>,
+  slots: readonly Pick<ScheduleSlot, 'id' | 'courseId' | 'weekday'>[],
+  listed = false,
+): SuggestionAction[] {
+  const actions = kindButtons(suggestion, slots);
+  return listed ? [...actions.map((a) => (a === 'add-exam' ? 'update-exam' : a)), 'add-exam'] : actions;
+}
+
+function kindButtons(
   suggestion: Pick<MailSuggestion, 'kind' | 'courseId' | 'startDate' | 'endDate'>,
   slots: readonly Pick<ScheduleSlot, 'id' | 'courseId' | 'weekday'>[],
 ): SuggestionAction[] {

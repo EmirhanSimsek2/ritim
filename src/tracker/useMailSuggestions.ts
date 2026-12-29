@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { INTL_LOCALES, useLocale, useLocalizeText, useT } from '../i18n/index.ts';
 import { activeCourses, skipCourseSlotsForWeek, skipCourseSlotsOnDays } from '../lib/academics';
 import { fetchJson } from '../lib/api';
+import { listedExamFor, withSuggestion } from '../lib/listed-exam';
 import { buildMailPlanBlock, isMailSyncSilent, isPastSuggestion } from '../lib/mail-actions';
 import type { MailSuggestion } from '../lib/mail-suggestions';
 import { resolveMailSuggestionRemote } from '../lib/mail-suggestions-api';
@@ -279,6 +280,14 @@ export function useMailSuggestions({
       focusTime,
     });
   }
+  /** The exam is in the list already: that entry opens with what the message adds, nothing is added twice. */
+  function updateExamFromMail(suggestion: MailSuggestion, focusTime = false) {
+    if (isOffline) return;
+    const listed = listedExamFor(suggestion, latest.current.data!.exams, today());
+    if (!listed) return openExamFromMail(suggestion, focusTime);
+    setError('');
+    setModal({ type: 'exam', exam: withSuggestion(listed, suggestion), fromMailId: suggestion.id, focusTime });
+  }
   async function saveNoteFromMail(suggestion: MailSuggestion) {
     if (isOffline || mailBusyId === suggestion.id) return;
     const lines = [
@@ -323,6 +332,7 @@ export function useMailSuggestions({
     openProjectFromMail,
     addMailToPlan,
     openExamFromMail,
+    updateExamFromMail,
     saveNoteFromMail,
     dismissMailSuggestion,
   };

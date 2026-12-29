@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import {
   CalendarClock,
   CalendarDays,
+  CalendarCheck2,
   CalendarPlus,
   CalendarX2,
   ChevronDown,
@@ -14,7 +15,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Course, ScheduleSlot } from '../lib/academics';
-import { formatDate, shiftDate, today, weekStart } from '../lib/model';
+import { isRange } from '../lib/exam-range.ts';
+import { formatDate, shiftDate, today, weekStart, type Exam } from '../lib/model';
 import type { MailSuggestion, MailSuggestionKind } from '../lib/mail-suggestions';
 import { planDayChoices, suggestionButtons, type SuggestionAction } from '../lib/mail-actions';
 import { gmailSearchUrl } from '../lib/mail-link.ts';
@@ -23,6 +25,8 @@ import { INTL_LOCALES, useLocale, useT, type MessageKey } from '../i18n/index.ts
 
 export type SuggestionHandlers = {
   onAddExam: (suggestion: MailSuggestion) => void;
+  /** Opens the entry of the exam list that this card is about. */
+  onUpdateExam?: (suggestion: MailSuggestion) => void;
   /** Opens the exam form at its time field. */
   onAddTime?: (suggestion: MailSuggestion) => void;
   onAddNote: (suggestion: MailSuggestion) => void;
@@ -36,6 +40,8 @@ export type SuggestionHandlers = {
 type Props = SuggestionHandlers & {
   item: MailSuggestion;
   course: Course | null;
+  /** The same exam in the exam list, if it is there. */
+  listed?: Exam | null;
   slots: readonly ScheduleSlot[];
   mailAccount: string;
   disabled: boolean;
@@ -54,6 +60,7 @@ const KIND_KEY: Record<MailSuggestionKind, MessageKey> = {
 
 const ACTION: Record<SuggestionAction, { icon: LucideIcon; label: MessageKey }> = {
   'add-exam': { icon: CalendarPlus, label: 'mail.actionAddExam' },
+  'update-exam': { icon: CalendarCheck2, label: 'mail.actionUpdateExam' },
   'add-note': { icon: StickyNote, label: 'mail.actionAddNote' },
   'add-to-plan': { icon: CalendarClock, label: 'mail.actionAddToPlan' },
   'open-project': { icon: FolderPlus, label: 'mail.actionOpenProject' },
@@ -66,10 +73,12 @@ export const suggestionElementId = (id: string) => `suggestion-${id}`;
 /** Date with time, and the place, on their own line; what an exam or deadline lacks is said, not left out. */
 function WhenRow({
   item,
+  listed,
   disabled,
   onAddTime,
 }: {
   item: MailSuggestion;
+  listed: Exam | null;
   disabled: boolean;
   onAddTime?: (suggestion: MailSuggestion) => void;
 }) {
@@ -82,8 +91,12 @@ function WhenRow({
       ? `${formatDate(item.startDate, false, intl)} – ${formatDate(item.endDate, false, intl)}`
       : formatDate(item.startDate, false, intl)
     : null;
-  const missing = dated && (!item.startDate || !item.startTime);
-  if (!date && !place && !missing) return null;
+  const day = item.startDate || (listed && !isRange(listed) && listed.start);
+  const missing = dated && (!day || !(item.startTime || listed?.time));
+  if (!date && !place && !missing && !listed) return null;
+  const listedDays = listed?.start
+    ? [formatDate(listed.start, false, intl), isRange(listed) && formatDate(listed.end, false, intl)].filter(Boolean).join(' – ')
+    : '';
   return (
     <div className="mail-suggestion-when" data-testid="mail-suggestion-when">
       {date && (
@@ -95,7 +108,7 @@ function WhenRow({
       {missing && onAddTime && (
         <button type="button" className="text-button" disabled={disabled} onClick={() => onAddTime(item)}>
           <Clock3 size={14} aria-hidden="true" />
-          {t(item.startDate ? 'mail.addTime' : 'mail.addDate')}
+          {t(day ? 'mail.addTime' : 'mail.addDate')}
         </button>
       )}
       {place ? (
@@ -110,6 +123,12 @@ function WhenRow({
             {t('mail.placeMissing')}
           </span>
         )
+      )}
+      {listed && (
+        <span className="mail-when-listed" data-testid="mail-suggestion-listed">
+          <CalendarCheck2 size={14} aria-hidden="true" />
+          {t('mail.listed', { exam: [listed.label, listedDays, listed.time].filter(Boolean).join(' · ') })}
+        </span>
       )}
     </div>
   );
@@ -164,12 +183,14 @@ function PlanDayPicker({
 export default function MailSuggestionItem({
   item,
   course,
+  listed = null,
   slots,
   mailAccount,
   disabled,
   past = false,
   highlighted = false,
   onAddExam,
+  onUpdateExam,
   onAddTime,
   onAddNote,
   onDismiss,
@@ -190,13 +211,14 @@ export default function MailSuggestionItem({
 
   const run: Record<SuggestionAction, (() => void) | undefined> = {
     'add-exam': () => onAddExam(item),
+    'update-exam': onUpdateExam && (() => onUpdateExam(item)),
     'add-note': () => onAddNote(item),
     'add-to-plan': onAddToPlan && (() => setPicking((open) => !open)),
     'open-project': onOpenProject && (() => onOpenProject(item)),
     'cross-day': onCrossDay && (() => onCrossDay(item)),
     'cross-week': onCrossWeek && (() => onCrossWeek(item)),
   };
-  const [main, ...more] = suggestionButtons(item, slots).filter((action) => run[action]);
+  const [main, ...more] = suggestionButtons(item, slots, Boolean(listed && onUpdateExam)).filter((action) => run[action]);
   const button = (action: SuggestionAction, className: string) => {
     const { icon: Icon, label } = ACTION[action];
     const picker = action === 'add-to-plan' ? { 'aria-expanded': picking, 'aria-controls': pickerId } : {};
@@ -211,7 +233,9 @@ export default function MailSuggestionItem({
         {...picker}
       >
         <Icon size={15} aria-hidden="true" />
-        {action === 'cross-week' ? t(label, { date: formatDate(weekStart(today()), false, intl) }) : t(label)}
+        {action === 'cross-week'
+          ? t(label, { date: formatDate(weekStart(today()), false, intl) })
+          : t(action === 'add-exam' && listed && onUpdateExam ? 'mail.actionAddSeparate' : label)}
       </button>
     );
   };
@@ -230,7 +254,7 @@ export default function MailSuggestionItem({
       </div>
 
       <h3 className="mail-suggestion-title">{item.title}</h3>
-      <WhenRow item={item} disabled={disabled} onAddTime={onAddTime} />
+      <WhenRow item={item} listed={listed} disabled={disabled} onAddTime={onAddTime} />
       {item.summary && <p className="mail-suggestion-summary">{item.summary}</p>}
       {(item.sender || item.subject) && (
         <p className="mail-suggestion-source">

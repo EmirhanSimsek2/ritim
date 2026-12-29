@@ -747,7 +747,9 @@ export default function Tracker({
                         busyId={mail.mailBusyId}
                         focus={suggestionFocus}
                         onAddExam={mail.openExamFromMail}
-                        onAddTime={(s) => mail.openExamFromMail(s, true)}
+                        exams={state.exams}
+                        onUpdateExam={mail.updateExamFromMail}
+                        onAddTime={(s) => mail.updateExamFromMail(s, true)}
                         onAddNote={mail.saveNoteFromMail}
                         onDismiss={mail.dismissMailSuggestion}
                         scheduleSlots={state.scheduleSlots ?? []}
