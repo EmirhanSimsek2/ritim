@@ -20,7 +20,7 @@ export type Modal =
   | { type: 'day' }
   | { type: 'reading' }
   | { type: 'goals' }
-  | { type: 'exam'; exam?: Exam; draft?: Partial<Exam>; fromMailId?: string }
+  | { type: 'exam'; exam?: Exam; draft?: Partial<Exam>; fromMailId?: string; focusTime?: boolean }
   | { type: 'activities' }
   /** `tabs`: the names that do not fit in the top menu; phones list every secondary tab. */
   | { type: 'navigation'; tabs?: string[] }
@@ -218,6 +218,7 @@ export default function TrackerModal({
             state={state}
             exam={modal.exam}
             draft={modal.draft}
+            focusTime={modal.focusTime}
             saving={saving || readOnly}
             submit={handlers.submitExam}
             onDelete={handlers.deleteExam}

@@ -62,6 +62,7 @@ import { useAppearanceSync } from './tracker/useAppearanceSync';
 import { trackerNotifications, useNotificationCenter } from './tracker/useNotificationCenter';
 import { useQuickCapture, type QuickOverlay } from './tracker/useQuickCapture';
 import { useMailSuggestions } from './tracker/useMailSuggestions';
+import { useSuggestionFocus } from './tracker/useSuggestionFocus';
 import { useProjectActions } from './tracker/useProjectActions';
 import { useTimerActions } from './tracker/useTimerActions';
 import { useEntryForms } from './tracker/useEntryForms';
@@ -132,6 +133,7 @@ export default function Tracker({
   const topMenu = useMediaQuery(TOP_MENU_QUERY, true);
   // The address changes with the open tab; "reset demo" needs the one the page was opened with.
   const [openedSearch] = useState(() => location.search);
+  const { suggestionFocus, focusSuggestion, clearSuggestionFocus } = useSuggestionFocus(openedSearch);
   const [tab, setTab] = useState(() => targetOf(placeFromSearch(openedSearch)).tab),
     [demoResetKey, setDemoResetKey] = useState(0),
     [date, setDate] = useState(today),
@@ -207,6 +209,7 @@ export default function Tracker({
   function openPlace(next: Place) {
     const target = targetOf(next);
     if (target.tab !== 'projects') setFocusProjectId(null);
+    if (target.tab !== 'courses') clearSuggestionFocus();
     setTab(target.tab);
     setGradesSection(target.gradesSection);
     closeModal();
@@ -417,6 +420,7 @@ export default function Tracker({
     if (action.kind === 'navigate') {
       if (action.settingsGroup) requestSettingsGroup(action.settingsGroup);
       navigate(action.tab);
+      if (action.suggestionId) focusSuggestion(action.suggestionId);
     } else if (action.kind === 'reading') {
       changeDate(currentDay);
       navigate('today');
@@ -675,6 +679,7 @@ export default function Tracker({
           )}
           {tab === 'today' && (
             <TodayView
+              demo={demo}
               state={state}
               date={date}
               day={day}
@@ -740,14 +745,17 @@ export default function Tracker({
                         courses={allCourses}
                         readOnly={isOffline}
                         busyId={mail.mailBusyId}
+                        focus={suggestionFocus}
                         onAddExam={mail.openExamFromMail}
+                        onAddTime={(s) => mail.openExamFromMail(s, true)}
                         onAddNote={mail.saveNoteFromMail}
                         onDismiss={mail.dismissMailSuggestion}
                         scheduleSlots={state.scheduleSlots ?? []}
                         recentResolved={mail.mailResolved}
+                        onCrossDay={(s) => void mail.crossDayFromMail(s)}
                         onCrossWeek={(s) => void mail.crossWeekFromMail(s)}
                         onOpenProject={(s) => void mail.openProjectFromMail(s)}
-                        onAddToPlan={(s) => void mail.addMailToPlan(s)}
+                        onAddToPlan={(s, day) => void mail.addMailToPlan(s, day)}
                         onUndo={(s) => void mail.undoMailSuggestion(s)}
                       />
                     </Suspense>

@@ -1,5 +1,7 @@
 // v3.1 Paket 4: öneri kartı aksiyonları ve sessiz durma uyarısı. Ağır mail-suggestions.ts'ten (regex, AI
 // ayrıştırıcı, Apps Script şablonu) ayrı tutulur ki ilk açılış paketine (Tracker) yalnızca bu küçük kısım girsin.
+import { hasCourseOnDays, type ScheduleSlot } from './academics.ts';
+import { shiftDate } from './model.ts';
 import type { TimeBlock } from './timeline.ts';
 import type { MailSuggestion } from './mail-suggestions.ts';
 
@@ -34,7 +36,49 @@ export function mailSuggestionActions(
   };
 }
 
-/** Son tarih önerisinden bugünkü Gün Planına esnek 45 dk blok (Projeler'deki "plana ekle" ile aynı biçim). */
+/** Where a push about one suggestion leads: the Courses page at that card (read by `suggestionFromSearch`). */
+export const suggestionUrl = (id: string) => `/?bolum=dersler&oneri=${encodeURIComponent(id)}`;
+
+export type SuggestionAction = 'add-exam' | 'add-note' | 'add-to-plan' | 'open-project' | 'cross-day' | 'cross-week';
+
+/**
+ * The buttons of a card, the main one first: exams go to the exam list, a cancellation crosses out that day, a deadline
+ * goes to the plan. Crossing a whole week is offered only when the message names no day.
+ */
+export function suggestionButtons(
+  suggestion: Pick<MailSuggestion, 'kind' | 'courseId' | 'startDate' | 'endDate'>,
+  slots: readonly Pick<ScheduleSlot, 'id' | 'courseId' | 'weekday'>[],
+): SuggestionAction[] {
+  const { kind, courseId, startDate, endDate } = suggestion;
+  if (kind === 'exam') return ['add-exam', 'add-note'];
+  if (kind === 'deadline') return ['add-to-plan', 'add-exam', 'open-project', 'add-note'];
+  if (kind === 'cancellation' && courseId) {
+    if (startDate && hasCourseOnDays(slots, courseId, startDate, endDate ?? startDate)) {
+      return ['cross-day', 'add-note', 'add-exam'];
+    }
+    if (!startDate && mailSuggestionActions(suggestion, slots).crossWeek) return ['add-note', 'cross-week', 'add-exam'];
+  }
+  return ['add-note', 'add-exam'];
+}
+
+/** The last day the suggestion talks about has passed; one without a date never counts as past. */
+export function isPastSuggestion(suggestion: Pick<MailSuggestion, 'startDate' | 'endDate'>, today: string): boolean {
+  const last = [suggestion.startDate, suggestion.endDate].filter(Boolean).sort().at(-1);
+  return Boolean(last && last < today);
+}
+
+/** Days offered for "Add to plan": today, tomorrow and the day before the due date, never one after it. */
+export function planDayChoices(today: string, due: string | null): string[] {
+  const days = [today, shiftDate(today, 1)];
+  if (due && due >= today) {
+    const before = shiftDate(due, -1);
+    if (before > days[1]) days.push(before);
+    return days.filter((day) => day <= due);
+  }
+  return days;
+}
+
+/** Son tarih önerisinden seçilen günün Gün Planına esnek 45 dk blok (Projeler'deki "plana ekle" ile aynı biçim). */
 export function buildMailPlanBlock(
   suggestion: Pick<MailSuggestion, 'title' | 'summary' | 'courseId'>,
   id: string,

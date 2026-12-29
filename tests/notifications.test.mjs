@@ -55,7 +55,8 @@ test('mail: acil öneriler tek tek, diğerleri tek özet satırı; acil olmayan 
     ],
   );
   assert.equal(list[0].detail, 'DE vize ertelendi');
-  assert.deepEqual(list[0].actions[0].action, { kind: 'navigate', tab: 'courses' });
+  assert.deepEqual(list[0].actions[0].action, { kind: 'navigate', tab: 'courses', suggestionId: 'a' });
+  assert.deepEqual(list[1].actions[0].action, { kind: 'navigate', tab: 'courses' });
   assert.deepEqual(list[1].title.params, { count: 2 });
 });
 

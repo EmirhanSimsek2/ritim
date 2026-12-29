@@ -5,6 +5,7 @@ import { LocalText, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 import MorningDigestSection, { type DigestPrefs, type JobStatusView } from './MorningDigestSection';
 import EventRemindersSection from './EventRemindersSection';
+import NotificationStatusCard, { type DevicePush } from './NotificationStatusCard';
 import { forgetPushDevice, isPushSupported, rememberPushDevice, renewPushSubscription, subscribeDevice } from '../lib/push-subscription.ts';
 import { DEFAULT_EVENT_REMINDERS, type EventReminderPrefs } from '../lib/event-reminders.ts';
 
@@ -24,7 +25,7 @@ type PushConfig = {
   prefs: PushPrefs;
   subscriptionCount: number;
   canvasConfigured: boolean;
-  jobs: { canvas?: JobStatusView; digest?: JobStatusView };
+  jobs: { mail?: JobStatusView; canvas?: JobStatusView; digest?: JobStatusView };
 };
 
 const DEFAULT_DIGEST: DigestPrefs = { digestEnabled: true, digestHour: 7, digestDays: 7, canvasEnabled: true };
@@ -36,7 +37,10 @@ type Props = {
 
 export default function PushSettings({ demo, readOnly }: Props) {
   const t = useT();
+  // null until the saved settings have arrived. The form stays away until then: saving its defaults would overwrite them.
   const [config, setConfig] = useState<PushConfig | null>(null);
+  const [loadError, setLoadError] = useState('');
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [subscribed, setSubscribed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
@@ -44,7 +48,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
   const [readingEnabled, setReadingEnabled] = useState(true);
   const [readingHour, setReadingHour] = useState(21);
   const [examEnabled, setExamEnabled] = useState(true);
-  // Acil AGÜ maili push tercihi (MailSyncSettings'teki anahtarla aynı sunucu alanı: notification_prefs.mail_enabled).
+  // The only switch for pushes about urgent AGU mail (notification_prefs.mail_enabled).
   const [mailEnabled, setMailEnabled] = useState(true);
   const [gradeNotificationsEnabled, setGradeNotificationsEnabled] = useState(true);
   const [examDaysText, setExamDaysText] = useState('3, 1');
@@ -56,9 +60,14 @@ export default function PushSettings({ demo, readOnly }: Props) {
   useEffect(() => {
     if (demo) return;
     let cancelled = false;
+    setLoadError('');
     void fetchJson<PushConfig>('/api/push/config', { method: 'GET' }, t('push.errLoad'))
       .then(async ({ response, data }) => {
-        if (cancelled || !response.ok || !data.prefs) return;
+        if (cancelled) return;
+        if (!response.ok || !data.prefs) {
+          setLoadError(data.error || t('push.errLoad'));
+          return;
+        }
         const cfg: PushConfig = {
           configured: Boolean(data.configured),
           publicKey: data.publicKey ?? null,
@@ -94,11 +103,13 @@ export default function PushSettings({ demo, readOnly }: Props) {
           }
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setLoadError(t('push.errLoad'));
+      });
     return () => {
       cancelled = true;
     };
-  }, [demo, supported, t]);
+  }, [demo, supported, t, loadAttempt]);
 
   async function enablePush() {
     if (!supported || !config?.publicKey || busy || readOnly) return;
@@ -166,7 +177,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
   }
 
   async function savePrefs() {
-    if (demo || readOnly || busy) return;
+    if (demo || readOnly || busy || !config) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -197,7 +208,10 @@ export default function PushSettings({ demo, readOnly }: Props) {
         setError(data.error || t('push.errPrefs'));
         return;
       }
+      setConfig({ ...config, prefs: { ...config.prefs, canvasEnabled: digest.canvasEnabled } });
       setNotice(t('push.msgPrefsSaved'));
+    } catch {
+      setError(t('push.errPrefs'));
     } finally {
       setBusy(false);
     }
@@ -219,6 +233,8 @@ export default function PushSettings({ demo, readOnly }: Props) {
         return;
       }
       setNotice(t('push.msgTestSent', { count: data.sent ?? 0 }));
+    } catch {
+      setError(t('push.errTest'));
     } finally {
       setBusy(false);
     }
@@ -240,12 +256,24 @@ export default function PushSettings({ demo, readOnly }: Props) {
         return;
       }
       setNotice(data.reason === 'empty' ? t('push.msgDigestEmpty') : t('push.msgTestSent', { count: data.sent ?? 0 }));
+    } catch {
+      setError(t('push.errTest'));
     } finally {
       setBusy(false);
     }
   }
 
-  return (
+  const devicePush: DevicePush = !supported
+    ? 'unsupported'
+    : !config?.configured
+      ? 'not-configured'
+      : Notification.permission === 'denied'
+        ? 'denied'
+        : subscribed
+          ? 'on'
+          : 'off';
+
+  const settingsCard = (
     <section className="card" data-testid="push-settings-card">
       <div className="card-heading">
         <div>
@@ -257,11 +285,24 @@ export default function PushSettings({ demo, readOnly }: Props) {
 
       {demo ? (
         <p className="helper">{t('push.demoNote')}</p>
+      ) : !config ? (
+        loadError ? (
+          <div className="error-banner" role="alert">
+            <LocalText text={loadError} />
+            <button type="button" className="text-button" onClick={() => setLoadAttempt((n) => n + 1)}>
+              {t('shell.retry')}
+            </button>
+          </div>
+        ) : (
+          <p className="helper" role="status">
+            {t('push.loading')}
+          </p>
+        )
       ) : (
         <>
-          {!config?.configured && <p className="helper">{t('push.notConfigured')}</p>}
-          {config?.configured && !supported && <p className="helper">{t('push.unsupported')}</p>}
-          {config?.configured && supported && (
+          {!config.configured && <p className="helper">{t('push.notConfigured')}</p>}
+          {config.configured && !supported && <p className="helper">{t('push.unsupported')}</p>}
+          {config.configured && supported && (
             <div className="schedule-header-actions" style={{ marginBottom: '12px' }}>
               {subscribed ? (
                 <>
@@ -361,10 +402,10 @@ export default function PushSettings({ demo, readOnly }: Props) {
           <MorningDigestSection
             prefs={digest}
             onChange={(patch) => setDigest((current) => ({ ...current, ...patch }))}
-            canvasConfigured={config?.canvasConfigured ?? false}
-            jobs={config?.jobs ?? {}}
+            canvasConfigured={config.canvasConfigured}
+            jobs={config.jobs}
             disabled={readOnly || busy}
-            onTest={config?.configured && supported && subscribed ? () => void sendDigestTest() : undefined}
+            onTest={config.configured && supported && subscribed ? () => void sendDigestTest() : undefined}
           />
           <EventRemindersSection prefs={reminders} onChange={setReminders} disabled={readOnly || busy} />
           <div style={{ marginTop: '12px' }}>
@@ -392,5 +433,18 @@ export default function PushSettings({ demo, readOnly }: Props) {
         </>
       )}
     </section>
+  );
+  return (
+    <>
+      {config && (
+        <NotificationStatusCard
+          jobs={config.jobs}
+          canvasConfigured={config.canvasConfigured}
+          canvasEnabled={config.prefs.canvasEnabled ?? DEFAULT_DIGEST.canvasEnabled}
+          push={devicePush}
+        />
+      )}
+      {settingsCard}
+    </>
   );
 }

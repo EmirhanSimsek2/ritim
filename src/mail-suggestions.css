@@ -154,6 +154,32 @@
 .mail-recent-list small { display: block; margin-top: 2px; color: var(--muted); }
 .mail-recent-list .text-button { color: var(--green); flex-shrink: 0; }
 
+/* When and where, on their own line. */
+.mail-suggestion-when { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: 13px; color: var(--ink); }
+.mail-suggestion-when > span { display: inline-flex; align-items: center; gap: 5px; }
+.mail-suggestion-when svg { color: var(--green); }
+.mail-suggestion-when .text-button { color: var(--green); text-decoration: underline; text-underline-offset: 2px; }
+.mail-suggestion-when .mail-when-missing { color: var(--muted); }
+
+/* One main button; "More" opens the rest on its own row. */
+.mail-suggestion-actions { align-items: flex-start; }
+.mail-more > summary { list-style: none; cursor: pointer; }
+.mail-more > summary::-webkit-details-marker { display: none; }
+.mail-more[open] { flex-basis: 100%; }
+.mail-more[open] > summary svg, .mail-past[open] > summary svg { transform: rotate(180deg); }
+.mail-more-list { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.mail-plan-days { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 13px; color: var(--ink); }
+.mail-plan-days > span { flex-basis: 100%; font-weight: 550; }
+.mail-plan-days input { min-height: 41px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field-bg); color: var(--ink); }
+
+.mail-past { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.mail-past > summary { display: flex; align-items: center; gap: 6px; padding: 5px 0; list-style: none; cursor: pointer; font-size: 13px; color: var(--muted); }
+.mail-past > summary::-webkit-details-marker { display: none; }
+.mail-past > .mail-suggestion-list { margin-top: 8px; }
+
+/* The card a notification was about. */
+.mail-suggestion-item.highlighted, .mail-recent-list li.highlighted { outline: 2px solid var(--green); outline-offset: 2px; }
+
 /* Phones: supporting text is at least 12px, body text 14px. */
 @media (max-width: 720px) {
   .mail-suggestion-summary { font-size: 14px; }

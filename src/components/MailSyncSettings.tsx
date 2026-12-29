@@ -31,8 +31,6 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
   const [mailAccount, setMailAccount] = useState(readMailAccount);
   /** Last ingest with a real mail (the script's heartbeat does not count); null = not known. */
   const [lastMailAt, setLastMailAt] = useState<number | null>(null);
-  const [mailPushEnabled, setMailPushEnabled] = useState(true);
-  const [pushBusy, setPushBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createdToken, setCreatedToken] = useState<string | null>(null);
@@ -52,15 +50,8 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
       })
       .catch(() => {});
 
-    void fetchJson<{ prefs?: { mailEnabled?: boolean }; jobs?: { mail?: { lastOkAt: number | null } } }>(
-      '/api/push/config',
-      { method: 'GET' },
-      t('mailSet.errPrefs'),
-    )
+    void fetchJson<{ jobs?: { mail?: { lastOkAt: number | null } } }>('/api/push/config', { method: 'GET' }, '')
       .then(({ response, data }) => {
-        if (!cancelled && response.ok && data.prefs && typeof data.prefs.mailEnabled === 'boolean') {
-          setMailPushEnabled(data.prefs.mailEnabled);
-        }
         if (!cancelled && response.ok) setLastMailAt(data.jobs?.mail?.lastOkAt ?? null);
       })
       .catch(() => {});
@@ -122,30 +113,6 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
     }
   }
 
-  async function toggleMailPush(next: boolean) {
-    if (demo || readOnly || pushBusy) return;
-    setPushBusy(true);
-    setError('');
-    try {
-      const { response, data } = await fetchJson<{ ok?: boolean; prefs?: { mailEnabled?: boolean } }>(
-        '/api/push/prefs',
-        {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ mailEnabled: next }),
-        },
-        t('mailSet.errPrefs'),
-      );
-      if (!response.ok) {
-        setError(data.error || t('mailSet.errPrefs'));
-        return;
-      }
-      setMailPushEnabled(data.prefs?.mailEnabled ?? next);
-    } finally {
-      setPushBusy(false);
-    }
-  }
-
   const snippet = createdToken ? buildAppsScriptSnippet(origin, createdToken, gmailLabel) : '';
 
   async function copySnippet() {
@@ -173,15 +140,7 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
         <p className="helper">{t('mailSet.demoNote')}</p>
       ) : (
         <>
-          <label className="settings-toggle">
-            <input
-              type="checkbox"
-              checked={mailPushEnabled}
-              disabled={readOnly || pushBusy}
-              onChange={(e) => toggleMailPush(e.target.checked)}
-            />
-            <span>{t('mailSet.pushToggle')}</span>
-          </label>
+          <p className="helper">{t('mailSet.pushHint')}</p>
 
           <label className="field">
             <span>{t('mailSet.gmailAccount')}</span>

@@ -244,6 +244,11 @@ self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(renewSubscription(event).catch(() => {}));
 });
 
+// The small desktop focus window shows only the timer, so a notification must not replace it.
+function isFocusWindow(url) {
+  return url.pathname === '/odak' || (url.searchParams.get('bolum') === 'odak' && url.searchParams.get('pencere') === 'mini');
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification?.close?.();
   const targetUrl = safeNotificationPath(event.notification?.data?.url);
@@ -260,6 +265,7 @@ self.addEventListener('notificationclick', (event) => {
         } catch {
           current = null;
         }
+        if (current && isFocusWindow(current)) continue;
         const samePage = current && current.pathname + current.search === target.pathname + target.search;
         if (!samePage && typeof client.navigate === 'function') {
           return client

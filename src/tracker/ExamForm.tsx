@@ -16,6 +16,7 @@ export default function ExamForm({
   state,
   exam,
   draft,
+  focusTime = false,
   saving,
   submit,
   onDelete,
@@ -25,6 +26,8 @@ export default function ExamForm({
   exam?: Exam;
   /** Mail önerisinden gelen ön doldurma. */
   draft?: Partial<Exam>;
+  /** Opened by "no time, add it": the time field gets the focus. */
+  focusTime?: boolean;
   saving: boolean;
   submit: (form: HTMLFormElement) => void;
   onDelete: (exam: Exam) => void;
@@ -77,7 +80,7 @@ export default function ExamForm({
       <p className="helper">{t('trk.examHelp')}</p>
       <div className="form-grid">
         <Field label={t('trk.examTime')}>
-          <input name="time" type="time" defaultValue={exam?.time ?? draft?.time ?? ''} />
+          <input name="time" type="time" data-focus-first={focusTime || undefined} defaultValue={exam?.time ?? draft?.time ?? ''} />
         </Field>
         <Field label={t('trk.examKind')}>
           <select name="kind" defaultValue={exam?.kind ?? draft?.kind ?? ''}>

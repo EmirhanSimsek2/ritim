@@ -140,7 +140,7 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   - `0 * * * *` → `runHourlyJobs`: reading / exam pushes, then `worker/digest-job.ts` at `digest_hour` (default 07:00):
     exams from the list, unsubmitted Canvas assignments, pending urgent suggestions and a health line
     (`src/lib/morning-digest.ts`, pure). No push on an empty day; deduped per day (`digest:<date>`); `POST /api/push/digest-test` sends it now.
-  - `30 * * * *` → `worker/canvas-sync.ts` at 07:30 … 22:30 every 3 h plus the half hour before the digest: new Canvas
+  - `30 * * * *` → `worker/canvas-sync.ts` every hour from 07:30 to 22:30 plus the half hour before the digest: new Canvas
     announcements (seen ids kept in `notification_sent_log` as `canvas-seen:<id>`, max 5 per run) go through the shared
     `ingestSuggestionItems` pipeline (`worker/mail-ingest.ts`) with the posting day as reference date and the mapped Ritim
     course (`src/lib/canvas-announcements.ts`). Only dated, upcoming exam / deadline / cancellation cards not already in the

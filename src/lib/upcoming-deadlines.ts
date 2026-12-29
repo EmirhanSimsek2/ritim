@@ -1,6 +1,10 @@
 import type { Course } from './academics.ts';
+import type { CourseFilter } from './course-filter.ts';
+import { examDay } from './exam-range.ts';
 import type { CanvasGradeCourse } from './grades.ts';
+import type { Exam } from './model.ts';
 import type { Project } from './projects.ts';
+import { foldTr } from './search.ts';
 
 export type ExtraDeadline =
   | {
@@ -29,11 +33,14 @@ export function collectExtraDeadlines({
   projects = [],
   canvasCourses = [],
   courses = [],
+  isLeft = () => false,
   todayDate,
 }: {
   projects?: readonly Project[];
   canvasCourses?: readonly CanvasGradeCourse[];
   courses?: readonly Course[];
+  /** Dropped courses: their Canvas assignments are not listed. */
+  isLeft?: CourseFilter;
   todayDate: string;
 }): ExtraDeadline[] {
   const courseById = new Map(courses.map((c) => [c.id, c]));
@@ -55,6 +62,7 @@ export function collectExtraDeadlines({
   }
 
   for (const c of canvasCourses) {
+    if (c.ignored || isLeft(c)) continue;
     const courseLabel = c.code || c.name;
     for (const a of c.items) {
       if (a.submitted || a.excused || a.score !== null) continue;
@@ -79,4 +87,18 @@ export function collectExtraDeadlines({
       (a.time || '99:99').localeCompare(b.time || '99:99') ||
       a.title.localeCompare(b.title, 'tr'),
   );
+}
+
+const norm = (s: string) => foldTr(s).replace(/[^a-z0-9]/g, '');
+
+/** Leaves out Canvas assignments that are already in the exam list: same day and one name contains the other. */
+export function withoutListedExams(deadlines: readonly ExtraDeadline[], exams: readonly Exam[]): ExtraDeadline[] {
+  return deadlines.filter((item) => {
+    if (item.kind !== 'canvas') return true;
+    const title = norm(item.title);
+    return !exams.some((exam) => {
+      const label = norm(exam.label);
+      return examDay(exam) === item.date && Boolean(label && title) && (label.includes(title) || title.includes(label));
+    });
+  });
 }

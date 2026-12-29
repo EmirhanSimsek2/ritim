@@ -15,7 +15,7 @@ export type NotificationLevel = 'urgent' | 'warning' | 'info';
 export type NotificationTab = 'courses' | 'projects' | 'inventory' | 'settings';
 
 export type NotificationAction =
-  | { kind: 'navigate'; tab: NotificationTab; settingsGroup?: SettingsGroupId }
+  | { kind: 'navigate'; tab: NotificationTab; settingsGroup?: SettingsGroupId; suggestionId?: string }
   | { kind: 'reading' }
   | { kind: 'backup' }
   | { kind: 'snoozeBackup' };
@@ -33,6 +33,7 @@ export interface AppNotification {
 }
 
 export interface NotificationInput {
+  /** Pending suggestions without the ones whose day has passed. */
   mailSuggestions: readonly { id: string; urgency: string; title: string }[];
   /** `upcomingExamsWithin(..., 7)` çıktısı + ders adı. */
   upcomingExams: readonly { id: string; label: string; courseName: string; daysLeft: number }[];
@@ -61,7 +62,14 @@ export function buildNotifications(input: NotificationInput): AppNotification[] 
   const urgentMail = input.mailSuggestions.filter((s) => s.urgency === 'high');
   const otherMail = input.mailSuggestions.length - urgentMail.length;
   for (const s of urgentMail) {
-    list.push({ id: `mail:${s.id}`, category: 'mail', level: 'urgent', title: { key: 'notif.mailUrgent' }, detail: s.title, actions: [goCourses] });
+    list.push({
+      id: `mail:${s.id}`,
+      category: 'mail',
+      level: 'urgent',
+      title: { key: 'notif.mailUrgent' },
+      detail: s.title,
+      actions: [{ label: 'notif.goSuggestion', action: { kind: 'navigate', tab: 'courses', suggestionId: s.id } }],
+    });
   }
   if (otherMail > 0) {
     list.push({

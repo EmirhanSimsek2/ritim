@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { INTL_LOCALES, useLocale, useLocalizeText, useT } from '../i18n/index.ts';
-import { activeCourses, skipCourseSlotsForWeek } from '../lib/academics';
+import { activeCourses, skipCourseSlotsForWeek, skipCourseSlotsOnDays } from '../lib/academics';
 import { fetchJson } from '../lib/api';
-import { buildMailPlanBlock, isMailSyncSilent } from '../lib/mail-actions';
+import { buildMailPlanBlock, isMailSyncSilent, isPastSuggestion } from '../lib/mail-actions';
 import type { MailSuggestion } from '../lib/mail-suggestions';
 import { resolveMailSuggestionRemote } from '../lib/mail-suggestions-api';
-import { blankDay, formatDate, today, weekStart, type TrackerState } from '../lib/model';
+import { blankDay, dateSchema, formatDate, today, weekStart, type TrackerState } from '../lib/model';
 import { buildQuickTextNote } from '../lib/notes';
 import { createProject, projectsSchema, type Project } from '../lib/projects';
 import { isBrowserOnline } from '../lib/state-cache';
@@ -13,6 +13,9 @@ import { blocksSchema } from '../lib/timeline';
 import type { Modal } from './TrackerModal';
 import type { LatestRef, Notify, SaveState } from './types';
 import type { SaveQuickTextNote } from './useQuickCapture';
+
+/** Coming back to the app reloads the list, but not on every quick window switch. */
+const REFRESH_AFTER_MS = 15_000;
 
 type MailSuggestionsInput = {
   demo: boolean;
@@ -59,16 +62,24 @@ export function useMailSuggestions({
   const [mailResolved, setMailResolved] = useState<MailSuggestion[]>([]);
   const [mailSilent, setMailSilent] = useState(false);
   // Günüm bandı yalnızca acil önerilerde görünür; sayı da yalnızca acilleri gösterir (toplamı değil).
-  const urgentMailCount = mailSuggestions.filter((s) => s.urgency === 'high').length;
+  const urgentMailCount = mailSuggestions.filter((s) => s.urgency === 'high' && !isPastSuggestion(s, today())).length;
+  const lastLoad = useRef(0);
+  // Raised by every accept / dismiss / undo: a list requested before it is out of date and is dropped.
+  const changes = useRef(0);
+  // Saved from a card whose status could not be updated: must stay hidden after a reload of the list too.
+  const savedIds = useRef(new Set<string>());
   const loadMailSuggestions = useCallback(async () => {
     if (demo || !isBrowserOnline()) return;
+    lastLoad.current = Date.now();
+    const startedAt = changes.current;
     try {
       const { response, data } = await fetchJson<{
         suggestions?: MailSuggestion[];
         recentResolved?: MailSuggestion[];
       }>('/api/mail-suggestions?includeResolved=1', { method: 'GET' }, '');
+      if (startedAt !== changes.current) return;
       if (response.ok && Array.isArray(data.suggestions)) {
-        setMailSuggestions(data.suggestions);
+        setMailSuggestions(data.suggestions.filter((item) => !savedIds.current.has(item.id)));
         setMailResolved(Array.isArray(data.recentResolved) ? data.recentResolved : []);
       }
     } catch {
@@ -78,6 +89,16 @@ export function useMailSuggestions({
   useEffect(() => {
     if (demo || isOffline) return;
     void loadMailSuggestions();
+    // A push can bring the user back to an app that has been open for hours.
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastLoad.current > REFRESH_AFTER_MS) void loadMailSuggestions();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [demo, isOffline, loadMailSuggestions]);
   // v3.1 Paket 4: etkin mail-ingest anahtarı 48 saattir hiç istek almadıysa Bildirim Merkezi uyarır.
   useEffect(() => {
@@ -105,10 +126,12 @@ export function useMailSuggestions({
   const resolveMailSuggestion: ResolveMailSuggestion = async (id, status, { recordSaved = false } = {}) => {
     if (demo || isOffline) return false;
     setMailBusyId(id);
+    changes.current++;
     try {
       const result = await resolveMailSuggestionRemote(id, status, t('mail.errResolve'));
       if (!result.ok) {
         if (recordSaved) {
+          savedIds.current.add(id);
           setMailSuggestions((prev) => prev.filter((item) => item.id !== id));
           setError(t('mail.errResolveSaved'));
         } else {
@@ -125,6 +148,7 @@ export function useMailSuggestions({
       }
       return true;
     } finally {
+      changes.current++;
       setMailBusyId((prev) => (prev === id ? null : prev));
     }
   };
@@ -132,6 +156,7 @@ export function useMailSuggestions({
   async function undoMailSuggestion(suggestion: MailSuggestion) {
     if (demo || isOffline || mailBusyId === suggestion.id) return;
     setMailBusyId(suggestion.id);
+    changes.current++;
     try {
       const result = await resolveMailSuggestionRemote(suggestion.id, 'pending', t('mail.errResolve'));
       if (!result.ok) {
@@ -146,9 +171,29 @@ export function useMailSuggestions({
       );
       setToast(t('mail.toastUndone'));
     } finally {
+      changes.current++;
       setMailBusyId((prev) => (prev === suggestion.id ? null : prev));
     }
   }
+  /** Only the cancelled day(s): the course's other days of that week stay in the timetable. */
+  async function crossDayFromMail(suggestion: MailSuggestion) {
+    if (isOffline || !suggestion.courseId || !suggestion.startDate || mailBusyId === suggestion.id) return;
+    const current = latest.current.data!;
+    const { skips, count } = skipCourseSlotsOnDays(
+      current.scheduleWeekSkips,
+      current.scheduleSlots ?? [],
+      suggestion.courseId,
+      suggestion.startDate,
+      suggestion.endDate ?? suggestion.startDate,
+    );
+    if (count === 0) return;
+    const ok = await save(
+      { ...current, scheduleWeekSkips: skips },
+      t('mail.toastDayCrossed', { date: formatDate(suggestion.startDate, false, intl), count }),
+    );
+    if (ok) await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
+  }
+  /** For a cancellation that names no day. */
   async function crossWeekFromMail(suggestion: MailSuggestion) {
     if (isOffline || !suggestion.courseId || mailBusyId === suggestion.id) return;
     const current = latest.current.data!;
@@ -187,10 +232,10 @@ export function useMailSuggestions({
     await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
     onOpenProject(id);
   }
-  async function addMailToPlan(suggestion: MailSuggestion) {
+  async function addMailToPlan(suggestion: MailSuggestion, targetDate: string) {
     if (isOffline || mailBusyId === suggestion.id) return;
+    if (!dateSchema.safeParse(targetDate).success || targetDate < today()) return;
     const current = latest.current.data!;
-    const targetDate = today();
     const targetDay = current.days[targetDate] ?? blankDay();
     const block = buildMailPlanBlock(suggestion, crypto.randomUUID(), {
       validCourseIds: activeCourses(current).map((c) => c.id),
@@ -204,11 +249,11 @@ export function useMailSuggestions({
     }
     const ok = await save(
       { ...current, days: { ...current.days, [targetDate]: { ...targetDay, blocks: parsed.data } } },
-      t('mail.toastAddedToPlan'),
+      t('mail.toastAddedToPlan', { date: formatDate(targetDate, false, intl) }),
     );
     if (ok) await resolveMailSuggestion(suggestion.id, 'accepted', { recordSaved: true });
   }
-  function openExamFromMail(suggestion: MailSuggestion) {
+  function openExamFromMail(suggestion: MailSuggestion, focusTime = false) {
     if (isOffline) return;
     const noteParts = [
       suggestion.summary,
@@ -231,6 +276,7 @@ export function useMailSuggestions({
             : 'AGÜ Mail',
       },
       fromMailId: suggestion.id,
+      focusTime,
     });
   }
   async function saveNoteFromMail(suggestion: MailSuggestion) {
@@ -272,6 +318,7 @@ export function useMailSuggestions({
     urgentMailCount,
     resolveMailSuggestion,
     undoMailSuggestion,
+    crossDayFromMail,
     crossWeekFromMail,
     openProjectFromMail,
     addMailToPlan,

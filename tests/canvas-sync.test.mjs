@@ -131,11 +131,12 @@ async function setup({ anns = DEFAULT_ANNS, assignments = {}, canvasStatus = 200
 const pendingRows = (DB) =>
   DB.prepare("SELECT kind,urgency,course_id,title,start_date,source,link,status FROM mail_suggestions ORDER BY created_at").all();
 
-test('scan hours: 07:30 … 22:30 every 3 h plus the half hour before the digest', () => {
+test('scan hours: every hour from 07:30 to 22:30 plus the half hour before the digest', () => {
   assert.deepEqual(
     Array.from({ length: 24 }, (_, h) => h).filter((h) => isScanHour(h, 7)),
-    [6, 7, 10, 13, 16, 19, 22],
+    [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22],
   );
+  assert.equal(isScanHour(23, 7), false, 'no scan at night');
   assert.equal(isScanHour(23, 0), true);
 });
 
@@ -211,7 +212,7 @@ test('scan: new announcement → one pending Canvas card with the known course, 
       fetchImpl: ctx.fetchImpl,
     });
     assert.deepEqual([quarterHour.ran, quarterHour.reason, ctx.canvasCalls.length], [false, 'not_due', 0]);
-    const notDue = await runCanvasAnnouncementScan(ctx.env, { now: new Date('2026-12-12T05:30:00Z'), fetchImpl: ctx.fetchImpl });
+    const notDue = await runCanvasAnnouncementScan(ctx.env, { now: new Date('2026-12-12T02:30:00Z'), fetchImpl: ctx.fetchImpl });
     assert.deepEqual([notDue.ran, notDue.reason, ctx.canvasCalls.length], [false, 'not_due', 0]);
 
     // The digest's assignment fetch already marked Canvas healthy; the scan must still backfill 7 days.
