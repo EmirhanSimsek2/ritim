@@ -85,6 +85,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-29 | Suggestion UI (audit O6, O8, O9, O11, UI 1–8): one main button per card, one-day crossing, push opens its card, safe settings form, status card, hourly Canvas scan. No migration, crons unchanged. Backup: `ritim-yedek-ARAYUZ-ONCESI-2026-12-29.sql`. Branch `claude/suggestion-ui`. | `507e23d0-5d86-4ac5-9f91-56e7ea5e4f25` | `3d831f2c-6d3e-4d1a-8f9b-9006ef7767f6` |
 | 2026-12-29 | Reliable notifications (audit O4, O5, O7, O10, D4–D6): reminder retry, push lifetime, subscription renewal, second digest try. No migration, crons unchanged. Backup: `ritim-yedek-BILDIRIM-ONCESI-2026-12-29.sql`. Branch `claude/reliable-notifications`. | `3d831f2c-6d3e-4d1a-8f9b-9006ef7767f6` | `fccc18ea-c906-4eb5-9c01-6fa7a43608e9` |
 | 2026-12-29 | Right course, right date (audit O1–O3, D1–D3): one course filter, exam ranges, one card per Canvas post, whole-word course names. No migration, crons unchanged. Backup: `ritim-yedek-GEC-MAIL-ONCESI-2026-12-29.sql`. Branch `claude/right-course-right-date`. | `fccc18ea-c906-4eb5-9c01-6fa7a43608e9` | `d190ce67-1b20-4ffb-b229-8d30ce68ea29` |
 | 2026-12-29 | AI summaries grounded in the message (`src/lib/ai-grounding.ts`): no added advice, dates or times. No migration, crons unchanged. Backup: `ritim-yedek-OZET-DENETIMI-ONCESI-2026-12-29.sql`. Branch `claude/grounded-summaries`. | `d190ce67-1b20-4ffb-b229-8d30ce68ea29` | `c96a9241-9bd6-4179-a6ec-c94fe6b5682b` |
