@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Mail, Undo2 } from 'lucide-react';
 import type { ScheduleSlot } from '../lib/academics';
-import type { Course } from '../lib/model';
+import type { Course, Exam } from '../lib/model';
 import { today } from '../lib/model';
 import type { MailSuggestion } from '../lib/mail-suggestions';
+import { listedExamFor } from '../lib/listed-exam.ts';
 import { isPastSuggestion } from '../lib/mail-actions';
 import { readMailAccount } from '../lib/mail-link.ts';
 import type { SuggestionFocus } from '../tracker/useSuggestionFocus';
@@ -14,6 +15,8 @@ import '../mail-suggestions.css';
 type Props = SuggestionHandlers & {
   suggestions: readonly MailSuggestion[];
   courses: readonly Course[];
+  /** The exam list: a card about an exam in it updates that entry. */
+  exams?: readonly Exam[];
   readOnly?: boolean;
   busyId?: string | null;
   /** v3.1 Paket 4: ek aksiyonlar ve son işlem yapılanlar (geri al). Verilmezse gösterilmez. */
@@ -27,6 +30,7 @@ type Props = SuggestionHandlers & {
 export default function MailSuggestionsCard({
   suggestions,
   courses,
+  exams = [],
   readOnly = false,
   busyId = null,
   scheduleSlots = [],
@@ -70,6 +74,7 @@ export default function MailSuggestionsCard({
           key={item.id}
           item={item}
           course={(item.courseId && courseById.get(item.courseId)) || null}
+          listed={listedExamFor(item, exams, currentDay)}
           slots={scheduleSlots}
           mailAccount={mailAccount}
           disabled={readOnly || busyId === item.id}
