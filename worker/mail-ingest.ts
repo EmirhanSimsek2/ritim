@@ -1,5 +1,7 @@
 import { resolveCourses } from '../src/lib/academics.ts';
-import { istanbulDate } from '../src/lib/canvas-announcements.ts';
+import { istanbulDate, matchRitimCourse } from '../src/lib/canvas-announcements.ts';
+import { canvasPostKey, parseCanvasMail } from '../src/lib/canvas-mail.ts';
+import { leftCourseFilter } from '../src/lib/course-filter.ts';
 import {
   clampPastUrgency,
   cleanEmailBody,
@@ -34,6 +36,7 @@ import {
 import { fail, reply } from './http.ts';
 
 export interface MailIngestEnv extends PushEnv {
+  CANVAS_IGNORED_COURSES?: string;
   DB: D1Database;
   AI?: Ai;
 }
@@ -51,6 +54,11 @@ const MAX_RECENT_RESOLVED = 20;
  * Metin farklıysa (ör. "Re:" ile gelen tarih düzeltmesi) yeni öneridir.
  */
 const REPEAT_WINDOW_MS = 48 * 3_600_000;
+/**
+ * Canvas mails an announcement a minute or two after posting it; the scan reads the same post from the API. Kept short:
+ * a correction posted later under the same title is news.
+ */
+const CANVAS_COPY_WINDOW_MS = 30 * 60_000;
 /** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
 const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
 const RESOLVE_ROUTE = /^\/api\/mail-suggestions\/([A-Za-z0-9_-]{1,100})\/resolve$/;
@@ -84,16 +92,15 @@ async function readJsonLimited(request: Request, maxBytes: number): Promise<
   }
 }
 
-async function loadCourses(db: D1Database): Promise<readonly Course[]> {
+async function loadConfig(db: D1Database): Promise<Partial<TrackerState>> {
   const row = await db
     .prepare("SELECT config FROM tracker_meta WHERE id='owner'")
     .first<{ config: string }>();
-  if (!row) return resolveCourses(initialState());
+  if (!row) return initialState();
   try {
-    const config = JSON.parse(row.config) as Partial<TrackerState>;
-    return resolveCourses(config);
+    return JSON.parse(row.config) as Partial<TrackerState>;
   } catch {
-    return resolveCourses(initialState());
+    return initialState();
   }
 }
 
@@ -269,7 +276,9 @@ export async function ingestSuggestionItems(
 ): Promise<IngestResult> {
   const result: IngestResult = { created: 0, duplicates: 0, skipped: 0, aiUsed: 0, pushed: 0 };
   if (items.length === 0) return result;
-  const courses = await loadCourses(env.DB);
+  const config = await loadConfig(env.DB);
+  const courses = resolveCourses(config);
+  const isLeft = leftCourseFilter(env.CANVAS_IGNORED_COURSES, config.academic?.courses);
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const today = todayIstanbul(new Date(nowMs));
   const urgentCreated: { id: string; title: string; summary: string; courseCode: string | null; startDate: string | null }[] = [];
@@ -286,10 +295,10 @@ export async function ingestSuggestionItems(
   // Aynı duyurunun farklı message-id'li kopyaları (gönderen + konu + metin, 48 saat içinde). Tek sorgu.
   const contentHashes = await Promise.all(items.map((item) => digest(mailContentKey(item.body, item.attachments))));
   const { results: recentRows } = await env.DB.prepare(
-    'SELECT sender,subject,received_at,content_hash FROM mail_suggestions WHERE received_at>=? ORDER BY received_at DESC LIMIT 500',
+    'SELECT source,sender,subject,received_at,content_hash FROM mail_suggestions WHERE received_at>=? ORDER BY received_at DESC LIMIT 500',
   )
     .bind(nowMs - REPEAT_LOOKBACK_MS)
-    .all<{ sender: string; subject: string; received_at: number; content_hash: string | null }>();
+    .all<{ source: string; sender: string; subject: string; received_at: number; content_hash: string | null }>();
   const recentByKey = new Map<string, { receivedAt: number; hash: string | null }[]>();
   const rememberRepeat = (key: string | null, receivedAt: number, hash: string | null) => {
     if (!key) return;
@@ -297,7 +306,14 @@ export async function ingestSuggestionItems(
     list.push({ receivedAt, hash });
     recentByKey.set(key, list);
   };
+  // The same Canvas post from the other side (mail ↔ scan).
+  const posts: { source: SuggestionSource; key: string; receivedAt: number }[] = [];
+  const rememberPost = (source: SuggestionSource, sender: string, subject: string, receivedAt: number) => {
+    const key = canvasPostKey(source, sender, subject);
+    if (key) posts.push({ source, key, receivedAt });
+  };
   for (const row of recentRows) {
+    rememberPost(row.source === 'canvas' ? 'canvas' : 'mail', row.sender, row.subject, row.received_at);
     rememberRepeat(mailDuplicateKey(row.sender, row.subject), row.received_at, row.content_hash);
   }
   // A row from before 0016 has no hash: subject alone decides, as it did then.
@@ -324,8 +340,28 @@ export async function ingestSuggestionItems(
       continue;
     }
 
+    const postKey = canvasPostKey(options.source, storedSender, storedSubject);
+    if (
+      postKey &&
+      posts.some(
+        (p) =>
+          p.source !== options.source && p.key === postKey && Math.abs(p.receivedAt - item.receivedAt) <= CANVAS_COPY_WINDOW_MS,
+      )
+    ) {
+      result.duplicates++;
+      continue;
+    }
+
     const referenceDate = item.referenceDate ?? today;
-    const hint = item.courseHint && courseById.has(item.courseHint) ? item.courseHint : null;
+    // A Canvas mail names its course: no guessing, and an ignored or dropped course is skipped like in the scan.
+    const canvasMail = options.source === 'mail' ? parseCanvasMail(item.sender, item.subject) : null;
+    const mailCourse = canvasMail ? matchRitimCourse({ id: 0, name: canvasMail.course, code: '' }, courses, null) : null;
+    if (canvasMail && isLeft({ code: (mailCourse && courseById.get(mailCourse)?.code) || '', name: canvasMail.course })) {
+      result.skipped++;
+      continue;
+    }
+    const knownCourse = item.courseHint ?? mailCourse;
+    const hint = knownCourse && courseById.has(knownCourse) ? knownCourse : null;
     const pre = preFilterEmail(item, courses, referenceDate, hint, options.source === 'canvas');
     if (!pre.relevant) {
       result.skipped++;
@@ -392,6 +428,7 @@ export async function ingestSuggestionItems(
 
     result.created++;
     rememberRepeat(repeatKey, item.receivedAt, contentHashes[index]);
+    rememberPost(options.source, storedSender, storedSubject, item.receivedAt);
     if (suggestion.urgency === 'high') {
       const course = suggestion.courseId ? courseById.get(suggestion.courseId) : null;
       urgentCreated.push({

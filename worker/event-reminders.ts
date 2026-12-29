@@ -6,12 +6,17 @@ import {
   istanbulDateOf,
   type ReminderItem,
 } from '../src/lib/event-reminders.ts';
+import { leftCourseFilter } from '../src/lib/course-filter.ts';
 import type { CanvasGradesPayload } from '../src/lib/grades.ts';
 import { shiftDate, type TrackerState } from '../src/lib/model.ts';
 import { readEventReminderPrefs, sendPushToAll, type PushEnv } from './push.ts';
 
 // Per-minute cron (`* * * * *`): sends timed event reminders. The normal minute is ONE D1 statement over four
 // primary-key rows; the queue is rebuilt (config parsed) only when its inputs change or its horizon runs short.
+
+export interface RemindersEnv extends PushEnv {
+  CANVAS_IGNORED_COURSES?: string;
+}
 
 export const REMINDER_CRON = '* * * * *';
 const MINUTE_MS = 60_000;
@@ -41,7 +46,7 @@ const vapidReady = (env: PushEnv) =>
 
 const nextAfter = (queue: readonly ReminderItem[], ms: number) => queue.find((i) => i.at > ms)?.at ?? null;
 
-async function rebuildQueue(env: PushEnv, source: string, nowMs: number): Promise<ReminderItem[]> {
+async function rebuildQueue(env: RemindersEnv, source: string, nowMs: number): Promise<ReminderItem[]> {
   const prefs = await readEventReminderPrefs(env.DB);
   const horizonEnd = nowMs + HORIZON_MS;
   let queue: ReminderItem[] = [];
@@ -58,7 +63,8 @@ async function rebuildQueue(env: PushEnv, source: string, nowMs: number): Promis
       const cache = await env.DB.prepare("SELECT payload FROM canvas_grades_cache WHERE id='owner'").first<{ payload: string }>();
       try {
         const parsed = cache ? (JSON.parse(cache.payload) as CanvasGradesPayload) : null;
-        canvasCourses = Array.isArray(parsed?.courses) ? parsed.courses : [];
+        const isLeft = leftCourseFilter(env.CANVAS_IGNORED_COURSES, config.academic?.courses);
+        canvasCourses = (Array.isArray(parsed?.courses) ? parsed.courses : []).filter((c) => !isLeft(c));
       } catch {
         canvasCourses = [];
       }
@@ -96,7 +102,7 @@ async function rebuildQueue(env: PushEnv, source: string, nowMs: number): Promis
  * window: reminders due in (T, T+60 s] go out now, i.e. at most one minute early and never late.
  */
 export async function runEventReminders(
-  env: PushEnv,
+  env: RemindersEnv,
   { scheduledTime = Date.now(), fetchImpl = fetch }: { scheduledTime?: number; fetchImpl?: typeof fetch } = {},
 ): Promise<ReminderRunResult> {
   if (!vapidReady(env)) return { rebuilt: false, due: 0, sent: 0, reason: 'push_not_configured' };

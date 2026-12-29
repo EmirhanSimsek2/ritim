@@ -6,6 +6,7 @@ import {
   matchRitimCourse,
   type CanvasCourseRef,
 } from '../src/lib/canvas-announcements.ts';
+import { leftCourseFilter, type CourseFilter } from '../src/lib/course-filter.ts';
 import type { Gradebook } from '../src/lib/grades-schema.ts';
 import { isOfflineSubmission, type DigestAssignment } from '../src/lib/morning-digest.ts';
 import type { Exam, TrackerState } from '../src/lib/model.ts';
@@ -48,11 +49,17 @@ export function istanbulHour(now: Date): number {
   );
 }
 
-type CanvasConfig = { courses: readonly Course[]; exams: readonly Exam[]; gradebook: Gradebook | null };
+type CanvasConfig = {
+  courses: readonly Course[];
+  exams: readonly Exam[];
+  gradebook: Gradebook | null;
+  /** Ignored or dropped courses: neither scanned nor in the digest. */
+  isLeft: CourseFilter;
+};
 
 /** Read-only view of the tracker config (no row is created, unlike the MCP loader). */
-export async function readCanvasConfig(db: D1Database): Promise<CanvasConfig> {
-  const row = await db.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{ config: string }>();
+export async function readCanvasConfig(env: Pick<CanvasSyncEnv, 'DB' | 'CANVAS_IGNORED_COURSES'>): Promise<CanvasConfig> {
+  const row = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{ config: string }>();
   let config: Partial<TrackerState> = {};
   try {
     config = row ? (JSON.parse(row.config) as Partial<TrackerState>) : {};
@@ -63,8 +70,12 @@ export async function readCanvasConfig(db: D1Database): Promise<CanvasConfig> {
     courses: resolveCourses(config),
     exams: config.exams ?? [],
     gradebook: config.gradebook ?? null,
+    isLeft: leftCourseFilter(env.CANVAS_IGNORED_COURSES, config.academic?.courses),
   };
 }
+
+const followed = (courses: CanvasCourse[], isLeft: CourseFilter) =>
+  courses.filter((c) => !isLeft({ code: c.course_code ?? '', name: c.name ?? '' }));
 
 const courseRef = (c: CanvasCourse): CanvasCourseRef => ({ id: c.id, name: c.name ?? '', code: c.course_code ?? '' });
 
@@ -103,7 +114,8 @@ export async function runCanvasAnnouncementScan(
       "SELECT 1 FROM notification_sent_log WHERE dedupe_key LIKE 'canvas-seen:%' LIMIT 1",
     ).first();
     const days = scannedBefore ? SCAN_DAYS : FIRST_SCAN_DAYS;
-    const { courses } = await activeCourses(client);
+    const config = await readCanvasConfig(env);
+    const courses = followed((await activeCourses(client)).courses, config.isLeft);
     const { items } = await recentAnnouncements(client, courses, days, nowMs);
     const recent = items.filter((a) => typeof a.id === 'number').slice(0, MAX_SEEN_CHECK);
 
@@ -124,7 +136,6 @@ export async function runCanvasAnnouncementScan(
     let created = 0;
     let pushed = 0;
     if (batch.length) {
-      const config = await readCanvasConfig(env.DB);
       const byContext = new Map(courses.map((c) => [`course_${c.id}`, c]));
       const today = istanbulDate(nowMs)!;
       const ingestItems: SuggestionItem[] = batch.map((a) => {
@@ -193,7 +204,7 @@ export async function loadDigestAssignments(
   if (!env.CANVAS_TOKEN?.trim()) return { assignments: [] };
   try {
     const client = createCanvasClient(env, fetchImpl);
-    const { courses } = await activeCourses(client);
+    const courses = followed((await activeCourses(client)).courses, config.isLeft);
     const { items } = await upcomingAssignments(client, courses, days + 1, nowMs);
     const mapped = new Map(courses.map((c) => [c.id, matchRitimCourse(courseRef(c), config.courses, config.gradebook)]));
     const assignments = items

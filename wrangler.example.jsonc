@@ -23,7 +23,7 @@
   // İsteğe bağlı: Workers AI (ses → metin vb.)
   "ai": { "binding": "AI" },
   // Canvas LMS origin for the read-only MCP Canvas tools; the token is the CANVAS_TOKEN secret.
-  // CANVAS_IGNORED_COURSES (optional): comma-separated course codes or names without grade notifications.
+  // CANVAS_IGNORED_COURSES (optional): comma-separated course codes or names without Canvas cards, reminders or grade notifications.
   // For a dropped course use Academic status > "I dropped this course" instead; it is saved with the account.
   "vars": { "CANVAS_BASE_URL": "https://canvas.example.edu", "CANVAS_IGNORED_COURSES": "" },
   // Hourly pushes + morning digest; every minute: timed event reminders (REMINDER_CRON), then Canvas grades on

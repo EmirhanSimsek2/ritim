@@ -5,10 +5,13 @@ import { z } from 'zod';
 import { academicWeekForDate, type AcademicTerm, type Course, type ScheduleSlot, type ScheduleWeekSkips } from './academics.ts';
 import type { AcademicCalendar } from './academic-calendar.ts';
 import type { CanvasGradeCourse } from './grades.ts';
+import { examDay, examKind, isRange, isRangeSettled, rangeLabel } from './exam-range.ts';
 import { courseShortLabel } from './morning-digest.ts';
-import { shiftDate, type Exam, type ExamKind } from './model.ts';
+import { shiftDate, type Exam } from './model.ts';
 import { activeSlotsOn } from './schedule-grid.ts';
 import { foldTr } from './search.ts';
+
+export { examKind };
 
 export const REMINDER_OFFSETS = ['15m', '30m', '1h', '2h', '3h', '1d', 'eve'] as const;
 export type ReminderOffset = (typeof REMINDER_OFFSETS)[number];
@@ -78,19 +81,6 @@ const OFFSET_MINUTES: Partial<Record<ReminderOffset, number>> = {
   '1d': 1440,
 };
 
-// Matched against the folded label (foldTr: lower case, ö→o, ı→i …) so ASCII word boundaries work.
-const ASSIGNMENT_RE = /\b(odev|homework|hw|assignment|teslim|proje|project|rapor|report|lab)\b/;
-const QUIZ_RE = /\b(quiz|kisa sinav)\b/;
-
-/** Kind of an exam-list entry: the stored kind, else inferred from the label (older records have none). */
-export function examKind(exam: Pick<Exam, 'label' | 'kind'>): ExamKind {
-  if (exam.kind) return exam.kind;
-  const label = foldTr(exam.label);
-  if (QUIZ_RE.test(label)) return 'quiz';
-  if (ASSIGNMENT_RE.test(label)) return 'assignment';
-  return 'exam';
-}
-
 export type ReminderEvent = {
   /** Stable id of the event occurrence, part of the dedupe key. */
   key: string;
@@ -99,6 +89,8 @@ export type ReminderEvent = {
   date: string;
   /** "HH:mm" or null for date-only events. */
   time: string | null;
+  /** An exam range whose day is still open: `date` is only where it begins ("4–8 Oca"). */
+  range?: string;
   place?: string;
 };
 
@@ -126,7 +118,8 @@ export function collectReminderEvents(
   const examEvents: ReminderEvent[] = [];
 
   for (const exam of source.exams) {
-    if (!exam.start || !inRange(exam.start)) continue;
+    const date = examDay(exam);
+    if (!date || !inRange(date) || isRangeSettled(exam, source.exams)) continue;
     const kind = examKind(exam);
     const group: ReminderGroup = kind === 'assignment' ? 'assignment' : 'exam';
     if (!prefs[group].enabled) continue;
@@ -135,8 +128,10 @@ export function collectReminderEvents(
       key: `exam:${exam.id}`,
       group,
       title: `${course} ${exam.label}`.trim(),
-      date: exam.start,
-      time: exam.time ?? null,
+      date,
+      ...(isRange(exam) && kind !== 'assignment'
+        ? { time: null, range: rangeLabel(exam.start, exam.end) }
+        : { time: exam.time ?? null }),
     });
   }
   events.push(...examEvents);
@@ -144,8 +139,8 @@ export function collectReminderEvents(
   if (prefs.assignment.enabled) {
     // Same day and one name contains the other: the Ritim entry already covers it (and may carry a time).
     const examKeys = source.exams
-      .filter((e) => e.start && inRange(e.start))
-      .map((e) => ({ date: e.start, label: norm(e.label) }));
+      .map((e) => ({ date: examDay(e), label: norm(e.label) }))
+      .filter((e) => e.date && inRange(e.date));
     for (const course of source.canvasCourses) {
       const label = course.code || course.name;
       for (const item of course.items) {
@@ -238,7 +233,13 @@ export function buildReminderQueue(
       const key = `remind:${event.key}:${at}`;
       if (items.has(key)) continue;
       const minutes = Math.round((startMs - at) / MINUTE_MS);
-      const parts = [event.time ? `${leadText(offset, minutes)} · ${event.time}` : 'Yarın'];
+      const parts = [
+        event.range
+          ? `Yarın başlıyor · ${event.range}, kesin gün belli değil`
+          : event.time
+            ? `${leadText(offset, minutes)} · ${event.time}`
+            : 'Yarın',
+      ];
       if (event.place) parts.push(event.place);
       items.set(key, {
         at,

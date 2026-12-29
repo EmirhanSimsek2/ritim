@@ -36,13 +36,18 @@ export function courseCodeTokens(text: string): string[] {
 
 const codeTokens = courseCodeTokens;
 
-const nameWords = (s: string) => foldTr(s).split(/[^a-z0-9]+/).filter(Boolean);
+export const nameWords = (s: string) => foldTr(s).split(/[^a-z0-9]+/).filter(Boolean);
 
-/** Whole-word containment: "Physics I" is in "Physics I - S1" but not in "Physics II". */
-function containsWords(haystack: readonly string[], needle: readonly string[]): boolean {
+/**
+ * Whole-word containment: "Physics I" is in "Physics I - S1" but not in "Physics II". `suffixes` lets the last word
+ * carry a Turkish ending ("Devre Analizinde"), for words of 4+ letters only, so a numeral stays exact.
+ */
+export function containsWords(haystack: readonly string[], needle: readonly string[], suffixes = false): boolean {
   if (needle.length === 0 || needle.length > haystack.length) return false;
   for (let i = 0; i + needle.length <= haystack.length; i++) {
-    if (needle.every((w, j) => haystack[i + j] === w)) return true;
+    const same = (w: string, j: number) =>
+      haystack[i + j] === w || (suffixes && j === needle.length - 1 && /^[a-z]{4,}$/.test(w) && haystack[i + j].startsWith(w));
+    if (needle.every(same)) return true;
   }
   return false;
 }
@@ -121,7 +126,7 @@ const UNDATED_CANCELLATION_DAYS = 2;
 export function keepCanvasSuggestion(
   s: Pick<ExtractedMailSuggestion, 'kind' | 'courseId' | 'startDate'>,
   today: string,
-  exams: readonly Pick<Exam, 'course' | 'start'>[],
+  exams: readonly (Pick<Exam, 'course' | 'start'> & Partial<Pick<Exam, 'end'>>)[],
   /** Istanbul day the announcement was posted. */
   postedOn: string | null = null,
 ): boolean {
@@ -131,5 +136,5 @@ export function keepCanvasSuggestion(
   }
   if (s.startDate < today) return false;
   if (s.kind !== 'exam' || !s.courseId) return true;
-  return !exams.some((e) => e.course === s.courseId && e.start === s.startDate);
+  return !exams.some((e) => e.course === s.courseId && e.start === s.startDate && (!e.end || e.end <= e.start));
 }

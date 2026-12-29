@@ -31,7 +31,7 @@ export async function runMorningDigest(
     if (already) return { ran: false, reason: 'already_sent', sent: 0 };
   }
 
-  const config = await readCanvasConfig(env.DB);
+  const config = await readCanvasConfig(env);
   const canvas = prefs.canvasEnabled
     ? await loadDigestAssignments(env, config, prefs.digestDays, nowMs, fetchImpl)
     : { assignments: [] };
