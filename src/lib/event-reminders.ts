@@ -6,6 +6,7 @@ import { academicWeekForDate, type AcademicTerm, type Course, type ScheduleSlot,
 import type { AcademicCalendar } from './academic-calendar.ts';
 import type { CanvasGradeCourse } from './grades.ts';
 import { examDay, examKind, isRange, isRangeSettled, rangeLabel } from './exam-range.ts';
+import { istanbulMs } from './istanbul.ts';
 import { courseShortLabel } from './morning-digest.ts';
 import { shiftDate, type Exam } from './model.ts';
 import { activeSlotsOn } from './schedule-grid.ts';
@@ -57,20 +58,7 @@ export function parseEventReminderPrefs(raw: string | null | undefined): EventRe
   }
 }
 
-// Turkey has been on fixed UTC+3 since 2016 (no DST). A fixed offset keeps the per-minute path free of Intl,
-// which is comparatively expensive under the Workers Free 10 ms CPU limit.
-const ISTANBUL_OFFSET_MS = 3 * 3_600_000;
 const MINUTE_MS = 60_000;
-
-/** Istanbul wall time ("YYYY-MM-DD", "HH:mm") → epoch ms. */
-export function istanbulMs(date: string, time = '00:00'): number {
-  return Date.parse(`${date}T${time}:00Z`) - ISTANBUL_OFFSET_MS;
-}
-
-/** Epoch ms → Istanbul date "YYYY-MM-DD". */
-export function istanbulDateOf(ms: number): string {
-  return new Date(ms + ISTANBUL_OFFSET_MS).toISOString().slice(0, 10);
-}
 
 const OFFSET_MINUTES: Partial<Record<ReminderOffset, number>> = {
   '15m': 15,

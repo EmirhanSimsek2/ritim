@@ -1,13 +1,12 @@
 import { resolveCourses } from '../src/lib/academics.ts';
-import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
+import { goalsAt } from '../src/lib/goals.ts';
 import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
 import {
   eventReminderPrefsSchema,
-  istanbulDateOf,
-  istanbulMs,
   parseEventReminderPrefs,
   type EventReminderPrefs,
 } from '../src/lib/event-reminders.ts';
+import { istanbulDateOf, istanbulHour, istanbulMs } from '../src/lib/istanbul.ts';
 import { DEFAULT_DIGEST_DAYS, DEFAULT_DIGEST_HOUR, DIGEST_DAY_OPTIONS } from '../src/lib/morning-digest.ts';
 import { errorDetails, isMissingSchema } from './diagnostics.ts';
 import { fail, readJsonObject, reply } from './http.ts';
@@ -253,13 +252,8 @@ export async function runScheduledNotifications(
 ): Promise<{ readingSent: number; examSent: number; removed: number }> {
   if (!isVapidConfigured(env)) return { readingSent: 0, examSent: 0, removed: 0 };
   const prefs = await readPrefs(env);
-  const nowDate = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-  const nowHour = currentIstanbulHour(now);
+  const nowDate = istanbulDateOf(now.valueOf());
+  const nowHour = istanbulHour(now);
 
   const meta = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{
     config: string;

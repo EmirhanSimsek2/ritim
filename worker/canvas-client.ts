@@ -6,6 +6,8 @@
 //   include the Canvas response body or the token.
 // - A per-invocation subrequest budget keeps us inside the Workers Free plan limit (50 subrequests).
 
+import { istanbulDateOf, istanbulTimeOf } from '../src/lib/istanbul.ts';
+
 export interface CanvasEnv {
   CANVAS_TOKEN?: string;
   CANVAS_BASE_URL?: string;
@@ -321,18 +323,9 @@ export function htmlToText(html: string | null | undefined, max = 1500): string 
   return text.length > max ? `${text.slice(0, max)}…` : text;
 }
 
-const istanbul = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Europe/Istanbul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-});
-
 /** ISO timestamp → "YYYY-MM-DD HH:mm" in Europe/Istanbul (null stays null). */
 export function localTime(iso: string | null | undefined): string | null {
   if (!iso) return null;
-  const d = new Date(iso);
-  return Number.isFinite(d.valueOf()) ? istanbul.format(d) : null;
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? `${istanbulDateOf(ms)} ${istanbulTimeOf(ms)}` : null;
 }

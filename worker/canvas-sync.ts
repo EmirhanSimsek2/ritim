@@ -1,12 +1,12 @@
 import { resolveCourses, type Course } from '../src/lib/academics.ts';
 import {
   announcementToIngestItem,
-  istanbulDate,
   keepCanvasSuggestion,
   matchRitimCourse,
   type CanvasCourseRef,
 } from '../src/lib/canvas-announcements.ts';
 import { leftCourseFilter, type CourseFilter } from '../src/lib/course-filter.ts';
+import { istanbulDate, istanbulHour } from '../src/lib/istanbul.ts';
 import type { Gradebook } from '../src/lib/grades-schema.ts';
 import { isOfflineSubmission, type DigestAssignment } from '../src/lib/morning-digest.ts';
 import type { Exam, TrackerState } from '../src/lib/model.ts';
@@ -34,12 +34,6 @@ const SEEN_PREFIX = 'canvas-seen:';
 
 export function isScanHour(hour: number, digestHour: number): boolean {
   return (hour >= SCAN_HOURS.first && hour <= SCAN_HOURS.last) || hour === (digestHour + 23) % 24;
-}
-
-export function istanbulHour(now: Date): number {
-  return Number(
-    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Istanbul', hour: '2-digit', hourCycle: 'h23' }).format(now),
-  );
 }
 
 type CanvasConfig = {

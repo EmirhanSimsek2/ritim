@@ -7,12 +7,13 @@ import { releaseUsage, reserveUsage } from './usage-budget.ts';
 // §10 + v3 Faz 3: Kapsamlı cihaz anahtarları.
 // - /api/devices*  → oturum çereziyle: cihaz/anahtar oluştur (bir kez döner), listele, kaldır.
 // - /api/quick-notes, /mcp, /api/sleep-sync → Authorization: Bearer ile yalnızca izinli kapsamda çalışır.
+// - /api/calendar/<anahtar>.ics → takvim uygulamaları başlık gönderemez; anahtar adreste gelir (`calendar-feed.ts`).
 export interface DevicesEnv {
   DB: D1Database;
 }
 export type DevicesResult = { status: number; [key: string]: unknown };
 
-export const DEVICE_SCOPES = ['quick-note', 'mcp-read', 'mcp-append', 'mcp-delete', 'sleep-sync', 'mail-ingest'] as const;
+export const DEVICE_SCOPES = ['quick-note', 'mcp-read', 'mcp-append', 'mcp-delete', 'sleep-sync', 'mail-ingest', 'calendar-read'] as const;
 export type DeviceScope = (typeof DEVICE_SCOPES)[number];
 const SCOPE_SET = new Set<string>(DEVICE_SCOPES);
 
@@ -184,6 +185,8 @@ export async function authenticateDeviceToken(
   env: DevicesEnv,
   requiredScope: DeviceScope | readonly DeviceScope[],
   ratePrefix = 'dev',
+  /** Key taken from the address instead of the Authorization header (calendar feed only). */
+  urlToken?: string,
 ): Promise<DeviceAuthResult> {
   const now = Date.now();
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
@@ -205,13 +208,13 @@ export async function authenticateDeviceToken(
     return { ok: false, ...unauthorized() };
   };
 
-  const bearer = BEARER_RE.exec(request.headers.get('authorization') ?? '');
-  if (!bearer) return recordFailedAuth();
+  const token = urlToken ?? BEARER_RE.exec(request.headers.get('authorization') ?? '')?.[1];
+  if (!token) return recordFailedAuth();
 
   const authRow = await env.DB.prepare(
     'SELECT (SELECT id FROM device_tokens WHERE token_hash=?) AS device_id, (SELECT scopes FROM device_tokens WHERE token_hash=?) AS scopes, COALESCE((SELECT attempts FROM login_attempts WHERE bucket=?), 0) AS failed_attempts',
   )
-    .bind(await digest(bearer[1]), await digest(bearer[1]), authBucket)
+    .bind(await digest(token), await digest(token), authBucket)
     .first<{ device_id: string | null; scopes: string | null; failed_attempts: number }>();
 
   if ((authRow?.failed_attempts ?? 0) >= MAX_FAILED_AUTH_PER_WINDOW) {
@@ -248,7 +251,7 @@ function parseQuickNoteSpace(raw: unknown): { ok: true; space: Note['space'] } |
   return { ok: true, space: { type: obj.type, id: obj.id } };
 }
 
-async function readConfig(env: DevicesEnv): Promise<Partial<TrackerState>> {
+export async function readConfig(env: DevicesEnv): Promise<Partial<TrackerState>> {
   const row = await env.DB.prepare("SELECT config FROM tracker_meta WHERE id='owner'").first<{
     config: string;
   }>();

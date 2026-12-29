@@ -1,3 +1,4 @@
+import { nearestYear } from './istanbul.ts';
 import { foldTr } from './search.ts';
 
 // Workers AI writes the Turkish suggestion title/summary itself and sometimes computes the weekday wrong
@@ -27,17 +28,6 @@ function weekdayOf(year: number, month: number, day: number): number | null {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
     ? date.getUTCDay()
     : null;
-}
-
-/** A date written without a year: the occurrence closest to the reference date (YYYY-MM-DD). */
-export function nearestYear(month: number, day: number, referenceDate: string): number {
-  const refYear = Number(referenceDate.slice(0, 4));
-  const ref = Date.parse(`${referenceDate}T12:00:00Z`);
-  let best = refYear;
-  for (const year of [refYear - 1, refYear, refYear + 1]) {
-    if (Math.abs(Date.UTC(year, month - 1, day, 12) - ref) < Math.abs(Date.UTC(best, month - 1, day, 12) - ref)) best = year;
-  }
-  return best;
 }
 
 /** Correct weekday name, keeping the original's casing style (CUMA / cuma / Cuma). */

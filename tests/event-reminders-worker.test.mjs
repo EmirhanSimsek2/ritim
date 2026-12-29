@@ -7,7 +7,8 @@ import worker from '../worker/index.ts';
 import { digest } from '../worker/crypto.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 import { initialState } from '../src/lib/model.ts';
-import { DEFAULT_EVENT_REMINDERS, istanbulMs } from '../src/lib/event-reminders.ts';
+import { DEFAULT_EVENT_REMINDERS } from '../src/lib/event-reminders.ts';
+import { istanbulMs } from '../src/lib/istanbul.ts';
 
 const ORIGIN = 'https://ritim.test';
 

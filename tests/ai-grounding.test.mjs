@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addsAdvice, namesADay, statesHour } from '../src/lib/ai-grounding.ts';
-import { parseAiSuggestionJson, preFilterEmail } from '../src/lib/mail-suggestions.ts';
+import { parseAiSuggestionJson } from '../src/lib/mail-ai.ts';
+import { preFilterEmail } from '../src/lib/mail-prefilter.ts';
 import { FIXTURE_COURSES } from './fixtures/announcements.mjs';
 
 const REF = '2026-12-29';

@@ -4,15 +4,15 @@ import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  buildAppsScriptSnippet,
   buildMailPlanBlock,
   isMailSyncSilent,
   mailIngestItemSchema,
   mailIngestPayloadSchema,
   mailSuggestionActions,
   MAIL_SILENT_WARN_MS,
-  preFilterEmail,
 } from '../src/lib/mail-suggestions.ts';
+import { buildAppsScriptSnippet } from '../src/lib/apps-script.ts';
+import { preFilterEmail } from '../src/lib/mail-prefilter.ts';
 import { DEFAULT_COURSES, skipCourseSlotsForWeek } from '../src/lib/academics.ts';
 import { blocksSchema } from '../src/lib/timeline.ts';
 import { buildNotifications } from '../src/lib/notifications.ts';

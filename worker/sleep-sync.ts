@@ -10,6 +10,7 @@ import {
   type Day,
   type SleepStages,
 } from '../src/lib/model.ts';
+import { istanbulDateOf, istanbulTimeOf } from '../src/lib/istanbul.ts';
 import { guardedDayWrite } from './day-write.ts';
 import { authenticateDeviceToken } from './devices.ts';
 import { fail, reply } from './http.ts';
@@ -25,20 +26,7 @@ const BEDTIME_TOLERANCE_MS = 15 * 60_000;
 const MIN_MAIN_SLEEP_MS = 60 * 60_000; // 1 saatten kısa tekil kestirmeler ana uyku sayılmaz.
 
 function toIstanbulDateTime(ms: number): { date: string; time: string } {
-  const d = new Date(ms);
-  const date = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
-  const time = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Istanbul',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d);
-  return { date, time };
+  return { date: istanbulDateOf(ms), time: istanbulTimeOf(ms) };
 }
 
 export type SleepSegmentInput = { start: string; end: string };

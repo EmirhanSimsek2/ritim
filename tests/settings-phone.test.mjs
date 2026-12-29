@@ -148,7 +148,7 @@ test('every card and control is on the phone exactly once, like on the desktop',
     try {
       for (const id of GROUPS.filter((g) => g !== 'appearance')) await desktop.open(id);
       expected = { cards: desktop.host.querySelectorAll('section.card').length, controls: controls(desktop.host) };
-      assert.equal(expected.cards, demo ? 12 : 13);
+      assert.equal(expected.cards, demo ? 13 : 14);
     } finally {
       await desktop.cleanup();
     }

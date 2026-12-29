@@ -2,17 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import {
-  buildAppsScriptSnippet,
-  clampPastUrgency,
-  extractDatesFromText,
-  mailDuplicateKey,
-  mailIngestPayloadSchema,
-  matchCourseFromText,
-  MAX_MAIL_INGEST_BYTES,
-  parseAiSuggestionJson,
-  preFilterEmail,
-} from '../src/lib/mail-suggestions.ts';
+import { clampPastUrgency, mailIngestPayloadSchema, MAX_MAIL_INGEST_BYTES } from '../src/lib/mail-suggestions.ts';
+import { buildAppsScriptSnippet } from '../src/lib/apps-script.ts';
+import { extractDatesFromText } from '../src/lib/text-dates.ts';
+import { mailDuplicateKey } from '../src/lib/mail-text.ts';
+import { matchCourseFromText, preFilterEmail } from '../src/lib/mail-prefilter.ts';
+import { parseAiSuggestionJson } from '../src/lib/mail-ai.ts';
 import { DEFAULT_COURSES } from '../src/lib/academics.ts';
 import { devicesRequest } from '../worker/devices.ts';
 import { mailIngestRequest, mailSuggestionsRequest, MAIL_INGEST_PER_DAY } from '../worker/mail-ingest.ts';
