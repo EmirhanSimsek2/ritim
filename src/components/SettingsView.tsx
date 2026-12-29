@@ -30,6 +30,7 @@ const DesktopQuickNoteSettings = lazy(() => import('./DesktopQuickNoteSettings')
 const McpSettings = lazy(() => import('./McpSettings'));
 const PushSettings = lazy(() => import('./PushSettings'));
 const SleepSyncSettings = lazy(() => import('./SleepSyncSettings'));
+const CalendarFeedSettings = lazy(() => import('./CalendarFeedSettings'));
 const MailSyncSettings = lazy(() => import('./MailSyncSettings'));
 const ThemeStudio = lazy(() => import('./ThemeStudio'));
 
@@ -240,6 +241,11 @@ export default function SettingsView({
       <SleepSyncSettings demo={demo} readOnly={readOnly} />
     </Suspense>
   );
+  const calendarCard = (
+    <Suspense fallback={null}>
+      <CalendarFeedSettings demo={demo} readOnly={readOnly} />
+    </Suspense>
+  );
   const mailCard = (
     <Suspense fallback={null}>
       <MailSyncSettings demo={demo} readOnly={readOnly} />
@@ -329,6 +335,7 @@ export default function SettingsView({
       >
         {transcribeCard}
         {mailCard}
+        {calendarCard}
         {sleepCard}
         {mcpCard}
         {desktopCard}

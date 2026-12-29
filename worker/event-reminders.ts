@@ -3,12 +3,12 @@ import {
   buildReminderQueue,
   collectReminderEvents,
   combineReminders,
-  istanbulDateOf,
   plannedAt,
   remindNow,
   retryReminder,
   type ReminderItem,
 } from '../src/lib/event-reminders.ts';
+import { istanbulDateOf } from '../src/lib/istanbul.ts';
 import { leftCourseFilter } from '../src/lib/course-filter.ts';
 import type { CanvasGradesPayload } from '../src/lib/grades.ts';
 import { shiftDate, type TrackerState } from '../src/lib/model.ts';

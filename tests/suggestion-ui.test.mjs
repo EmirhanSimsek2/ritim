@@ -81,7 +81,9 @@ test('place: room codes and named rooms, never course codes or assignment names'
   assert.equal(placeFromText('Room F0A33, 13:00'), 'F0A33');
   assert.equal(placeFromText('Sınav amfi 2 içinde.'), 'amfi 2');
   assert.equal(placeFromText('', 'Midterm in Room 12'), 'Room 12');
-  for (const text of ['EE201 quiz', 'MATH 207 final', 'Lab 3 raporu', 'ENG101 essay', 'HW-12 teslimi', 'COVID-19', '3. sınıf öğrencileri', '']) {
+  assert.equal(placeFromText('The makeup exam will be held tomorrow in BA09.'), 'BA09');
+  assert.equal(placeFromText('It will start at 9:15 AM in my office (BA 130).'), 'BA 130');
+  for (const text of ['BA 201 final', 'EE201 quiz', 'MATH 207 final', 'Lab 3 raporu', 'ENG101 essay', 'HW-12 teslimi', 'COVID-19', '3. sınıf öğrencileri', '']) {
     assert.equal(placeFromText(text), null, text);
   }
 });

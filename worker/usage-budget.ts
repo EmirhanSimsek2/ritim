@@ -15,11 +15,15 @@ export const USAGE_BUDGET = {
 
 // Whisper large-v3-turbo ≈ 47 neuron/dakika (Cloudflare fiyat tablosu). Süre bilinmediği için kötümser tahmin:
 // ses en düşük 16 kbit/s (2 000 bayt/s) kabul edilir → gerçek tüketimden fazla sayılır, asla eksik değil.
-// Özet (Llama 3.1 8B, ≤12 000 karakter girdi) için sabit pay.
 const WHISPER_NEURONS_PER_MINUTE = 47;
 const ASSUMED_MIN_BYTES_PER_SECOND = 2_000;
+// Text model (`TEXT_MODEL`, Llama 3.3 70B fp8-fast): 26,668 neurons per 1M input tokens, 204,805 per 1M output tokens
+// (Cloudflare pricing page, 2026-12-29). Recalculate both shares below when the model changes.
+// Voice summary: ≤12,000 characters in (~4,000 tokens, ~107 neurons) + max_tokens 400 (~82) ≈ 190.
 const SUMMARY_NEURONS = 300;
-// Llama 3.1 8B (~4 000 karakterlik tek okul maili sınıflandırma + kısa JSON çıkarım) için temkinli pay.
+// One mail or announcement: ≤4,000 characters plus the instructions (~2,500 tokens, ~67 neurons) and a short JSON answer
+// (~250 tokens, ~51) ≈ 120. An answer that fills max_tokens 512 costs ~170; the daily limits leave 20% of the free
+// quota unused for that.
 export const MAIL_AI_NEURONS = 150;
 // Conservative per-page reservation for Workers AI vision OCR (@cf/moondream/moondream3.1-9B-A2B):
 // worst case with max_tokens=1500 is ~1,500 * 90,909/1M (~136 neurons output) + ~2,000 * 27,273/1M (~55 neurons input)

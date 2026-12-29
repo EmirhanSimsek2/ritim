@@ -12,7 +12,7 @@ import { REMINDER_CRON } from '../worker/event-reminders.ts';
 import { runMorningDigest } from '../worker/digest-job.ts';
 import { toBase64Url } from '../worker/web-push-crypto.ts';
 import { digest } from '../worker/crypto.ts';
-import { istanbulDate } from '../src/lib/canvas-announcements.ts';
+import { istanbulDate } from '../src/lib/istanbul.ts';
 import { initialState } from '../src/lib/model.ts';
 import { sqliteD1 } from './helpers/sqlite-d1.mjs';
 

@@ -7,7 +7,7 @@
 //   habits-goals  habit, goals, milestone, goalsForm
 //   academics     courses, sched, term, photos, mail, notif, mailSet, grades, syl
 //   academic-status acad, cal
-//   settings      settings, appearance, mcp, push, sleepSync, theme, backup, syncFail, import, transcribeSet, desktopSet
+//   settings      settings, appearance, mcp, push, sleepSync, calFeed, theme, backup, syncFail, import, transcribeSet, desktopSet
 //   inventory     inv, invForm, catMove, bulk, lowStock
 //   projects      proj, homeProj, spaces, spaceFilter, studio
 //   notes         voice, audio, notes, triage, noteEd, noteMeta, noteAtt, noteAudio, drawing, idea

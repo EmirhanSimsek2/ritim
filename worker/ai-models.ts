@@ -1,5 +1,5 @@
 // Workers AI metin modeli tek yerde: Cloudflare eski modelleri kaldırdığında (ör. llama-3.1-8b,
-// 2026-05-30) mail önerileri ve sesli not özeti birlikte güncellenir.
+// 2026-05-30) mail önerileri ve sesli not özeti birlikte güncellenir. Nöron payları: `usage-budget.ts`.
 export const TEXT_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 
 /**

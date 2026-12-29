@@ -8,11 +8,10 @@ import {
   combineReminders,
   eventReminderPrefsSchema,
   examKind,
-  istanbulDateOf,
-  istanbulMs,
   parseEventReminderPrefs,
   reminderFireAt,
 } from '../src/lib/event-reminders.ts';
+import { istanbulDateOf, istanbulMs } from '../src/lib/istanbul.ts';
 import { examSchema } from '../src/lib/model.ts';
 
 const exam = (over = {}) => ({ id: 'ex1', course: 'la', label: 'Midterm', start: '2026-12-21', end: '', note: '', source: 'x', ...over });

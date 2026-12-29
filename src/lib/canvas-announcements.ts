@@ -81,19 +81,6 @@ export function matchRitimCourse(
   return fromName?.id ?? null;
 }
 
-const istanbulDay = new Intl.DateTimeFormat('en-CA', {
-  timeZone: 'Europe/Istanbul',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
-/** Europe/Istanbul calendar day of a timestamp (ms or ISO); null when unparsable. */
-export function istanbulDate(value: number | string): string | null {
-  const ms = typeof value === 'number' ? value : Date.parse(value);
-  return Number.isFinite(ms) ? istanbulDay.format(new Date(ms)) : null;
-}
-
 /** Stable dedupe id (hashed by the Worker like a mail Message-ID). */
 export const announcementMessageId = (id: number) => `canvas:announcement:${id}`;
 

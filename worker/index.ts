@@ -3,6 +3,7 @@ import { notesRequest } from './notes.ts';
 import { mediaRequest } from './media.ts';
 import { MEDIA_MANIFEST_PATH, mediaManifestRequest } from './media-manifest.ts';
 import { inventoryRequest } from './inventory.ts';
+import { calendarFeedRequest, isCalendarFeedPath } from './calendar-feed.ts';
 import { devicesRequest, quickNoteRequest, quickNoteSpacesRequest } from './devices.ts';
 import { mcpRequest } from './mcp.ts';
 import { IMPORT_BODY_MAX_BYTES, NOTE_BODY_MAX_BYTES } from '../src/lib/limits.ts';
@@ -142,6 +143,11 @@ export default {
       }
       if (path === '/api/mail-ingest') {
         return await mailIngestRequest(request, env);
+      }
+      if (isCalendarFeedPath(path)) {
+        const feedPath = path;
+        path = '/api/calendar'; // the address holds the key, so an error log must not repeat it
+        return await calendarFeedRequest(request, feedPath, env);
       }
       if (!path.startsWith('/api/')) return await env.ASSETS.fetch(request);
       if (

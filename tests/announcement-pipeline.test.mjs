@@ -6,13 +6,10 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { keepCanvasSuggestion } from '../src/lib/canvas-announcements.ts';
 import { isMailQuiet } from '../src/lib/mail-actions.ts';
-import {
-  extractDatesFromText,
-  extractTimesFromText,
-  mailContentKey,
-  parseAiSuggestionJson,
-  preFilterEmail,
-} from '../src/lib/mail-suggestions.ts';
+import { extractDatesFromText, extractTimesFromText } from '../src/lib/text-dates.ts';
+import { mailContentKey } from '../src/lib/mail-text.ts';
+import { parseAiSuggestionJson } from '../src/lib/mail-ai.ts';
+import { preFilterEmail } from '../src/lib/mail-prefilter.ts';
 import { DEFAULT_COURSES } from '../src/lib/academics.ts';
 import { devicesRequest } from '../worker/devices.ts';
 import { readJobStatuses } from '../worker/job-status.ts';

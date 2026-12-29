@@ -10,6 +10,7 @@ import {
   type ScheduleSlot,
   type ScheduleWeekSkips,
 } from './academics.ts';
+import { istanbulDateOf } from './istanbul.ts';
 import { projectsSchema, projectWipLimitSchema } from './projects.ts';
 import { milestoneGoalsSchema } from './milestone-goals.ts';
 import { appearanceSchema } from './appearance-sync.ts';
@@ -351,12 +352,7 @@ export const blankDay = (): Day => ({
   notes: '',
 });
 export function today() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  return istanbulDateOf(new Date().valueOf());
 }
 /**
  * Day rollover: a view still parked on the previous "today" follows the calendar to the new today.

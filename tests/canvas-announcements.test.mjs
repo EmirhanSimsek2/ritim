@@ -4,11 +4,11 @@ import { DEFAULT_COURSES } from '../src/lib/academics.ts';
 import {
   announcementMessageId,
   announcementToIngestItem,
-  istanbulDate,
   keepCanvasSuggestion,
   matchRitimCourse,
 } from '../src/lib/canvas-announcements.ts';
-import { preFilterEmail } from '../src/lib/mail-suggestions.ts';
+import { istanbulDate } from '../src/lib/istanbul.ts';
+import { preFilterEmail } from '../src/lib/mail-prefilter.ts';
 
 const canvas = (id, name, code = '') => ({ id, name, code });
 

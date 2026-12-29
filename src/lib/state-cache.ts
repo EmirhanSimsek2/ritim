@@ -1,6 +1,7 @@
 // §7.3 — Mevcut sekmeler için çevrimdışı salt-okunur durum önbelleği (`state-cache`).
 // Son başarılı `GET /api/state` yanıtı IndexedDB'de saklanır; çevrimdışı/ağ hatasında buradan okunur.
 // `PUT /api/state` ve 409 akışına dokunulmaz; çevrimdışı durum değişikliği kuyruğa alınmaz.
+import { istanbulDateOf } from './istanbul.ts';
 import { localDelete, localGet, localPut } from './local-db.ts';
 import { stateSchema, type TrackerState } from './model.ts';
 
@@ -105,15 +106,6 @@ export function isReadOnlyOfflineTab(tab: string): boolean {
   return tab !== 'notes' && tab !== 'inventory';
 }
 
-function istanbulDateKey(epochMs: number): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: TIME_ZONE,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date(epochMs));
-}
-
 /** Son senkron zamanını İstanbul saat diliminde biçimlendirir (aynı gün `HH:MM`, diğer gün `4 Ara 14:35`). */
 export function formatSyncTime(
   syncedAt: number | null,
@@ -122,7 +114,7 @@ export function formatSyncTime(
 ): string {
   if (syncedAt === null || !Number.isFinite(syncedAt) || syncedAt <= 0) return '';
   const date = new Date(syncedAt);
-  if (istanbulDateKey(syncedAt) === istanbulDateKey(now)) {
+  if (istanbulDateOf(syncedAt) === istanbulDateOf(now)) {
     return new Intl.DateTimeFormat(locale, {
       timeZone: TIME_ZONE,
       hour: '2-digit',

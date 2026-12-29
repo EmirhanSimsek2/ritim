@@ -5,6 +5,7 @@ import {
   activeSlotAt,
   activeTerm,
 } from './academics.ts';
+import { istanbulDateOf, istanbulTimeOf } from './istanbul.ts';
 import { dateSchema, today, weekStart, type TrackerState } from './model.ts';
 
 export const COURSE_PHOTO_ID_RE = /^[a-z0-9-]{8,64}$/;
@@ -142,20 +143,7 @@ export function parseExifDateString(raw: string): ExifTimestamp | null {
 }
 
 export function timestampToIstanbul(ms: number): ExifTimestamp {
-  const d = new Date(ms);
-  const date = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(d);
-  const time = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/Istanbul',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(d);
-  return { date, time, ms };
+  return { date: istanbulDateOf(ms), time: istanbulTimeOf(ms), ms };
 }
 
 export type PhotoSuggestion = {

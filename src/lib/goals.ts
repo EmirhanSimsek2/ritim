@@ -1,3 +1,4 @@
+import { istanbulHour } from './istanbul.ts';
 import {
   COURSES,
   goalHistorySchema,
@@ -24,17 +25,6 @@ export const DEFAULT_READING_REMINDER_HOUR = 21;
 
 export type ReadingGoalStatus = 'none' | 'met' | 'missed' | 'progress';
 
-export function currentIstanbulHour(now: Date = new Date()): number {
-  const hour = Number(
-    new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Europe/Istanbul',
-      hour: '2-digit',
-      hour12: false,
-    }).format(now),
-  );
-  return Number.isFinite(hour) ? hour % 24 : 0;
-}
-
 /**
  * Günüm okuma kartı ve Hedeflerim satırı için sade durum hesabı:
  * - 'met': hedef tuttu (yeşil)
@@ -48,7 +38,7 @@ export function readingGoalStatus(
   {
     date,
     currentDate = today(),
-    nowHour = currentIstanbulHour(),
+    nowHour = istanbulHour(),
     reminderHour = DEFAULT_READING_REMINDER_HOUR,
   }: {
     date: string;

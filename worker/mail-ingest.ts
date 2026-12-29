@@ -1,16 +1,12 @@
 import { resolveCourses } from '../src/lib/academics.ts';
-import { istanbulDate, matchRitimCourse } from '../src/lib/canvas-announcements.ts';
+import { matchRitimCourse } from '../src/lib/canvas-announcements.ts';
 import { canvasPostKey, isMailCopy, parseCanvasMail } from '../src/lib/canvas-mail.ts';
+import { istanbulDate, istanbulDateOf } from '../src/lib/istanbul.ts';
 import { leftCourseFilter } from '../src/lib/course-filter.ts';
 import {
   clampPastUrgency,
-  cleanEmailBody,
-  mailContentKey,
-  mailDuplicateKey,
   mailIngestPayloadSchema,
   MAX_MAIL_INGEST_BYTES,
-  parseAiSuggestionJson,
-  preFilterEmail,
   type ExtractedMailSuggestion,
   type MailSuggestion,
   type MailSuggestionKind,
@@ -18,6 +14,9 @@ import {
   type MailSuggestionUrgency,
   type SuggestionSource,
 } from '../src/lib/mail-suggestions.ts';
+import { cleanEmailBody, mailContentKey, mailDuplicateKey } from '../src/lib/mail-text.ts';
+import { parseAiSuggestionJson } from '../src/lib/mail-ai.ts';
+import { preFilterEmail } from '../src/lib/mail-prefilter.ts';
 import { suggestionUrl } from '../src/lib/mail-actions.ts';
 import { initialState, type Course, type TrackerState } from '../src/lib/model.ts';
 import { fixSuggestionWeekdays } from '../src/lib/weekday-text.ts';
@@ -73,15 +72,6 @@ const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
 const RESOLVE_ROUTE = /^\/api\/mail-suggestions\/([A-Za-z0-9_-]{1,100})\/resolve$/;
 
 export const mailIngestDayKey = (now = Date.now()) => `mi:${new Date(now).toISOString().slice(0, 10)}`;
-
-function todayIstanbul(now = new Date()): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Europe/Istanbul',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(now);
-}
 
 async function readJsonLimited(request: Request, maxBytes: number): Promise<
   | { ok: true; data: unknown }
@@ -289,7 +279,7 @@ export async function ingestSuggestionItems(
   const courses = resolveCourses(config);
   const isLeft = leftCourseFilter(env.CANVAS_IGNORED_COURSES, config.academic?.courses);
   const courseById = new Map(courses.map((c) => [c.id, c]));
-  const today = todayIstanbul(new Date(nowMs));
+  const today = istanbulDateOf(nowMs);
   const urgentCreated: UrgentCard[] = [];
 
   // Kopya kontrolü tek sorguda (Workers Free: istek başına 50 D1 sorgusu sınırı).
@@ -543,7 +533,7 @@ export async function sendMissedUrgentPushes(
       start_time: string | null;
     }>();
   if (!results.length) return 0;
-  const today = todayIstanbul(new Date(nowMs));
+  const today = istanbulDateOf(nowMs);
   // Already handled in the app, too old, or about a day that has passed: no push any more.
   const wanted = results.filter(
     (r) =>
@@ -619,7 +609,7 @@ export async function mailIngestRequest(
   }
 
   // "Yarın" mailin geldiği güne göredir, işlendiği güne göre değil (gece yarısı, gecikme, 7 günlük ilk tarama).
-  const today = todayIstanbul(new Date(nowMs));
+  const today = istanbulDateOf(nowMs);
   const dated = emails.map((email) => {
     const received = istanbulDate(email.receivedAt);
     return { ...email, referenceDate: received && received < today ? received : today };

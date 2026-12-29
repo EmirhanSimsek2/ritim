@@ -1,6 +1,6 @@
-import { istanbulDate } from '../src/lib/canvas-announcements.ts';
+import { istanbulDate, istanbulHour } from '../src/lib/istanbul.ts';
 import { buildMorningDigest, digestHealth } from '../src/lib/morning-digest.ts';
-import { istanbulHour, loadDigestAssignments, readCanvasConfig, type CanvasSyncEnv } from './canvas-sync.ts';
+import { loadDigestAssignments, readCanvasConfig, type CanvasSyncEnv } from './canvas-sync.ts';
 import { readJobStatuses, recordJob } from './job-status.ts';
 import { isVapidConfigured, readPrefs, sendPushToAll, ttlToday } from './push.ts';
 
