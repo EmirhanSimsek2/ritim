@@ -27,16 +27,15 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\Bireysel\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `fccc18ea-c906-4eb5-9c01-6fa7a43608e9`** (2026-12-29, `claude/right-course-right-date`: audit package 2; no migration).
-- Rollback target: `d190ce67-1b20-4ffb-b229-8d30ce68ea29` (same schema). Backup: `ritim-yedek-GEC-MAIL-ONCESI-2026-12-29.sql`.
+- Current: **Version `3d831f2c-6d3e-4d1a-8f9b-9006ef7767f6`** (2026-12-29, `claude/reliable-notifications`: audit package 3; no migration).
+- Rollback target: `fccc18ea-c906-4eb5-9c01-6fa7a43608e9` (same schema). Backup: `ritim-yedek-BILDIRIM-ONCESI-2026-12-29.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5 and 2 "right course, right date"
-(O1–O3, D1–D3) are live. Open from these: a Canvas exam post that names no day ("quiz next week") gets no card.
-Next is 3 push reliability (retry and log failed pushes, TTL per push, renew lost
-subscriptions, digest catch-up), 4 UI (one main button per kind, cross only the cancelled day, refresh on focus, hourly scan),
+**Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5, 2 "right course, right date"
+(O1–O3, D1–D3) and 3 reliable notifications (O4, O5, O7, O10, D4–D6) are live. Open from these: a Canvas exam post that names
+no day ("quiz next week") gets no card. Next is 4 UI (one main button per kind, cross only the cancelled day, refresh on focus, hourly scan),
 5 ICS calendar feed and splitting `mail-suggestions.ts`.
 
 **Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, merged to `main` as `ee1f4dc`): UI steps in

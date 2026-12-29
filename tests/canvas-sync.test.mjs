@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs';
 import worker from '../worker/index.ts';
 import * as workerEntry from '../worker/index.ts';
 import {
-  CANVAS_SCAN_CRON,
   isScanHour,
   MAX_ANNOUNCEMENTS_PER_RUN,
   runCanvasAnnouncementScan,
@@ -144,7 +143,8 @@ test('the scan cron in wrangler config matches the dispatch constant', () => {
   const config = readFileSync(new URL('../wrangler.example.jsonc', import.meta.url), 'utf8');
   assert.match(config, /"crons": \["0 \* \* \* \*", "\* \* \* \* \*"\]/);
   assert.equal(REMINDER_CRON, '* * * * *');
-  assert.equal(CANVAS_SCAN_CRON, '*/15 * * * *');
+  // The scan has no cron of its own; a second schedule would run the Canvas work twice.
+  assert.equal(config.split('"crons"').length, 2);
 });
 
 test('wildcard cron routes to Canvas work; grade sync is gated to quarter-hours and :30 event is not duplicated', async () => {

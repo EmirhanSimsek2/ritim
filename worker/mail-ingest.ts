@@ -54,6 +54,19 @@ const MAX_RECENT_RESOLVED = 20;
  * Metin farklıysa (ör. "Re:" ile gelen tarih düzeltmesi) yeni öneridir.
  */
 const REPEAT_WINDOW_MS = 48 * 3_600_000;
+/** notification_sent_log key of an urgent card whose push is not out yet. */
+const PENDING_PUSH = 'push-pending:';
+/** The request that made the card sends its push itself; the cron only steps in after this. */
+const PENDING_PUSH_WAIT_MS = 5 * 60_000;
+const PENDING_PUSH_MAX_MS = 12 * 3_600_000;
+
+/** Push label and the number of cards that still get a push of their own, per source. */
+export const PUSH_STYLE = {
+  mail: { pushLabel: 'AGÜ', maxIndividualPushes: MAX_PUSHES_PER_BATCH },
+  canvas: { pushLabel: 'Canvas', maxIndividualPushes: 1 },
+} as const;
+
+type UrgentCard = { id: string; title: string; summary: string; courseCode: string | null; when: string };
 /** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
 const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
 const RESOLVE_ROUTE = /^\/api\/mail-suggestions\/([A-Za-z0-9_-]{1,100})\/resolve$/;
@@ -276,7 +289,7 @@ export async function ingestSuggestionItems(
   const isLeft = leftCourseFilter(env.CANVAS_IGNORED_COURSES, config.academic?.courses);
   const courseById = new Map(courses.map((c) => [c.id, c]));
   const today = todayIstanbul(new Date(nowMs));
-  const urgentCreated: { id: string; title: string; summary: string; courseCode: string | null; startDate: string | null }[] = [];
+  const urgentCreated: UrgentCard[] = [];
 
   // Kopya kontrolü tek sorguda (Workers Free: istek başına 50 D1 sorgusu sınırı).
   const hashes = await Promise.all(items.map((item) => digest(item.messageId)));
@@ -391,7 +404,7 @@ export async function ingestSuggestionItems(
     }
 
     const id = crypto.randomUUID();
-    const insert = await env.DB.prepare(
+    const insertSuggestion = env.DB.prepare(
       `INSERT OR IGNORE INTO mail_suggestions(
         id,message_id,kind,urgency,course_id,title,summary,start_date,end_date,
         sender,subject,received_at,status,created_at,resolved_at,source,link,start_time,content_hash
@@ -415,8 +428,17 @@ export async function ingestSuggestionItems(
         item.link?.slice(0, 500) ?? null,
         suggestion.startTime,
         contentHashes[index],
-      )
-      .run();
+      );
+    // The marker lands with the card, so a request that dies before the push below still gets it from the cron.
+    const [insert] =
+      suggestion.urgency === 'high'
+        ? await env.DB.batch([
+            insertSuggestion,
+            env.DB.prepare(
+              'INSERT OR IGNORE INTO notification_sent_log(dedupe_key,sent_at) SELECT ?,? WHERE EXISTS(SELECT 1 FROM mail_suggestions WHERE id=?)',
+            ).bind(PENDING_PUSH + id, nowMs, id),
+          ])
+        : [await insertSuggestion.run()];
 
     if (!insert.meta.changes) {
       result.duplicates++;
@@ -433,44 +455,116 @@ export async function ingestSuggestionItems(
         title: suggestion.title,
         summary: suggestion.summary,
         courseCode: course?.code || course?.name || null,
-        startDate: [suggestion.startDate, suggestion.startTime].filter(Boolean).join(' ') || null,
+        when: [suggestion.startDate, suggestion.startTime].filter(Boolean).join(' '),
       });
     }
   }
 
-  if (urgentCreated.length > 0 && (await options.pushEnabled())) {
-    if (urgentCreated.length <= options.maxIndividualPushes) {
-      for (const u of urgentCreated) {
-        const prefix = u.courseCode ? `${options.pushLabel} · ${u.courseCode}` : options.pushLabel;
-        const bodyParts = [u.startDate, u.summary].filter(Boolean);
-        const res = await sendPushToAll(
-          env,
-          {
-            title: `${prefix} — ${u.title}`.slice(0, 120),
-            body: bodyParts.join(' · ').slice(0, 220),
-            url: '/?bolum=dersler',
-            tag: `${options.source}:${u.id}`,
-          },
-          fetchImpl,
-        );
-        result.pushed += res.sent;
-      }
-    } else {
-      const first = urgentCreated[0];
-      const res = await sendPushToAll(
-        env,
-        {
-          title: `${options.pushLabel} · ${urgentCreated.length} yeni acil öneri`,
-          body: `${first.title} ve ${urgentCreated.length - 1} öneri daha seni bekliyor.`.slice(0, 220),
-          url: '/?bolum=dersler',
-          tag: `${options.source}-batch:${today}`,
-        },
-        fetchImpl,
-      );
-      result.pushed += res.sent;
-    }
+  if (urgentCreated.length > 0) {
+    result.pushed = await pushUrgent(env, urgentCreated, options.source, options, await options.pushEnabled(), today, fetchImpl);
   }
   return result;
+}
+
+/**
+ * Sends the pushes of new urgent cards: one each, or one summary above the limit. A card loses its marker when its push
+ * went out or is not wanted; when it reached no device the marker stays and the cron tries again.
+ */
+async function pushUrgent(
+  env: MailIngestEnv,
+  cards: readonly UrgentCard[],
+  source: SuggestionSource,
+  { pushLabel, maxIndividualPushes }: { pushLabel: string; maxIndividualPushes: number },
+  enabled: boolean,
+  today: string,
+  fetchImpl: typeof fetch,
+): Promise<number> {
+  const messages =
+    cards.length <= maxIndividualPushes
+      ? cards.map((card) => ({
+          ids: [card.id],
+          title: `${card.courseCode ? `${pushLabel} · ${card.courseCode}` : pushLabel} — ${card.title}`.slice(0, 120),
+          body: [card.when, card.summary].filter(Boolean).join(' · ').slice(0, 220),
+          tag: `${source}:${card.id}`,
+        }))
+      : [
+          {
+            ids: cards.map((card) => card.id),
+            title: `${pushLabel} · ${cards.length} yeni acil öneri`,
+            body: `${cards[0].title} ve ${cards.length - 1} öneri daha seni bekliyor.`.slice(0, 220),
+            tag: `${source}-batch:${today}`,
+          },
+        ];
+  let pushed = 0;
+  const settled: string[] = [];
+  for (const { ids, ...message } of messages) {
+    if (enabled) {
+      const res = await sendPushToAll(env, { ...message, url: '/?bolum=dersler' }, fetchImpl, { urgent: true });
+      pushed += res.sent;
+      if (res.sent === 0 && res.failed > 0) continue;
+    }
+    settled.push(...ids);
+  }
+  await clearPendingPushes(env.DB, settled);
+  return pushed;
+}
+
+async function clearPendingPushes(db: D1Database, ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
+  await db
+    .prepare(`DELETE FROM notification_sent_log WHERE dedupe_key IN (${ids.map(() => '?').join(',')})`)
+    .bind(...ids.map((id) => PENDING_PUSH + id))
+    .run();
+}
+
+/** Cron: pushes of urgent cards whose request was cut off or whose push reached no device. One query when there are none. */
+export async function sendMissedUrgentPushes(
+  env: MailIngestEnv,
+  nowMs: number,
+  fetchImpl: typeof fetch = fetch,
+): Promise<number> {
+  // `;` follows `:`, so this is a range on the primary key.
+  const { results } = await env.DB.prepare(
+    `SELECT substr(l.dedupe_key,?1) AS id,l.sent_at,s.status,s.source,s.course_id,s.title,s.summary,s.start_date,s.start_time
+     FROM notification_sent_log l LEFT JOIN mail_suggestions s ON s.id=substr(l.dedupe_key,?1)
+     WHERE l.dedupe_key>='push-pending:' AND l.dedupe_key<'push-pending;' AND l.sent_at<=?2 ORDER BY l.sent_at LIMIT 20`,
+  )
+    .bind(PENDING_PUSH.length + 1, nowMs - PENDING_PUSH_WAIT_MS)
+    .all<{
+      id: string;
+      sent_at: number;
+      status: string | null;
+      source: string | null;
+      course_id: string | null;
+      title: string;
+      summary: string;
+      start_date: string | null;
+      start_time: string | null;
+    }>();
+  if (!results.length) return 0;
+  const today = todayIstanbul(new Date(nowMs));
+  // Already handled in the app, too old, or about a day that has passed: no push any more.
+  const wanted = results.filter(
+    (r) =>
+      r.status === 'pending' && nowMs - r.sent_at < PENDING_PUSH_MAX_MS && (!r.start_date || r.start_date >= today),
+  );
+  await clearPendingPushes(env.DB, results.filter((r) => !wanted.includes(r)).map((r) => r.id));
+  if (!wanted.length) return 0;
+  const courses = new Map(resolveCourses(await loadConfig(env.DB)).map((c) => [c.id, c]));
+  let pushed = 0;
+  for (const source of ['mail', 'canvas'] as const) {
+    const cards = wanted
+      .filter((r) => (r.source === 'canvas') === (source === 'canvas'))
+      .map((r) => {
+        const course = r.course_id ? courses.get(r.course_id) : null;
+        const when = [r.start_date, r.start_time].filter(Boolean).join(' ');
+        return { id: r.id, title: r.title, summary: r.summary, courseCode: course?.code || course?.name || null, when };
+      });
+    if (!cards.length) continue;
+    const enabled = source === 'canvas' || (await isMailPushEnabled(env));
+    pushed += await pushUrgent(env, cards, source, PUSH_STYLE[source], enabled, today, fetchImpl);
+  }
+  return pushed;
 }
 
 /**
@@ -536,8 +630,7 @@ export async function mailIngestRequest(
       source: 'mail',
       subBudget: { key: mailAiKey, limit: USAGE_BUDGET.mailAiNeuronsPerDay },
       pushEnabled: () => isMailPushEnabled(env),
-      pushLabel: 'AGÜ',
-      maxIndividualPushes: MAX_PUSHES_PER_BATCH,
+      ...PUSH_STYLE.mail,
     },
     nowMs,
     fetchImpl,

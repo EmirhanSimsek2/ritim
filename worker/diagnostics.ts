@@ -25,6 +25,10 @@ export function errorDetails(error: unknown): { error: string; db?: string; stac
   return { error: error.name || 'Error', ...(db ? { db } : {}), stack: stackFrames(error.stack) };
 }
 
+/** A migration is not applied yet; any other database error is a real failure. */
+export const isMissingSchema = (error: unknown): boolean =>
+  error instanceof Error && /no such (?:table|column)/.test(error.message);
+
 export function logRequestError(requestId: string, method: string, path: string, error: unknown): void {
   console.error('worker: unhandled error', { requestId, method, path, ...errorDetails(error) });
 }

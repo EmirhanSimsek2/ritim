@@ -191,6 +191,10 @@ export type ReminderItem = {
   key: string;
   title: string;
   body: string;
+  /** The text is wrong from here on (event start, or midnight for "tomorrow"): never delivered later. */
+  until?: number;
+  /** Failed attempts so far; `at` is then the next attempt, the planned time stays in `key`. */
+  tries?: number;
 };
 
 const TITLE_MAX = 120;
@@ -198,7 +202,7 @@ const BODY_MAX = 200;
 
 function leadText(offset: ReminderOffset, minutes: number): string {
   if (offset === '1d' || offset === 'eve') return 'Yarın';
-  return minutes >= 60 ? `${minutes / 60} saat sonra` : `${minutes} dk sonra`;
+  return minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} saat sonra` : `${minutes} dk sonra`;
 }
 
 /** Fire time of one offset, or null when the offset does not apply (minute offsets on date-only events). */
@@ -246,10 +250,28 @@ export function buildReminderQueue(
         key,
         title: `Ritim · ${event.title}`.slice(0, TITLE_MAX),
         body: parts.join(' · ').slice(0, BODY_MAX),
+        until: offset === '1d' || offset === 'eve' ? istanbulMs(event.date, '00:00') : startMs,
       });
     }
   }
   return [...items.values()].sort((a, b) => a.at - b.at || a.key.localeCompare(b.key)).slice(0, limit);
+}
+
+/** The planned time of a reminder, also after failed attempts moved `at`. */
+export const plannedAt = (item: Pick<ReminderItem, 'key'>): number => Number(item.key.slice(item.key.lastIndexOf(':') + 1));
+
+/** The reminder as sent at `nowMs`: a late one says how much time is really left. */
+export function remindNow(item: ReminderItem, nowMs: number): ReminderItem {
+  if (item.until === undefined) return item;
+  const minutes = Math.round((item.until - nowMs) / MINUTE_MS);
+  return { ...item, body: item.body.replace(/^\d+ (?:saat|dk) sonra/, leadText('1h', minutes)) };
+}
+
+/** Next attempt after a failure at `nowMs` (1, 2, 4, 8, then every 15 minutes), or null when it would be too late. */
+export function retryReminder(item: ReminderItem, nowMs: number): ReminderItem | null {
+  const tries = (item.tries ?? 0) + 1;
+  const at = nowMs + Math.min(15, 2 ** (tries - 1)) * MINUTE_MS;
+  return item.until !== undefined && at < item.until ? { ...item, at, tries } : null;
 }
 
 /** One push for everything due in the same minute (keeps subrequests at one per subscription). */

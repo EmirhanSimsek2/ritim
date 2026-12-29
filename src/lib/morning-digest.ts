@@ -48,6 +48,8 @@ export type DigestInput = {
   assignments: readonly DigestAssignment[];
   suggestions: readonly DigestSuggestion[];
   health: DigestHealth;
+  /** Canvas did not return every assignment this time. */
+  incomplete?: boolean;
 };
 
 type Item = { date: string; text: string; courseId: string | null; label: string };
@@ -159,6 +161,8 @@ export function buildMorningDigest(input: DigestInput): { title: string; body: s
 
   const health = healthLines(input.health);
   if (known.length === 0 && pending.length === 0 && health.length === 0) return null;
+  // Only a note on a digest that goes out anyway; a lasting Canvas failure has its own line above.
+  if (input.incomplete && !input.health.canvas) health.push("⚠ Canvas'tan bazı ödevler okunamadı; liste eksik olabilir.");
 
   const byDate = new Map<string, string[]>();
   for (const item of known.sort((a, b) => a.date.localeCompare(b.date))) {

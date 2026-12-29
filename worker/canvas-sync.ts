@@ -13,23 +13,16 @@ import type { Exam, TrackerState } from '../src/lib/model.ts';
 import { CanvasError, createCanvasClient, htmlToText, localTime, type CanvasEnv } from './canvas-client.ts';
 import { activeCourses, recentAnnouncements, upcomingAssignments, type CanvasCourse } from './canvas-queries.ts';
 import { recordJob } from './job-status.ts';
-import { ingestSuggestionItems, type MailIngestEnv, type SuggestionItem } from './mail-ingest.ts';
+import { ingestSuggestionItems, PUSH_STYLE, type MailIngestEnv, type SuggestionItem } from './mail-ingest.ts';
 import { readPrefs } from './push.ts';
 import { canvasAiKey, USAGE_BUDGET } from './usage-budget.ts';
-
-/**
- * Cron expression of the Canvas announcement scan; must match the second entry of `triggers.crons` in
- * wrangler.jsonc. Lives here, not in worker/index.ts: workerd treats every named export of the entry module
- * as a handler, so a string export there stops `wrangler dev` from starting.
- */
-export const CANVAS_SCAN_CRON = '*/15 * * * *';
 
 // Cron jobs over Canvas: the announcement scan (new announcements → shared suggestion pipeline → pending cards)
 // and the unsubmitted-assignment list for the morning digest. Read-only towards Canvas; never writes the state.
 
 export interface CanvasSyncEnv extends MailIngestEnv, CanvasEnv {}
 
-/** Istanbul hours (at :30) of the scan cron; the half hour before the digest is added on top. */
+/** Istanbul hours (at :30, from the per-minute cron) of the announcement scan; the half hour before the digest is added on top. */
 export const SCAN_HOURS = [7, 10, 13, 16, 19, 22] as const;
 const FIRST_SCAN_DAYS = 7;
 const SCAN_DAYS = 3;
@@ -98,10 +91,12 @@ export async function runCanvasAnnouncementScan(
   { now = new Date(), fetchImpl = fetch, force = false }: { now?: Date; fetchImpl?: typeof fetch; force?: boolean } = {},
 ): Promise<ScanResult> {
   const empty = { found: 0, processed: 0, created: 0, pushed: 0 };
+  // Called every minute: no database read before the half hour.
+  if (!force && now.getUTCMinutes() !== 30) return { ran: false, reason: 'not_due', ...empty };
   const prefs = await readPrefs(env);
   if (!prefs.canvasEnabled) return { ran: false, reason: 'disabled', ...empty };
   if (!env.CANVAS_TOKEN?.trim()) return { ran: false, reason: 'not_configured', ...empty };
-  if (!force && (now.getUTCMinutes() !== 30 || !isScanHour(istanbulHour(now), prefs.digestHour))) {
+  if (!force && !isScanHour(istanbulHour(now), prefs.digestHour)) {
     return { ran: false, reason: 'not_due', ...empty };
   }
 
@@ -167,8 +162,7 @@ export async function runCanvasAnnouncementScan(
           subBudget: { key: canvasAiKey, limit: USAGE_BUDGET.canvasAiNeuronsPerDay },
           keep: (s, item) => keepCanvasSuggestion(s, today, config.exams, istanbulDate(item.receivedAt)),
           pushEnabled: async () => true,
-          pushLabel: 'Canvas',
-          maxIndividualPushes: 1,
+          ...PUSH_STYLE.canvas,
         },
         nowMs,
         fetchImpl,
@@ -200,12 +194,12 @@ export async function loadDigestAssignments(
   days: number,
   nowMs: number,
   fetchImpl: typeof fetch = fetch,
-): Promise<{ assignments: DigestAssignment[]; error?: string }> {
-  if (!env.CANVAS_TOKEN?.trim()) return { assignments: [] };
+): Promise<{ assignments: DigestAssignment[]; incomplete: boolean; error?: string }> {
+  if (!env.CANVAS_TOKEN?.trim()) return { assignments: [], incomplete: false };
   try {
     const client = createCanvasClient(env, fetchImpl);
     const courses = followed((await activeCourses(client)).courses, config.isLeft);
-    const { items } = await upcomingAssignments(client, courses, days + 1, nowMs);
+    const { items, errors, partial } = await upcomingAssignments(client, courses, days + 1, nowMs);
     const mapped = new Map(courses.map((c) => [c.id, matchRitimCourse(courseRef(c), config.courses, config.gradebook)]));
     const assignments = items
       .filter(({ assignment: a }) => !a.submission?.submitted_at && !a.submission?.excused)
@@ -218,10 +212,12 @@ export async function loadDigestAssignments(
       }))
       .filter((a) => a.name && a.due);
     await recordJob(env.DB, 'canvas', nowMs);
-    return { assignments };
+    // 403 / 404: the course has no assignment list for students, which is not a gap.
+    const incomplete = partial || errors.some((e) => !/^Canvas 40[34]:/.test(e.error));
+    return { assignments, incomplete };
   } catch (cause) {
     if (!(cause instanceof CanvasError)) throw cause;
     await recordJob(env.DB, 'canvas', nowMs, cause.message);
-    return { assignments: [], error: cause.message };
+    return { assignments: [], incomplete: true, error: cause.message };
   }
 }

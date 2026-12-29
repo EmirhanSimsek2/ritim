@@ -17,11 +17,11 @@ import { canvasGradesRequest, runCanvasGradesSync } from './canvas-grades.ts'; /
 import { authenticateOAuthToken, mcpOAuthRequest } from './mcp-oauth.ts';
 import { coursePhotosRequest } from './course-photos.ts';
 import { pushRequest, runScheduledNotifications } from './push.ts';
-import { CANVAS_SCAN_CRON, runCanvasAnnouncementScan } from './canvas-sync.ts';
+import { runCanvasAnnouncementScan } from './canvas-sync.ts';
 import { digestRequest, runMorningDigest } from './digest-job.ts';
 import { REMINDER_CRON, runEventReminders } from './event-reminders.ts';
 import { sleepSyncRequest } from './sleep-sync.ts';
-import { mailIngestRequest, mailSuggestionsRequest } from './mail-ingest.ts';
+import { mailIngestRequest, mailSuggestionsRequest, sendMissedUrgentPushes } from './mail-ingest.ts';
 import { linkPageRequest } from './link-page.ts';
 import { digest } from './crypto.ts';
 import { getState, putState } from './state.ts';
@@ -69,6 +69,14 @@ async function runMinuteJobs(env: Env, scheduledAt: Date): Promise<void> {
     await runEventReminders(env, { scheduledTime: scheduledAt.valueOf() });
   } catch (error) {
     logCronFailure('event reminders', error);
+  }
+  // Between the Canvas quarter-hours, so the two never share one invocation's query budget.
+  if (scheduledAt.getUTCMinutes() % 15 === 5) {
+    try {
+      await sendMissedUrgentPushes(env, scheduledAt.valueOf());
+    } catch (error) {
+      logCronFailure('urgent pushes', error);
+    }
   }
   await runCanvasCronJobs(env, scheduledAt);
 }
@@ -319,8 +327,6 @@ export default {
     const scheduledAt = new Date(controller.scheduledTime);
     if (controller.cron === REMINDER_CRON) {
       ctx.waitUntil(runMinuteJobs(env, scheduledAt));
-    } else if (controller.cron === CANVAS_SCAN_CRON) {
-      ctx.waitUntil(runCanvasCronJobs(env, scheduledAt));
     } else if (controller.cron === HOURLY_CRON) {
       ctx.waitUntil(runHourlyJobs(env));
     } else if (controller.cron !== LEGACY_CANVAS_CRON) {

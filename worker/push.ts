@@ -1,8 +1,15 @@
 import { resolveCourses } from '../src/lib/academics.ts';
 import { currentIstanbulHour, goalsAt } from '../src/lib/goals.ts';
 import { blankDay, initialState, shiftDate, today, type Day, type TrackerState } from '../src/lib/model.ts';
-import { eventReminderPrefsSchema, parseEventReminderPrefs, type EventReminderPrefs } from '../src/lib/event-reminders.ts';
+import {
+  eventReminderPrefsSchema,
+  istanbulDateOf,
+  istanbulMs,
+  parseEventReminderPrefs,
+  type EventReminderPrefs,
+} from '../src/lib/event-reminders.ts';
 import { DEFAULT_DIGEST_DAYS, DEFAULT_DIGEST_HOUR, DIGEST_DAY_OPTIONS } from '../src/lib/morning-digest.ts';
+import { errorDetails, isMissingSchema } from './diagnostics.ts';
 import { fail, readJsonObject, reply } from './http.ts';
 import { readJobStatuses } from './job-status.ts';
 import { createVapidHeaders, encryptPushPayload, fromBase64Url } from './web-push-crypto.ts';
@@ -139,7 +146,9 @@ export async function readEventReminderPrefs(db: D1Database): Promise<EventRemin
       .prepare("SELECT event_reminders FROM notification_prefs WHERE id='owner'")
       .first<{ event_reminders: string }>();
     return parseEventReminderPrefs(row?.event_reminders);
-  } catch {
+  } catch (cause) {
+    // Only the missing column means defaults; on any other error they would undo the user's choices.
+    if (!isMissingSchema(cause)) throw cause;
     return parseEventReminderPrefs('');
   }
 }
@@ -149,10 +158,28 @@ export async function isMailPushEnabled(env: PushEnv): Promise<boolean> {
   return prefs.mailEnabled;
 }
 
+const DEFAULT_TTL_S = 12 * 3600;
+const MIN_TTL_S = 60;
+
+export type PushDelivery = {
+  /** How long the push service may hold the message for a device that is offline (seconds). */
+  ttl?: number;
+  /** Wakes a sleeping phone; for time-critical messages only. */
+  urgent?: boolean;
+};
+
+/** Seconds until `untilMs`, at most 12 h: a message that says "today" must not arrive tomorrow. */
+export const ttlUntil = (untilMs: number, nowMs: number): number =>
+  Math.max(MIN_TTL_S, Math.min(DEFAULT_TTL_S, Math.floor((untilMs - nowMs) / 1000)));
+
+export const ttlToday = (nowMs: number): number =>
+  ttlUntil(istanbulMs(shiftDate(istanbulDateOf(nowMs), 1), '00:00'), nowMs);
+
 export async function sendPushToAll(
   env: PushEnv,
   payload: { title: string; body: string; url?: string; tag?: string },
   fetchImpl: typeof fetch = fetch,
+  { ttl = DEFAULT_TTL_S, urgent = false }: PushDelivery = {},
 ): Promise<{ sent: number; removed: number; failed: number }> {
   if (!isVapidConfigured(env)) return { sent: 0, removed: 0, failed: 0 };
   const { results } = await env.DB.prepare(
@@ -167,6 +194,11 @@ export async function sendPushToAll(
   let failed = 0;
 
   // In parallel: one slow push service must not hold up the other devices.
+  // The log names the push service only: the endpoint is a secret address of the device.
+  const logFailure = (sub: SubscriptionRow, details: { status: number } | { error: string }) => {
+    failed++;
+    console.error('push: not delivered', { service: URL.parse(sub.endpoint)?.hostname ?? 'invalid', ...details });
+  };
   const deliver = async (sub: SubscriptionRow) => {
     try {
       const encrypted = await encryptPushPayload({
@@ -186,7 +218,8 @@ export async function sendPushToAll(
           ...vapid,
           'Content-Encoding': 'aes128gcm',
           'Content-Type': 'application/octet-stream',
-          TTL: '43200',
+          TTL: String(ttl),
+          Urgency: urgent ? 'high' : 'normal',
         },
         body: encrypted as unknown as BodyInit,
         signal: AbortSignal.timeout(PUSH_TIMEOUT_MS),
@@ -197,10 +230,10 @@ export async function sendPushToAll(
       } else if (res.ok) {
         sent++;
       } else {
-        failed++;
+        logFailure(sub, { status: res.status });
       }
-    } catch {
-      failed++;
+    } catch (cause) {
+      logFailure(sub, { error: errorDetails(cause).error });
     }
   };
   await Promise.all(results.map(deliver));
@@ -266,6 +299,7 @@ export async function runScheduledNotifications(
               tag: dedupeKey,
             },
             fetchImpl,
+            { ttl: ttlToday(now.valueOf()) },
           );
           readingSent += res.sent;
           removed += res.removed;

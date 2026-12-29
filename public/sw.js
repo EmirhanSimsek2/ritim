@@ -213,6 +213,37 @@ self.addEventListener('push', (event) => {
   );
 });
 
+// The browser replaced or dropped the subscription: tell the server at once, or every later push is lost silently.
+// When this fails (offline, signed out), the check at the next app start repairs it.
+async function renewSubscription(event) {
+  const manager = self.registration?.pushManager;
+  if (!manager) return;
+  const old = event.oldSubscription;
+  let next = event.newSubscription || (await manager.getSubscription());
+  if (!next) {
+    let key = old?.options?.applicationServerKey;
+    if (!key) {
+      const res = await fetch('/api/push/config', { credentials: 'same-origin' });
+      key = res.ok ? (await res.json()).publicKey : null;
+    }
+    if (!key) return;
+    next = await manager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  }
+  const post = (path, body) =>
+    fetch(path, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+  const saved = await post('/api/push/subscribe', next.toJSON());
+  if (saved.ok && old && old.endpoint !== next.endpoint) await post('/api/push/unsubscribe', { endpoint: old.endpoint });
+}
+
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(renewSubscription(event).catch(() => {}));
+});
+
 self.addEventListener('notificationclick', (event) => {
   event.notification?.close?.();
   const targetUrl = safeNotificationPath(event.notification?.data?.url);
