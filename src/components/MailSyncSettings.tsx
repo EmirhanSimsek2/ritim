@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Check, Copy, Mail, Plus, Trash2 } from 'lucide-react';
 import { fetchJson } from '../lib/api';
+import { isMailQuiet } from '../lib/mail-actions';
 import { buildAppsScriptSnippet, isMailSyncSilent } from '../lib/mail-suggestions';
 import { isValidMailAccount, readMailAccount, writeMailAccount } from '../lib/mail-link.ts';
 import { INTL_LOCALES, LocalText, useLocale, useT } from '../i18n/index.ts';
@@ -28,12 +29,17 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
   const [name, setName] = useState('Gmail AGÜ');
   const [gmailLabel, setGmailLabel] = useState('AGU');
   const [mailAccount, setMailAccount] = useState(readMailAccount);
+  /** Last ingest with a real mail (the script's heartbeat does not count); null = not known. */
+  const [lastMailAt, setLastMailAt] = useState<number | null>(null);
   const [mailPushEnabled, setMailPushEnabled] = useState(true);
   const [pushBusy, setPushBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [createdToken, setCreatedToken] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const formatTime = (ms: number) =>
+    new Intl.DateTimeFormat(intl, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(ms));
 
   useEffect(() => {
     if (demo) return;
@@ -46,7 +52,7 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
       })
       .catch(() => {});
 
-    void fetchJson<{ prefs?: { mailEnabled?: boolean } }>(
+    void fetchJson<{ prefs?: { mailEnabled?: boolean }; jobs?: { mail?: { lastOkAt: number | null } } }>(
       '/api/push/config',
       { method: 'GET' },
       t('mailSet.errPrefs'),
@@ -55,6 +61,7 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
         if (!cancelled && response.ok && data.prefs && typeof data.prefs.mailEnabled === 'boolean') {
           setMailPushEnabled(data.prefs.mailEnabled);
         }
+        if (!cancelled && response.ok) setLastMailAt(data.jobs?.mail?.lastOkAt ?? null);
       })
       .catch(() => {});
 
@@ -260,10 +267,21 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
 
           {devices.length > 0 && (
             <>
-              {devices.every((d) => isMailSyncSilent(d.lastUsedAt, d.createdAt)) && (
+              {devices.every((d) => isMailSyncSilent(d.lastUsedAt, d.createdAt)) ? (
                 <div className="error-banner" role="alert" data-testid="mail-silent-warning">
                   {t('mailSet.silentWarn')}
                 </div>
+              ) : (
+                isMailQuiet(lastMailAt) && (
+                  <div className="error-banner" role="alert" data-testid="mail-quiet-warning">
+                    {t('mailSet.quietWarn')}
+                  </div>
+                )
+              )}
+              {lastMailAt !== null && (
+                <p className="helper" data-testid="mail-last-real">
+                  {t('mailSet.lastMail', { time: formatTime(lastMailAt) })}
+                </p>
               )}
               <p className="helper">{t('mailSet.scriptV2')}</p>
               <h3>{t('mailSet.connected')}</h3>
@@ -274,12 +292,7 @@ export default function MailSyncSettings({ demo, readOnly }: Props) {
                       <strong>{d.name}</strong>
                       <small>
                         {d.lastUsedAt
-                          ? t('mailSet.lastUsed', {
-                              time: new Intl.DateTimeFormat(intl, {
-                                dateStyle: 'medium',
-                                timeStyle: 'short',
-                              }).format(new Date(d.lastUsedAt)),
-                            })
+                          ? t('mailSet.lastUsed', { time: formatTime(d.lastUsedAt) })
                           : t('mailSet.neverUsed')}
                       </small>
                     </div>

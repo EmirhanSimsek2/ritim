@@ -222,6 +222,8 @@ export function useMailSuggestions({
         label: suggestion.title.slice(0, 200),
         start: suggestion.startDate ?? '',
         end: suggestion.endDate ?? '',
+        time: suggestion.startTime ?? undefined,
+        kind: suggestion.kind === 'deadline' ? 'assignment' : undefined,
         note: noteParts.join('\n').slice(0, 2000),
         source:
           suggestion.source === 'canvas'

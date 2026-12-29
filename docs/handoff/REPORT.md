@@ -1,26 +1,32 @@
-# Report: "I dropped this course" in Academic status  Branch: claude/drop-course  Commit: see `git log -1 -- src/academic/DropCourseControl.tsx`  Implementer: Claude Code
+# Report: Stop losing or misdating course announcements (audit K1–K5)  Branch: claude/announcement-criticals  Commit: see `git log -1 -- migrations/0016_suggestion_time_and_content_hash.sql`  Implementer: Claude Code
 
 ## Özet
-Akademik durum'da devam eden dersler için "Dersi bıraktım" seçeneği eklendi. Dönem F olarak işlenir, dersin Canvas notları
-bildirim göndermez ve işlem geri alınabilir. Migration yok.
+Ders iptalleri ve düzeltme mailleri artık kaybolmuyor, sınav saati öneriye ve sınav formuna geçiyor. "Yarın" mailin geldiği güne
+göre, yılsız tarihler en yakın yıla göre çözülüyor. Mail ayarları son gerçek maili gösteriyor ve 7 gün mail gelmezse uyarıyor.
 
 ## Changed
-- `src/lib/academic-schema.ts`, `academic.ts` — optional `dropped` on an attempt; `isDropped`, `dropCourse`, `undoDrop`.
-- `src/lib/academic-parse.ts`, `AcademicCourseEditor.tsx` — import and manual edit keep the mark; an official other grade wins.
-- `src/academic/DropCourseControl.tsx`, `CurriculumTable.tsx`, `AcademicView.tsx`, `academic.css`, i18n — row control and status.
-- `worker/canvas-grades.ts` — dropped courses are recorded as seen without a push; `CANVAS_IGNORED_COURSES` still works.
-- `worker/mcp-academic.ts` — `dropped` in `get_academic_status`.
+- `migrations/0016_*.sql` — `start_time`, `content_hash` on `mail_suggestions`; `job_status` row `mail` seeded from the last mail card.
+- `src/lib/mail-suggestions.ts` — K1 class-change wordings, `courseMessage`; K2 `startTime` + `extractTimesFromText`; K3 `mailContentKey`; K4 nearest year.
+- `src/lib/canvas-announcements.ts`, `worker/canvas-sync.ts` — K1: only an exam is hidden by a listed exam; fresh undated cancellations are kept.
+- `worker/mail-ingest.ts` — AI prompt with time and cancellation rules, text-aware copy check, mail day as reference date, job `mail`.
+- `worker/job-status.ts`, `src/lib/mail-actions.ts`, `MailSyncSettings.tsx`, i18n — K5 last real mail and the 7-day hint.
+- `worker/mcp.ts` — `add_exam` takes `time` and `kind`. `useMailSuggestions.ts`, `MailSuggestionsCard.tsx` — time on the card and in the form.
+- `tests/fixtures/announcements.mjs` (18 anonymised wordings), `tests/announcement-pipeline.test.mjs`, `tests/mcp.test.mjs`.
 
-## Verification (Node 24)
-- `npm test`: 1070 tests, 1069 passed, 0 failed, 1 skipped. `npm run test:smoke`: 35 passed, 0 failed. `npm run build`: passed.
+## Verification (Node 26 locally)
+- `npm test`: 1085 passed, 0 failed. `npm run build`: passed. `npm run test:smoke`: 35 passed, 0 failed. No existing test was changed or weakened.
+- The existing 10-mail batch test still stays within its limit of 42 D1 queries.
 
 ## Senin deneyeceklerin
-1. Okul › Akademik durum › EE101 satırında "Dersi bıraktım", sonra "Evet, bıraktım": durum "Bıraktı (F)" olmalı.
-2. GANO değişmemeli (önceki not da F). "Bırakmayı geri al" dersi yeniden "Alıyor" yapar.
+1. Ayarlar › AGÜ Mail: "Son gerçek mail" satırı ve bağlantının altında "Son bağlantı" görünmeli.
+2. Saati yazan yeni bir sınav önerisinde kartta "6 Oca · 09:15" gibi saat olmalı; "Sınavlara ekle" formu saatle açılmalı.
+3. Claude'da Ritim bağlantısını yenile (yoksa `add_exam` saat alanı görünmez), sonra saatli bir sınav ekletip kontrol et.
 
 ## Risks / open questions
-- Dropping a course taken for the first time lowers the computed GPA before the official transcript does; the mismatch note may show.
-- Once EE101 is marked, `CANVAS_IGNORED_COURSES` is no longer needed.
+- The real AI model was not called: its use of `startTime` and of "cancellation" for moved exams shows only with live announcements.
+- A copy whose text differs slightly now opens a second card (accepted: better than losing a correction).
+- An announcement already marked as seen is not scanned again, so cancellations missed before this release stay missed.
+- All Canvas posts now reach the AI (about one a day; the cap is ten). If the cap is full, a post without a known wording is still lost.
 
 ## Next step
-User: mark EE101 as dropped on live.
+Package 2 of the audit: O1, O2, O3, D1, D2, D3 (dropped-course filter, date ranges, duplicate mail/Canvas cards).

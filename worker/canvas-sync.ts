@@ -154,7 +154,7 @@ export async function runCanvasAnnouncementScan(
         {
           source: 'canvas',
           subBudget: { key: canvasAiKey, limit: USAGE_BUDGET.canvasAiNeuronsPerDay },
-          keep: (s) => keepCanvasSuggestion(s, today, config.exams),
+          keep: (s, item) => keepCanvasSuggestion(s, today, config.exams, istanbulDate(item.receivedAt)),
           pushEnabled: async () => true,
           pushLabel: 'Canvas',
           maxIndividualPushes: 1,

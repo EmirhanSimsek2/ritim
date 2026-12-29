@@ -10,6 +10,15 @@ export function isMailSyncSilent(lastUsedAt: number | null, createdAt: number, n
   return now - since > MAIL_SILENT_WARN_MS;
 }
 
+/**
+ * The script can run and find nothing for days when the Zimbra → Gmail forward stops, the Gmail filter breaks or the
+ * mails land in Spam. A week without one real mail is worth a look; null = not known yet, no warning.
+ */
+export const MAIL_QUIET_WARN_MS = 7 * 24 * 60 * 60 * 1000;
+export function isMailQuiet(lastMailAt: number | null | undefined, now = Date.now()): boolean {
+  return typeof lastMailAt === 'number' && now - lastMailAt > MAIL_QUIET_WARN_MS;
+}
+
 /** v3.1 Paket 4: öneri kartındaki ek aksiyonların uygunluğu (saf; arayüz ve testler aynı kuralı kullanır). */
 export function mailSuggestionActions(
   suggestion: Pick<MailSuggestion, 'kind' | 'courseId'>,

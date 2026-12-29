@@ -1,11 +1,11 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-23
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-29
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
 Ritim (repo/package name `ritim`): React 19 + TypeScript + Vite 8 SPA, Cloudflare Worker (`worker/`) + D1 (`migrations/`,
-latest `0015`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
+latest `0016`) + R2 media. **Live with real personal data.** Features: daily tracking, plan, focus, habits, courses &
 calendar, goals (duration + milestone goals), Notes & Ideas (TipTap), voice notes, inventory, projects, offline PWA,
 TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows Quick Note helper ("Kıvılcım" / Spark).
 
@@ -27,12 +27,20 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\Bireysel\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `4f51af43-c952-4a9e-95bc-633abe9ae678`** (2026-12-25, `claude/drop-course` at `9cb1d51`: mark a course as dropped; no migration).
-- Rollback target: `299f8b24-0a08-4b55-8678-9d25522816ec` (loses only the "dropped" mark on the next save; the F stays). Backup: `ritim-yedek-DERS-BIRAKMA-ONCESI-2026-12-25.sql`.
+- Current: **Version `c96a9241-9bd6-4179-a6ec-c94fe6b5682b`** (2026-12-29, `claude/announcement-criticals` at `f7beb72`: announcement criticals K1–K5; migration `0016`).
+- Rollback target: `2eebd9c8-fd11-4a5b-946b-b55a9cf77b9f` (safe: `0016` only adds columns). Backup: `ritim-yedek-DUYURU-KRITIKLERI-ONCESI-2026-12-29.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
+**Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5: live as `c96a9241`, UI steps in
+`docs/handoff/REPORT.md`. Next is 2 "right course, right date": one dropped/ignored-course filter for the announcement scan,
+digest and reminders (today only grade pushes use it); a date range must not remind on its first day as if it were the exam;
+one card when Canvas sends the same announcement by mail; whole-word course matching ("Physics II" → "Physics I"); "4-8 Ocak"
+ranges; do not override an AI null date/course. Then 3 push reliability (retry and log failed pushes, TTL per push, renew lost
+subscriptions, digest catch-up), 4 UI (one main button per kind, cross only the cancelled day, refresh on focus, hourly scan),
+5 ICS calendar feed and splitting `mail-suggestions.ts`.
+
 **Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, merged to `main` as `ee1f4dc`): UI steps in
 `docs/handoff/REPORT.md`.
 
