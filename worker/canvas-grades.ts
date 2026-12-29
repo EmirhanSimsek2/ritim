@@ -255,10 +255,10 @@ async function syncCanvasGrades(
   { now = new Date(), fetchImpl = fetch, force = false }: { now?: Date; fetchImpl?: typeof fetch; force?: boolean } = {},
 ): Promise<GradesSyncResult> {
   if (!env.CANVAS_TOKEN?.trim()) return { ran: false, reason: 'not_configured', newGrades: 0, pushed: 0 };
-  const prefs = await readPrefs(env);
   if (!force && now.getUTCMinutes() % 15 !== 0) {
     return { ran: false, reason: 'not_due', newGrades: 0, pushed: 0 };
   }
+  const prefs = await readPrefs(env);
 
   const nowMs = now.valueOf();
   const fresh = await fetchCanvasGrades(env, fetchImpl);

@@ -5,6 +5,7 @@ import { LocalText, useT } from '../i18n/index.ts';
 import { Field } from './FormFields';
 import MorningDigestSection, { type DigestPrefs, type JobStatusView } from './MorningDigestSection';
 import EventRemindersSection from './EventRemindersSection';
+import { forgetPushDevice, isPushSupported, rememberPushDevice, renewPushSubscription, subscribeDevice } from '../lib/push-subscription.ts';
 import { DEFAULT_EVENT_REMINDERS, type EventReminderPrefs } from '../lib/event-reminders.ts';
 
 type PushPrefs = {
@@ -33,15 +34,6 @@ type Props = {
   readOnly: boolean;
 };
 
-function urlBase64ToUint8Array(base64String: string): Uint8Array {
-  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
-  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
-  const raw = atob(base64);
-  const out = new Uint8Array(raw.length);
-  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
-  return out;
-}
-
 export default function PushSettings({ demo, readOnly }: Props) {
   const t = useT();
   const [config, setConfig] = useState<PushConfig | null>(null);
@@ -59,11 +51,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
   const [digest, setDigest] = useState<DigestPrefs>(DEFAULT_DIGEST);
   const [reminders, setReminders] = useState<EventReminderPrefs>(DEFAULT_EVENT_REMINDERS);
 
-  const supported =
-    typeof window !== 'undefined' &&
-    'serviceWorker' in navigator &&
-    'PushManager' in window &&
-    'Notification' in window;
+  const supported = isPushSupported();
 
   useEffect(() => {
     if (demo) return;
@@ -96,21 +84,11 @@ export default function PushSettings({ demo, readOnly }: Props) {
 
         if (supported && cfg.configured && cfg.publicKey) {
           try {
+            // Tells the server about a silently replaced subscription and restores a lost one.
+            await renewPushSubscription({ force: true });
             const reg = await navigator.serviceWorker.ready;
             const sub = await reg.pushManager.getSubscription();
             if (!cancelled) setSubscribed(Boolean(sub));
-            // iOS aboneliği sessizce yenilemiş olabilir: sunucuya taze uç noktayı bildir.
-            if (sub && !cancelled) {
-              const jsonSub = sub.toJSON();
-              if (jsonSub.endpoint && jsonSub.keys?.p256dh && jsonSub.keys?.auth) {
-                void fetch('/api/push/subscribe', {
-                  method: 'POST',
-                  credentials: 'same-origin',
-                  headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(jsonSub),
-                }).catch(() => {});
-              }
-            }
           } catch {
             // SW hazır değilse sessizce geç
           }
@@ -135,12 +113,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
       }
       const reg = await navigator.serviceWorker.ready;
       let sub = await reg.pushManager.getSubscription();
-      if (!sub) {
-        sub = await reg.pushManager.subscribe({
-          userVisibleOnly: true,
-          applicationServerKey: urlBase64ToUint8Array(config.publicKey) as unknown as BufferSource,
-        });
-      }
+      if (!sub) sub = await subscribeDevice(reg.pushManager, config.publicKey);
       const { response, data } = await fetchJson<{ ok?: boolean }>(
         '/api/push/subscribe',
         {
@@ -154,6 +127,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
         setError(data.error || t('push.errSubscribe'));
         return;
       }
+      await rememberPushDevice(sub.endpoint);
       setSubscribed(true);
       setNotice(t('push.msgSubscribed'));
     } catch {
@@ -171,6 +145,7 @@ export default function PushSettings({ demo, readOnly }: Props) {
     try {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();
+      forgetPushDevice();
       if (sub) {
         const endpoint = sub.endpoint;
         await sub.unsubscribe();

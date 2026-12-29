@@ -2,9 +2,12 @@ import { istanbulDate } from '../src/lib/canvas-announcements.ts';
 import { buildMorningDigest, digestHealth } from '../src/lib/morning-digest.ts';
 import { istanbulHour, loadDigestAssignments, readCanvasConfig, type CanvasSyncEnv } from './canvas-sync.ts';
 import { readJobStatuses, recordJob } from './job-status.ts';
-import { isVapidConfigured, readPrefs, sendPushToAll } from './push.ts';
+import { isVapidConfigured, readPrefs, sendPushToAll, ttlToday } from './push.ts';
 
-// Morning digest push: once a day at the chosen Istanbul hour (hourly cron), plus POST /api/push/digest-test.
+// Morning digest push: once a day at the chosen Istanbul hour (hourly cron), with one more try an hour later when that
+// run failed, plus POST /api/push/digest-test.
+
+const HOUR_MS = 3_600_000;
 
 export type DigestRunResult = {
   ran: boolean;
@@ -21,20 +24,26 @@ export async function runMorningDigest(
   if (!isVapidConfigured(env)) return { ran: false, reason: 'push_not_configured', sent: 0 };
   const prefs = await readPrefs(env);
   if (!force && !prefs.digestEnabled) return { ran: false, reason: 'disabled', sent: 0 };
-  if (!force && istanbulHour(now) !== prefs.digestHour) return { ran: false, reason: 'not_due', sent: 0 };
-
   const nowMs = now.valueOf();
+  // The hour after an evening digest at 23:00 is another day: no second try there.
+  const secondTry = !force && prefs.digestHour < 23 && istanbulHour(now) === prefs.digestHour + 1;
+  if (!force && !secondTry && istanbulHour(now) !== prefs.digestHour) return { ran: false, reason: 'not_due', sent: 0 };
   const today = istanbulDate(nowMs)!;
   const dedupeKey = `digest:${today}`;
   if (!force) {
     const already = await env.DB.prepare('SELECT 1 FROM notification_sent_log WHERE dedupe_key=?').bind(dedupeKey).first();
     if (already) return { ran: false, reason: 'already_sent', sent: 0 };
+    if (secondTry) {
+      const firstTryAt = Math.floor(nowMs / HOUR_MS) * HOUR_MS - HOUR_MS;
+      const { digest: job } = await readJobStatuses(env.DB);
+      if ((job?.lastOkAt ?? 0) >= firstTryAt) return { ran: false, reason: 'not_due', sent: 0 };
+    }
   }
 
   const config = await readCanvasConfig(env);
   const canvas = prefs.canvasEnabled
     ? await loadDigestAssignments(env, config, prefs.digestDays, nowMs, fetchImpl)
-    : { assignments: [] };
+    : { assignments: [], incomplete: false };
   const [pending, devices, jobs] = await Promise.all([
     env.DB.prepare(
       "SELECT course_id,title,start_date FROM mail_suggestions WHERE status='pending' AND urgency='high' ORDER BY received_at DESC LIMIT 20",
@@ -51,6 +60,7 @@ export async function runMorningDigest(
     courses: config.courses,
     exams: config.exams,
     assignments: canvas.assignments,
+    incomplete: canvas.incomplete,
     suggestions: pending.results.map((r) => ({ courseId: r.course_id, title: r.title, startDate: r.start_date })),
     health: digestHealth({
       canvasEnabled: prefs.canvasEnabled,
@@ -62,13 +72,15 @@ export async function runMorningDigest(
   });
 
   if (!digest) {
-    if (!force) await recordJob(env.DB, 'digest', nowMs);
+    // "Nothing to do" from an unreadable Canvas is not an answer yet: leave the second try open.
+    if (!force && (secondTry || !canvas.incomplete)) await recordJob(env.DB, 'digest', nowMs);
     return { ran: true, reason: 'empty', sent: 0 };
   }
   const res = await sendPushToAll(
     env,
     { ...digest, url: '/?bolum=dersler', tag: force ? 'digest-test' : dedupeKey },
     fetchImpl,
+    { ttl: ttlToday(nowMs) },
   );
   if (!force && res.sent > 0) {
     await env.DB.prepare('INSERT OR IGNORE INTO notification_sent_log(dedupe_key,sent_at) VALUES(?,?)')

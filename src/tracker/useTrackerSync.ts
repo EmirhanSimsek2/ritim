@@ -64,6 +64,11 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
     engine.start();
     return () => engine.stop();
   }, [demo]);
+  // The browser may have replaced or dropped the push subscription while the app was closed.
+  useEffect(() => {
+    if (demo || !('Notification' in window) || Notification.permission !== 'granted') return;
+    void import('../lib/push-subscription.ts').then((m) => m.renewPushSubscription()).catch(() => {});
+  }, [demo]);
   const busy = useRef(false),
     editing = useRef(false),
     loadingInFlight = useRef(false),
@@ -333,6 +338,7 @@ export function useTrackerSync({ demo, editing: isEditing }: { demo: boolean; ed
               body: JSON.stringify({ endpoint }),
             }).catch(() => {});
           }
+          localStorage.removeItem('ritim-push-device'); // push-subscription.ts marker: do not subscribe again
         } catch {
           // Abonelik iptali çıkışı engellememeli
         }
