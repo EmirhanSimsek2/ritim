@@ -34,8 +34,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
-**Mail / calendar / notification audit (2026-12-29):** all five packages are live. Open: a Canvas exam post that names no day
-("quiz next week") gets no card. To confirm on the user's phone: a push opens its card, and the calendar subscription
+**Mail / calendar / notification audit (2026-12-29):** all five packages are live, and a Canvas exam post that names no day
+("quiz next week") opens a card too. To confirm on the user's phone: a push opens its card, and the calendar subscription
 (Settings › Connections) shows the exams.
 
 **Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, merged to `main` as `ee1f4dc`): UI steps in

@@ -8,6 +8,7 @@ import {
 import { leftCourseFilter, type CourseFilter } from '../src/lib/course-filter.ts';
 import { istanbulDate, istanbulHour } from '../src/lib/istanbul.ts';
 import type { Gradebook } from '../src/lib/grades-schema.ts';
+import { isExamResultNews } from '../src/lib/mail-prefilter.ts';
 import { isOfflineSubmission, type DigestAssignment } from '../src/lib/morning-digest.ts';
 import type { Exam, TrackerState } from '../src/lib/model.ts';
 import { CanvasError, createCanvasClient, htmlToText, localTime, type CanvasEnv } from './canvas-client.ts';
@@ -154,7 +155,8 @@ export async function runCanvasAnnouncementScan(
         {
           source: 'canvas',
           subBudget: { key: canvasAiKey, limit: USAGE_BUDGET.canvasAiNeuronsPerDay },
-          keep: (s, item) => keepCanvasSuggestion(s, today, config.exams, istanbulDate(item.receivedAt)),
+          keep: (s, item) =>
+            keepCanvasSuggestion(s, today, config.exams, istanbulDate(item.receivedAt), isExamResultNews(item.subject, item.body)),
           pushEnabled: async () => true,
           ...PUSH_STYLE.canvas,
         },
