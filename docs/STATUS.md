@@ -13,7 +13,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 - State: `GET/PUT /api/state`, diff patch (`src/lib/patch.ts`, max 35 records), revision lock → HTTP 409.
 - Validation: Zod schemas in `src/lib/*.ts`, shared by client and Worker. Worker tests use `tests/helpers/sqlite-d1.mjs`
   (real migrations + `maxQueries` budget) and in-memory R2.
-- Baseline: 902 unit tests + 22 smoke tests (run in CI), measured 2026-12-19 on `feat/event-reminders`.
+- Baseline: 902 unit tests + 22 smoke tests (run in CI), measured 2026-12-19 on `feat/event-reminders`;
+  1145 + 38 on 2026-12-29.
   First bundle 243.62 kB gzip (2026-12-19; 242.66 kB on `main` before event reminders, the delta is i18n strings) (`NoteEditor` 149.05 kB, `ProjectsView` 10.35 kB, `SyllabusPanel` 5.27 kB gzip, all lazy).
 - Navigation: `src/Tracker.tsx` `NAV_ITEMS`. Preview without login: `/onizleme` → `src/lib/demo.ts`.
 - Theme: `src/palettes.css`, 7 palettes × light/dark, colors only via CSS variables. UI style is Glass only
@@ -27,17 +28,15 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\Bireysel\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `507e23d0-5d86-4ac5-9f91-56e7ea5e4f25`** (2026-12-29, `claude/suggestion-ui`: audit package 4; no migration).
-- Rollback target: `3d831f2c-6d3e-4d1a-8f9b-9006ef7767f6` (same schema). Backup: `ritim-yedek-ARAYUZ-ONCESI-2026-12-29.sql`.
+- Current: **Version `7af9db5a-25e3-44d2-9aff-49aca3d59ad6`** (2026-12-29, `claude/calendar-feed`: audit package 5; no migration).
+- Rollback target: `507e23d0-5d86-4ac5-9f91-56e7ea5e4f25` (same schema). Backup: `ritim-yedek-TAKVIM-ONCESI-2026-12-29.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5, 2 "right course, right date"
-(O1–O3, D1–D3) and 3 reliable notifications (O4, O5, O7, O10, D4–D6) are live. Open from these: a Canvas exam post that names
-no day ("quiz next week") gets no card. 4 UI (one main button per kind, cross only the cancelled day, refresh on focus, hourly scan) is live
-too. Next is
-5 ICS calendar feed and splitting `mail-suggestions.ts`.
+**Mail / calendar / notification audit (2026-12-29):** all five packages are live. Open: a Canvas exam post that names no day
+("quiz next week") gets no card. To confirm on the user's phone: a push opens its card, and the calendar subscription
+(Settings › Connections) shows the exams.
 
 **Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, merged to `main` as `ee1f4dc`): UI steps in
 `docs/handoff/REPORT.md`.
