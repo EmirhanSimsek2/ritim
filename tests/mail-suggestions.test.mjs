@@ -146,12 +146,15 @@ test('parseAiSuggestionJson: geçerli JSON, relevant=false, bozuk çıktı yede�
     endDate: null,
   };
   const validIds = new Set(COURSES.map((c) => c.id));
+  const message = { text: 'EE201 Vize\nVize 20.12.2026 günü B204 salonunda.', referenceDate: '2026-12-07', courses: COURSES };
 
   const ok = parseAiSuggestionJson(
-    '```json\n{"relevant":true,"kind":"exam","urgency":"high","courseId":"ee201","title":"EE201 Vize","summary":"B204 salonunda.","startDate":"2026-12-20","endDate":"2026-12-19"}\n```',
+    '```json\n{"relevant":true,"kind":"exam","urgency":"high","courseId":"ee201","title":"EE201 Vize","facts":[{"quote":"Vize 20.12.2026 günü B204 salonunda","tr":"B204 salonunda."}],"startDate":"2026-12-20","endDate":"2026-12-19"}\n```',
     fallback,
     validIds,
+    message,
   );
+  assert.equal(ok?.summary, 'B204 salonunda.');
   assert.equal(ok?.courseId, 'ee201');
   assert.equal(ok?.title, 'EE201 Vize');
   assert.equal(ok?.startDate, '2026-12-20');
@@ -163,14 +166,15 @@ test('parseAiSuggestionJson: geçerli JSON, relevant=false, bozuk çıktı yede�
     '{"relevant":true,"courseId":"uydurma-ders","title":"Sınav"}',
     fallback,
     validIds,
+    message,
   );
   assert.equal(badCourse?.courseId, 'de');
 
   // AI relevant: false derse null döner.
-  assert.equal(parseAiSuggestionJson('{"relevant":false}', fallback, validIds), null);
+  assert.equal(parseAiSuggestionJson('{"relevant":false}', fallback, validIds, message), null);
 
   // Bozuk JSON'da fallback korunur.
-  assert.deepEqual(parseAiSuggestionJson('not json at all', fallback, validIds), fallback);
+  assert.deepEqual(parseAiSuggestionJson('not json at all', fallback, validIds, message), fallback);
 });
 
 test('buildAppsScriptSnippet: URL, anahtar, PropertiesService ve etiketi içerir', () => {
@@ -220,7 +224,7 @@ test('POST /api/mail-ingest: kapsam doğrulaması, kopyasız ingest, AI kota yed
             urgency: 'high',
             courseId: 'de',
             title: 'DE Midterm 2 (B204)',
-            summary: '18 Aralık 14:00 tarihinde B204 salonunda yapılacak.',
+            facts: [{ quote: 'Exam is on 18.12.2026 at 14:00 in B204', tr: '18 Aralık 14:00 tarihinde B204 salonunda yapılacak.' }],
             startDate: '2026-12-18',
             endDate: null,
           }),
@@ -958,6 +962,7 @@ const WEATHER_BODY = [
   '',
   'Face-to-face education is suspended on December 8, 2026 due to adverse weather.',
 ].join('\n');
+const WEATHER_QUOTE = 'Dersler aynı saatlerde çevrim içi işlenecektir.';
 
 test('preFilterEmail özeti: antet, tarih, hitap ve kapanışı atlayıp asıl cümleyi alır', () => {
   const r = preFilterEmail(
@@ -1028,7 +1033,7 @@ test('mail-ingest: AI yanıtı nesne olarak gelse de kullanılır; AI hatasında
             urgency: 'normal',
             courseId: null,
             title: 'Yüz yüze eğitime ara verildi',
-            summary: '8 Aralık 2026 Salı dersler çevrim içi işlenecek.',
+            facts: [{ quote: WEATHER_QUOTE, tr: '8 Aralık 2026 Salı dersler çevrim içi işlenecek.' }],
             startDate: '2026-12-08',
             endDate: null,
           },

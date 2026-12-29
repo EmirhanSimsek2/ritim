@@ -108,15 +108,17 @@ function buildAiPrompt(courses: readonly Course[], referenceDate: string): strin
     `Message date (Europe/Istanbul): ${referenceDate}. Resolve relative dates (today, tomorrow, next Monday) against this date.`,
     `Active courses (use exact courseId or null): ${courseList || 'none'}.`,
     'Reply with ONLY a single compact JSON object, no markdown, matching:',
-    '{"relevant":boolean,"kind":"exam"|"deadline"|"cancellation"|"announcement","urgency":"high"|"normal","courseId":string|null,"title":string,"summary":string,"startDate":"YYYY-MM-DD"|null,"endDate":"YYYY-MM-DD"|null,"startTime":"HH:mm"|null}',
+    '{"relevant":boolean,"kind":"exam"|"deadline"|"cancellation"|"announcement","urgency":"high"|"normal","courseId":string|null,"facts":[{"quote":string,"tr":string}],"title":string,"startDate":"YYYY-MM-DD"|null,"endDate":"YYYY-MM-DD"|null,"startTime":"HH:mm"|null}',
     'Rules:',
     '- Set relevant=false for marketing, newsletters, club ads, surveys, or emails with no academic action/announcement.',
     '- Set urgency="high" ONLY for exams, assignment/project deadlines with dates, or class cancellations/reschedules.',
-    '- If a class is not held or moves online, or an exam/quiz/deadline is cancelled or moved, use kind="cancellation"; startDate is the new date when one is given, else the affected day, else null.',
+    '- If a class is not held or moves online, or an exam/quiz/deadline is cancelled or moved, use kind="cancellation"; startDate is the new date when one is given, else the affected day, else null. "This week" or "next week" names no day: use null.',
     '- startTime is the 24-hour start time of the exam or class (or the due time) on startDate, only when the message states it; otherwise null. Never guess it.',
-    '- Write title (<=100 chars) and summary (1-2 concise sentences, <=240 chars) in Turkish.',
-    '- The summary must state what happens, when, and what the student should do; never copy greetings, letterheads or signatures.',
-    '- Never write weekday names (Pazartesi, Salı, ..., Pazar) in title or summary; write dates as "18 Aralık" or "18 Aralık 2026".',
+    '- facts: the 1-3 most important sentences of the message (what happens, when, where, what to bring), each a different sentence. quote = that whole sentence copied word for word from the body (<=40 words; only the relevant part if it is longer).',
+    '- tr = the quote as one complete, natural Turkish sentence with a verb (<=160 chars), keeping its date, time and place. Write the resolved date instead of "today" or "tomorrow". Example: quote "We will have a quiz on December 17 at 2 PM in B204." -> tr "17 Aralık saat 14:00\'te B204\'te quiz yapılacak."',
+    '- tr says only what its quote says. Never add advice, instructions, reasons, wishes or details that are not in the quote (no "hazır olun", no "katılmanız gerekmektedir"). One fact is enough for a short message. Skip greetings, letterheads and signatures.',
+    '- title: <=100 chars, Turkish, only what the message says.',
+    '- Never write weekday names (Pazartesi, Salı, ..., Pazar) in title or tr; write dates as "18 Aralık" or "18 Aralık 2026".',
   ].join('\n');
 }
 
@@ -147,12 +149,13 @@ async function refineWithWorkersAi(
   }
 
   const validCourseIds = new Set(courses.map((c) => c.id));
+  const cleanedBody = cleanEmailBody(item.body);
   const userMessage = [
     `From: ${item.sender.slice(0, 200)}`,
     `Subject: ${item.subject.slice(0, 300)}`,
     ...(item.attachments?.length ? [`Attachments: ${item.attachments.join(', ')}`] : []),
     'Body:',
-    cleanEmailBody(item.body),
+    cleanedBody,
   ].join('\n');
 
   try {
@@ -164,7 +167,11 @@ async function refineWithWorkersAi(
       // Türkçe başlık + özet + JSON anahtarları 260 jetonu aşabiliyordu; kesik JSON = kural tabanlı özet.
       max_tokens: 512,
     });
-    const parsed = parseAiSuggestionJson(aiResponseText(out), fallback, validCourseIds);
+    const parsed = parseAiSuggestionJson(aiResponseText(out), fallback, validCourseIds, {
+      text: [item.subject, ...(item.attachments ?? []), cleanedBody].join('\n'),
+      referenceDate,
+      courses,
+    });
     return { usedAi: true, suggestion: parsed };
   } catch (error) {
     // `wrangler tail` ile görülebilsin: model kaldırılması gibi kalıcı hatalar sessizce kaybolmasın.

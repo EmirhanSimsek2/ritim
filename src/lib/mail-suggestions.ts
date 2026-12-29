@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { dateSchema, type Course } from './model.ts';
 import { foldTr } from './search.ts';
 import { nearestYear } from './weekday-text.ts';
+import { groundedSummary, groundingFacts, namesADay, numbersBacked, statesHour, type SourceMessage } from './ai-grounding.ts';
 
 export const MAIL_SUGGESTION_KINDS = ['exam', 'deadline', 'cancellation', 'announcement'] as const;
 export type MailSuggestionKind = (typeof MAIL_SUGGESTION_KINDS)[number];
@@ -433,12 +434,15 @@ const aiResponseSchema = z.object({
   urgency: z.enum(MAIL_SUGGESTION_URGENCIES).optional(),
   courseId: z.string().max(100).nullable().optional(),
   title: z.string().max(160).optional(),
-  summary: z.string().max(400).optional(),
+  // Sentences with their source; a malformed one must not throw away the whole answer.
+  facts: z.unknown().optional(),
   startDate: z.string().nullable().optional(),
   endDate: z.string().nullable().optional(),
   // Any text: a malformed time must not throw away the whole answer.
   startTime: z.unknown().optional(),
 });
+
+const aiFactSchema = z.object({ quote: z.string().max(1_000), tr: z.string().max(600) });
 
 function extractJsonObject(text: string): unknown | null {
   const cleaned = text
@@ -465,11 +469,14 @@ function normalizeOptionalDate(value: string | null | undefined): string | null 
 /**
  * Workers AI JSON çıktısını doğrular; bozuksa kural tabanlı `fallback`'a döner.
  * AI `relevant: false` derse `null` döner (gürültülü mail elenir).
+ * What the message does not say is dropped (`ai-grounding.ts`): sentences without a quote, added advice, guessed
+ * dates, times and numbers. If no sentence is left, the card shows the message's own words (`fallback.summary`).
  */
 export function parseAiSuggestionJson(
   rawText: string,
   fallback: ExtractedMailSuggestion,
   validCourseIds: ReadonlySet<string>,
+  message: SourceMessage,
 ): ExtractedMailSuggestion | null {
   const raw = extractJsonObject(rawText);
   if (!raw) return fallback;
@@ -478,8 +485,10 @@ export function parseAiSuggestionJson(
   const data = parsed.data;
   if (data.relevant === false) return null;
 
-  const startDate = normalizeOptionalDate(data.startDate) ?? fallback.startDate;
-  const rawEnd = normalizeOptionalDate(data.endDate);
+  // "No lecture this week" names no day: a date given for it is a guess.
+  const dated = namesADay(message.text);
+  const startDate = (dated ? normalizeOptionalDate(data.startDate) : null) ?? fallback.startDate;
+  const rawEnd = dated ? normalizeOptionalDate(data.endDate) : null;
   const endDate = rawEnd && startDate && rawEnd >= startDate ? rawEnd : fallback.endDate;
   const courseId =
     data.courseId && validCourseIds.has(data.courseId)
@@ -487,16 +496,34 @@ export function parseAiSuggestionJson(
       : fallback.courseId;
 
   const aiTime = clockSchema.safeParse(typeof data.startTime === 'string' ? data.startTime.trim() : null);
+  const startTime = !startDate
+    ? null
+    : aiTime.success && aiTime.data && statesHour(message.text, aiTime.data)
+      ? aiTime.data
+      : fallback.startTime;
+
+  const datesIn = (text: string) => extractDatesFromText(text, message.referenceDate);
+  const backed = groundingFacts(
+    message,
+    [...datesIn(message.text), startDate, endDate].filter((d): d is string => d !== null),
+    [...extractTimesFromText(message.text), startTime].filter((t): t is string => t !== null),
+    courseId,
+  );
+  const aiFacts = (Array.isArray(data.facts) ? data.facts : []).flatMap((f) => {
+    const fact = aiFactSchema.safeParse(f);
+    return fact.success ? [fact.data] : [];
+  });
+  const title = data.title?.trim().slice(0, 160);
 
   return {
     kind: data.kind ?? fallback.kind,
     urgency: data.urgency ?? fallback.urgency,
     courseId,
-    title: data.title?.trim().slice(0, 160) || fallback.title,
-    summary: data.summary?.trim().slice(0, 400) || fallback.summary,
+    title: title && numbersBacked(title, backed, datesIn(title)) ? title : fallback.title,
+    summary: groundedSummary(aiFacts, message, backed, datesIn, 400) || fallback.summary,
     startDate,
     endDate,
-    startTime: startDate ? (aiTime.success ? aiTime.data : fallback.startTime) : null,
+    startTime,
   };
 }
 
