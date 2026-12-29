@@ -3,7 +3,7 @@
 import type { Course } from './academics.ts';
 import type { Gradebook } from './grades-schema.ts';
 import type { ExtractedMailSuggestion, MailIngestItem } from './mail-suggestions.ts';
-import type { Exam } from './model.ts';
+import { shiftDate, type Exam } from './model.ts';
 import { foldTr } from './search.ts';
 
 export type CanvasCourseRef = { id: number; name: string; code: string };
@@ -109,18 +109,27 @@ export function announcementToIngestItem(
 }
 
 const CANVAS_KINDS = new Set(['exam', 'deadline', 'cancellation']);
+const UNDATED_CANCELLATION_DAYS = 2;
 
 /**
  * Only dated, still-upcoming exams/deadlines/cancellations become pending cards; a plain announcement
  * ("project is available") or a past date is noise. An exam of that course starting that day is skipped too; a
  * syllabus range ("Final · 4–8 Jan") is not a match, since the exact day inside it is what the user is missing.
+ * Only an exam is skipped that way: a cancellation or a deadline on that day is news. A cancellation without a date
+ * ("no lecture this week") is kept while its post is fresh; its date stays empty rather than guessed.
  */
 export function keepCanvasSuggestion(
   s: Pick<ExtractedMailSuggestion, 'kind' | 'courseId' | 'startDate'>,
   today: string,
   exams: readonly Pick<Exam, 'course' | 'start'>[],
+  /** Istanbul day the announcement was posted. */
+  postedOn: string | null = null,
 ): boolean {
-  if (!CANVAS_KINDS.has(s.kind) || !s.startDate || s.startDate < today) return false;
-  if (!s.courseId) return true;
+  if (!CANVAS_KINDS.has(s.kind)) return false;
+  if (!s.startDate) {
+    return s.kind === 'cancellation' && postedOn !== null && postedOn >= shiftDate(today, -UNDATED_CANCELLATION_DAYS);
+  }
+  if (s.startDate < today) return false;
+  if (s.kind !== 'exam' || !s.courseId) return true;
   return !exams.some((e) => e.course === s.courseId && e.start === s.startDate);
 }

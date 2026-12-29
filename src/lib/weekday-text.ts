@@ -30,7 +30,7 @@ function weekdayOf(year: number, month: number, day: number): number | null {
 }
 
 /** A date written without a year: the occurrence closest to the reference date (YYYY-MM-DD). */
-function nearestYear(month: number, day: number, referenceDate: string): number {
+export function nearestYear(month: number, day: number, referenceDate: string): number {
   const refYear = Number(referenceDate.slice(0, 4));
   const ref = Date.parse(`${referenceDate}T12:00:00Z`);
   let best = refYear;

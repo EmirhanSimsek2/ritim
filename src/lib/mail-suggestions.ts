@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateSchema, type Course } from './model.ts';
 import { foldTr } from './search.ts';
+import { nearestYear } from './weekday-text.ts';
 
 export const MAIL_SUGGESTION_KINDS = ['exam', 'deadline', 'cancellation', 'announcement'] as const;
 export type MailSuggestionKind = (typeof MAIL_SUGGESTION_KINDS)[number];
@@ -21,6 +22,9 @@ export const MAX_MAIL_INGEST_BYTES = 80_000;
 /** Apps Script'te mail başına bayt tavanı: MAX_MAIL_BATCH × bu değer + JSON zarfı < MAX_MAIL_INGEST_BYTES. */
 export const MAX_SCRIPT_ITEM_BYTES = 7_000;
 
+/** Clock time "HH:mm" (Europe/Istanbul), same format as `Exam.time`. */
+const clockSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
 export const mailSuggestionSchema = z.object({
   id: z.string().min(1).max(100),
   kind: z.enum(MAIL_SUGGESTION_KINDS),
@@ -30,6 +34,8 @@ export const mailSuggestionSchema = z.object({
   summary: z.string().trim().max(400),
   startDate: dateSchema.nullable(),
   endDate: dateSchema.nullable(),
+  /** Start (exam, class) or due time on `startDate`; null when the message gives none. */
+  startTime: clockSchema.nullable().default(null),
   sender: z.string().trim().max(200),
   subject: z.string().trim().max(300),
   receivedAt: z.number().int().min(0),
@@ -80,7 +86,7 @@ export const mailIngestItemSchema = z.object({
 });
 export type MailIngestItem = z.infer<typeof mailIngestItemSchema>;
 
-// Boş `emails` listesi = nabız (yeni mail yok ama betik çalışıyor): yalnızca "Son aktarım" zamanı güncellenir.
+// Boş `emails` listesi = nabız (yeni mail yok ama betik çalışıyor): yalnızca "Son bağlantı" zamanı güncellenir.
 export const mailIngestPayloadSchema = z.union([
   z.object({ emails: z.array(mailIngestItemSchema).max(MAX_MAIL_BATCH) }),
   mailIngestItemSchema.transform((item) => ({ emails: [item] })),
@@ -96,6 +102,7 @@ export type ExtractedMailSuggestion = {
   summary: string;
   startDate: string | null;
   endDate: string | null;
+  startTime: string | null;
 };
 
 export type PreFilterResult =
@@ -113,7 +120,11 @@ const DEADLINE_RE =
   /\b(odev\w*|homework\w*|assignment\w*|hw\s?\d+|proje\w*|project\w*|teslim\w*|deadline\w*|due\s+(?:date|on|by|tomorrow|today|tonight|\d)|submission\w*|rapor\w*|report\w*|lab\s+(?:rapor|odev|report|teslim)\w*)/i;
 // "moved to" / "due to" gibi genel İngilizce kalıplar bilinçli olarak yok (bülten yanlış pozitifleri).
 const CANCEL_RE =
-  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+class\w*|class\s+(?:is\s+)?moved|room\s+change\w*|(?:yuz\s?yuze\s+)?egitime\s+ara\s+veril\w*|face-to-face\s+(?:education|classes)\s+(?:is\s+|are\s+)?suspended|(?:online|cevrim\s?ici)\s+(?:olarak\s+)?(?:\([^)]{0,40}\)\s+)?(?:yapilacak\w*|islenecek\w*)|uzaktan\s+(?:egitim|ogretim)\w*|(?:classes|lectures)\s+will\s+be\s+(?:held\s+)?online)/i;
+  /\b(iptal\w*|cancel\w*|ertelen\w*|postpone\w*|reschedul\w*|yapilmayacak\w*|yapilamayacak\w*|derslik\s+degis\w*|saat\w*\s+degis\w*|telafi\s+ders\w*|no\s+(?:regular\s+)?(?:class|lecture|lesson|recitation)\w*|class\s+(?:is\s+)?moved|room\s+change\w*|(?:yuz\s?yuze\s+)?egitime\s+ara\s+veril\w*|face-to-face\s+(?:education|classes)\s+(?:is\s+|are\s+)?suspended|(?:online|cevrim\s?ici)\s+(?:olarak\s+)?(?:\([^)]{0,40}\)\s+)?(?:yapilacak\w*|islenecek\w*)|uzaktan\s+(?:egitim|ogretim)\w*|(?:classes|lectures)\s+will\s+be\s+(?:held\s+)?online)/i;
+// Wordings lecturers really use on Canvas: "We will not have a class today", "tomorrow's class (December 8) will be
+// held online", "bugün ders yok". "lecture notes will be online" and "ders yoklaması" are not class changes.
+const CLASS_CHANGE_RE =
+  /\b(?:(?:will\s+not|won.?t|(?:are|is)\s+not\s+going\s+to)\s+(?:have|hold)\s+(?:(?:a|any|our|the)\s+)?(?:regular\s+)?(?:class|lecture|lesson|recitation)|(?:class|lecture|lesson|course)(?:es|s)?\b(?!\s+(?:notes?|slides?|record\w*|materials?|videos?|documents?|files?))[^.!?]{0,40}\s(?:will\s+be|is|are)\s+(?:held\s+)?online|ders(?:imiz|ler|lerimiz)?\s+(?:yok(?:tur)?|olmayacak\w*|islenmeyecek\w*))\b/i;
 // Kampüs etkinliği / kariyer duyurusu: ders eşleşmesi ve sınav/ödev/iptal sinyali yoksa öneri açılmaz.
 const EVENT_RE =
   /\b(konser\w*|concert\w*|konferans\w*|conference\w*|soylesi\w*|seminer\w*|seminar\w*|panel\w*|webinar\w*|etkinlik\w*|events?\b|festival\w*|turnuva\w*|tournament\w*|kan\s+bagis\w*|blood\s+donation|kariyer\s+(?:gun|merkez|fuar)\w*|career\s+(?:day|center|fair)\w*|kulub\w*|club\w*|sergi\w*|exhibition\w*|tiyatro\w*|theatre\w*)/i;
@@ -146,13 +157,6 @@ function toIsoDate(year: number, month: number, day: number): string | null {
   return dateSchema.safeParse(iso).success ? iso : null;
 }
 
-function inferYear(month: number, referenceDate: string): number {
-  const refYear = Number(referenceDate.slice(0, 4)) || new Date().getUTCFullYear();
-  const refMonth = Number(referenceDate.slice(5, 7)) || 1;
-  // Örn. Aralık'ta "10 Ocak" yazılıyorsa gelecek yıla geç.
-  return refMonth - month >= 3 ? refYear + 1 : refYear;
-}
-
 /** Metindeki ISO, GG.AA.YYYY ve Türkçe/İngilizce ay adlı tarihleri kronolojik sırada çıkarır. */
 export function extractDatesFromText(text: string, referenceDate: string): string[] {
   const found = new Set<string>();
@@ -174,7 +178,8 @@ export function extractDatesFromText(text: string, referenceDate: string): strin
   for (const m of folded.matchAll(dayFirst)) {
     const day = Number(m[1]);
     const month = MONTH_MAP[m[2]];
-    const year = m[3] ? Number(m[3]) : inferYear(month, referenceDate);
+    // Yılsız tarih: referans güne en yakın yıl (Aralık'ta "10 Ocak" ileri, Ocak'ta "28 Aralık" geri).
+    const year = m[3] ? Number(m[3]) : nearestYear(month, day, referenceDate);
     add(toIsoDate(year, month, day));
   }
 
@@ -182,10 +187,32 @@ export function extractDatesFromText(text: string, referenceDate: string): strin
   for (const m of folded.matchAll(monthFirst)) {
     const month = MONTH_MAP[m[1]];
     const day = Number(m[2]);
-    const year = m[3] ? Number(m[3]) : inferYear(month, referenceDate);
+    const year = m[3] ? Number(m[3]) : nearestYear(month, day, referenceDate);
     add(toIsoDate(year, month, day));
   }
 
+  return Array.from(found).sort();
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Clock times in the text as sorted "HH:mm": 9:15 AM, 2 PM, 14:00, "saat 14.00", "at 15.00". A dotted time needs
+ * "saat" / "at" before it, otherwise "18.12" (a date) would read as a time.
+ */
+export function extractTimesFromText(text: string): string[] {
+  const found = new Set<string>();
+  const rest = foldTr(text).replace(
+    /\b(1[0-2]|0?[1-9])(?:[:.]([0-5]\d))?\s?([ap])\.?m\b/g,
+    (_, h: string, min: string | undefined, half: string) => {
+      found.add(`${pad2((Number(h) % 12) + (half === 'p' ? 12 : 0))}:${min ?? '00'}`);
+      return ' ';
+    },
+  );
+  for (const m of rest.matchAll(/(?<![\d:.])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g)) found.add(`${pad2(Number(m[1]))}:${m[2]}`);
+  for (const m of rest.matchAll(/\b(?:saat\w*|at)\s+([01]?\d|2[0-3])\.([0-5]\d)(?!\.?\d)/g)) {
+    found.add(`${pad2(Number(m[1]))}:${m[2]}`);
+  }
   return Array.from(found).sort();
 }
 
@@ -333,6 +360,8 @@ export function preFilterEmail(
   referenceDate: string,
   /** Known course (Canvas announcements come from a course), used instead of matching it from the text. */
   courseHint: string | null = null,
+  /** Posted inside a course (Canvas): never dropped for lack of a keyword, the AI decides. */
+  courseMessage = false,
 ): PreFilterResult {
   const cleanedBody = cleanEmailBody(item.body);
   // Ek dosya adları ("DE_Vize_Programi.pdf") ders kodu / sınav sinyali taşıyabilir; ayırıcılar boşluğa çevrilir.
@@ -345,20 +374,20 @@ export function preFilterEmail(
   const courseId = courseHint ?? matchCourseFromText(combinedRaw, courses);
   const hasExam =
     EXAM_RE.test(combinedFolded) || (Boolean(courseId) && BARE_FINAL_RE.test(combinedFolded));
-  const hasCancel = CANCEL_RE.test(combinedFolded);
+  const hasCancel = CANCEL_RE.test(combinedFolded) || CLASS_CHANGE_RE.test(combinedFolded);
   const hasDeadline = DEADLINE_RE.test(combinedFolded);
   const hasAnnounce = ANNOUNCE_RE.test(combinedFolded);
   const dates = extractDatesFromText(combinedRaw, referenceDate);
   const futureDates = dates.filter((d) => d >= referenceDate);
 
-  if (!courseId && !hasExam && !hasCancel && !hasDeadline && EVENT_RE.test(combinedFolded)) {
+  if (!courseMessage && !courseId && !hasExam && !hasCancel && !hasDeadline && EVENT_RE.test(combinedFolded)) {
     return { relevant: false, reason: 'campus_event' };
   }
 
   const strongSignal = hasExam || hasCancel || (hasDeadline && (Boolean(courseId) || dates.length > 0));
   const weakSignal = hasDeadline || (hasAnnounce && (Boolean(courseId) || dates.length > 0));
 
-  if (!strongSignal && !weakSignal) {
+  if (!strongSignal && !weakSignal && !courseMessage) {
     return { relevant: false, reason: 'no_academic_signal' };
   }
 
@@ -379,6 +408,8 @@ export function preFilterEmail(
   // Geçmişteki bir tarihe (ör. "12 Kasım'daki vize sonuçları") değil, ilk gelecek tarihe odaklan.
   const startDate = futureDates[0] ?? dates[0] ?? null;
   const endDate = startDate ? (dates[dates.indexOf(startDate) + 1] ?? null) : null;
+  // Birden çok saat ("11:30 to 12:30") hangisinin başlangıç olduğunu söylemez; tahmin edilmez.
+  const times = startDate ? extractTimesFromText(combinedRaw) : [];
 
   return {
     relevant: true,
@@ -391,6 +422,7 @@ export function preFilterEmail(
       summary: summarizeEmail(item.subject, cleanedBody),
       startDate,
       endDate,
+      startTime: times.length === 1 ? times[0] : null,
     },
   };
 }
@@ -404,6 +436,8 @@ const aiResponseSchema = z.object({
   summary: z.string().max(400).optional(),
   startDate: z.string().nullable().optional(),
   endDate: z.string().nullable().optional(),
+  // Any text: a malformed time must not throw away the whole answer.
+  startTime: z.unknown().optional(),
 });
 
 function extractJsonObject(text: string): unknown | null {
@@ -452,6 +486,8 @@ export function parseAiSuggestionJson(
       ? data.courseId
       : fallback.courseId;
 
+  const aiTime = clockSchema.safeParse(typeof data.startTime === 'string' ? data.startTime.trim() : null);
+
   return {
     kind: data.kind ?? fallback.kind,
     urgency: data.urgency ?? fallback.urgency,
@@ -460,6 +496,7 @@ export function parseAiSuggestionJson(
     summary: data.summary?.trim().slice(0, 400) || fallback.summary,
     startDate,
     endDate,
+    startTime: startDate ? (aiTime.success ? aiTime.data : fallback.startTime) : null,
   };
 }
 
@@ -475,6 +512,14 @@ export function mailDuplicateKey(sender: string, subject: string): string | null
   ).replace(/[^a-z0-9]+/g, '');
   if (!normalizedSubject) return null;
   return `${address}|${normalizedSubject}`;
+}
+
+/**
+ * Message text reduced to its letters and digits, for telling a copy (same text) from a correction sent under the
+ * same subject. Attachment names count: a new schedule may arrive only as a file.
+ */
+export function mailContentKey(body: string, attachments: readonly string[] = []): string {
+  return foldTr([cleanEmailBody(body), ...attachments].join(' ')).replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
 /** Tarihi tamamen geçmiş bir öneri (AI "high" dese bile) acil sayılmaz ve push tetiklemez. */

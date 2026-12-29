@@ -1,7 +1,9 @@
 import { resolveCourses } from '../src/lib/academics.ts';
+import { istanbulDate } from '../src/lib/canvas-announcements.ts';
 import {
   clampPastUrgency,
   cleanEmailBody,
+  mailContentKey,
   mailDuplicateKey,
   mailIngestPayloadSchema,
   MAX_MAIL_INGEST_BYTES,
@@ -19,6 +21,7 @@ import { fixSuggestionWeekdays } from '../src/lib/weekday-text.ts';
 import { aiResponseText, TEXT_MODEL } from './ai-models.ts';
 import { digest } from './crypto.ts';
 import { authenticateDeviceToken } from './devices.ts';
+import { jobOkStatement } from './job-status.ts';
 import { isMailPushEnabled, sendPushToAll, type PushEnv } from './push.ts';
 import {
   aiKey,
@@ -43,7 +46,10 @@ const RESOLVED_RETENTION_MS = 30 * 86_400_000;
 // v3.1 Paket 4: "Son işlem yapılanlar" listesi (geri al) — son 14 gün, en çok 20 öneri.
 const RECENT_RESOLVED_MS = 14 * 86_400_000;
 const MAX_RECENT_RESOLVED = 20;
-/** Aynı gönderen + aynı konu bu süre içinde tekrar gelirse (ör. aynı duyurunun 3 kopyası) yeni öneri açılmaz. */
+/**
+ * Aynı gönderen + konu + metin bu süre içinde tekrar gelirse (ör. aynı duyurunun 3 kopyası) yeni öneri açılmaz.
+ * Metin farklıysa (ör. "Re:" ile gelen tarih düzeltmesi) yeni öneridir.
+ */
 const REPEAT_WINDOW_MS = 48 * 3_600_000;
 /** Apps Script en çok 7 günlük mail yollar; tekrar karşılaştırması için bu kadar geriye bakmak yeter. */
 const REPEAT_LOOKBACK_MS = 9 * 86_400_000;
@@ -102,10 +108,12 @@ function buildAiPrompt(courses: readonly Course[], referenceDate: string): strin
     `Message date (Europe/Istanbul): ${referenceDate}. Resolve relative dates (today, tomorrow, next Monday) against this date.`,
     `Active courses (use exact courseId or null): ${courseList || 'none'}.`,
     'Reply with ONLY a single compact JSON object, no markdown, matching:',
-    '{"relevant":boolean,"kind":"exam"|"deadline"|"cancellation"|"announcement","urgency":"high"|"normal","courseId":string|null,"title":string,"summary":string,"startDate":"YYYY-MM-DD"|null,"endDate":"YYYY-MM-DD"|null}',
+    '{"relevant":boolean,"kind":"exam"|"deadline"|"cancellation"|"announcement","urgency":"high"|"normal","courseId":string|null,"title":string,"summary":string,"startDate":"YYYY-MM-DD"|null,"endDate":"YYYY-MM-DD"|null,"startTime":"HH:mm"|null}',
     'Rules:',
     '- Set relevant=false for marketing, newsletters, club ads, surveys, or emails with no academic action/announcement.',
     '- Set urgency="high" ONLY for exams, assignment/project deadlines with dates, or class cancellations/reschedules.',
+    '- If a class is not held or moves online, or an exam/quiz/deadline is cancelled or moved, use kind="cancellation"; startDate is the new date when one is given, else the affected day, else null.',
+    '- startTime is the 24-hour start time of the exam or class (or the due time) on startDate, only when the message states it; otherwise null. Never guess it.',
     '- Write title (<=100 chars) and summary (1-2 concise sentences, <=240 chars) in Turkish.',
     '- The summary must state what happens, when, and what the student should do; never copy greetings, letterheads or signatures.',
     '- Never write weekday names (Pazartesi, Salı, ..., Pazar) in title or summary; write dates as "18 Aralık" or "18 Aralık 2026".',
@@ -176,6 +184,7 @@ type SuggestionRow = {
   summary: string;
   start_date: string | null;
   end_date: string | null;
+  start_time: string | null;
   sender: string;
   subject: string;
   received_at: number;
@@ -196,6 +205,7 @@ function rowToSuggestion(row: SuggestionRow): MailSuggestion {
     summary: row.summary,
     startDate: row.start_date,
     endDate: row.end_date,
+    startTime: row.start_time,
     sender: row.sender,
     subject: row.subject,
     receivedAt: row.received_at,
@@ -215,7 +225,7 @@ export type SuggestionItem = {
   body: string;
   attachments?: readonly string[];
   receivedAt: number;
-  /** Day relative dates are resolved against (Canvas: posting day); defaults to today. */
+  /** Day relative dates ("tomorrow") are resolved against: the day the message was sent; defaults to today. */
   referenceDate?: string;
   /** Known Ritim course (Canvas announcements); overrides text matching and the AI's guess. */
   courseHint?: string | null;
@@ -228,7 +238,7 @@ export type IngestOptions = {
   source: SuggestionSource;
   subBudget: AiSubBudget;
   /** Extra gate on the extracted suggestion (Canvas: dated, upcoming, not already listed). */
-  keep?: (suggestion: ExtractedMailSuggestion) => boolean;
+  keep?: (suggestion: ExtractedMailSuggestion, item: SuggestionItem) => boolean;
   /** Read lazily: only when an urgent suggestion was created (saves a D1 query otherwise). */
   pushEnabled: () => Promise<boolean>;
   /** Push title prefix, e.g. "AGÜ" or "Canvas". */
@@ -240,7 +250,7 @@ export type IngestOptions = {
 export type IngestResult = { created: number; duplicates: number; skipped: number; aiUsed: number; pushed: number };
 
 /**
- * Shared pipeline: dedupe (Message-ID hash, same sender + subject within 48 h) → rule-based pre-filter →
+ * Shared pipeline: dedupe (Message-ID hash, same sender + subject + text within 48 h) → rule-based pre-filter →
  * Workers AI refinement (budgeted) → pending suggestion row → push for urgent ones. Never writes the tracker state.
  */
 export async function ingestSuggestionItems(
@@ -266,23 +276,29 @@ export async function ingestSuggestionItems(
     .all<{ message_id: string }>();
   const seenHashes = new Set(existingRows.map((row) => row.message_id));
 
-  // Aynı duyurunun farklı message-id'li kopyaları (gönderen + konu, 48 saat içinde). Tek sorgu.
+  // Aynı duyurunun farklı message-id'li kopyaları (gönderen + konu + metin, 48 saat içinde). Tek sorgu.
+  const contentHashes = await Promise.all(items.map((item) => digest(mailContentKey(item.body, item.attachments))));
   const { results: recentRows } = await env.DB.prepare(
-    'SELECT sender,subject,received_at FROM mail_suggestions WHERE received_at>=? ORDER BY received_at DESC LIMIT 500',
+    'SELECT sender,subject,received_at,content_hash FROM mail_suggestions WHERE received_at>=? ORDER BY received_at DESC LIMIT 500',
   )
     .bind(nowMs - REPEAT_LOOKBACK_MS)
-    .all<{ sender: string; subject: string; received_at: number }>();
-  const recentByKey = new Map<string, number[]>();
-  const rememberRepeat = (key: string | null, receivedAt: number) => {
+    .all<{ sender: string; subject: string; received_at: number; content_hash: string | null }>();
+  const recentByKey = new Map<string, { receivedAt: number; hash: string | null }[]>();
+  const rememberRepeat = (key: string | null, receivedAt: number, hash: string | null) => {
     if (!key) return;
     const list = recentByKey.get(key) ?? [];
-    list.push(receivedAt);
+    list.push({ receivedAt, hash });
     recentByKey.set(key, list);
   };
-  for (const row of recentRows) rememberRepeat(mailDuplicateKey(row.sender, row.subject), row.received_at);
-  const isRepeat = (key: string | null, receivedAt: number) =>
+  for (const row of recentRows) {
+    rememberRepeat(mailDuplicateKey(row.sender, row.subject), row.received_at, row.content_hash);
+  }
+  // A row from before 0016 has no hash: subject alone decides, as it did then.
+  const isRepeat = (key: string | null, receivedAt: number, hash: string) =>
     Boolean(key) &&
-    (recentByKey.get(key as string) ?? []).some((t) => Math.abs(t - receivedAt) <= REPEAT_WINDOW_MS);
+    (recentByKey.get(key as string) ?? []).some(
+      (r) => Math.abs(r.receivedAt - receivedAt) <= REPEAT_WINDOW_MS && (r.hash === null || r.hash === hash),
+    );
 
   for (const [index, item] of items.entries()) {
     const msgHash = hashes[index];
@@ -296,14 +312,14 @@ export async function ingestSuggestionItems(
     const storedSender = item.sender.slice(0, 200);
     const storedSubject = item.subject.slice(0, 300);
     const repeatKey = mailDuplicateKey(storedSender, storedSubject);
-    if (isRepeat(repeatKey, item.receivedAt)) {
+    if (isRepeat(repeatKey, item.receivedAt, contentHashes[index])) {
       result.duplicates++;
       continue;
     }
 
     const referenceDate = item.referenceDate ?? today;
     const hint = item.courseHint && courseById.has(item.courseHint) ? item.courseHint : null;
-    const pre = preFilterEmail(item, courses, referenceDate, hint);
+    const pre = preFilterEmail(item, courses, referenceDate, hint, options.source === 'canvas');
     if (!pre.relevant) {
       result.skipped++;
       continue;
@@ -329,7 +345,7 @@ export async function ingestSuggestionItems(
     const corrected = fixSuggestionWeekdays(refined, referenceDate);
     // Aciliyet bugüne göre: geçmişte kalmış bir tarih (eski duyuru) push tetiklemez.
     const suggestion = clampPastUrgency(corrected, today);
-    if (options.keep && !options.keep(suggestion)) {
+    if (options.keep && !options.keep(suggestion, item)) {
       result.skipped++;
       continue;
     }
@@ -338,8 +354,8 @@ export async function ingestSuggestionItems(
     const insert = await env.DB.prepare(
       `INSERT OR IGNORE INTO mail_suggestions(
         id,message_id,kind,urgency,course_id,title,summary,start_date,end_date,
-        sender,subject,received_at,status,created_at,resolved_at,source,link
-      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,NULL,?,?)`,
+        sender,subject,received_at,status,created_at,resolved_at,source,link,start_time,content_hash
+      ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'pending',?,NULL,?,?,?,?)`,
     )
       .bind(
         id,
@@ -357,6 +373,8 @@ export async function ingestSuggestionItems(
         nowMs,
         options.source,
         item.link?.slice(0, 500) ?? null,
+        suggestion.startTime,
+        contentHashes[index],
       )
       .run();
 
@@ -366,7 +384,7 @@ export async function ingestSuggestionItems(
     }
 
     result.created++;
-    rememberRepeat(repeatKey, item.receivedAt);
+    rememberRepeat(repeatKey, item.receivedAt, contentHashes[index]);
     if (suggestion.urgency === 'high') {
       const course = suggestion.courseId ? courseById.get(suggestion.courseId) : null;
       urgentCreated.push({
@@ -374,7 +392,7 @@ export async function ingestSuggestionItems(
         title: suggestion.title,
         summary: suggestion.summary,
         courseCode: course?.code || course?.name || null,
-        startDate: suggestion.startDate,
+        startDate: [suggestion.startDate, suggestion.startTime].filter(Boolean).join(' ') || null,
       });
     }
   }
@@ -448,8 +466,8 @@ export async function mailIngestRequest(
 
   const emails = parsed.data.emails;
   const nowMs = Date.now();
-  // Nabız: betik çalışıyor ama yeni mail yok. Günlük sınırdan ve AI'dan düşmez; yalnızca "Son aktarım"
-  // zamanını yazar ki Ayarlar/Bildirim Merkezi'ndeki "2+ gündür çalışmadı" uyarısı yanlış alarm vermesin.
+  // Nabız: betik çalışıyor ama yeni mail yok. Günlük sınırdan ve AI'dan düşmez; yalnızca "Son bağlantı"
+  // zamanını yazar (son gerçek mail zamanını değil) ki Ayarlar/Bildirim Merkezi'ndeki "2+ gündür çalışmadı" uyarısı yanlış alarm vermesin.
   if (emails.length === 0) {
     await env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(nowMs, auth.deviceId).run();
     return reply({ ok: true, processed: 0, heartbeat: true });
@@ -464,9 +482,15 @@ export async function mailIngestRequest(
     return fail(429, 'mail_rate_limit', 'Günlük mail aktarım sınırına ulaşıldı.');
   }
 
+  // "Yarın" mailin geldiği güne göredir, işlendiği güne göre değil (gece yarısı, gecikme, 7 günlük ilk tarama).
+  const today = todayIstanbul(new Date(nowMs));
+  const dated = emails.map((email) => {
+    const received = istanbulDate(email.receivedAt);
+    return { ...email, referenceDate: received && received < today ? received : today };
+  });
   const result = await ingestSuggestionItems(
     env,
-    emails,
+    dated,
     {
       source: 'mail',
       subBudget: { key: mailAiKey, limit: USAGE_BUDGET.mailAiNeuronsPerDay },
@@ -478,13 +502,14 @@ export async function mailIngestRequest(
     fetchImpl,
   );
 
-  // Çözülmüş 30 günden eski önerileri temizle (D1 küçük kalsın) ve Ayarlar'daki "Son aktarım"
-  // için anahtarın son kullanım zamanını yaz; ikisi tek gidiş-dönüşte.
+  // Çözülmüş 30 günden eski önerileri temizle (D1 küçük kalsın) ve Ayarlar'daki "Son bağlantı"
+  // için anahtarın son kullanım ve son gerçek mail zamanını yaz; hepsi tek gidiş-dönüşte.
   await env.DB.batch([
     env.DB.prepare(
       "DELETE FROM mail_suggestions WHERE status!='pending' AND resolved_at IS NOT NULL AND resolved_at<?",
     ).bind(nowMs - RESOLVED_RETENTION_MS),
     env.DB.prepare('UPDATE device_tokens SET last_used_at=? WHERE id=?').bind(nowMs, auth.deviceId),
+    jobOkStatement(env.DB, 'mail', nowMs),
   ]);
 
   return reply({ ok: true, processed: emails.length, ...result });
@@ -497,7 +522,7 @@ export async function mailSuggestionsRequest(
   env: MailIngestEnv,
 ): Promise<Response | null> {
   if (path === '/api/mail-suggestions' && request.method === 'GET') {
-    const columns = `id,kind,urgency,course_id,title,summary,start_date,end_date,
+    const columns = `id,kind,urgency,course_id,title,summary,start_date,end_date,start_time,
               sender,subject,received_at,status,created_at,resolved_at,source,link`;
     const pendingStmt = env.DB.prepare(
       `SELECT ${columns}

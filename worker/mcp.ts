@@ -14,6 +14,7 @@ import {
   blankDay,
   dateSchema,
   daySchema,
+  EXAM_KINDS,
   examSchema,
   getSleepHours,
   getSleepStages,
@@ -482,6 +483,11 @@ const CORE_TOOLS: ToolDef[] = [
         label: { type: 'string' },
         start: { type: 'string', description: 'YYYY-MM-DD or empty' },
         end: { type: 'string', description: 'YYYY-MM-DD or empty' },
+        time: {
+          type: 'string',
+          description: 'Start or due time HH:mm (24-hour, Europe/Istanbul). Set it whenever known: without it the user gets no "1 hour before" reminder.',
+        },
+        kind: { type: 'string', enum: [...EXAM_KINDS], description: 'Inferred from the label when omitted' },
         note: { type: 'string' },
         source: { type: 'string' },
       },
@@ -500,6 +506,8 @@ const CORE_TOOLS: ToolDef[] = [
         end: asString(args.end, 10),
         note: asString(args.note, 2000),
         source: asString(args.source, 500) || 'MCP',
+        ...(asString(args.time, 10) ? { time: asString(args.time, 10) } : {}),
+        ...(asString(args.kind, 20) ? { kind: asString(args.kind, 20) } : {}),
       });
       if (!parsed.success) throw Error(parsed.error.issues[0]?.message ?? 'Sınav kaydını kontrol et.');
       const nextConfig = { ...config, exams: [...config.exams, parsed.data] };

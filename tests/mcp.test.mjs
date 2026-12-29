@@ -164,6 +164,13 @@ test('MCP uçtan uca: initialize, salt okunur araçlar ve dar kapsamlı ekleme a
     ).json();
     assert.equal(examRes.result.isError, false);
 
+    // Optional time and kind are stored; a malformed time is refused instead of silently dropped.
+    const addExam = async (id, args) =>
+      (await (await callMcp(env, full.token, { jsonrpc: '2.0', id, method: 'tools/call', params: { name: 'add_exam', arguments: { courseId: 'de', label: 'Final', start: shiftDate(today(), 9), ...args } } })).json()).result;
+    const timed = JSON.parse((await addExam(41, { time: '09:15', kind: 'exam' })).content[0].text);
+    assert.deepEqual([timed.exam.time, timed.exam.kind], ['09:15', 'exam']);
+    assert.equal((await addExam(42, { time: '9.15' })).isError, true);
+
     // add_schedule_slot -> list_courses_and_schedule
     const slotRes = await (
       await callMcp(env, full.token, {

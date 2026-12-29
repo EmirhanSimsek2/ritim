@@ -95,7 +95,9 @@ export default function MailSuggestionsCard({
                   {course ? course.code || course.name : t('mail.courseGeneral')}
                 </span>
                 {isCanvas && <span className="mail-course-tag">{t('mail.sourceCanvas')}</span>}
-                {dateText && <span className="mail-date-tag">{dateText}</span>}
+                {dateText && (
+                  <span className="mail-date-tag">{item.startTime ? `${dateText} · ${item.startTime}` : dateText}</span>
+                )}
               </div>
 
               <h3 className="mail-suggestion-title">{item.title}</h3>
