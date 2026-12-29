@@ -1,7 +1,7 @@
 import type { CanvasGradeCourse, CanvasGradeItem, CanvasGradesPayload, NewCanvasGrade } from '../src/lib/grades.ts';
 import { computeGradebook } from '../src/lib/grades.ts';
 import { CanvasError, createCanvasClient, localTime, type CanvasEnv } from './canvas-client.ts';
-import { isDropped } from '../src/lib/academic.ts';
+import { droppedCourseFilter, ignoredCourseFilter, type CourseFilter } from '../src/lib/course-filter.ts';
 import type { AcademicCourse } from '../src/lib/academic-schema.ts';
 import { loadMeta, registerMcpTool } from './mcp.ts';
 import { isVapidConfigured, readPrefs, sendPushToAll, type PushEnv } from './push.ts';
@@ -213,30 +213,12 @@ export type GradesSyncResult = {
   error?: string;
 };
 
-/** `CANVAS_IGNORED_COURSES` entries match the start of a course code or any part of its name. */
-function ignoredCourses(env: CanvasGradesEnv): (course: CanvasGradeCourse) => boolean {
-  const terms = (env.CANVAS_IGNORED_COURSES ?? '').split(',').map((term) => term.trim().toUpperCase()).filter(Boolean);
-  return ({ code, name }) => {
-    const upperCode = code.trim().toUpperCase();
-    return terms.some(
-      (term) =>
-        (upperCode.startsWith(term) && !/^[A-Z0-9]/.test(upperCode.slice(term.length))) ||
-        name.toUpperCase().includes(term),
-    );
-  };
-}
-
-/** Courses marked "I dropped this course" in the Academic tab; Canvas codes carry a section ("EE101-S1"). */
-async function droppedCourses(env: CanvasGradesEnv): Promise<(course: CanvasGradeCourse) => boolean> {
+/** Courses marked "I dropped this course" in the Academic tab. */
+async function droppedCourses(env: CanvasGradesEnv): Promise<CourseFilter> {
   const row = await env.DB.prepare("SELECT json_extract(config,'$.academic.courses') AS courses FROM tracker_meta WHERE id='owner'").first<{
     courses: string | null;
   }>();
-  const courses = JSON.parse(row?.courses ?? '[]') as AcademicCourse[];
-  const patterns = courses
-    .filter(isDropped)
-    .flatMap((course) => [course.code, course.takenAs].filter(Boolean))
-    .map((code) => new RegExp(`^${[...code].join('\\s*')}(?![A-Z0-9])`, 'i'));
-  return ({ code }) => patterns.some((pattern) => pattern.test(code.trim()));
+  return droppedCourseFilter(JSON.parse(row?.courses ?? '[]') as AcademicCourse[]);
 }
 
 /** A course Canvas failed to return keeps its last known grades instead of vanishing from the page. */
@@ -288,7 +270,7 @@ async function syncCanvasGrades(
     fresh.errors.length ? keepFailedCourses(fresh, await readServerCanvasGrades(env.DB)) : fresh,
     nowMs,
   );
-  const isIgnored = ignoredCourses(env);
+  const isIgnored = ignoredCourseFilter(env.CANVAS_IGNORED_COURSES);
   const isLeft = await droppedCourses(env);
 
   const { results: storedRows } = await env.DB.prepare(

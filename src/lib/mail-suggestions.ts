@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dateSchema, type Course } from './model.ts';
 import { foldTr } from './search.ts';
+import { containsWords, nameWords } from './canvas-announcements.ts';
 import { nearestYear } from './weekday-text.ts';
 import { groundedSummary, groundingFacts, namesADay, numbersBacked, statesHour, type SourceMessage } from './ai-grounding.ts';
 
@@ -158,6 +159,38 @@ function toIsoDate(year: number, month: number, day: number): string | null {
   return dateSchema.safeParse(iso).success ? iso : null;
 }
 
+// "Quiz 3 - 8 Ocak" is a quiz number and a date, "14.00 - 8 Ocak" a time and a date: neither is a range.
+const NOT_A_LABEL =
+  '(?<!\\b(?:quiz\\w*|vize\\w*|midterm|exam|final|sinav\\w*|lab|hw|odev\\w*|homework|week|hafta|proje\\w*|project|assignment|unit|chapter|bolum|grup|group|section|sube|no)[\\s#:._-]*)(?<![\\d:.,/]\\s?)';
+const DASH = '\\s*[-\u2013\u2014]\\s*';
+
+/** Day ranges whose first day carries no month: "4-8 Ocak", "January 4–8, 2027", "04-08.01.2027", "04.01-08.01.2027". */
+function dayRanges(folded: string, monthNames: string, referenceDate: string): [string, string][] {
+  const out: [string, string][] = [];
+  const push = (d1: string, m1: number, d2: string, m2: number, yearText: string | undefined) => {
+    const year = yearText ? Number(yearText) : nearestYear(m2, Number(d2), referenceDate);
+    const last = toIsoDate(year, m2, Number(d2));
+    const first = toIsoDate(m1 > m2 ? year - 1 : year, m1, Number(d1));
+    if (first && last && first < last) out.push([first, last]);
+  };
+  const each = (source: string, fn: (m: RegExpMatchArray) => void) => {
+    for (const m of folded.matchAll(new RegExp(source, 'g'))) fn(m);
+  };
+  each(`${NOT_A_LABEL}\\b([0-3]?\\d)${DASH}([0-3]?\\d)\\s+(${monthNames})\\b(?:\\s+(20\\d{2}))?`, (m) =>
+    push(m[1], MONTH_MAP[m[3]], m[2], MONTH_MAP[m[3]], m[4]),
+  );
+  each(`\\b(${monthNames})\\s+([0-3]?\\d)${DASH}([0-3]?\\d)\\b(?![:.]\\d)(?:,?\\s+(20\\d{2}))?`, (m) =>
+    push(m[2], MONTH_MAP[m[1]], m[3], MONTH_MAP[m[1]], m[4]),
+  );
+  each(`${NOT_A_LABEL}\\b([0-3]?\\d)${DASH}([0-3]?\\d)[./]([01]?\\d)[./](20\\d{2})\\b`, (m) =>
+    push(m[1], Number(m[3]), m[2], Number(m[3]), m[4]),
+  );
+  each(`${NOT_A_LABEL}\\b([0-3]?\\d)[./]([01]?\\d)${DASH}([0-3]?\\d)[./]([01]?\\d)[./](20\\d{2})\\b`, (m) =>
+    push(m[1], Number(m[2]), m[3], Number(m[4]), m[5]),
+  );
+  return out;
+}
+
 /** Metindeki ISO, GG.AA.YYYY ve Türkçe/İngilizce ay adlı tarihleri kronolojik sırada çıkarır. */
 export function extractDatesFromText(text: string, referenceDate: string): string[] {
   const found = new Set<string>();
@@ -175,6 +208,10 @@ export function extractDatesFromText(text: string, referenceDate: string): strin
 
   const folded = foldTr(text);
   const monthNames = Object.keys(MONTH_MAP).join('|');
+  for (const [first, last] of dayRanges(folded, monthNames, referenceDate)) {
+    add(first);
+    add(last);
+  }
   const dayFirst = new RegExp(`\\b([0-3]?\\d)\\s+(${monthNames})(?:\\s+(20\\d{2}))?\\b`, 'g');
   for (const m of folded.matchAll(dayFirst)) {
     const day = Number(m[1]);
@@ -251,28 +288,20 @@ function matchesCodeToken(rawText: string, token: string, allowCaseInsensitive: 
  *   önlemek için büyük harf + tam sözcük eşleşmesi aranır.
  */
 export function matchCourseFromText(rawText: string, courses: readonly Course[]): string | null {
-  const ordered = [
-    ...courses.filter((c) => !c.archived),
-    ...courses.filter((c) => c.archived),
-  ];
-  const foldedText = foldTr(rawText);
-
-  for (const course of ordered) {
-    for (const variant of expandCodeVariants(course.code)) {
-      if (matchesCodeToken(rawText, variant, variant.length >= 3)) {
-        return course.id;
-      }
-    }
-
-    // Kısa ders kimliği (ör. DE, LA) yalnızca büyük harfli tam sözcükse eşleşir.
-    if (course.id.length >= 2 && course.id.length <= 6 && matchesCodeToken(rawText, course.id, /\d/.test(course.id))) {
-      return course.id;
-    }
-
-    const foldedName = foldTr(course.name).trim();
-    if (foldedName.length >= 4 && foldedText.includes(foldedName)) {
-      return course.id;
-    }
+  const words = nameWords(rawText);
+  // Active courses first. Inside a group a code beats any name, and the longest name wins ("Physics II" over "Physics").
+  for (const group of [courses.filter((c) => !c.archived), courses.filter((c) => c.archived)]) {
+    const byCode = group.find(
+      (course) =>
+        expandCodeVariants(course.code).some((variant) => matchesCodeToken(rawText, variant, variant.length >= 3)) ||
+        // Kısa ders kimliği (ör. DE, LA) yalnızca büyük harfli tam sözcükse eşleşir.
+        (course.id.length >= 2 && course.id.length <= 6 && matchesCodeToken(rawText, course.id, /\d/.test(course.id))),
+    );
+    if (byCode) return byCode.id;
+    const byName = group
+      .filter((course) => course.name.trim().length >= 4 && containsWords(words, nameWords(course.name), true))
+      .sort((a, b) => b.name.length - a.name.length)[0];
+    if (byName) return byName.id;
   }
   return null;
 }
@@ -487,13 +516,28 @@ export function parseAiSuggestionJson(
 
   // "No lecture this week" names no day: a date given for it is a guess.
   const dated = namesADay(message.text);
-  const startDate = (dated ? normalizeOptionalDate(data.startDate) : null) ?? fallback.startDate;
+  const datesIn = (text: string) => extractDatesFromText(text, message.referenceDate);
+  const messageDates = datesIn(message.text);
+  const kind = data.kind ?? fallback.kind;
+  // An explicit null is an answer ("no date here"), a missing field is not. Only an exam or a deadline in a message
+  // with one single upcoming date still takes it: losing that card would be worse than showing the date.
+  const onlyDate =
+    (kind === 'exam' || kind === 'deadline') && messageDates.filter((d) => d >= message.referenceDate).length === 1;
+  const startDate =
+    data.startDate === null && !onlyDate
+      ? null
+      : ((dated ? normalizeOptionalDate(data.startDate) : null) ?? fallback.startDate);
   const rawEnd = dated ? normalizeOptionalDate(data.endDate) : null;
-  const endDate = rawEnd && startDate && rawEnd >= startDate ? rawEnd : fallback.endDate;
+  const endGuess = data.endDate === null || startDate !== fallback.startDate ? null : fallback.endDate;
+  const end = rawEnd && startDate && rawEnd >= startDate ? rawEnd : endGuess;
+  // One day is not a range.
+  const endDate = end === startDate ? null : end;
   const courseId =
-    data.courseId && validCourseIds.has(data.courseId)
-      ? data.courseId
-      : fallback.courseId;
+    data.courseId === null
+      ? null
+      : data.courseId && validCourseIds.has(data.courseId)
+        ? data.courseId
+        : fallback.courseId;
 
   const aiTime = clockSchema.safeParse(typeof data.startTime === 'string' ? data.startTime.trim() : null);
   const startTime = !startDate
@@ -502,10 +546,9 @@ export function parseAiSuggestionJson(
       ? aiTime.data
       : fallback.startTime;
 
-  const datesIn = (text: string) => extractDatesFromText(text, message.referenceDate);
   const backed = groundingFacts(
     message,
-    [...datesIn(message.text), startDate, endDate].filter((d): d is string => d !== null),
+    [...messageDates, startDate, endDate].filter((d): d is string => d !== null),
     [...extractTimesFromText(message.text), startTime].filter((t): t is string => t !== null),
     courseId,
   );
@@ -516,7 +559,7 @@ export function parseAiSuggestionJson(
   const title = data.title?.trim().slice(0, 160);
 
   return {
-    kind: data.kind ?? fallback.kind,
+    kind,
     urgency: data.urgency ?? fallback.urgency,
     courseId,
     title: title && numbersBacked(title, backed, datesIn(title)) ? title : fallback.title,

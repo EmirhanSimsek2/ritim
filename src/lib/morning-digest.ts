@@ -2,6 +2,7 @@
 // suggestions and a health line. Shared by the Worker cron and tests; push text is Turkish like the other pushes.
 import type { Course } from './academics.ts';
 import { isMailSyncSilent } from './mail-actions.ts';
+import { examDay, examKind, isRange, isRangeSettled, rangeLabel } from './exam-range.ts';
 import type { Exam } from './model.ts';
 import { shiftDate } from './model.ts';
 import { foldTr } from './search.ts';
@@ -122,11 +123,15 @@ export function buildMorningDigest(input: DigestInput): { title: string; body: s
   const last = shiftDate(today, Math.max(1, input.days));
 
   const exams: Item[] = input.exams
-    .filter((e) => e.start && ((e.start >= today && e.start <= last) || (e.start < today && e.end && e.end >= today)))
-    .map((e) => {
-      const date = e.start < today ? today : e.start;
+    // A range is open-ended information: silent once the exact day is known.
+    .filter((e) => !isRangeSettled(e, input.exams))
+    .map((e) => ({ e, day: examDay(e), open: isRange(e) && examKind(e) !== 'assignment' }))
+    .filter(({ e, day, open }) => day && ((day >= today && day <= last) || (open && day < today && e.end >= today)))
+    .map(({ e, day, open }) => {
+      const date = day < today ? today : day;
       const course = courseShortLabel(e.course, courses, e.course);
-      return { date, courseId: e.course, label: e.label, text: `${course} ${e.label}` };
+      const range = open && day >= today ? ` (${rangeLabel(e.start, e.end)} arası)` : '';
+      return { date, courseId: e.course, label: e.label, text: `${course} ${e.label}${range}` };
     });
 
   const assignments: Item[] = input.assignments
