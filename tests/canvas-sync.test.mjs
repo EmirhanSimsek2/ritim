@@ -68,7 +68,7 @@ function fakeAi() {
               urgency: 'high',
               courseId: 'prog', // a wrong AI guess: the known Canvas course must win
               title: 'Linear Algebra Quiz 3',
-              summary: '17 Aralık, dersin ilk saatinde quiz.',
+              facts: [{ quote: 'We will have a quiz on December 17 during the first hour of class', tr: '17 Aralık, dersin ilk saatinde quiz.' }],
               startDate: '2026-12-17',
               endDate: null,
             }),
@@ -474,7 +474,12 @@ test('scan: a weekday the AI computed wrong is recomputed from the date before t
           courseId: null,
           // 2026-12-17 is a Thursday (Perşembe); the model claims Friday.
           title: 'Quiz 3 — 17 Aralık Cuma',
-          summary: "17 Aralık 2026 Cuma günü dersin ilk saatinde quiz yapılacak.",
+          facts: [
+            {
+              quote: 'We will have a quiz on December 17 during the first hour of class.',
+              tr: '17 Aralık 2026 Cuma günü dersin ilk saatinde quiz yapılacak.',
+            },
+          ],
           startDate: '2026-12-17',
           endDate: null,
         }),

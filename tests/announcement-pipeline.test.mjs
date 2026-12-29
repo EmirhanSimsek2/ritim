@@ -112,7 +112,8 @@ test('extractTimesFromText: 12/24-hour forms; dates and durations are not times'
 
 test('parseAiSuggestionJson: startTime is validated, falls back, and is dropped without a date', () => {
   const fallback = { kind: 'exam', urgency: 'high', courseId: null, title: 'T', summary: '', startDate: '2027-01-06', endDate: null, startTime: '09:15' };
-  const time = (json, fb = fallback) => parseAiSuggestionJson(JSON.stringify({ relevant: true, ...json }), fb, new Set()).startTime;
+  const message = { text: 'Final 6 January 2027, 9:15 AM or 2 PM', referenceDate: '2026-12-28', courses: [] };
+  const time = (json, fb = fallback) => parseAiSuggestionJson(JSON.stringify({ relevant: true, ...json }), fb, new Set(), message).startTime;
   assert.equal(time({ startTime: '14:00' }), '14:00');
   assert.equal(time({ startTime: '9:15 AM' }), '09:15');
   assert.equal(time({ startTime: 915 }), '09:15');
