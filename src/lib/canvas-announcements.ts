@@ -101,14 +101,15 @@ export function announcementToIngestItem(
 }
 
 const CANVAS_KINDS = new Set(['exam', 'deadline', 'cancellation']);
-const UNDATED_CANCELLATION_DAYS = 2;
+const UNDATED_DAYS = 2;
 
 /**
- * Only dated, still-upcoming exams/deadlines/cancellations become pending cards; a plain announcement
+ * Still-upcoming exams/deadlines/cancellations become pending cards; a plain announcement
  * ("project is available") or a past date is noise. An exam of that course starting that day is skipped too; a
  * syllabus range ("Final · 4–8 Jan") is not a match, since the exact day inside it is what the user is missing.
- * Only an exam is skipped that way: a cancellation or a deadline on that day is news. A cancellation without a date
- * ("no lecture this week") is kept while its post is fresh; its date stays empty rather than guessed.
+ * Only an exam is skipped that way: a cancellation or a deadline on that day is news. A cancellation or an exam without a
+ * date ("no lecture this week", "quiz next week") is kept while its post is fresh; its date stays empty rather than
+ * guessed. A deadline without one ("the project is available") is not, nor is a post that only gives exam results.
  */
 export function keepCanvasSuggestion(
   s: Pick<ExtractedMailSuggestion, 'kind' | 'courseId' | 'startDate'>,
@@ -116,10 +117,13 @@ export function keepCanvasSuggestion(
   exams: readonly (Pick<Exam, 'course' | 'start'> & Partial<Pick<Exam, 'end'>>)[],
   /** Istanbul day the announcement was posted. */
   postedOn: string | null = null,
+  /** The post only gives results of an exam that is over (`isExamResultNews`). */
+  examResult = false,
 ): boolean {
   if (!CANVAS_KINDS.has(s.kind)) return false;
   if (!s.startDate) {
-    return s.kind === 'cancellation' && postedOn !== null && postedOn >= shiftDate(today, -UNDATED_CANCELLATION_DAYS);
+    if (s.kind === 'deadline' || (s.kind === 'exam' && examResult)) return false;
+    return postedOn !== null && postedOn >= shiftDate(today, -UNDATED_DAYS);
   }
   if (s.startDate < today) return false;
   if (s.kind !== 'exam' || !s.courseId) return true;

@@ -266,6 +266,29 @@ test('scan: an exam already in the list that day gives no card (past dates: canv
   }
 });
 
+test('scan: an exam post that names no day opens a card without a date; exam results do not', async () => {
+  const ctx = await setup({
+    anns: [
+      ann(7001, 406, 'Quiz', 'We will have a quiz next week.', '2026-12-11T08:00:00Z'),
+      ann(7002, 406, 'Quiz 2', 'Quiz 2 grades have been posted.', '2026-12-11T08:01:00Z'),
+      ann(7003, 341, 'Quizzes', 'There will be in-class quizzes.', '2026-12-09T08:00:00Z'),
+    ],
+  });
+  try {
+    // Every post reads as an exam and the AI gives a day for "next week": the guess must not reach the card.
+    const AI = {
+      run: async () => ({ response: JSON.stringify({ relevant: true, kind: 'exam', urgency: 'high', courseId: 'la', title: 'Quiz', facts: [], startDate: '2026-12-14' }) }),
+    };
+    const res = await runCanvasAnnouncementScan({ ...ctx.env, AI }, { now: SCAN_AT, fetchImpl: ctx.fetchImpl });
+    assert.deepEqual([res.processed, res.created, res.pushed], [3, 1, 1]);
+    const { results } = await pendingRows(ctx.DB);
+    assert.deepEqual(results.map((r) => [r.kind, r.course_id, r.start_date, r.source]), [['exam', 'la', null, 'canvas']]);
+    assert.match(results[0].link, /7001$/);
+  } finally {
+    ctx.close();
+  }
+});
+
 test(`scan: at most ${MAX_ANNOUNCEMENTS_PER_RUN} new announcements per run, the backlog continues next run`, async () => {
   const anns = Array.from({ length: 7 }, (_, i) =>
     ann(100 + i, 341, `Quiz ${i}`, `There will be a quiz on December ${20 + i}.`, `2026-12-1${i % 2}T0${i}:00:00Z`),

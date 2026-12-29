@@ -30,6 +30,32 @@ const CLASS_CHANGE_RE =
   /\b(?:(?:will\s+not|won.?t|(?:are|is)\s+not\s+going\s+to)\s+(?:have|hold)\s+(?:(?:a|any|our|the)\s+)?(?:regular\s+)?(?:class|lecture|lesson|recitation)|(?:class|lecture|lesson|course)(?:es|s)?\b(?!\s+(?:notes?|slides?|record\w*|materials?|videos?|documents?|files?))[^.!?]{0,40}\s(?:will\s+be|is|are)\s+(?:held\s+)?online|ders(?:imiz|ler|lerimiz)?\s+(?:yok(?:tur)?|olmayacak\w*|islenmeyecek\w*))\b/i;
 // "Question 3 of Quiz 2 has been canceled" is about points, not about a class.
 const CANCELLED_QUESTION_RE = /\b(?:questions?\s+\d|\d+\.?\s*soru|soru\s+\d)[^.!?\n]{0,40}\b(?:cancel|iptal)\w*/gi;
+// News about an exam that is over: grades, solutions, looking at the papers, a cancelled question. Kept narrow, since
+// "the quiz next week is part of your grade" is an exam to come.
+const EXAM_RESULT_RE = new RegExp(
+  [
+    '\\b(?:grades?|scores?|results?|solutions?|answer\\s+keys?)\\b.{0,60}\\b(?:published|posted|announced|available|uploaded|shared|entered|released|visible|out|on\\s+canvas)\\b',
+    '\\b(?:published|posted|announced|uploaded|shared|entered|released)\\b.{0,60}\\b(?:grades?|scores?|results?|solutions?|answer\\s+keys?)\\b',
+    '\\b(?:review|see|check|look\\s+at)\\b.{0,30}\\bpapers?\\b',
+    '\\b(?:sonuc\\w*|(?<!ders\\s)notlar\\w*|puanlar\\w*|cozum\\w*|cevap\\s+anahtar\\w*)\\b.{0,60}\\b(?:aciklan|ilan\\s+edil|giril|yuklen|paylas|yayi[nm]lan)\\w*',
+    '\\b(?:kagit|kagid)\\w*.{0,30}\\b(?:incele|gor|bak)\\w*',
+    CANCELLED_QUESTION_RE.source,
+  ].join('|'),
+  'i',
+);
+const RESULT_TITLE_RE = /\b(?:grades?|scores?|results?|solutions?|sonuc\w*|notlari\w*|cozum\w*)\b/i;
+
+/**
+ * True when a post speaks of an exam only to give its results. One sentence about an exam to come is enough for false:
+ * "Quiz 3 grades are posted. We will have Quiz 4 next week." The subject decides only when the body names no exam.
+ */
+export function isExamResultNews(subject: string, body: string): boolean {
+  // The dot of an ordinal ("3. sorusu") does not end a sentence.
+  const sentences = cleanEmailBody(body).split(/[!?\n]|(?<!\d)\.|\.(?!\s*\p{Ll})/u).map(foldTr);
+  const about = sentences.filter((s) => EXAM_RE.test(s) || BARE_FINAL_RE.test(s));
+  if (about.length) return about.every((s) => EXAM_RESULT_RE.test(s));
+  return RESULT_TITLE_RE.test(foldTr(subject)) || sentences.some((s) => EXAM_RESULT_RE.test(s));
+}
 // Kampüs etkinliği / kariyer duyurusu: ders eşleşmesi ve sınav/ödev/iptal sinyali yoksa öneri açılmaz.
 const EVENT_RE =
   /\b(konser\w*|concert\w*|konferans\w*|conference\w*|soylesi\w*|seminer\w*|seminar\w*|panel\w*|webinar\w*|etkinlik\w*|events?\b|festival\w*|turnuva\w*|tournament\w*|kan\s+bagis\w*|blood\s+donation|kariyer\s+(?:gun|merkez|fuar)\w*|career\s+(?:day|center|fair)\w*|kulub\w*|club\w*|sergi\w*|exhibition\w*|tiyatro\w*|theatre\w*)/i;

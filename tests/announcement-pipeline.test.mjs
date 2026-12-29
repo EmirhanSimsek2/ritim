@@ -9,7 +9,7 @@ import { isMailQuiet } from '../src/lib/mail-actions.ts';
 import { extractDatesFromText, extractTimesFromText } from '../src/lib/text-dates.ts';
 import { mailContentKey } from '../src/lib/mail-text.ts';
 import { parseAiSuggestionJson } from '../src/lib/mail-ai.ts';
-import { preFilterEmail } from '../src/lib/mail-prefilter.ts';
+import { isExamResultNews, preFilterEmail } from '../src/lib/mail-prefilter.ts';
 import { DEFAULT_COURSES } from '../src/lib/academics.ts';
 import { devicesRequest } from '../worker/devices.ts';
 import { readJobStatuses } from '../worker/job-status.ts';
@@ -73,7 +73,7 @@ test('a Canvas post without any keyword still reaches the AI; the same text as a
   assert.deepEqual([canvas.heuristic.kind, canvas.heuristic.urgency], ['announcement', 'normal']);
 });
 
-test('keepCanvasSuggestion: only an exam is hidden by a listed exam of that day; undated cancellations need a fresh post', () => {
+test('keepCanvasSuggestion: only an exam is hidden by a listed exam of that day; undated cancellations and exams need a fresh post', () => {
   const today = '2026-12-29';
   const exams = [{ course: 'de', start: '2027-01-06' }];
   const s = (over) => ({ kind: 'cancellation', courseId: 'de', startDate: '2027-01-06', ...over });
@@ -85,7 +85,34 @@ test('keepCanvasSuggestion: only an exam is hidden by a listed exam of that day;
   assert.equal(keepCanvasSuggestion(undated, today, exams, '2026-12-27'), true);
   assert.equal(keepCanvasSuggestion(undated, today, exams, '2026-12-26'), false);
   assert.equal(keepCanvasSuggestion(undated, today, exams), false);
-  assert.equal(keepCanvasSuggestion({ ...undated, kind: 'exam' }, today, exams, today), false);
+  const exam = { ...undated, kind: 'exam' };
+  assert.equal(keepCanvasSuggestion(exam, today, exams, '2026-12-27'), true);
+  assert.equal(keepCanvasSuggestion(exam, today, exams, '2026-12-26'), false);
+  assert.equal(keepCanvasSuggestion(exam, today, exams), false);
+  assert.equal(keepCanvasSuggestion(exam, today, exams, today, true), false, 'only results of an exam that is over');
+  assert.equal(keepCanvasSuggestion({ ...undated, kind: 'deadline' }, today, exams, today), false);
+});
+
+test('isExamResultNews: grades, solutions and paper reviews are not an exam to come', () => {
+  const undated = ANNOUNCEMENTS.filter((a) => a.expect.kind === 'exam' && !a.expect.date);
+  assert.deepEqual(undated.filter((a) => isExamResultNews(a.title, a.text)).map((a) => a.title), ['Midterm', 'About Quiz 2']);
+  assert.ok(undated.length >= 6);
+  for (const [title, text] of [
+    ['Quiz 2', 'Quiz 2 grades are on Canvas.'],
+    ['Quiz 2 grades', 'You can find them in the Grades page.'],
+    ['Midterm', 'I have uploaded the midterm solutions.'],
+    ['Vize', 'Vize sonuçları açıklandı. Vize kağıtlarınızı ofisimde inceleyebilirsiniz.'],
+    ['Quiz 2', 'Quiz 2’nin 3. sorusu iptal edilmiştir.'],
+  ]) assert.equal(isExamResultNews(title, text), true, text);
+  for (const [title, text] of [
+    ['Quiz', 'We will have a quiz next week.'],
+    ['Quizzes', 'Quiz 3 grades are posted. We will have Quiz 4 next week.'],
+    ['Quizzes', 'We will have Quiz 4. Quiz 3 grades are posted.'],
+    ['Quiz', 'There will be a quiz next week and it is part of your final grade.'],
+    ['Quiz next week', 'Please study chapters 3 and 4.'],
+    ['Quiz', 'Haftaya quiz var, ders notları paylaşıldı.'],
+    ['Final', 'Final sınavının tarihi daha sonra açıklanacaktır.'],
+  ]) assert.equal(isExamResultNews(title, text), false, text);
 });
 
 test('a date without a year is the nearest one: December read in January is last month', () => {
