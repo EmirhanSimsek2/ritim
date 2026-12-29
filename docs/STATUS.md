@@ -27,13 +27,13 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\Bireysel\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `c96a9241-9bd6-4179-a6ec-c94fe6b5682b`** (2026-12-29, `claude/announcement-criticals` at `f7beb72`: announcement criticals K1–K5; migration `0016`).
-- Rollback target: `2eebd9c8-fd11-4a5b-946b-b55a9cf77b9f` (safe: `0016` only adds columns). Backup: `ritim-yedek-DUYURU-KRITIKLERI-ONCESI-2026-12-29.sql`.
+- Current: **Version `d190ce67-1b20-4ffb-b229-8d30ce68ea29`** (2026-12-29, `claude/grounded-summaries`: AI summaries grounded in the message; no migration).
+- Rollback target: `c96a9241-9bd6-4179-a6ec-c94fe6b5682b` (same schema). Backup: `ritim-yedek-OZET-DENETIMI-ONCESI-2026-12-29.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
 ## Next target
-**Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5: live as `c96a9241`, UI steps in
+**Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5: live since `c96a9241`, UI steps in
 `docs/handoff/REPORT.md`. Next is 2 "right course, right date": one dropped/ignored-course filter for the announcement scan,
 digest and reminders (today only grade pushes use it); a date range must not remind on its first day as if it were the exam;
 one card when Canvas sends the same announcement by mail; whole-word course matching ("Physics II" → "Physics I"); "4-8 Ocak"
