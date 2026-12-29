@@ -4,6 +4,7 @@ import { goalsAt, readingGoalStatus } from '../lib/goals';
 import { backupAgeDays, shouldRemindBackup, type BackupInfo } from '../lib/backup-reminder';
 import { lowStockItems } from '../lib/inventory';
 import type { InventoryClient } from '../lib/inventory-api';
+import { isPastSuggestion } from '../lib/mail-actions';
 import type { MailSuggestion } from '../lib/mail-suggestions';
 import { today, type TrackerState } from '../lib/model';
 import { readShowNotifications, writeShowNotifications } from '../lib/nav-prefs';
@@ -132,7 +133,7 @@ export function trackerNotifications({
 }) {
   const backupDue = !!backupInfo && !isOffline && shouldRemindBackup(backupInfo, now);
   const notifications = buildNotifications({
-    mailSuggestions,
+    mailSuggestions: mailSuggestions.filter((s) => !isPastSuggestion(s, currentDay)),
     upcomingExams: upcomingExamsWithin(state.exams, currentDay, 7).map((exam) => ({
       id: exam.id,
       label: exam.label,

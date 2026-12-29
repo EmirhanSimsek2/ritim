@@ -280,7 +280,7 @@ test('Worker: includeResolved son çözülenleri döndürür; resolve "pending" 
   }
 });
 
-test('MailSuggestionsCard: iptal → "haftasını çiz", son tarih → proje/plan; son işlem yapılanlar + geri al uyarısı', () => {
+test('MailSuggestionsCard: iptal → "O günü çiz" (gün yoksa haftası), son tarih → proje/plan; son işlem yapılanlar + geri al uyarısı', () => {
   const base = {
     urgency: 'high',
     summary: 'Özet',
@@ -293,29 +293,34 @@ test('MailSuggestionsCard: iptal → "haftasını çiz", son tarih → proje/pla
     resolvedAt: null,
   };
   const suggestions = [
-    { ...base, id: 'c1', kind: 'cancellation', courseId: 'de', title: 'DE dersi iptal', startDate: '2026-12-10' },
-    { ...base, id: 'd1', kind: 'deadline', courseId: null, title: 'Rapor teslimi', startDate: '2026-12-12' },
+    { ...base, id: 'c1', kind: 'cancellation', courseId: 'de', title: 'DE dersi iptal', startDate: '2099-12-10' },
+    { ...base, id: 'c2', kind: 'cancellation', courseId: 'de', title: 'DE dersi iptal, gün yok', startDate: null },
+    { ...base, id: 'd1', kind: 'deadline', courseId: null, title: 'Rapor teslimi', startDate: '2099-12-12' },
   ];
   const html = renderToStaticMarkup(
     createElement(MailSuggestionsCard, {
       suggestions,
       courses: DEFAULT_COURSES,
-      scheduleSlots: [{ courseId: 'de' }],
+      scheduleSlots: [{ id: 's1', courseId: 'de', weekday: 4 }],
       recentResolved: [{ ...base, id: 'x1', kind: 'exam', courseId: 'de', title: 'Eski öneri', startDate: null, status: 'accepted', resolvedAt: 5 }],
       onAddExam() {},
       onAddNote() {},
       onDismiss() {},
+      onCrossDay() {},
       onCrossWeek() {},
       onOpenProject() {},
       onAddToPlan() {},
       onUndo() {},
     }),
   );
+  assert.match(html, /class="button primary" data-mail-action="cross-day"/);
+  assert.match(html, /O günü çiz/);
+  assert.equal((html.match(/data-mail-action="cross-day"/g) ?? []).length, 1);
   assert.match(html, /data-mail-action="cross-week"/);
   assert.match(html, /haftasını programdan çiz/);
   assert.match(html, /data-mail-action="open-project"/);
   assert.match(html, /data-mail-action="add-to-plan"/);
-  assert.equal((html.match(/data-mail-action="cross-week"/g) ?? []).length, 1, 'yalnızca iptal önerisinde');
+  assert.equal((html.match(/data-mail-action="cross-week"/g) ?? []).length, 1, 'yalnızca günü yazmayan iptal önerisinde');
   assert.match(html, /Son işlem yapılanlar \(1\)/);
   // Yalnızca çözülmüş öneri varken de kart görünür (geri alınabilsin).
   const onlyResolved = renderToStaticMarkup(

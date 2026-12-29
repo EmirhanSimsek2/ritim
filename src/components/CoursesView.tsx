@@ -25,6 +25,7 @@ import {
 import { formatDate, weekStart } from '../lib/model';
 import { splitExamsByPast } from '../lib/exams';
 import { readCanvasGradesCache } from '../lib/canvas-grades-cache';
+import { droppedCourseFilter } from '../lib/course-filter';
 import { collectExtraDeadlines } from '../lib/upcoming-deadlines';
 import type { CanvasGradeCourse } from '../lib/grades';
 import {
@@ -161,9 +162,10 @@ export default function CoursesView({
         projects: state.projects ?? [],
         canvasCourses: cachedCanvasCourses,
         courses: allCourses,
+        isLeft: droppedCourseFilter(state.academic?.courses),
         todayDate: nowStamp.date,
       }),
-    [state.projects, cachedCanvasCourses, allCourses, nowStamp.date],
+    [state.projects, state.academic?.courses, cachedCanvasCourses, allCourses, nowStamp.date],
   );
 
   const { upcoming: upcomingExams, past: pastExams } = useMemo(

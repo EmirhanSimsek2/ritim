@@ -35,7 +35,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
 ## Next target
 **Mail / calendar / notification audit (2026-12-29), packages in order:** 1 criticals K1–K5, 2 "right course, right date"
 (O1–O3, D1–D3) and 3 reliable notifications (O4, O5, O7, O10, D4–D6) are live. Open from these: a Canvas exam post that names
-no day ("quiz next week") gets no card. Next is 4 UI (one main button per kind, cross only the cancelled day, refresh on focus, hourly scan),
+no day ("quiz next week") gets no card. 4 UI (one main button per kind, cross only the cancelled day, refresh on focus, hourly scan) is
+merged but **not deployed yet**; it needs no migration. Next is
 5 ICS calendar feed and splitting `mail-suggestions.ts`.
 
 **Confirm the 2026-12-24 audit fixes on live** (`299f8b24`, branch `claude/audit-fixes-rebased`, merged to `main` as `ee1f4dc`): UI steps in

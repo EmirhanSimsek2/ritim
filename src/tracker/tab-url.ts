@@ -34,6 +34,12 @@ export function placeFromSearch(search: string): Place {
   return PLACE_BY_PARAM.get(new URLSearchParams(search).get('bolum') ?? '') ?? 'today';
 }
 
+/** `?oneri=<id>`: a push about one suggestion opens the Courses page at that card. */
+export function suggestionFromSearch(search: string): string | null {
+  const id = new URLSearchParams(search).get('oneri') ?? '';
+  return /^[\w-]{1,100}$/.test(id) ? id : null;
+}
+
 /** The address of a page. Other query parameters and the path (`/onizleme`) stay; My day has no parameter. */
 export function urlForPlace(place: Place, pathname: string, search: string): string {
   const params = new URLSearchParams(search);

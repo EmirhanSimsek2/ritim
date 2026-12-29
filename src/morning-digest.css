@@ -15,3 +15,10 @@
 }
 .digest-settings ul.helper li + li { margin-top: 4px; }
 .digest-settings .button { margin-top: 4px; }
+
+/* Status card: last real mail, last Canvas check, notifications on this device. */
+.notification-status { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.notification-status li { display: flex; align-items: flex-start; gap: 9px; }
+.notification-status svg { margin-top: 2px; color: var(--muted); }
+.notification-status li[data-status='ok'] svg { color: var(--green); }
+.notification-status li[data-status='warn'], .notification-status li[data-status='warn'] svg { color: var(--danger-text); }

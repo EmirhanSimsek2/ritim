@@ -18,6 +18,7 @@ import {
   type MailSuggestionUrgency,
   type SuggestionSource,
 } from '../src/lib/mail-suggestions.ts';
+import { suggestionUrl } from '../src/lib/mail-actions.ts';
 import { initialState, type Course, type TrackerState } from '../src/lib/model.ts';
 import { fixSuggestionWeekdays } from '../src/lib/weekday-text.ts';
 import { aiResponseText, TEXT_MODEL } from './ai-models.ts';
@@ -499,7 +500,7 @@ async function pushUrgent(
   const settled: string[] = [];
   for (const { ids, ...message } of messages) {
     if (enabled) {
-      const res = await sendPushToAll(env, { ...message, url: '/?bolum=dersler' }, fetchImpl, { urgent: true });
+      const res = await sendPushToAll(env, { ...message, url: suggestionUrl(ids[0]) }, fetchImpl, { urgent: true });
       pushed += res.sent;
       if (res.sent === 0 && res.failed > 0) continue;
     }

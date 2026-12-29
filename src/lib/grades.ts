@@ -19,7 +19,14 @@ export type CanvasGradeItem = {
   submitted: boolean;
   due: string | null;
 };
-export type CanvasGradeCourse = { id: number; code: string; name: string; items: CanvasGradeItem[] };
+export type CanvasGradeCourse = {
+  id: number;
+  code: string;
+  name: string;
+  items: CanvasGradeItem[];
+  /** Listed in CANVAS_IGNORED_COURSES (only the Worker knows it): not shown among the deadlines. */
+  ignored?: true;
+};
 /** Response of GET /api/canvas/grades. */
 export type CanvasGradesPayload = {
   configured: boolean;

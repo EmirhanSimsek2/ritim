@@ -22,8 +22,8 @@ import { canvasAiKey, USAGE_BUDGET } from './usage-budget.ts';
 
 export interface CanvasSyncEnv extends MailIngestEnv, CanvasEnv {}
 
-/** Istanbul hours (at :30, from the per-minute cron) of the announcement scan; the half hour before the digest is added on top. */
-export const SCAN_HOURS = [7, 10, 13, 16, 19, 22] as const;
+/** First and last Istanbul hour of the hourly announcement scan (at :30); the half hour before the digest is added on top. */
+export const SCAN_HOURS = { first: 7, last: 22 } as const;
 const FIRST_SCAN_DAYS = 7;
 const SCAN_DAYS = 3;
 /** AI calls (= new announcements) per run; the rest waits for the next run. */
@@ -33,7 +33,7 @@ const MAX_SEEN_CHECK = 90;
 const SEEN_PREFIX = 'canvas-seen:';
 
 export function isScanHour(hour: number, digestHour: number): boolean {
-  return (SCAN_HOURS as readonly number[]).includes(hour) || hour === (digestHour + 23) % 24;
+  return (hour >= SCAN_HOURS.first && hour <= SCAN_HOURS.last) || hour === (digestHour + 23) % 24;
 }
 
 export function istanbulHour(now: Date): number {

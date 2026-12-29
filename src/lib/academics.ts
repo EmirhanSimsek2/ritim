@@ -270,6 +270,56 @@ export function skipCourseSlotsForWeek(
   return { skips: next, count };
 }
 
+/** The course's sessions on the days `start`…`end` (at most 31 days), each with the Monday of its week. */
+function courseSlotsOnDays<T extends Pick<ScheduleSlot, 'id' | 'courseId' | 'weekday'>>(
+  slots: readonly T[],
+  courseId: string,
+  start: string,
+  end: string,
+): { slot: T; week: string }[] {
+  const found: { slot: T; week: string }[] = [];
+  const day = new Date(start + 'T12:00:00Z');
+  for (let i = 0; i < 31 && (i === 0 || day.toISOString().slice(0, 10) <= end); i++) {
+    const weekday = day.getUTCDay();
+    const monday = new Date(day.valueOf() - ((weekday + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+    for (const slot of slots) {
+      if (slot.courseId === courseId && slot.weekday === weekday) found.push({ slot, week: monday });
+    }
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return found;
+}
+
+export function hasCourseOnDays(
+  slots: readonly Pick<ScheduleSlot, 'id' | 'courseId' | 'weekday'>[],
+  courseId: string,
+  start: string,
+  end: string = start,
+): boolean {
+  return courseSlotsOnDays(slots, courseId, start, end).length > 0;
+}
+
+/** Crosses out only the sessions on the cancelled day(s); the course's other days of that week stay. */
+export function skipCourseSlotsOnDays(
+  skips: ScheduleWeekSkips | undefined,
+  slots: readonly Pick<ScheduleSlot, 'id' | 'courseId' | 'weekday' | 'skippedTerm'>[],
+  courseId: string,
+  start: string,
+  end: string = start,
+): { skips: ScheduleWeekSkips; count: number } {
+  const next: ScheduleWeekSkips = { ...(skips ?? {}) };
+  const found = courseSlotsOnDays(slots, courseId, start, end);
+  for (const { slot, week } of found) {
+    const marks = { ...(next[week] ?? {}) };
+    // A session that is off all term is already crossed out; only its "attend" exception has to go.
+    if (slot.skippedTerm) delete marks[slot.id];
+    else marks[slot.id] = 'skip';
+    if (Object.keys(marks).length === 0) delete next[week];
+    else next[week] = marks;
+  }
+  return { skips: next, count: found.length };
+}
+
 /** Oturumu dönem boyu "genelde girmiyorum" (boş zaman) olarak işaretler veya geri açar. */
 export function toggleSlotTermSkip(
   slots: readonly ScheduleSlot[],

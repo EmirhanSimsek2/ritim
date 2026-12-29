@@ -111,7 +111,10 @@ function toItem(group: string, a: RawAssignment): CanvasGradeItem {
   };
 }
 
-export async function fetchCanvasGrades(env: CanvasEnv, fetcher?: typeof fetch): Promise<CanvasGradesResult> {
+export async function fetchCanvasGrades(
+  env: CanvasEnv & Pick<CanvasGradesEnv, 'CANVAS_IGNORED_COURSES'>,
+  fetcher?: typeof fetch,
+): Promise<CanvasGradesResult> {
   if (!env.CANVAS_TOKEN?.trim()) return { configured: false, courses: [], partial: false, errors: [] };
   let client;
   try {
@@ -127,6 +130,7 @@ export async function fetchCanvasGrades(env: CanvasEnv, fetcher?: typeof fetch):
     return { configured: true, courses: [], partial: false, errors: [], error: cause.message };
   }
   const usable = listed.items.filter((c) => typeof c.id === 'number' && !c.access_restricted_by_date);
+  const isIgnored = ignoredCourseFilter(env.CANVAS_IGNORED_COURSES);
   const courses: CanvasGradeCourse[] = [];
   const errors: { courseId: number; error: string }[] = [];
   let partial = listed.partial || usable.length > MAX_COURSES;
@@ -159,7 +163,7 @@ export async function fetchCanvasGrades(env: CanvasEnv, fetcher?: typeof fetch):
   for (const item of settled) {
     if (item.ok) {
       partial ||= item.partial;
-      courses.push(item.course);
+      courses.push(isIgnored(item.course) ? { ...item.course, ignored: true } : item.course);
     } else {
       errors.push({ courseId: item.courseId, error: item.error });
     }

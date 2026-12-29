@@ -51,6 +51,7 @@ const AcademicDatesStrip = lazy(() => import('../academic/AcademicDatesStrip'));
 const SleepNightCard = lazy(() => import('../components/SleepNightCard'));
 
 export type TodayViewProps = {
+  demo: boolean;
   state: TrackerState;
   /** Gösterilen gün ve onun kaydı (`state.days[date] ?? blankDay()`). */
   date: string;
@@ -192,6 +193,7 @@ function TodayStats({
 
 /** Günüm sekmesi: günün kayıtları, özet kartları, hafta grafiği ve günlük kartlar. */
 export default function TodayView({
+  demo,
   state,
   date,
   day,
@@ -368,6 +370,8 @@ export default function TodayView({
   );
   const horizon = (
     <HorizonCard
+      demo={demo}
+      readOnly={readOnly}
       state={state}
       courses={courses}
       upcoming={upcoming}
