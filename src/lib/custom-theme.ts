@@ -438,7 +438,7 @@ export function rotateStops(stops: AmbientStop[], deltaDeg: number): AmbientStop
   });
 }
 
-// --- Kullanıcı şablonları: Tema Stüdyosu ayarlarını adla kaydetme (bu cihazda, localStorage) ---
+// --- Kullanıcı şablonları: Tema Stüdyosu ayarlarını adla kaydetme (localStorage; appearance-sync.ts hesapla eşitler) ---
 export const CUSTOM_THEME_TEMPLATES_KEY = 'ritim-custom-theme-templates';
 export const MAX_USER_TEMPLATES = 12;
 export const MAX_TEMPLATE_NAME = 40;
@@ -468,6 +468,12 @@ export function normalizeUserTemplates(raw: unknown): UserThemeTemplate[] {
     out.push({ id, name, config: { ...normalizeCustomTheme(o.config), enabled: true } });
   }
   return out;
+}
+
+/** Adds the templates of `extra` that `list` does not have (by id), up to the limit. */
+export function mergeUserTemplates(list: UserThemeTemplate[], extra: UserThemeTemplate[]): UserThemeTemplate[] {
+  const ids = new Set(list.map((tpl) => tpl.id));
+  return [...list, ...extra.filter((tpl) => !ids.has(tpl.id))].slice(0, MAX_USER_TEMPLATES);
 }
 
 export function readUserTemplates(): UserThemeTemplate[] {

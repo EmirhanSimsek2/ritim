@@ -232,7 +232,7 @@ const messages = {
   'studio.angleMesh': 'Işıkları döndür',
   'studio.angleMeshHint': 'Mesh: kadranı çevirince ışıklar merkez etrafında döner.',
   'studio.templates': 'Şablonlarım',
-  'studio.templatesLocal': 'Şablonlar bu cihazda saklanır.',
+  'studio.templatesLocal': 'Şablonlar hesabında saklanır ve tüm cihazlarında görünür.',
   'studio.templateSave': 'Şablon olarak kaydet',
   'studio.templateName': 'Şablon adı',
   'studio.templateSaveConfirm': 'Kaydet',

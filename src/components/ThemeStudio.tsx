@@ -336,7 +336,7 @@ export default function ThemeStudio() {
         ))}
       </div>
 
-      {/* Kullanıcının adla kaydettiği şablonlar (bu cihazda) */}
+      {/* Kullanıcının adla kaydettiği şablonlar */}
       <div className="theme-studio-templates" data-testid="studio-templates">
         <span className="theme-studio-templates-label" title={t('studio.templatesLocal')}>
           {t('studio.templates')}
