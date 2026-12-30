@@ -7,7 +7,6 @@ import {
   CloudAlert,
   CloudCheck,
   CloudOff,
-  RefreshCw,
 } from 'lucide-react';
 import type { TrackerState } from '../lib/model';
 import ThemeControl from '../theme';
@@ -19,6 +18,7 @@ import { usePhoneViewport } from '../lib/device';
 import { clearSettingsGroup, peekSettingsGroup, type SettingsGroupId } from '../lib/settings-target';
 import TranscribeSettings from './TranscribeSettings';
 import SettingsGroup from './SettingsGroup';
+import SyncCheckButton from './SyncCheckButton';
 import SyncFailures from './SyncFailures';
 import ConfigSizeLine from './ConfigSizeLine';
 import { BackupStatusLine } from './BackupReminder';
@@ -282,16 +282,7 @@ export default function SettingsView({
         </p>
       )}
       {!demo && sync && <SyncFailures engine={sync} disabled={readOnly} />}
-      {!demo && (
-        <button
-          className="button secondary"
-          disabled={saving}
-          onClick={() => reload(true, false, true)}
-        >
-          <RefreshCw size={16} />
-          {t('settings.syncCheck')}
-        </button>
-      )}
+      {!demo && <SyncCheckButton disabled={saving} reload={reload} engine={sync} />}
     </section>
   );
   const accountCard = !demo && (
