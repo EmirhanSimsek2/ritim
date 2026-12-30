@@ -1,6 +1,6 @@
 import { resolveCourses } from '../src/lib/academics.ts';
 import { matchRitimCourse } from '../src/lib/canvas-announcements.ts';
-import { canvasPostKey, isMailCopy, parseCanvasMail } from '../src/lib/canvas-mail.ts';
+import { canvasPostKey, isCanvasGradeNotice, isMailCopy, parseCanvasMail } from '../src/lib/canvas-mail.ts';
 import { istanbulDate, istanbulDateOf } from '../src/lib/istanbul.ts';
 import { leftCourseFilter } from '../src/lib/course-filter.ts';
 import {
@@ -356,6 +356,10 @@ export async function ingestSuggestionItems(
     const referenceDate = item.referenceDate ?? today;
     // A Canvas mail names its course: no guessing, and an ignored or dropped course is skipped like in the scan.
     const canvasMail = options.source === 'mail' ? parseCanvasMail(item.sender, item.subject) : null;
+    if (canvasMail && isCanvasGradeNotice(canvasMail, item.subject)) {
+      result.skipped++;
+      continue;
+    }
     const mailCourse = canvasMail ? matchRitimCourse({ id: 0, name: canvasMail.course, code: '' }, courses, null) : null;
     if (canvasMail && isLeft({ code: (mailCourse && courseById.get(mailCourse)?.code) || '', name: canvasMail.course })) {
       result.skipped++;
