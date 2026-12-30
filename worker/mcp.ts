@@ -80,7 +80,8 @@ type ToolDef = {
   inputSchema: Record<string, unknown>;
   /** Optional MCP tool annotations (e.g. destructiveHint) passed through in tools/list. */
   annotations?: Record<string, unknown>;
-  handler: (args: Record<string, unknown>, env: McpEnv) => Promise<McpContent[]>;
+  /** `origin` is this Worker's own address, for tools that hand out a link to it. */
+  handler: (args: Record<string, unknown>, env: McpEnv, origin: string) => Promise<McpContent[]>;
 };
 
 const PROTOCOL_VERSION = '2025-03-26';
@@ -777,7 +778,7 @@ export async function mcpRequest(
       return rpcErr(id, -32003, `Insufficient scope (${tool.scope} required) for tool: ${toolName}`);
     }
     try {
-      const content = await tool.handler(args, env);
+      const content = await tool.handler(args, env, origin);
       return rpcOk(id, { content, isError: false });
     } catch (cause) {
       // Tools throw a plain Error to tell the caller what to fix; anything else is a fault: log it, do not expose it.

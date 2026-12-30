@@ -84,6 +84,10 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
   app's own actions (`src/lib/plan-actions.ts`) through `guardedPlanWrite`, which writes one or two days under a single
   revision bump. Status is editable for today and the past 7 days, everything else only from today on. Blocks stored
   without an id get a stable derived one on read (`ensureBlockIds`), persisted by the next write of that day.
+  `get_canvas_file_link` (`worker/canvas-file-link.ts`) hands out the original of any course file, because text
+  extraction loses formulas and figures and rendering PDF pages does not fit Workers Free. The link
+  (`/api/canvas-file/<expiry>-<fileId>-<courseId>-<HMAC>`) needs no login, opens that one file for 5 minutes, and is
+  signed with a key derived from `CANVAS_TOKEN`; the Worker streams the bytes (max 100 MiB) as a plain download.
   Read-only Canvas LMS tools live in `worker/mcp-canvas.ts` (`list_canvas_courses`, `get_canvas_grades`,
   `list_canvas_upcoming`, `list_canvas_announcements`) and `worker/mcp-canvas-files.ts` (`list_canvas_files`,
   `read_canvas_file`, backed by `worker/canvas-files.ts` and `worker/pptx-text.ts`) over `worker/canvas-client.ts`:

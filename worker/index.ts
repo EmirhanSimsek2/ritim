@@ -11,6 +11,7 @@ import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-plan.ts'; // registers plan block list/update/delete MCP tools
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-canvas-files.ts'; // registers read-only Canvas LMS file listing & reading MCP tools
+import { CANVAS_FILE_ROUTE, canvasFileRequest } from './canvas-file-link.ts'; // also registers MCP get_canvas_file_link
 import './mcp-academic.ts'; // registers read-only academic status / calendar MCP tools
 import './mcp-syllabus.ts'; // registers read-only course syllabus MCP tool
 import './mcp-syllabus-write.ts'; // registers syllabus update/delete MCP tools
@@ -148,6 +149,11 @@ export default {
         const feedPath = path;
         path = '/api/calendar'; // the address holds the key, so an error log must not repeat it
         return await calendarFeedRequest(request, feedPath, env);
+      }
+      if (path.startsWith(CANVAS_FILE_ROUTE)) {
+        const linkPath = path;
+        path = '/api/canvas-file'; // the address holds the signature, so an error log must not repeat it
+        return await canvasFileRequest(request, linkPath, env);
       }
       if (!path.startsWith('/api/')) return await env.ASSETS.fetch(request);
       if (
