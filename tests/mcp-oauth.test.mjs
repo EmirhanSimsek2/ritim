@@ -284,3 +284,38 @@ test('OAuth mcp-delete: keşif belgeleri listeler, onay kutusu varsayılan işar
     close();
   }
 });
+
+test('OAuth consent page: its CSP lets the browser follow the redirect to this client only', async () => {
+  const { DB, close } = sqliteD1();
+  try {
+    const env = { DB, LOGIN_KEY_HASH: 'a'.repeat(64), ASSETS: { fetch: async () => new Response('ok') } };
+    const formAction = async (redirectUri) => {
+      const reg = await worker.fetch(
+        new Request(`${ORIGIN}/oauth/register`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ client_name: 'Client', redirect_uris: [redirectUri] }),
+        }),
+        env,
+      );
+      const { client_id } = await reg.json();
+      const query = new URLSearchParams({
+        client_id,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        code_challenge: await sha256B64Url('v'.repeat(48)),
+        code_challenge_method: 'S256',
+      });
+      const res = await worker.fetch(new Request(`${ORIGIN}/oauth/authorize?${query}`), env);
+      assert.equal(res.status, 200);
+      const directives = res.headers.get('content-security-policy').split('; ');
+      assert.equal(directives.length, 4, 'no directive can be added through the address');
+      return directives.find((d) => d.startsWith('form-action'));
+    };
+    assert.equal(await formAction('https://claude.ai/api/mcp/auth_callback'), "form-action 'self' https://claude.ai");
+    assert.equal(await formAction('http://localhost:6274/cb'), "form-action 'self' http://localhost:6274");
+    assert.equal(await formAction('https://evil.example;script-src/cb'), "form-action 'self'");
+  } finally {
+    close();
+  }
+});
