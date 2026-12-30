@@ -48,9 +48,9 @@ type ListedFile = {
   readableAs: FileKind | 'locked' | 'too_large';
 };
 
-function parseCanvasId(raw: unknown, field: string, required: true): number;
-function parseCanvasId(raw: unknown, field: string, required: false): number | null;
-function parseCanvasId(raw: unknown, field: string, required: boolean): number | null {
+export function parseCanvasId(raw: unknown, field: string, required: true): number;
+export function parseCanvasId(raw: unknown, field: string, required: false): number | null;
+export function parseCanvasId(raw: unknown, field: string, required: boolean): number | null {
   if (raw === undefined || raw === null || raw === '') {
     if (required) throw new CanvasError(`${field} gerekli ve sayısal bir Canvas kimliği olmalı.`);
     return null;
@@ -281,7 +281,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'read_canvas_file',
   description:
-    'Download and extract text from a Canvas LMS file (PDF, DOCX, XLSX, ODT, ODS, PPTX, HTML, plain text/code; read-only). Workflow: list_canvas_courses -> list_canvas_files(courseId) -> read_canvas_file(fileId, courseId). For long text files, call again with offset=nextOffset. For scanned/handwritten PDFs, ocr="auto" (default) returns embedded page images of scanned pages at 0 AI neurons plus any extracted text; ocr="images" returns only page images (call again with ocr="off" for typed pages); ocr="text" runs experimental Workers AI vision OCR (re-runs on every call with no cache); ocr="off" returns text only. Page through scanned pages with pageStart=ocr.nextPage.',
+    'Download and extract text from a Canvas LMS file (PDF, DOCX, XLSX, ODT, ODS, PPTX, HTML, plain text/code; read-only). Workflow: list_canvas_courses -> list_canvas_files(courseId) -> read_canvas_file(fileId, courseId). For long text files, call again with offset=nextOffset. For scanned/handwritten PDFs, ocr="auto" (default) returns embedded page images of scanned pages at 0 AI neurons plus any extracted text; ocr="images" returns only page images (call again with ocr="off" for typed pages); ocr="text" runs experimental Workers AI vision OCR (re-runs on every call with no cache); ocr="off" returns text only. Page through scanned pages with pageStart=ocr.nextPage. Typed formulas and drawn figures are lost in the text: when they matter, get the original with get_canvas_file_link instead.',
   scope: 'mcp-read',
   inputSchema: {
     type: 'object',

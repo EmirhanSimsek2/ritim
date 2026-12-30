@@ -17,6 +17,7 @@ export const MAX_SUBREQUESTS = 40;
 const MAX_PAGES = 3;
 const MAX_REDIRECTS = 3;
 const TIMEOUT_MS = 10_000;
+const STREAM_TIMEOUT_MS = 5 * 60_000; // the signal also covers the body, so a passed-through file needs longer
 const DOWNLOAD_PATH_RE = /^\/(?:courses\/\d{1,15}\/)?files\/\d{1,15}\/download$/;
 
 export class CanvasError extends Error {
@@ -38,6 +39,8 @@ export type CanvasClient = {
    * Follows up to 3 HTTPS-only redirects without ever sending the token to any subsequent hop.
    */
   download: (fileUrl: string, maxBytes: number) => Promise<{ bytes: Uint8Array; contentType: string | null }>;
+  /** Same rules as `download`, but returns the successful response unread so its body can be passed through. */
+  openDownload: (fileUrl: string) => Promise<Response>;
   readonly partial: boolean;
   readonly remaining: number;
 };
@@ -146,7 +149,7 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
     return res;
   }
 
-  async function downloadHop(url: URL, withAuth: boolean): Promise<Response> {
+  async function downloadHop(url: URL, withAuth: boolean, timeoutMs: number): Promise<Response> {
     consumeBudget();
     const headers: Record<string, string> = withAuth ? { Authorization: `Bearer ${token}` } : {};
     try {
@@ -154,7 +157,7 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
         method: 'GET',
         redirect: 'manual',
         headers,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new CanvasError('Canvas dosyası indirilemedi.');
@@ -207,6 +210,60 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
     }
   }
 
+  async function openFile(fileUrl: string, timeoutMs: number): Promise<Response> {
+    const firstUrl = sameOriginDownload(fileUrl);
+    if (!firstUrl) throw new CanvasError('Geçersiz Canvas dosya indirme adresi.');
+
+    let currentUrl = firstUrl;
+    let res = await downloadHop(currentUrl, false, timeoutMs);
+    let firstHopRedirectUrl: URL | null = null;
+    let needsAuthRetry = res.status === 401 || res.status === 403;
+
+    if (!needsAuthRetry && isRedirect(res.status)) {
+      // Canvas may respond with 302 -> /login instead of 401 when a download URL lacks or rejects a verifier.
+      // Treat any same-origin redirect to a non-download path as an auth challenge and retry once with Bearer.
+      firstHopRedirectUrl = resolveRedirect(res, currentUrl);
+      if (isSameOriginNonDownload(firstHopRedirectUrl)) {
+        needsAuthRetry = true;
+        firstHopRedirectUrl = null;
+      }
+    }
+
+    if (needsAuthRetry) {
+      res.body?.cancel().catch(() => {});
+      // Only the Canvas-origin first hop may ever retry with Bearer auth.
+      res = await downloadHop(currentUrl, true, timeoutMs);
+      if (isRedirect(res.status)) {
+        const retryRedirect = resolveRedirect(res, currentUrl);
+        if (isSameOriginNonDownload(retryRedirect)) {
+          res.body?.cancel().catch(() => {});
+          throw new CanvasError('Canvas 401: dosya indirme yetkilendirmesi başarısız (giriş sayfasına yönlendirildi).', 401);
+        }
+        firstHopRedirectUrl = retryRedirect;
+      }
+    }
+
+    let redirects = 0;
+    while (isRedirect(res.status)) {
+      const nextUrl = firstHopRedirectUrl ?? resolveRedirect(res, currentUrl);
+      firstHopRedirectUrl = null;
+      res.body?.cancel().catch(() => {});
+      if (isSameOriginNonDownload(nextUrl)) {
+        throw new CanvasError('Canvas 401: dosya indirme yetkilendirmesi başarısız (giriş sayfasına yönlendirildi).', 401);
+      }
+      redirects++;
+      if (redirects > MAX_REDIRECTS) throw new CanvasError('Canvas dosya yönlendirme sınırı aşıldı.');
+      currentUrl = nextUrl;
+      res = await downloadHop(currentUrl, false, timeoutMs);
+    }
+
+    if (!res.ok) {
+      res.body?.cancel().catch(() => {});
+      throw new CanvasError(statusMessage(res.status), res.status);
+    }
+    return res;
+  }
+
   return {
     origin,
     get partial() {
@@ -246,60 +303,11 @@ export function createCanvasClient(env: CanvasEnv, fetcher: typeof fetch = fetch
       return { items, partial: listPartial };
     },
     async download(fileUrl: string, maxBytes: number) {
-      const firstUrl = sameOriginDownload(fileUrl);
-      if (!firstUrl) throw new CanvasError('Geçersiz Canvas dosya indirme adresi.');
-
-      let currentUrl = firstUrl;
-      let res = await downloadHop(currentUrl, false);
-      let firstHopRedirectUrl: URL | null = null;
-      let needsAuthRetry = res.status === 401 || res.status === 403;
-
-      if (!needsAuthRetry && isRedirect(res.status)) {
-        // Canvas may respond with 302 -> /login instead of 401 when a download URL lacks or rejects a verifier.
-        // Treat any same-origin redirect to a non-download path as an auth challenge and retry once with Bearer.
-        firstHopRedirectUrl = resolveRedirect(res, currentUrl);
-        if (isSameOriginNonDownload(firstHopRedirectUrl)) {
-          needsAuthRetry = true;
-          firstHopRedirectUrl = null;
-        }
-      }
-
-      if (needsAuthRetry) {
-        res.body?.cancel().catch(() => {});
-        // Only the Canvas-origin first hop may ever retry with Bearer auth.
-        res = await downloadHop(currentUrl, true);
-        if (isRedirect(res.status)) {
-          const retryRedirect = resolveRedirect(res, currentUrl);
-          if (isSameOriginNonDownload(retryRedirect)) {
-            res.body?.cancel().catch(() => {});
-            throw new CanvasError('Canvas 401: dosya indirme yetkilendirmesi başarısız (giriş sayfasına yönlendirildi).', 401);
-          }
-          firstHopRedirectUrl = retryRedirect;
-        }
-      }
-
-      let redirects = 0;
-      while (isRedirect(res.status)) {
-        const nextUrl = firstHopRedirectUrl ?? resolveRedirect(res, currentUrl);
-        firstHopRedirectUrl = null;
-        res.body?.cancel().catch(() => {});
-        if (isSameOriginNonDownload(nextUrl)) {
-          throw new CanvasError('Canvas 401: dosya indirme yetkilendirmesi başarısız (giriş sayfasına yönlendirildi).', 401);
-        }
-        redirects++;
-        if (redirects > MAX_REDIRECTS) throw new CanvasError('Canvas dosya yönlendirme sınırı aşıldı.');
-        currentUrl = nextUrl;
-        res = await downloadHop(currentUrl, false);
-      }
-
-      if (!res.ok) {
-        res.body?.cancel().catch(() => {});
-        throw new CanvasError(statusMessage(res.status), res.status);
-      }
-
+      const res = await openFile(fileUrl, TIMEOUT_MS);
       const bytes = await readBoundedBytes(res, maxBytes);
       return { bytes, contentType: res.headers.get('content-type') };
     },
+    openDownload: (fileUrl: string) => openFile(fileUrl, STREAM_TIMEOUT_MS),
   };
 }
 
