@@ -233,7 +233,7 @@ const messages = {
   'studio.angleMesh': 'Rotate lights',
   'studio.angleMeshHint': 'Mesh: turning the dial rotates the lights around the centre.',
   'studio.templates': 'My templates',
-  'studio.templatesLocal': 'Templates are stored on this device.',
+  'studio.templatesLocal': 'Templates are kept in your account and appear on all your devices.',
   'studio.templateSave': 'Save as template',
   'studio.templateName': 'Template name',
   'studio.templateSaveConfirm': 'Save',

@@ -4,12 +4,15 @@ import {
   backupLocalAppearance,
   clearAppearanceBackup,
   decideAppearanceSync,
+  keepTemplates,
   readAppearanceBackup,
   readAppearanceMarker,
   readLocalAppearance,
+  readTemplateBase,
   sameAppearance,
   writeAppearanceMarker,
   writeLocalAppearance,
+  writeTemplateBase,
   type AppearanceValues,
 } from '../lib/appearance-sync';
 import type { TrackerState } from '../lib/model';
@@ -38,15 +41,19 @@ export function useAppearanceSync({ demo, data, isOffline, latest, save, setToas
   });
   const [hasAppearanceBackup, setHasAppearanceBackup] = useState(() => readAppearanceBackup() !== null);
   // Görünüm tercihlerini hesaba yazar (sessiz kayıt; meşgulse sonraki denemede tekrar).
-  async function pushAppearance(values: AppearanceValues) {
+  async function pushAppearance(wanted: AppearanceValues) {
     const current = latest.current.data;
     if (!current || demo || appearanceSync.current.pushing) return false;
     appearanceSync.current.pushing = true;
     try {
+      // A template another device added since the last sync stays in the account.
+      const values = keepTemplates(wanted, current.appearance?.values, readTemplateBase());
       const updatedAt = Date.now();
       const ok = await save({ ...current, appearance: { values, updatedAt } }, '');
       if (ok) {
+        if (values !== wanted) writeLocalAppearance(keepTemplates(readLocalAppearance(), values, readTemplateBase()));
         writeAppearanceMarker(updatedAt);
+        writeTemplateBase(values);
         appearanceSync.current.baseline = values;
       }
       return ok;
@@ -61,13 +68,14 @@ export function useAppearanceSync({ demo, data, isOffline, latest, save, setToas
     if (demo || !data || isOffline || appearanceSync.current.started) return;
     appearanceSync.current.started = true;
     const local = readLocalAppearance();
-    const decision = decideAppearanceSync(data.appearance, local, readAppearanceMarker());
+    const decision = decideAppearanceSync(data.appearance, local, readAppearanceMarker(), readTemplateBase());
     appearanceSync.current.baseline = local;
     if (decision.kind === 'apply') {
       backupLocalAppearance(local, Date.now());
       writeLocalAppearance(decision.values);
       writeAppearanceMarker(decision.updatedAt);
-      appearanceSync.current.baseline = decision.values;
+      if (data.appearance) writeTemplateBase(data.appearance.values);
+      appearanceSync.current.baseline = data.appearance?.values ?? decision.values;
       setHasAppearanceBackup(readAppearanceBackup() !== null);
       // Sonsuz yenileme olmasın: aynı uzak sürüm için oturumda en çok bir kez.
       let reloaded = false;
@@ -78,6 +86,10 @@ export function useAppearanceSync({ demo, data, isOffline, latest, save, setToas
       if (!reloaded) location.reload();
     } else if (decision.kind === 'mark') {
       writeAppearanceMarker(decision.updatedAt);
+      if (data.appearance) {
+        writeTemplateBase(data.appearance.values);
+        appearanceSync.current.baseline = data.appearance.values;
+      }
     } else if (decision.kind === 'push') {
       void pushAppearance(decision.values);
     }
@@ -106,10 +118,12 @@ export function useAppearanceSync({ demo, data, isOffline, latest, save, setToas
   async function restoreAppearanceBackup() {
     const backup = readAppearanceBackup();
     if (!backup) return;
-    writeLocalAppearance(backup.values);
+    // Going back to an older look must not remove templates saved since then.
+    const values = keepTemplates(backup.values, readLocalAppearance());
+    writeLocalAppearance(values);
     clearAppearanceBackup();
     setHasAppearanceBackup(false);
-    if (await pushAppearance(backup.values)) location.reload();
+    if (await pushAppearance(values)) location.reload();
     else setToast(t('appearance.toastFailed'));
   }
   return { hasAppearanceBackup, forcePushAppearance, restoreAppearanceBackup };

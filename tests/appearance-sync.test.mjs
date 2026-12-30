@@ -12,12 +12,16 @@ import {
   backupLocalAppearance,
   clearAppearanceBackup,
   decideAppearanceSync,
+  isUntouchedAppearance,
+  keepTemplates,
   readAppearanceBackup,
   readAppearanceMarker,
   readLocalAppearance,
+  readTemplateBase,
   sameAppearance,
   writeAppearanceMarker,
   writeLocalAppearance,
+  writeTemplateBase,
 } from '../src/lib/appearance-sync.ts';
 import { initialState, stateSchema } from '../src/lib/model.ts';
 import { getPatch } from '../src/lib/patch.ts';
@@ -99,6 +103,53 @@ test('işaret ve yerel yedek: üzerine yazılmadan önceki görünüm saklanır,
   assert.equal(readAppearanceBackup(s), null);
   assert.equal(readAppearanceBackup(store({ [APPEARANCE_BACKUP_KEY]: '{bozuk' })), null);
   assert.equal(readAppearanceBackup(store({ [APPEARANCE_BACKUP_KEY]: JSON.stringify({ savedAt: 1, values: { kotu: 'x' } }) })), null);
+});
+
+const TEMPLATES = 'ritim-custom-theme-templates';
+const tpl = (id, name = id) => ({ id, name, config: { enabled: true, stops: [{ id: 's1', color: '#10b981', x: 50, y: 50 }] } });
+const withTemplates = (values, ...list) => ({ ...values, [TEMPLATES]: JSON.stringify(list) });
+const ids = (values) => JSON.parse(values[TEMPLATES] ?? '[]').map((item) => item.id);
+
+test('depolaması boşalan cihazın hali "önceki görünüm" olmaz; eski sürümün bıraktığı boş yedek de sunulmaz', () => {
+  const wiped = [{}, { 'ritim-locale': 'tr' }, { 'ritim-locale': 'tr', 'ritim-theme': 'dark', 'ritim-palette': 'youtube' }];
+  for (const values of wiped) {
+    const s = store();
+    assert.equal(isUntouchedAppearance(values), true);
+    backupLocalAppearance(values, 1, s);
+    assert.equal(s.map.has(APPEARANCE_BACKUP_KEY), false);
+    assert.equal(readAppearanceBackup(store({ [APPEARANCE_BACKUP_KEY]: JSON.stringify({ savedAt: 1, values }) })), null);
+  }
+  assert.equal(isUntouchedAppearance({ 'ritim-locale': 'en' }), false);
+  assert.equal(isUntouchedAppearance(withTemplates({}, tpl('a'))), false);
+});
+
+test('şablonlar: başka cihazın görünümü uygulanırken henüz eşitlenmemiş şablon kalır, silinen geri gelmez', () => {
+  const remote = { values: withTemplates(ZEN, tpl('a')), updatedAt: 200 };
+  const added = decideAppearanceSync(remote, withTemplates({ 'ritim-theme': 'light' }, tpl('b')), 100, []);
+  assert.equal(added.kind, 'apply');
+  assert.equal(added.values['ritim-theme'], 'dark');
+  assert.deepEqual(ids(added.values), ['a', 'b']);
+  // 'b' was in the account at the last sync, so another device deleted it.
+  const deleted = decideAppearanceSync(remote, withTemplates(ZEN, tpl('b'), tpl('a')), 100, ['a', 'b']);
+  assert.deepEqual(ids(deleted.values), ['a']);
+  // A template saved here after the last sync, on top of one the account already has.
+  const both = decideAppearanceSync(remote, withTemplates(ZEN, tpl('b'), tpl('a')), 100, ['a']);
+  assert.deepEqual(ids(both.values), ['a', 'b']);
+});
+
+test('şablonlar: hesaba yazarken yalnızca burada silinenler gider; bozuk değer hiçbirini düşürmez', () => {
+  const account = withTemplates(ZEN, tpl('a'), tpl('b'));
+  assert.deepEqual(ids(keepTemplates({ 'ritim-locale': 'tr' }, account)), ['a', 'b']);
+  assert.deepEqual(ids(keepTemplates(withTemplates(ZEN, tpl('a')), account, ['a', 'b'])), ['a']);
+  assert.deepEqual(ids(keepTemplates({ ...ZEN, [TEMPLATES]: '{bozuk' }, account)), ['a', 'b']);
+  const same = withTemplates(ZEN, tpl('a', 'Yeni ad'));
+  assert.equal(keepTemplates(same, withTemplates(ZEN, tpl('a', 'Eski ad'))), same, 'aynı şablonda bu taraf kazanır');
+  const s = store();
+  assert.deepEqual(readTemplateBase(s), []);
+  writeTemplateBase(account, s);
+  assert.deepEqual(readTemplateBase(s), ['a', 'b']);
+  writeTemplateBase({}, s);
+  assert.deepEqual(readTemplateBase(s), []);
 });
 
 test('Worker PUT /api/state: görünüm senkronunu bilmeyen istemci hesaptaki görünüm kopyasını silmez', async () => {
