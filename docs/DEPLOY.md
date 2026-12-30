@@ -85,6 +85,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-30 | Canvas grade mails ("Assignment Graded: …") open no suggestion card; the grade push already reports them. No migration, crons unchanged. Backup: `ritim-yedek-NOT-MAILI-ONCESI-2026-12-30.sql`. Branch `claude/skip-grade-mails`. | `f7012eef-e581-4976-8197-6864d6ac5a1b` | `3d7ef005-e990-4855-8704-33dfbc2eeeed` |
 | 2026-12-29 | A suggestion card about an exam in the list updates that entry (`src/lib/listed-exam.ts`) instead of adding it twice. No migration, crons unchanged. Backup: `ritim-yedek-TEK-SINAV-ONCESI-2026-12-29.sql`. Branch `claude/no-duplicate-exams`. | `3d7ef005-e990-4855-8704-33dfbc2eeeed` | `6048e300-1718-419a-b4dc-56af52200474` |
 | 2026-12-29 | Canvas exam posts that name no day open a card with an empty date; posts that only give exam results do not. No migration, crons unchanged. Backup: `ritim-yedek-TARIHSIZ-SINAV-ONCESI-2026-12-29.sql`. Branch `claude/undated-exam-cards`. | `6048e300-1718-419a-b4dc-56af52200474` | `7af9db5a-25e3-44d2-9aff-49aca3d59ad6` |
 | 2026-12-29 | Calendar subscription (`/api/calendar/<key>.ics`, scope `calendar-read`), one Istanbul date module, `mail-suggestions.ts` split, wider announcement test set (audit D7, UI 9, roadmap). No migration, crons unchanged. Backup: `ritim-yedek-TAKVIM-ONCESI-2026-12-29.sql`. Branch `claude/calendar-feed`. | `7af9db5a-25e3-44d2-9aff-49aca3d59ad6` | `507e23d0-5d86-4ac5-9f91-56e7ea5e4f25` |

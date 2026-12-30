@@ -162,6 +162,27 @@ test('canvas mail: course and title from sender and subject', () => {
   assert.equal(canvasPostKey('mail', `${LA} <canvas@agu.edu.tr>`, `Quiz 3 review: ${LA}`), canvasPostKey('canvas', `${LA} · Hoca`, 'Quiz 3 review'));
 });
 
+test('a Canvas grade mail opens no card, with or without the score; other Canvas mails still do', async () => {
+  const ctx = await setup({ ignored: '' });
+  try {
+    const at = Date.parse('2026-12-29T17:24:28Z');
+    const from = `${LA} <canvas@agu.edu.tr>`;
+    const graded = 'Your assignment Quiz 3 has been graded.\n\ngraded: Dec 29 at 7:24pm\n';
+    const res = await ingestSuggestionItems(ctx.env, [
+      mail('g1', from, `Assignment Graded: Quiz 3, ${LA}`, graded, at),
+      mail('g2', from, `Assignment Graded: Homework 2, ${LA}`, `${graded}score: 8.5 out of 10\n`, at),
+      mail('g3', from, `Grade Changed: Quiz 3, ${LA}`, graded, at),
+      // An announcement that only starts like the notice, and a lecturer's own mail.
+      mail('a1', from, `Assignment Graded: ${LA}`, 'We will have Quiz 4 on December 31.', at),
+      mail('a2', 'Hoca <hoca@agu.edu.tr>', 'Assignment Graded: Quiz 3', 'We will have Quiz 4 on December 31.', at),
+    ], mailOptions, at);
+    assert.deepEqual([res.skipped, res.created, res.aiUsed], [3, 2, 0]);
+    assert.deepEqual(ctx.rows().map((r) => r.start_date), ['2026-12-31', '2026-12-31']);
+  } finally {
+    ctx.close();
+  }
+});
+
 test('a mail copy comes up to 24 h after the post, never before it', () => {
   assert.deepEqual([-10, -1, 1, 752, 1441].map((m) => isMailCopy(0, m * MIN)), [false, true, true, true, false]);
 });

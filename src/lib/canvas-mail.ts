@@ -24,6 +24,13 @@ export function parseCanvasMail(sender: string, subject: string): CanvasMail | n
   return { course, title: title && at + course.length === subject.trimEnd().length ? title : null };
 }
 
+/**
+ * "Assignment Graded: Quiz 3, <course>" / "Grade Changed: …": the grade check already pushes this news with the score, so
+ * the mail opens no card. An announcement with such a title is a post, not this notice.
+ */
+export const isCanvasGradeNotice = (mail: CanvasMail, subject: string): boolean =>
+  mail.title === null && /^\s*(?:assignment graded|grade changed)\s*:/i.test(subject);
+
 /** Same key for an announcement from either side; null when it is not a Canvas announcement. */
 export function canvasPostKey(source: 'mail' | 'canvas', sender: string, subject: string): string | null {
   const post = source === 'canvas' ? { course: sender.split(' · ')[0], title: subject } : parseCanvasMail(sender, subject);
