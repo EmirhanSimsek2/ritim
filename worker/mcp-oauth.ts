@@ -45,6 +45,16 @@ function json(data: unknown, status = 200) {
   });
 }
 
+/**
+ * CSP sources the consent form may end up at. Chromium applies `form-action` to the redirect after the POST too, so
+ * with 'self' alone the browser silently drops the way back to the client. Registration is open to anyone and a URL
+ * host may hold `;`, so only a plain host is ever written into the header.
+ */
+function consentFormTargets(redirectUri: string): string {
+  const { origin } = new URL(redirectUri);
+  return /^https?:\/\/[a-z0-9.-]+(?::\d+)?$/.test(origin) ? `'self' ${origin}` : "'self'";
+}
+
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -268,7 +278,7 @@ ${signed ? '' : '<label>Ritim Giriş Anahtarın<input type="password" name="logi
           'Content-Type': 'text/html; charset=utf-8',
           'Cache-Control': 'no-store',
           'X-Frame-Options': 'DENY',
-          'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'",
+          'Content-Security-Policy': `default-src 'none'; style-src 'unsafe-inline'; form-action ${consentFormTargets(redirectUri)}; frame-ancestors 'none'`,
         },
       });
     }
