@@ -28,7 +28,7 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\Bireysel\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `2e5472e7-4970-4fac-9601-bacb815337eb`** (2026-12-30, `claude/keep-theme-templates`; no migration).
+- Current: **Version `6b834ad6-52c7-41de-8b8a-f21fa7dafbcd`** (2026-12-30, `claude/canvas-file-link`; no migration).
 - Rollback target: `a3485af6-f0a8-4d9f-a5aa-4fdedd2b5fa8` (same schema). Backup: `ritim-yedek-SABLON-DUZELTME-ONCESI-2026-12-30.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
