@@ -85,6 +85,7 @@ R2 deletes are free and never blocked. Keep Workers on the **Free** plan (`Worke
 
 | Date | Summary | Version ID | Rollback Target |
 | --- | --- | --- | --- |
+| 2026-12-30 | The "Check sync" button in Settings shows its result and also sends the offline queue (`src/components/SyncCheckButton.tsx`). No migration, no Worker change, crons unchanged. Backup: `ritim-yedek-SENKRON-DUGMESI-ONCESI-2026-12-30.sql`. Branch `claude/sync-check-feedback`. | `a3485af6-f0a8-4d9f-a5aa-4fdedd2b5fa8` | `f7012eef-e581-4976-8197-6864d6ac5a1b` |
 | 2026-12-30 | Canvas grade mails ("Assignment Graded: …") open no suggestion card; the grade push already reports them. No migration, crons unchanged. Backup: `ritim-yedek-NOT-MAILI-ONCESI-2026-12-30.sql`. Branch `claude/skip-grade-mails`. | `f7012eef-e581-4976-8197-6864d6ac5a1b` | `3d7ef005-e990-4855-8704-33dfbc2eeeed` |
 | 2026-12-29 | A suggestion card about an exam in the list updates that entry (`src/lib/listed-exam.ts`) instead of adding it twice. No migration, crons unchanged. Backup: `ritim-yedek-TEK-SINAV-ONCESI-2026-12-29.sql`. Branch `claude/no-duplicate-exams`. | `3d7ef005-e990-4855-8704-33dfbc2eeeed` | `6048e300-1718-419a-b4dc-56af52200474` |
 | 2026-12-29 | Canvas exam posts that name no day open a card with an empty date; posts that only give exam results do not. No migration, crons unchanged. Backup: `ritim-yedek-TARIHSIZ-SINAV-ONCESI-2026-12-29.sql`. Branch `claude/undated-exam-cards`. | `6048e300-1718-419a-b4dc-56af52200474` | `7af9db5a-25e3-44d2-9aff-49aca3d59ad6` |
