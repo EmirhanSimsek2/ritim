@@ -111,6 +111,6 @@ işte `commit et` ve `pushla` yeterli.
 
 - İki ajan aynı anda dosya yazmasın. Biri bitirince öbürüne geç.
 - Deploy sırası: yedek → migration (varsa) → deploy. Ajan bunu kendisi uyguluyor, yine de onay verirken kontrol et.
-- Yedekler `C:\Projects\Bireysel\ritim-yedekler\` klasöründe. JSON dışa aktarımı ve R2 medya yedeği senin giriş bilgini
+- Yedekler `C:\Projects\Bireysel\yedekler\ritim-yedekler\` klasöründe. JSON dışa aktarımı ve R2 medya yedeği senin giriş bilgini
   istediği için onları sen alıyorsun.
 - Ajanın yazdığı `TASK.md` / `REPORT.md` her görevde baştan yazılıyor. Eskileri `git log`'da duruyor.

@@ -24,7 +24,7 @@ All three must pass. Optional local end-to-end check: `npx wrangler d1 migration
 1. **JSON export (in app):** Settings → *Download my data*. Save safely outside the repo.
 2. **D1 SQL dump (read-only):**
    ```powershell
-   npx wrangler d1 export ritim-db --remote --output C:\Projects\Bireysel\ritim-yedekler\ritim-yedek-YYYY-MM-DD.sql
+   npx wrangler d1 export ritim-db --remote --output C:\Projects\Bireysel\yedekler\ritim-yedekler\ritim-yedek-YYYY-MM-DD.sql
    ```
    Contains personal data — never commit to GitHub.
 3. **R2 media backup (note attachments + course photos):** JSON and SQL backups do **not** include R2 binaries. Incremental and read-only (skips files already present locally with matching size):
@@ -33,7 +33,7 @@ All three must pass. Optional local end-to-end check: `npx wrangler d1 migration
    npm run backup:media -- --dry-run
    npm run backup:media
    ```
-   - Default output: `C:\Projects\Bireysel\ritim-yedekler\media` (`--out <dir>` to override). Saves under `notes/` and `course-photos/<course>/w<week>/` with a local `manifest.json`. Local files are never deleted (`onServer: false` if removed on server).
+   - Default output: `C:\Projects\Bireysel\yedekler\ritim-yedekler\media` (`--out <dir>` to override). Saves under `notes/` and `course-photos/<course>/w<week>/` with a local `manifest.json`. Local files are never deleted (`onServer: false` if removed on server).
    - Prompts for the personal login key silently (never echoed or written to disk), opens a temporary session, and logs out on exit.
    - **Important:** *Settings → Restore from backup* deletes R2 attachments for notes absent from the backup. Always run `npm run backup:media` before restoring an older JSON backup.
    - **Putting files back:** after restoring the JSON backup, `npm run restore:media -- --dry-run` lists what the server lacks and `npm run restore:media` uploads only those files (nothing is replaced; attachments whose note is gone are reported as `not_found`).
