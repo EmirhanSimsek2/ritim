@@ -26,8 +26,11 @@ export default function CalendarFeedSettings({ demo, readOnly }: Props) {
     void fetchJson<{ devices?: FeedLink[] }>('/api/devices', { method: 'GET' }, t('calFeed.errList'))
       .then(({ response, data }) => {
         if (cancelled) return;
-        if (response.ok && Array.isArray(data.devices)) setLinks(data.devices.filter((d) => d.scopes?.includes(SCOPE)));
-        else setError(data.error || t('calFeed.errList'));
+        if (response.ok && Array.isArray(data.devices)) {
+          const loaded = data.devices.filter((d) => d.scopes?.includes(SCOPE));
+          // A link created while this list was on its way is not in it yet: keep it, or it could not be removed here.
+          setLinks((prev) => [...loaded, ...prev.filter((p) => !loaded.some((d) => d.id === p.id))]);
+        } else setError(data.error || t('calFeed.errList'));
       })
       .catch(() => {
         if (!cancelled) setError(t('calFeed.errList'));
