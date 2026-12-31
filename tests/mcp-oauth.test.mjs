@@ -285,11 +285,11 @@ test('OAuth mcp-delete: keşif belgeleri listeler, onay kutusu varsayılan işar
   }
 });
 
-test('OAuth consent page: its CSP lets the browser follow the redirect to this client only', async () => {
+test('OAuth consent page: its CSP locks down scripts/frames without blocking chained OAuth redirects', async () => {
   const { DB, close } = sqliteD1();
   try {
     const env = { DB, LOGIN_KEY_HASH: 'a'.repeat(64), ASSETS: { fetch: async () => new Response('ok') } };
-    const formAction = async (redirectUri) => {
+    const cspFor = async (redirectUri) => {
       const reg = await worker.fetch(
         new Request(`${ORIGIN}/oauth/register`, {
           method: 'POST',
@@ -308,13 +308,13 @@ test('OAuth consent page: its CSP lets the browser follow the redirect to this c
       });
       const res = await worker.fetch(new Request(`${ORIGIN}/oauth/authorize?${query}`), env);
       assert.equal(res.status, 200);
-      const directives = res.headers.get('content-security-policy').split('; ');
-      assert.equal(directives.length, 4, 'no directive can be added through the address');
-      return directives.find((d) => d.startsWith('form-action'));
+      return res.headers.get('content-security-policy');
     };
-    assert.equal(await formAction('https://claude.ai/api/mcp/auth_callback'), "form-action 'self' https://claude.ai");
-    assert.equal(await formAction('http://localhost:6274/cb'), "form-action 'self' http://localhost:6274");
-    assert.equal(await formAction('https://evil.example;script-src/cb'), "form-action 'self'");
+    const expected = "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'";
+    assert.equal(await cspFor('https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1'), expected);
+    assert.equal(await cspFor('https://claude.ai/api/mcp/auth_callback'), expected);
+    assert.equal(await cspFor('http://localhost:6274/cb'), expected);
+    assert.equal(await cspFor('https://evil.example;script-src/cb'), expected);
   } finally {
     close();
   }
