@@ -1,6 +1,6 @@
 # Status — Ritim
 
-- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-30
+- **Version:** 3.1.0 · **Branch:** `main` · **Last updated:** 2026-12-31
 - History: `git log`. Full logs (Turkish, not translated): `docs/archive/PROJE_DURUMU_ARSIV.md`, `docs/archive/TASKS_ARSIV.md`.
 
 ## Summary
@@ -28,8 +28,8 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   `docs/DEPLOY.md`). Always take an SQL backup first (`C:\Projects\Bireysel\yedekler\ritim-yedekler\`).
 
 ## Live deployment
-- Current: **Version `e53d79de-82fd-4cc3-b622-89941e8cefdb`** (2026-12-30, `claude/backup-folder-path`; no migration).
-- Rollback target: `a3485af6-f0a8-4d9f-a5aa-4fdedd2b5fa8` (same schema). Backup: `ritim-yedek-SABLON-DUZELTME-ONCESI-2026-12-30.sql`.
+- Current: **Version `b4629ea5-c907-461d-ae9d-0e5e00a84818`** (2026-12-31, `main` `2844769`; no migration).
+- Rollback target: `e53d79de-82fd-4cc3-b622-89941e8cefdb` (same schema). Backup: `ritim-yedek-OAUTH-CSP-ONCESI-2026-12-31.sql`.
 - Rolling back to before `20174af0` (Project & Focus Hub) breaks config saves for `parked`/`idea` projects: export a JSON
   backup (Settings → Download my data) first.
 
