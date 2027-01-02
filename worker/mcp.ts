@@ -37,10 +37,10 @@ import { authenticateDeviceToken, type DeviceScope } from './devices.ts';
 import { errorDetails } from './diagnostics.ts';
 
 // v3 Faz 3: Remote MCP (Model Context Protocol — Streamable HTTP, JSON-RPC 2.0) sunucusu.
-// Yetki ilkesi: Tam Okuma (mcp-read) + Dar Kapsamlı Ekleme (mcp-append) + İzlence / Plan Bloğu Silme (mcp-delete, ayrı izin).
-// Prompt injection ve veri kaybına karşı toplu güncelleme ve geçmiş değiştirme araçları yoktur.
-// Exceptions: syllabus edits (worker/mcp-syllabus-write.ts) and single plan blocks (worker/mcp-plan.ts); their delete tools
-// require mcp-delete and explicit user consent.
+// Scopes: mcp-read reads everything, mcp-append adds and changes records, mcp-delete deletes them (separate consent).
+// Against prompt injection and data loss every write tool touches one record, goes through the revision / version lock
+// and the app's own schemas, and every delete needs `userConfirmed`. There are no bulk update or bulk delete tools.
+// Edit and delete tools: worker/mcp-{school,projects,records,delete,plan,syllabus-write}.ts.
 
 export interface McpEnv {
   DB: D1Database;
@@ -85,7 +85,7 @@ type ToolDef = {
 };
 
 const PROTOCOL_VERSION = '2025-03-26';
-const SERVER_INFO = { name: 'ritim-tracker-mcp', version: '3.0.0' };
+const SERVER_INFO = { name: 'ritim-tracker-mcp', version: '3.1.0' };
 const MAX_BODY_BYTES = 150_000;
 
 function jsonReply(payload: unknown, status = 200, extraHeaders: HeadersInit = {}) {
@@ -209,7 +209,7 @@ const CORE_TOOLS: ToolDef[] = [
           .filter((g) => !g.archived)
           .map((g) => {
             const p = milestoneProgress(g, nowDate, term);
-            return { title: g.title, period: g.period, unit: g.unit, done: p.done, target: p.target, met: p.met };
+            return { id: g.id, title: g.title, period: g.period, unit: g.unit, done: p.done, target: p.target, met: p.met };
           }),
         readingToday: {
           pages: todayDay.pages,
@@ -279,13 +279,14 @@ const CORE_TOOLS: ToolDef[] = [
   },
   {
     name: 'search_notes',
-    description: 'Search personal notes and ideas by text/tag/title. Excludes trashed notes.',
+    description: 'Search personal notes and ideas by text/tag/title. Excludes trashed notes unless trashed is true, which lists only those.',
     scope: 'mcp-read',
     inputSchema: {
       type: 'object',
       properties: {
         query: { type: 'string' },
         includeArchived: { type: 'boolean' },
+        trashed: { type: 'boolean' },
         limit: { type: 'number', description: 'Max notes to return (1-25, default 10)' },
       },
     },
@@ -298,7 +299,7 @@ const CORE_TOOLS: ToolDef[] = [
       const limit = Math.max(1, Math.min(25, Math.floor(asNumber(args.limit) ?? 10)));
       const notes = results
         .map((r) => ({ ...JSON.parse(r.payload), version: r.version, updatedAt: r.updated_at, archived: !!r.archived }) as Note)
-        .filter((n) => !isTrashed(n) && (includeArchived || !n.archived))
+        .filter((n) => (args.trashed === true ? isTrashed(n) : !isTrashed(n) && (includeArchived || !n.archived)))
         .filter((n) => !query || matchesQuery(n, query))
         .slice(0, limit)
         .map((n) => ({
@@ -339,6 +340,7 @@ const CORE_TOOLS: ToolDef[] = [
         space: note.space,
         inbox: note.inbox,
         archived: note.archived,
+        trashed: isTrashed(note),
         updatedAt: note.updatedAt,
         mediaCount: note.media.length,
         links: note.links,
@@ -430,10 +432,10 @@ const CORE_TOOLS: ToolDef[] = [
     },
   },
 
-  // --- Dar kapsamlı güvenli ekleme araçları (mcp-append; silme/güncelleme/geçmiş değiştirme yok) ---
+  // --- Tools that add one record (mcp-append). Changing and deleting: see the files named at the top. ---
   {
     name: 'add_note',
-    description: 'Append a new note into the Ritim Inbox. Cannot edit or delete existing notes.',
+    description: 'Append a new note into the Ritim Inbox. To change an existing note use update_note.',
     scope: 'mcp-append',
     inputSchema: {
       type: 'object',
@@ -475,7 +477,7 @@ const CORE_TOOLS: ToolDef[] = [
   },
   {
     name: 'add_exam',
-    description: 'Append a new exam or assignment deadline to the calendar. Cannot modify or delete existing exams.',
+    description: 'Append a new exam or assignment deadline to the calendar. Check list_exams first: to correct an existing one use update_exam, to remove one delete_record.',
     scope: 'mcp-append',
     inputSchema: {
       type: 'object',
@@ -519,7 +521,7 @@ const CORE_TOOLS: ToolDef[] = [
   },
   {
     name: 'add_schedule_slot',
-    description: 'Append a weekly class session slot to the schedule.',
+    description: 'Append a weekly class session slot to the schedule. To change or cross out an existing one use update_schedule_slot.',
     scope: 'mcp-append',
     inputSchema: {
       type: 'object',
@@ -560,7 +562,7 @@ const CORE_TOOLS: ToolDef[] = [
   },
   {
     name: 'add_inventory_item',
-    description: 'Add a new electronics component to inventory. Cannot edit or delete existing items.',
+    description: 'Add a new electronics component to inventory. To change an existing item or its quantity use update_inventory_item.',
     scope: 'mcp-append',
     inputSchema: {
       type: 'object',

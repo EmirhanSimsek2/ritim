@@ -20,8 +20,8 @@ import { loadMeta, registerMcpTool, type McpEnv } from './mcp.ts';
 import { planBlockView } from './mcp-plan.ts';
 
 // MCP tools for habits and daily records.
-// Read tools cover any past range; append tools only write to today or yesterday (Europe/Istanbul),
-// never overwrite an existing habit log and never delete. Every write goes through the revision lock.
+// Read tools cover any past range; append tools write to today or yesterday (Europe/Istanbul) unless `allowPast` is sent,
+// and replace an existing habit log only with `overwrite`. Every write goes through the revision lock.
 
 const HABIT_STATUSES = ['done', 'minimum', 'missed', 'skip'] as const;
 
@@ -35,13 +35,14 @@ function num(v: unknown): number | null {
   return typeof v === 'number' && Number.isFinite(v) ? v : null;
 }
 
-/** Resolves an optional `date` argument for append tools: today (default) or yesterday only. */
-export function writableDate(raw: unknown): string {
+/** Resolves an optional `date` argument for append tools: today (default) or yesterday, older days only with `allowPast`. */
+export function writableDate(raw: unknown, allowPast: unknown = false): string {
   const now = today();
   const date = str(raw, 10) || now;
   if (!dateSchema.safeParse(date).success) throw Error('Geçerli bir tarih gir (YYYY-MM-DD).');
   if (date > now) throw Error('Gelecek bir güne kayıt eklenemez.');
-  if (date < shiftDate(now, -1)) throw Error('Yalnızca bugüne veya düne kayıt eklenebilir.');
+  if (date < shiftDate(now, -1) && allowPast !== true)
+    throw Error('Yalnızca bugüne veya düne kayıt eklenebilir. Kullanıcı bu tarihi kendisi söylediyse allowPast: true gönder.');
   return date;
 }
 
@@ -68,7 +69,11 @@ async function loadHabitDays(env: McpEnv, from: string, to: string): Promise<Rec
 
 const dateArg = {
   type: 'string',
-  description: 'YYYY-MM-DD; only today or yesterday (Europe/Istanbul). Defaults to today.',
+  description: 'YYYY-MM-DD; today or yesterday (Europe/Istanbul), older days need allowPast. Defaults to today.',
+};
+const allowPastArg = {
+  type: 'boolean',
+  description: 'true only when the user named a day before yesterday themselves.',
 };
 
 registerMcpTool({
@@ -182,7 +187,7 @@ registerMcpTool({
         wake: day?.wake || null,
         pages: day?.pages ?? null,
         book: day?.book || null,
-        learnings: (day?.learnings ?? []).map((l) => ({ text: l.text, tag: l.tag ?? null })),
+        learnings: (day?.learnings ?? []).map((l) => ({ id: l.id, text: l.text, tag: l.tag ?? null })),
         blocks: (day?.blocks ?? []).map(planBlockView),
         entries: dayEntries.map((e) => ({
           id: e.id,
@@ -204,7 +209,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'log_habit',
   description:
-    'Log a habit for today or yesterday. status: done | minimum | missed | skip. Will not overwrite an existing log for that habit and day.',
+    'Log a habit. status: done | minimum | missed | skip. An existing log for that habit and day is kept unless overwrite is true.',
   scope: 'mcp-append',
   inputSchema: {
     type: 'object',
@@ -214,11 +219,13 @@ registerMcpTool({
       note: { type: 'string' },
       obstacle: { type: 'string' },
       date: dateArg,
+      allowPast: allowPastArg,
+      overwrite: { type: 'boolean', description: 'true replaces the existing log; only when the user wants to correct it.' },
     },
     required: ['habitId', 'status'],
   },
   handler: async (args, env) => {
-    const date = writableDate(args.date);
+    const date = writableDate(args.date, args.allowPast);
     const habitId = str(args.habitId, 100);
     const status = str(args.status, 20);
     if (!(HABIT_STATUSES as readonly string[]).includes(status))
@@ -226,6 +233,8 @@ registerMcpTool({
     const { config } = await loadMeta(env);
     const habit = config.habits.find((h) => h.id === habitId);
     if (!habit) throw Error('Bu kimlikle bir alışkanlık yok; list_habits ile kontrol et.');
+    if (args.allowPast === true && date < habit.schedules[0].from)
+      throw Error(`"${habit.name}" ${habit.schedules[0].from} tarihinde başladı; daha eski güne kayıt eklenemez.`);
     const log: HabitLog = {
       status: status as HabitLog['status'],
       note: str(args.note, 1000),
@@ -233,8 +242,8 @@ registerMcpTool({
     };
     const saved = await guardedRowWrite(env.DB, 'tracker_habit_days', date, (raw) => {
       const existing: HabitDay = raw ? { logs: {}, ...(raw as Partial<HabitDay>) } : { logs: {} };
-      if (existing.logs[habitId])
-        throw Error(`"${habit.name}" için ${date} günü zaten kayıtlı (${existing.logs[habitId].status}); mevcut kayıt değiştirilmez.`);
+      if (existing.logs[habitId] && args.overwrite !== true)
+        throw Error(`"${habit.name}" için ${date} günü zaten kayıtlı (${existing.logs[habitId].status}); mevcut kayıt değiştirilmez. Kullanıcı düzeltmek istiyorsa overwrite: true gönder.`);
       const next = habitDaySchema.safeParse({ ...existing, logs: { ...existing.logs, [habitId]: log } });
       if (!next.success) throw Error(next.error.issues[0]?.message ?? 'Kaydı kontrol et.');
       return { write: next.data, result: null };
@@ -247,7 +256,7 @@ registerMcpTool({
 registerMcpTool({
   name: 'add_daily_entry',
   description:
-    'Add a study or activity entry to today or yesterday. Study entries need minutes; for study use a course name as subject (see list_courses_and_schedule).',
+    'Add a study or activity entry. Study entries need minutes; for study use a course name as subject (see list_courses_and_schedule).',
   scope: 'mcp-append',
   inputSchema: {
     type: 'object',
@@ -261,11 +270,12 @@ registerMcpTool({
       result: { type: 'string' },
       obstacle: { type: 'string' },
       date: dateArg,
+      allowPast: allowPastArg,
     },
     required: ['kind', 'subject'],
   },
   handler: async (args, env) => {
-    const date = writableDate(args.date);
+    const date = writableDate(args.date, args.allowPast);
     const minutes = num(args.minutes);
     const focus = num(args.focus);
     const raw = {
@@ -297,15 +307,15 @@ registerMcpTool({
 registerMcpTool({
   name: 'append_day_note',
   description:
-    'Append text to the free-text note of today or yesterday (keeps existing text, adds on a new line). The whole day note is limited to 2000 characters.',
+    'Append text to the free-text note of a day (keeps existing text, adds on a new line). The whole day note is limited to 2000 characters.',
   scope: 'mcp-append',
   inputSchema: {
     type: 'object',
-    properties: { text: { type: 'string' }, date: dateArg },
+    properties: { text: { type: 'string' }, date: dateArg, allowPast: allowPastArg },
     required: ['text'],
   },
   handler: async (args, env) => {
-    const date = writableDate(args.date);
+    const date = writableDate(args.date, args.allowPast);
     const addition = str(args.text, 2000);
     if (!addition) throw Error('Not metni boş olamaz.');
     const saved = await guardedDayWrite(env.DB, date, (existing) => {
