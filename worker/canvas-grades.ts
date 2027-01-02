@@ -384,6 +384,8 @@ registerMcpTool({
         ? {
             items: result.entries.map((e) => ({
               source: e.source,
+              // Only grades typed by hand can be changed (save_grade, delete_record).
+              ...(e.source === 'manual' ? { id: e.id } : {}),
               label: e.label,
               component: course.components.find((c) => c.id === e.componentId)?.label ?? null,
               score: e.score,

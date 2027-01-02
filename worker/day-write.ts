@@ -85,6 +85,39 @@ export async function guardedRowWrite<P, T>(
   return { ok: false };
 }
 
+/** Deletes one row under the same revision lock; `result` is the deleted payload, or null when there was no such row. */
+export async function guardedRowDelete(
+  db: D1Database,
+  table: GuardedTable,
+  key: string,
+  attempts = 3,
+): Promise<GuardedDayWriteResult<unknown | null>> {
+  const column = ROW_TABLES[table];
+  for (let i = 0; i < attempts; i++) {
+    const meta = await db
+      .prepare("SELECT revision FROM tracker_meta WHERE id='owner'")
+      .first<{ revision: number }>();
+    const row = await db
+      .prepare(`SELECT payload FROM ${table} WHERE ${column}=?`)
+      .bind(key)
+      .first<{ payload: string }>();
+    if (!meta || !row) return { ok: true, result: null };
+    const mutation = crypto.randomUUID();
+    const [metaRes] = await db.batch([
+      db
+        .prepare("UPDATE tracker_meta SET revision=revision+1,last_mutation=? WHERE id='owner' AND revision=?")
+        .bind(mutation, meta.revision),
+      db
+        .prepare(
+          `DELETE FROM ${table} WHERE ${column}=? AND EXISTS(SELECT 1 FROM tracker_meta WHERE id='owner' AND last_mutation=?)`,
+        )
+        .bind(key, mutation),
+    ]);
+    if (metaRes.meta.changes) return { ok: true, result: JSON.parse(row.payload) };
+  }
+  return { ok: false };
+}
+
 /**
  * Same revision lock for a plan action from `src/lib/plan-actions.ts` that touches one or more days (e.g. moving a
  * block): all changed days are written in one batch under a single revision bump. `action` gets a state holding the

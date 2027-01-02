@@ -9,6 +9,10 @@ import { mcpRequest } from './mcp.ts';
 import { IMPORT_BODY_MAX_BYTES, NOTE_BODY_MAX_BYTES } from '../src/lib/limits.ts';
 import './mcp-habits.ts'; // registers habit / daily-record MCP tools
 import './mcp-plan.ts'; // registers plan block list/update/delete MCP tools
+import './mcp-school.ts'; // registers exam, class session, course and manual grade edit MCP tools
+import './mcp-projects.ts'; // registers project and goal MCP tools
+import './mcp-records.ts'; // registers note, inventory, daily entry, day and habit edit MCP tools
+import './mcp-delete.ts'; // registers MCP delete_record
 import './mcp-canvas.ts'; // registers read-only Canvas LMS MCP tools
 import './mcp-canvas-files.ts'; // registers read-only Canvas LMS file listing & reading MCP tools
 import { CANVAS_FILE_ROUTE, canvasFileRequest } from './canvas-file-link.ts'; // also registers MCP get_canvas_file_link

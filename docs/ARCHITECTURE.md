@@ -76,10 +76,17 @@ Library-free: `src/i18n/tr.ts` is the source of keys, `src/i18n/en.ts` uses `sat
 - **Dynamic academics** (`src/lib/academics.ts`): `courses`, `terms`, `scheduleSlots`, `scheduleWeekSkips` live in the tracker config; like `projects`, `projectWipLimit` and `planTemplates`, the Worker copies them from D1 when an older open client omits them from its patch (`worker/index.ts`).
 - **Projects** (`src/lib/projects.ts`, `src/projects/`): WIP-limited focus hub stored in `state.projects`; no table of its own.
 - **Scoped device tokens** (`0008`): `quick-note`, `mcp-read`, `mcp-append`, `mcp-delete`, `sleep-sync`, `mail-ingest`, `calendar-read`; every token route updates `last_used_at`, shown in Settings.
-- **Remote MCP** (`worker/mcp.ts`, `worker/mcp-oauth.ts`, `0011`): Streamable HTTP at `/mcp`, read-only tools (`mcp-read`), append tools plus syllabus and plan block updates (`mcp-append`) and syllabus / plan block deletion (`mcp-delete`, granted only through an unticked-by-default consent checkbox); OAuth 2.1 with PKCE S256 and dynamic client registration for claude.ai connectors.
+- **Remote MCP** (`worker/mcp.ts`, `worker/mcp-oauth.ts`, `0011`): Streamable HTTP at `/mcp`, read-only tools (`mcp-read`), tools that add and change records (`mcp-append`) and tools that delete them (`mcp-delete`, granted only through an unticked-by-default consent checkbox); OAuth 2.1 with PKCE S256 and dynamic client registration for claude.ai connectors.
   Habit / daily-record tools live in `worker/mcp-habits.ts` (`list_habits`, `get_habit_logs`, `get_daily_records`;
-  append: `log_habit`, `add_daily_entry`, `append_day_note`). Appends accept only today or yesterday (Europe/Istanbul),
-  never overwrite an existing habit log, and go through the revision lock (`guardedRowWrite` in `worker/day-write.ts`).
+  append: `log_habit`, `add_daily_entry`, `append_day_note`). Appends accept today or yesterday (Europe/Istanbul; older
+  days only with `allowPast`), replace an existing habit log only with `overwrite`, and go through the revision lock (`guardedRowWrite` in `worker/day-write.ts`).
+  Edit tools change only the sent fields and validate with the app's schemas (`worker/mcp-edit.ts`: `editConfig` under the
+  revision lock, `editVersionedRow` for notes / inventory): `worker/mcp-school.ts` (`update_exam`, `update_schedule_slot`,
+  `save_course`, `save_grade`), `worker/mcp-projects.ts` (`save_project`, `list_goals`, `set_goals`, `save_milestone_goal`,
+  `log_milestone`) and `worker/mcp-records.ts` (`update_note`, `update_inventory_item`, `update_daily_entry`, `update_day`,
+  `save_habit`). `delete_record` (`worker/mcp-delete.ts`, `mcp-delete`, `userConfirmed: true`) removes one record and returns
+  it; notes only move to the trash, courses can only be archived, a habit with logs can only be paused, and a project with
+  stock taken from the inventory needs `returnParts`. Not writable over MCP: terms, transcript, calendar, app settings.
   Plan block tools live in `worker/mcp-plan.ts` (`list_plan_blocks`, `update_plan_block`, `delete_plan_block`): they run the
   app's own actions (`src/lib/plan-actions.ts`) through `guardedPlanWrite`, which writes one or two days under a single
   revision bump. Status is editable for today and the past 7 days, everything else only from today on. Blocks stored
