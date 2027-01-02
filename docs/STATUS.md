@@ -34,9 +34,6 @@ TR/EN, Remote MCP (+ OAuth), push notifications, AGÜ mail suggestions, Windows 
   backup (Settings → Download my data) first.
 
 ## Next target
-**MCP edit and delete tools** (live as `161c3f7c`): to confirm on live, reconnect the claude.ai connector with the delete box
-ticked, then let Claude correct and delete a test exam.
-
 **Mail / calendar / notification audit (2026-12-29):** all five packages are live, and a Canvas exam post that names no day
 ("quiz next week") opens a card too. To confirm on the user's phone: a push opens its card, and the calendar subscription
 (Settings › Connections) shows the exams.
